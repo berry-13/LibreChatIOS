@@ -158,14 +158,17 @@ extension AppModel {
     var canUsePrompts: Bool {
         !isOffline && promptPermissions?.use == true
     }
-    /// Projects are deployment-gated: deployments without the feature (or
-    /// in the fail-closed state after an authenticated refresh failure) must
-    /// not present the Projects UI or preload `/api/projects`.
+    /// Both the deployment and the current role must allow project requests.
     var canUseProjects: Bool {
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
         return !isOffline
             && capabilities?.authenticatedPolicyVerified == true
             && capabilities?.supportsProjects == true
+            && capabilities?.projectPermissions?.use == true
+    }
+    var canCreateProjects: Bool {
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return canUseProjects && capabilities?.projectPermissions?.create == true
     }
     var canUsePresets: Bool {
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities

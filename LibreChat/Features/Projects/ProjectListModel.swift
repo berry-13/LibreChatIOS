@@ -22,6 +22,7 @@ final class ProjectListModel {
     }
 
     private let repository: any ProjectRepository
+    private let allowsCreation: @MainActor () -> Bool
     private let isOffline: @MainActor () -> Bool
     private let onUnauthorized: @MainActor () async -> Void
     private let debounce: @Sendable () async throws -> Void
@@ -56,6 +57,7 @@ final class ProjectListModel {
     init(
         repository: any ProjectRepository,
         isOffline: @escaping @MainActor () -> Bool,
+        allowsCreation: @escaping @MainActor () -> Bool = { true },
         onUnauthorized: @escaping @MainActor () async -> Void,
         debounce: @escaping @Sendable () async throws -> Void = {
             try await Task.sleep(for: .milliseconds(350))
@@ -63,6 +65,7 @@ final class ProjectListModel {
     ) {
         self.repository = repository
         self.isOffline = isOffline
+        self.allowsCreation = allowsCreation
         self.onUnauthorized = onUnauthorized
         self.debounce = debounce
     }
@@ -71,6 +74,7 @@ final class ProjectListModel {
         searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    var canCreate: Bool { canMutate && allowsCreation() }
     var canMutate: Bool { !isOffline() && state != .unauthorized }
 
     func loadIfNeeded() async {
@@ -177,7 +181,7 @@ final class ProjectListModel {
     }
 
     func createProject(name: String, description: String? = nil) async -> ChatProject? {
-        guard canMutate, !isCreating else {
+        guard canCreate, !isCreating else {
             operationError = isOffline() ? "Creating projects is unavailable offline." : operationError
             return nil
         }

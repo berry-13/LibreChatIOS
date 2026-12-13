@@ -4,6 +4,23 @@ import LibreChatDomain
 @testable import LibreChatProtocol
 
 struct ProjectsContractTests {
+    @Test func projectsRequireUseAndRespectCreateOnLoadedRoles() throws {
+        func permissions(_ json: String) throws -> ProjectPermissions? {
+            let role = try JSONDecoder().decode(LibreChatRoleDTO.self, from: Data(json.utf8))
+            return LibreChatRoleCapabilityMapper.applying(role, to: ServerCapabilities()).projectPermissions
+        }
+
+        // GET /api/roles/USER on b70ee6ef, reduced to the relevant permission family.
+        let current = #"{"name":"USER","permissions":{"PROJECTS":{"USE":true,"CREATE":true}}}"#
+        let denied = #"{"permissions":{"PROJECTS":{"USE":false,"CREATE":true}}}"#
+        let existingOnly = #"{"permissions":{"PROJECTS":{"CREATE":false}}}"#
+        #expect(ServerCapabilities(supportsProjects: true).projectPermissions == nil)
+        #expect(try permissions(current) == ProjectPermissions(use: true, create: true))
+        #expect(try permissions(denied) == ProjectPermissions(use: false, create: false))
+        #expect(try permissions(existingOnly) == ProjectPermissions(use: true, create: false))
+        #expect(try permissions(#"{"permissions":{}}"#) == ProjectPermissions(use: true, create: true))
+    }
+
     @Test func projectDTOMapsStableMetadataAndNullConversationMembership() throws {
         let projectData = Data(
             """
@@ -42,8 +59,9 @@ struct ProjectsContractTests {
     @Test func projectPageDecodesCursorAndConversationMapsProjectMembership() throws {
         let pageData = Data(
             """
-            {"projects":[{"_id":"project-1","name":"Inbox","conversationCount":0,
-            "lastConversationAt":null,"lastConversationId":null}],"nextCursor":"opaque==cursor"}
+            {"projects":[{"_id":"project-1","name":"Contract sample","description":"Native project",
+            "contextRevision":0,"conversationCount":0,"lastConversationAt":null,"lastConversationId":null,
+            "hasInstructions":false,"fileCount":0}],"nextCursor":"opaque==cursor"}
             """.utf8
         )
         let page = try JSONDecoder().decode(LibreChatProjectPageDTO.self, from: pageData).domainModel()

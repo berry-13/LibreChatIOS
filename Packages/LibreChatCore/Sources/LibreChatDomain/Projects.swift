@@ -1,9 +1,16 @@
 import Foundation
 
-/// Stable project metadata exposed by the current LibreChat project API.
-///
-/// Project-owned instructions, files, and sources are intentionally not
-/// represented here: they are not part of the pinned server contract.
+public struct ProjectPermissions: Codable, Equatable, Sendable {
+    public let use: Bool
+    public let create: Bool
+
+    public init(use: Bool, create: Bool) {
+        self.use = use
+        self.create = use && create
+    }
+}
+
+/// The app uses project metadata and preserves server-managed instructions and files.
 public struct ChatProject: Codable, Equatable, Hashable, Identifiable, Sendable {
     public let id: ProjectID
     public var name: String

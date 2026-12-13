@@ -1,10 +1,8 @@
 import Foundation
 import LibreChatDomain
 
-/// DTOs and exact request construction for the pinned LibreChat project
-/// contract. This surface deliberately covers project metadata and nullable
-/// conversation membership only; the backend exposes no project-owned files
-/// or instructions on these routes.
+/// Native project requests cover metadata and nullable conversation membership.
+/// File and instruction fields are left to the server.
 public struct LibreChatProjectDTO: Codable, Equatable, Sendable {
     public var id: String?
     public var name: String?

@@ -102,7 +102,7 @@ extension ConversationListView {
                 guard appModel.canUseProjects else { return }
                 isShowingProjects = true
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: appModel.canCreateProjects ? "plus" : "folder")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 24)
@@ -110,9 +110,9 @@ extension ConversationListView {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("New project")
-            .accessibilityHint("Opens the project browser to create and manage projects.")
-            .accessibilityIdentifier("projects-new-project")
+            .accessibilityLabel(appModel.canCreateProjects ? "New project" : "Browse projects")
+            .accessibilityHint("Opens the project browser.")
+            .accessibilityIdentifier(appModel.canCreateProjects ? "projects-new-project" : "projects-browse")
         }
         .padding(.leading, 8)
         .padding(.trailing, 4)
