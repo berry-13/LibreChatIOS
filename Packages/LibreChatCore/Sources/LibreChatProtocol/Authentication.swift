@@ -187,11 +187,17 @@ public actor AuthSession {
             path: "api/auth/2fa/verify",
             body: body
         )
-        _ = try await authorizedRequest(
+        let response = try await authorizedRequest(
             method: .post,
             path: "api/auth/2fa/confirm",
             body: body
         )
+        // Older servers acknowledge confirmation with an empty 200. Current
+        // servers retire the old bearer and rotate the session cookie here.
+        guard !response.data.isEmpty else { return }
+        let replacement = try Self.session(from: response.data)
+        guard replacement.user.id == currentUser?.id else { throw LibreChatProtocolError.unauthorized }
+        setAuthenticated(replacement, reason: .refreshed)
     }
 
     public func disableTwoFactor(proof: TwoFactorProof) async throws {
@@ -528,24 +534,28 @@ public actor AuthSession {
     private func authorizedRequest(
         method: HTTPMethod,
         path: String,
-        body: Data? = nil
+        body: Data? = nil,
+        canRefresh: Bool = true
     ) async throws -> HTTPResponse {
-        // Bind the credential BEFORE the request build: the cookie-jar read
-        // is a suspension across which a same-profile account replacement
-        // could swap sessions, sending A's code/proof under B's bearer.
-        let initiatingValue = try authorizationValue()
+        let credential = try authorizationCredential()
         var request = try await transport.request(
             method: method,
             path: path,
             headers: body == nil ? [:] : ["Content-Type": "application/json"],
             body: body
         )
-        request.setValue(initiatingValue, forHTTPHeaderField: "Authorization")
-        var response = try await transport.execute(request)
-        if response.statusCode == 401 {
+        // Cookie lookup and network I/O both suspend. Never send a proof or
+        // adopt a confirmation across a logout or account replacement.
+        guard credential.revision == credentialRevision else { throw LibreChatProtocolError.unauthorized }
+        request.setValue(credential.headerValue, forHTTPHeaderField: "Authorization")
+        let response = try await transport.execute(request)
+        guard credential.revision == credentialRevision else { throw LibreChatProtocolError.unauthorized }
+        if response.statusCode == 401, canRefresh {
+            let accountID = currentUser?.id
             _ = try await refresh()
-            request.setValue(try authorizationValue(), forHTTPHeaderField: "Authorization")
-            response = try await transport.execute(request)
+            guard currentUser?.id == accountID else { throw LibreChatProtocolError.unauthorized }
+            // Confirmation requires the refreshed cookie as well as the bearer.
+            return try await authorizedRequest(method: method, path: path, body: body, canRefresh: false)
         }
         try Self.validate(response)
         return response

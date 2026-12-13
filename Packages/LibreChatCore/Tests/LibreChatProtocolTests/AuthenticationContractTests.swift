@@ -43,6 +43,25 @@ struct AuthenticationContractTests {
         #expect(AuthContractStub.count() == 2)
     }
 
+    @Test func confirmationAdoptsTheRotatedSessionForTheSameAccount() async throws {
+        AuthContractStub.reset()
+        AuthContractStub.handler = { request in
+            if request.url?.path == "/api/auth/2fa/verify" { return Self.response(request, 200) }
+            #expect(request.url?.path == "/api/auth/2fa/confirm")
+            // Reduced from a successful opt-in confirmation on b70ee6ef.
+            return Self.response(request, 200, body: """
+                {"token":"rotated","user":{"_id":"u","id":"u","role":"USER","twoFactorEnabled":true}}
+                """)
+        }
+        let runtime = makeRuntime()
+        await authenticate(runtime)
+        try await runtime.authSession.confirmTwoFactorSetup(code: "123456")
+        let bearer = try await runtime.authSession.authorizationValue()
+        let user = await runtime.authSession.user()
+        #expect(bearer == "Bearer rotated")
+        #expect(user?.twoFactorEnabled == true)
+    }
+
     @Test func twoFactorDisableSendsVerificationTokenNotPasswordKey() async throws {
         AuthContractStub.reset()
         AuthContractStub.handler = { request in
