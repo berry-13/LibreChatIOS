@@ -249,6 +249,7 @@
 		A1000100000000000000007D /* ChatGPTComposerProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007D /* ChatGPTComposerProbe.swift */; };
 		A1000100000000000000007E /* ComposerMenuProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007E /* ComposerMenuProbe.swift */; };
 		A1000100000000000000007F /* StressConversationProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007F /* StressConversationProbe.swift */; };
+		A100010000000000000003A0 /* MobileAuthProviderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000003A0 /* MobileAuthProviderUITests.swift */; };
 		A10001000000000000000038 /* ChatModelHydrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000038 /* ChatModelHydrationTests.swift */; };
 		A10001000000000000000039 /* RecentChatTargetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000039 /* RecentChatTargetTests.swift */; };
 		A1000100000000000000003A /* MessageEditViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003A /* MessageEditViews.swift */; };
@@ -553,6 +554,7 @@
 		B2000100000000000000007D /* ChatGPTComposerProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTComposerProbe.swift; sourceTree = "<group>"; };
 		B2000100000000000000007E /* ComposerMenuProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMenuProbe.swift; sourceTree = "<group>"; };
 		B2000100000000000000007F /* StressConversationProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StressConversationProbe.swift; sourceTree = "<group>"; };
+		B200010000000000000003A0 /* MobileAuthProviderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAuthProviderUITests.swift; sourceTree = "<group>"; };
 		B20001000000000000000037 /* LibreChatUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LibreChatUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20001000000000000000038 /* ChatModelHydrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModelHydrationTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000039 /* RecentChatTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentChatTargetTests.swift; sourceTree = "<group>"; };
@@ -1137,6 +1139,7 @@
 				B2000100000000000000007D /* ChatGPTComposerProbe.swift */,
 				B2000100000000000000007E /* ComposerMenuProbe.swift */,
 				B2000100000000000000007F /* StressConversationProbe.swift */,
+				B200010000000000000003A0 /* MobileAuthProviderUITests.swift */,
 			);
 			path = LibreChatUITests;
 			sourceTree = "<group>";
@@ -1613,6 +1616,7 @@
 				A1000100000000000000007D /* ChatGPTComposerProbe.swift in Sources */,
 				A1000100000000000000007E /* ComposerMenuProbe.swift in Sources */,
 				A1000100000000000000007F /* StressConversationProbe.swift in Sources */,
+				A100010000000000000003A0 /* MobileAuthProviderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
