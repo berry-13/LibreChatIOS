@@ -1,3 +1,4 @@
+import AVFoundation
 import DesignKit
 import LibreChatDomain
 import SwiftUI

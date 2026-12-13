@@ -1,4 +1,5 @@
 import DesignKit
+import ImageIO
 import LibreChatDomain
 import SwiftUI
 import UIKit
