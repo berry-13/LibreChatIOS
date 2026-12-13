@@ -26,13 +26,10 @@ final class ConversationNavigationUITests: XCTestCase {
             app.otherElements["signed-in-root"].waitForExistence(timeout: 5),
             "The deterministic signed-in fixture root should be visible."
         )
-        // Conversation rows live in the overlay drawer on iPhone.
-        let sidebarOpener = app.buttons["placeholder-open-sidebar"].firstMatch
-        if sidebarOpener.exists {
-            sidebarOpener.tap()
-        } else {
-            app.buttons["open-sidebar-button"].tap()
-        }
+        // Fixture mode skips the landing canvas and shows the placeholder.
+        let sidebarOpener = app.buttons["placeholder-open-sidebar"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(sidebarOpener, timeout: 5))
+        sidebarOpener.tap()
         let row = app.buttons["conversation-fixture-conversation"]
         XCTAssertTrue(
             row.waitForExistence(timeout: 5),
@@ -206,7 +203,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(waitUntilEnabledAndHittable(save, timeout: 3))
         save.tap()
 
-        XCTAssertFalse(element("preset-create-sheet", in: app).exists)
+        XCTAssertTrue(element("preset-create-sheet", in: app).waitForNonExistence(timeout: 5))
         // The confirmed preset appears in the preset dropdown for the next new chat.
         let presetButtonAgain = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButtonAgain.waitForExistence(timeout: 5))
@@ -222,7 +219,7 @@ final class ConversationNavigationUITests: XCTestCase {
         continueAfterFailure = false
         let app = launchFixtureApp()
 
-        app.buttons["Account"].tap()
+        app.buttons["account-menu-button"].tap()
         let agents = app.buttons["Agents"]
         XCTAssertTrue(agents.waitForExistence(timeout: 3))
         agents.tap()
@@ -242,9 +239,18 @@ final class ConversationNavigationUITests: XCTestCase {
         description.tap()
         description.typeText("Fixture evidence assistant")
 
-        let category = app.textFields["agent-create-category"]
+        let category = app.buttons["category-selector"]
         category.tap()
-        category.typeText("Research")
+        app.buttons["Research"].tap()
+        XCTAssertEqual(category.value as? String, "Research")
+
+        app.buttons["agent-create-model"].tap()
+        let provider = app.buttons["target-provider-endpoint:openAI"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(provider, timeout: 5))
+        provider.tap()
+        let model = app.buttons["target-option-openAI:fixture-model"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(model, timeout: 5))
+        model.tap()
 
         let instructions = element("agent-create-instructions", in: app)
         XCTAssertTrue(instructions.exists)
@@ -255,9 +261,9 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(waitUntilEnabledAndHittable(create, timeout: 3))
         create.tap()
 
-        XCTAssertFalse(element("agent-create-sheet", in: app).waitForExistence(timeout: 1))
+        XCTAssertTrue(element("agent-create-sheet", in: app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(
-            app.staticTexts["Native researcher"].waitForExistence(timeout: 5),
+            app.buttons["Native researcher"].waitForExistence(timeout: 5),
             "The directory should refresh only after the strict 201 confirmation."
         )
     }
@@ -266,7 +272,7 @@ final class ConversationNavigationUITests: XCTestCase {
         continueAfterFailure = false
         let app = launchFixtureApp()
 
-        app.buttons["Account"].tap()
+        app.buttons["account-menu-button"].tap()
         let files = app.buttons["Files"]
         XCTAssertTrue(files.waitForExistence(timeout: 3))
         files.tap()
@@ -443,7 +449,7 @@ final class ConversationNavigationUITests: XCTestCase {
     func testMessageSearchOpensAndFocusesExactNondefaultBranch() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
-        let search = app.searchFields["Search chats and messages"]
+        let search = app.textFields["conversation-search-field"]
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         XCTAssertTrue(waitUntilEnabledAndHittable(search, timeout: 5))
         search.tap()
