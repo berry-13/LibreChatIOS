@@ -17,6 +17,8 @@ import XCTest
 final class MobileAuthProviderUITests: XCTestCase {
     private struct Provider {
         let buttonName: String
+        let host: String
+        /// Login-page text that must render inside the web view.
         let markers: [String]
     }
 
@@ -33,28 +35,32 @@ final class MobileAuthProviderUITests: XCTestCase {
     func testGoogleReachesProviderLogin() throws {
         try probe(Provider(
             buttonName: "Google",
-            markers: ["accounts.google.com", "Sign in", "Email or phone", "Google"]
+            host: "accounts.google.com",
+            markers: ["Email or phone", "Sign in", "Create account"]
         ))
     }
 
     func testGitHubReachesProviderLogin() throws {
         try probe(Provider(
             buttonName: "Github",
-            markers: ["github.com", "Sign in to GitHub", "Username or email address"]
+            host: "github.com",
+            markers: ["Sign in to GitHub", "Username or email address"]
         ))
     }
 
     func testDiscordReachesProviderLogin() throws {
         try probe(Provider(
             buttonName: "Discord",
-            markers: ["discord.com", "Welcome back", "Email or Phone Number", "Log In", "Discord"]
+            host: "discord.com",
+            markers: ["Welcome back", "Email or Phone Number", "Log In", "Log in"]
         ))
     }
 
     func testOpenIDReachesProviderLogin() throws {
         try probe(Provider(
             buttonName: "OpenID Connect",
-            markers: ["id.berry13.com", "Pocket ID", "passkey", "Passkey", "Sign in", "Authenticate"]
+            host: "id.berry13.com",
+            markers: ["passkey", "Pocket ID", "Sign in", "Authenticate"]
         ))
     }
 
@@ -147,8 +153,8 @@ final class MobileAuthProviderUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         while Date() < deadline {
             web = hosts.flatMap { webLabels(in: $0) }
-            // Text outside the web view (the sheet header) can also hold the
-            // app's own sign-in screen, so only host-name markers match there.
+            // The sheet header (outside the web view) only corroborates the
+            // host; success needs login-page content rendered in the web view.
             chrome = hosts.flatMap { chromeLabels(in: $0) }
             if let error = web.first(where: { label in
                 Self.errorMarkers.contains { label.localizedCaseInsensitiveContains($0) }
@@ -157,9 +163,13 @@ final class MobileAuthProviderUITests: XCTestCase {
             }
             if let marker = provider.markers.first(where: { marker in
                 web.contains { $0.localizedCaseInsensitiveContains(marker) }
-                    || (marker.contains(".") && chrome.contains { $0.localizedCaseInsensitiveContains(marker) })
             }) {
-                return PageResult(marker: marker, error: nil, labels: web + chrome)
+                let sawHost = (web + chrome).contains { $0.localizedCaseInsensitiveContains(provider.host) }
+                return PageResult(
+                    marker: sawHost ? "\(marker) on \(provider.host)" : "\(marker) (host not shown)",
+                    error: nil,
+                    labels: web + chrome
+                )
             }
             Thread.sleep(forTimeInterval: 2)
         }
