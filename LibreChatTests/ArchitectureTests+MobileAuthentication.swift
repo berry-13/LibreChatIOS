@@ -118,8 +118,8 @@ extension ArchitectureTests {
     func testMobileAuthorizationRequestUsesS256PKCEShape() throws {
         // RFC 7636 appendix B vector.
         XCTAssertEqual(
-            MobileAuthenticationCoordinator.codeChallenge(for: "dBjjvRzN1Ke0Hf0b6Bb6sT8gLY3QtRfbLmqH-SmpRp0"),
-            "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc"
+            MobileAuthenticationCoordinator.codeChallenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         )
         let verifier = try MobileAuthenticationCoordinator.randomURLSafeValue(byteCount: 32)
         XCTAssertEqual(verifier.count, 43)
@@ -131,7 +131,7 @@ extension ArchitectureTests {
             endpoint: XCTUnwrap(URL(string: "https://chat.example.com/api/auth/mobile/authorize")),
             provider: .openID,
             redirectURI: XCTUnwrap(URL(string: "librechat://auth/callback")),
-            codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc",
+            codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
             state: "state-value",
             profileID: "profile-id"
         )
@@ -142,7 +142,7 @@ extension ArchitectureTests {
                 "provider": "openID",
                 "redirect_uri": "librechat://auth/callback",
                 "response_type": "code",
-                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
                 "state": "state-value",
                 "profile": "profile-id"
