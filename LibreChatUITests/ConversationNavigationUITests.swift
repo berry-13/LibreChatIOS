@@ -241,8 +241,8 @@ final class ConversationNavigationUITests: XCTestCase {
 
         let category = app.buttons["category-selector"]
         category.tap()
-        app.buttons["Research"].tap()
-        XCTAssertEqual(category.value as? String, "Research")
+        app.buttons["research"].tap()
+        XCTAssertEqual(category.value as? String, "research")
 
         app.buttons["agent-create-model"].tap()
         let provider = app.buttons["target-provider-endpoint:openAI"]
@@ -389,7 +389,12 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(element("artifact-workspace", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Fixture artifact"].exists)
         XCTAssertTrue(element("artifact-workspace-provenance", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Native artifact workspace"].exists)
+        // The native Markdown renderer exposes the heading and body as one label.
+        let preview = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label ENDSWITH %@",
+            "Native artifact workspace", "This stays native and readable."
+        )).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
 
         app.navigationBars["Fixture artifact"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
@@ -475,15 +480,21 @@ final class ConversationNavigationUITests: XCTestCase {
         )
     }
 
+    private func openLastResponseMenu(in app: XCUIApplication) {
+        // Press the author caption. Pressing selectable Markdown opens the
+        // system text selection menu instead of the message actions.
+        let response = app.otherElements["message-fixture-message-80"]
+        let author = response.staticTexts["Assistant"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(author, timeout: 5))
+        author.press(forDuration: 1.2)
+    }
+
     func testSelectedAssistantOffersOneShotResponseRegenerationReview() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        let response = element("message-fixture-message-80", in: app)
-        XCTAssertTrue(response.waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.5)
-        response.press(forDuration: 1.2)
+        openLastResponseMenu(in: app)
 
         let regenerate = app.buttons["Regenerate response"]
         XCTAssertTrue(regenerate.waitForExistence(timeout: 6))
@@ -494,7 +505,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["A new response branch will be generated using the current chat target: fixture-model."].exists)
         XCTAssertTrue(app.buttons["response-regeneration-submit"].isEnabled)
         app.buttons["Cancel"].tap()
-        XCTAssertFalse(element("response-regeneration-sheet", in: app).exists)
+        XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForNonExistence(timeout: 3))
     }
 
     func testSavedMessageOffersOneShotConversationForkReview() throws {
@@ -502,10 +513,7 @@ final class ConversationNavigationUITests: XCTestCase {
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        let response = element("message-fixture-message-80", in: app)
-        XCTAssertTrue(response.waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.5)
-        response.press(forDuration: 1.2)
+        openLastResponseMenu(in: app)
 
         let fork = app.buttons["Branch in new chat"]
         XCTAssertTrue(fork.waitForExistence(timeout: 6))
@@ -516,6 +524,6 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Copies the selected path through this message"].exists)
         XCTAssertTrue(app.buttons["submit-conversation-fork"].isEnabled)
         app.buttons["Cancel"].tap()
-        XCTAssertFalse(element("conversation-fork-sheet", in: app).exists)
+        XCTAssertTrue(element("conversation-fork-sheet", in: app).waitForNonExistence(timeout: 3))
     }
 }

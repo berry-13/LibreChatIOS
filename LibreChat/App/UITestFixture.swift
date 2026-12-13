@@ -166,6 +166,10 @@ private enum UITestFixtureResponse {
             agentState.install(created)
             return Payload(statusCode: 201, data: json(created))
         }
+        if request.httpMethod == "GET", path == "/api/agents/agent_fixture_created/expanded",
+           let created = agentState.createdAgent {
+            return success(created)
+        }
         return switch path {
         case "/api/auth/refresh":
             success([
@@ -404,6 +408,10 @@ private enum UITestFixtureResponse {
     private final class UITestFixtureAgentState: @unchecked Sendable {
         private let lock = NSLock()
         private var created: [String: Any]?
+
+        var createdAgent: [String: Any]? {
+            lock.withLock { created }
+        }
 
         func install(_ agent: [String: Any]) {
             lock.withLock { created = agent }
