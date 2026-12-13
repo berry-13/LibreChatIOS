@@ -1,0 +1,190 @@
+import DesignKit
+import Foundation
+import LibreChatDomain
+import LibreChatProtocol
+import OSLog
+
+extension ChatModel {
+    func loadCache() async {
+        guard !conversation.isTemporaryConversation else { return }
+        do {
+            let cached = try await repository.cachedMessages(conversationID: conversation.id)
+            guard !cached.isEmpty else { return }
+            installMessages(cached)
+            isShowingCache = true
+            historyState = .cached
+            state = .loaded
+        } catch {
+            AppLog.persistence.error("Message cache read failed.")
+        }
+    }
+
+    func hydrateConversationRouting(
+        conversationID: ConversationID,
+        surfaceFailure: Bool
+    ) async -> Bool {
+        guard !conversationID.isLocalDraft,
+              conversation.id == conversationID else { return false }
+        routingState = .hydrating
+        do {
+            let authoritative = try await repository.conversation(id: conversationID)
+            try Task.checkCancellation()
+            guard conversation.id == conversationID,
+                  authoritative.id == conversationID,
+                  Self.hasUsableTarget(authoritative) else {
+                throw ConversationHydrationFailure.invalidAuthoritativeConversation
+            }
+            installAuthoritativeConversation(authoritative, expectedID: conversationID)
+            return true
+        } catch is CancellationError {
+            guard conversation.id == conversationID else { return false }
+            routingState = .unverified
+            return false
+        } catch {
+            guard conversation.id == conversationID else { return false }
+            if error.isUnauthorized {
+                await handleUnauthorizedHydrationFailure(error)
+                return false
+            }
+            routingState = .unavailable
+            if surfaceFailure {
+                errorMessage = "Conversation details are unavailable. Sending and attachments remain disabled."
+            }
+            return true
+        }
+    }
+
+    /// Replaces an unsent canvas with a fresh draft in place, model switch,
+    /// temporary toggle, preset application, without pushing a new page. The
+    /// existing conversation's identity is re-pointed the same way draft
+    /// promotion does, so navigation and the sidebar stay on this page.
+    func replaceUnsentDraft(with newConversation: LibreChatDomain.Conversation) {
+        guard conversation.id != newConversation.id, messages.isEmpty else { return }
+        let previousID = conversation.id
+        // The typed draft must follow the identity: the manifest moves with
+        // the canvas, so text left under the old key becomes unreachable.
+        let carriedDraft = draft
+        if !carriedDraft.isEmpty {
+            let repository = self.repository
+            Task {
+                await repository.saveDraft(carriedDraft, conversationID: newConversation.id)
+                await repository.saveDraft("", conversationID: previousID)
+            }
+        }
+        draftTask?.cancel()
+        conversation = newConversation
+        // A canvas draft has no server identity to verify: its reviewed target
+        // from the target catalog is authoritative from birth, exactly like a
+        // freshly mounted draft. Only a server-backed replacement still owes
+        // its routing and history hydration. Marking a draft unverified here
+        // wedged the model, nothing re-hydrates a local-draft identity.
+        if newConversation.id.isLocalDraft {
+            routingState = .authoritative
+            historyState = .authoritative
+        } else {
+            routingState = .unverified
+            historyState = .notCurrent
+        }
+        onConversationIdentityChanged(previousID, newConversation)
+    }
+
+    @discardableResult
+    func promoteLocalConversation(to conversationID: ConversationID) -> Bool {
+        guard conversationID != conversation.id else { return true }
+        guard conversation.id.isLocalDraft, !conversationID.isLocalDraft else { return false }
+        let previousID = conversation.id
+        let localConversation = conversation
+        // The local draft's routing was client-inferred. Every promotion is
+        // immediately followed by an authoritative routing/history fetch, so
+        // the inferred target must not leak into the promoted identity.
+        conversation = LibreChatDomain.Conversation(
+            id: conversationID,
+            title: localConversation.title,
+            model: localConversation.model,
+            updatedAt: Date(),
+            target: nil,
+            projectID: localConversation.projectID,
+            isTemporary: localConversation.isTemporary,
+            expiresAt: localConversation.expiresAt
+        )
+        routingState = .unverified
+        historyState = .notCurrent
+        onConversationIdentityChanged(previousID, conversation)
+        return true
+    }
+
+    func installAuthoritativeConversation(
+        _ authoritative: LibreChatDomain.Conversation,
+        expectedID: ConversationID
+    ) {
+        guard conversation.id == expectedID,
+              authoritative.id == expectedID,
+              Self.hasUsableTarget(authoritative) else { return }
+        if conversation.target != authoritative.target {
+            skillCatalog = nil
+            if !selectedSkillNames.isEmpty {
+                skillCatalogError = SkillInvocationError.targetChanged.localizedDescription
+            }
+        }
+        conversation = authoritative
+        routingState = .authoritative
+        // Search/list results may contain only a partial wire projection. A
+        // same-ID callback installs the server-owned title, model, project and
+        // target into the navigation/list owner without pretending promotion.
+        onConversationIdentityChanged(expectedID, authoritative)
+    }
+
+    func handleUnauthorizedHydrationFailure(_ error: Error) async {
+        routingState = .unavailable
+        historyState = .unavailable
+        installMessages([])
+        isShowingCache = false
+        state = .failed(error.userFacingMessage)
+        errorMessage = error.userFacingMessage
+        await onUnauthorized()
+    }
+
+    static func hasUsableTarget(_ conversation: LibreChatDomain.Conversation) -> Bool {
+        guard let target = conversation.target else { return false }
+        guard GenerationEndpointPolicy.route(for: target).supportsResumableV2 else { return false }
+        if target.endpoint == "agents" {
+            return target.agentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        }
+        return true
+    }
+
+    var targetUnavailableReason: String? {
+        guard let target = conversation.target else {
+            return conversation.id.isLocalDraft
+                ? "Choose a chat target before sending or adding attachments."
+                : "This conversation has no server-owned chat target. Start a new chat and choose one."
+        }
+        switch GenerationEndpointPolicy.route(for: target) {
+        case .resumableV2:
+            if target.endpoint == "agents",
+               target.agentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                return "This agent conversation is missing its server-owned agent identity. Start a new chat and choose the agent again."
+            }
+            return nil
+        case .unsupported(.assistantsProtocol):
+            return "This conversation uses LibreChat Assistants, which is read-only in the native app for now. Start a new chat with a supported model or agent."
+        case .unsupported:
+            return "This conversation’s endpoint cannot be routed safely by the native app. Start a new chat and choose a supported target."
+        }
+    }
+
+    static func isLocalMessageID(_ messageID: MessageID) -> Bool {
+        messageID.rawValue.hasPrefix("local-user-")
+            || messageID.rawValue.hasPrefix("local-assistant-")
+    }
+
+    static func isUnsavedMessageID(_ messageID: MessageID) -> Bool {
+        let value = messageID.rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value == "new" || value.hasPrefix("local-")
+    }
+
+    static func containsRawCitationMarker(in text: String) -> Bool {
+        if text.lowercased().contains("\\ue20") { return true }
+        return text.unicodeScalars.contains { (0xE200...0xE204).contains($0.value) }
+    }
+}

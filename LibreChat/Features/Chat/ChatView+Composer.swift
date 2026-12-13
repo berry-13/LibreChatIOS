@@ -1,0 +1,387 @@
+import DesignKit
+import LibreChatDomain
+import SwiftUI
+import UIKit
+
+extension ChatView {
+    // MARK: - Composer
+
+    /// The segmented composer surface: attachment and Skills chips ride in
+    /// their own glass segments above the input row; the "+" opens the
+    /// bottom-left anchored attachment card instead of an inline menu.
+    var composer: some View {
+        VStack(spacing: 8) {
+            ReadAloudBar(
+                model: readAloudModel,
+                onChooseVoice: {
+                    readAloudVoicePresentation = ReadAloudVoicePickerPresentation()
+                }
+            )
+
+            if let disabledReason = model.generationDisabledReason {
+                Label(disabledReason, systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("generation-compatibility-warning")
+            }
+
+            if let uploadStatusMessage = model.uploadStatusMessage {
+                Label(uploadStatusMessage, systemImage: "paperclip")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("attachment-status")
+            }
+
+            if let errorMessage = model.errorMessage {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(errorMessage).frame(maxWidth: .infinity, alignment: .leading)
+                    if model.generationSnapshot?.state.isTerminal == false, !model.isStreaming {
+                        Button("Resume") { model.retryRecovery() }
+                    }
+                    Button { model.errorMessage = nil } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Dismiss error")
+                }
+                .font(.caption)
+                .foregroundStyle(.red)
+                .padding(.horizontal, 6)
+            }
+
+            if let snapshot = model.generationSnapshot {
+                PendingSteerStrip(
+                    steers: snapshot.pendingSteers,
+                    isBusy: model.isSteeringMutationInProgress,
+                    cancel: { model.cancelPendingSteer($0) },
+                    arm: { model.armPendingSteer($0) }
+                )
+            }
+
+            RecoverableSteerStrip(
+                batches: model.recoverableSteerBatches,
+                isBusy: model.isFollowUpMutationInProgress,
+                canQueue: { model.canQueueRecoverableSteer($0, from: $1) },
+                queue: { model.queueRecoverableSteer($0, from: $1) },
+                discard: { model.discardRecoverableSteer($0, from: $1) }
+            )
+
+            // The queued message hugs the composer: the strip is the last
+            // chrome above the pill so a waiting message reads as part of
+            // the send surface, with its X cancel sitting in the send slot.
+            FollowUpQueueStrip(
+                items: model.activeFollowUpItems,
+                isBusy: model.isFollowUpMutationInProgress,
+                canRetry: { model.canRetryQueuedFollowUp($0) },
+                retry: { model.retryQueuedFollowUp($0) },
+                remove: { model.removeQueuedFollowUp($0) }
+            )
+
+            VStack(spacing: 8) {
+                if !model.uploads.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(model.uploads) { upload in
+                                UploadChip(
+                                    upload: upload,
+                                    cancel: { model.cancelUpload(upload) },
+                                    retry: { model.retryUpload(upload) },
+                                    reconcile: { model.reconcileUpload(upload) }
+                                )
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityLabel("Attachments")
+                }
+
+                if !model.selectedSkillNames.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(model.selectedSkillNames, id: \.self) { name in
+                                Button {
+                                    model.removeSelectedSkill(named: name)
+                                } label: {
+                                    Label(name, systemImage: "xmark")
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 10)
+                                        .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Remove \(name) Skill")
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityLabel("Selected Skills")
+                    .accessibilityIdentifier("selected-skills")
+                }
+
+                // ChatGPT-native two-row composer: the draft sits on its own
+                // row, and the control row (plus, dictation, send/stop) runs
+                // underneath inside the same rounded field.
+                VStack(alignment: .leading, spacing: 0) {
+                    let skillsAvailable = canUseSkills() || !model.selectedSkillNames.isEmpty
+                    let promptsAvailable = canUsePrompts()
+
+                    TextField("Message", text: $model.draft, axis: .vertical)
+                        .lineLimit(1...8)
+                        .textFieldStyle(.plain)
+                        .focused($isComposerFocused)
+                        .onChange(of: model.draft) { model.draftChanged() }
+                        .disabled(!model.canEditDraft)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+                        .accessibilityIdentifier("composer-draft")
+
+                    HStack(alignment: .center, spacing: 2) {
+                        Button {
+                            // A short spring reads as a subtle, responsive pop
+                            // on open and settles quickly on close. Opening
+                            // the attachment menu closes the model/preset
+                            // dropdowns, the two surfaces never stay open
+                            // together.
+                            if !isShowingAttachmentMenu {
+                                withAnimation(.easeIn(duration: 0.14)) {
+                                    isShowingTargetDropdown = false
+                                    isShowingPresetDropdown = false
+                                    targetDropdownProvider = nil
+                                }
+                            }
+                            withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+                                isShowingAttachmentMenu.toggle()
+                            }
+                            isShowingSendActionsMenu = false
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 23, weight: .regular))
+                                .foregroundStyle(.primary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .disabled(
+                            !(model.canStageAttachments
+                                || (skillsAvailable && model.canPresentSkills)
+                                || (promptsAvailable && model.canEditDraft))
+                        )
+                        .accessibilityLabel("Add to your message")
+                        .accessibilityHint(
+                            "Attach a photo or file, choose Skills, or open the prompt library."
+                        )
+                        .accessibilityIdentifier("attachment-menu")
+
+                        Spacer()
+
+                        if canUseVoiceDictation() {
+                            composerDictationButton
+                        }
+
+                        ZStack {
+                            switch composerTrailingState {
+                            case .stop:
+                                composerStopButton
+                            case .send:
+                                composerSendButton
+                            case .cancelQueued:
+                                composerCancelQueuedButton
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .animation(
+                            reduceMotion ? nil : .smooth(duration: 0.18),
+                            value: composerTrailingState
+                        )
+                        .simultaneousGesture(
+                            LongPressGesture(minimumDuration: 0.35)
+                                .onEnded { _ in showSendActionsMenu() }
+                        )
+                    }
+                    .padding(.leading, 8)
+                    .padding(.trailing, 6)
+                    .padding(.bottom, 6)
+                }
+                .composerChrome(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            }
+        }
+        // Queue churn (a message queued, drained, or cancelled) animates as
+        // one motion so the composer never jumps; the send-slot symbol swap
+        // is animated by the control's own scoped animation.
+        .animation(
+            reduceMotion ? nil : .snappy(duration: 0.22),
+            value: model.activeFollowUpItems.map(\.id)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+
+    // MARK: - Composer trailing state
+
+    /// The right-hand filled circle is always present at a fixed 44pt slot:
+    /// solid gray while a send isn't possible yet (empty draft, routing not
+    /// ready), pure black/white when ready, stop while generating, and an X
+    /// while a message waits in the follow-up queue, so normal, queued, and
+    /// generating states swap symbols in place without resizing the control
+    /// row.
+    private enum ComposerTrailingState: Equatable {
+        case stop
+        case send
+        case cancelQueued
+    }
+
+    private var composerTrailingState: ComposerTrailingState {
+        if model.isStreaming || model.isStopping { return .stop }
+        if nextQueuedFollowUpItem != nil { return .cancelQueued }
+        return .send
+    }
+
+    /// The front of the queue: the queued message the X control cancels.
+    private var nextQueuedFollowUpItem: FollowUpQueueItem? {
+        model.activeFollowUpItems.first { item in
+            if case .queued = item.state { return true }
+            return false
+        }
+    }
+
+    private var composerSendButton: some View {
+        let canSubmit = model.canSend && !model.isSteeringMutationInProgress
+        // Enabled is pure black/white (never a tinted or translucent fill);
+        // the not-ready state is a solid gray circle that stays clearly
+        // visible in both appearances.
+        let sendFill = colorScheme == .dark ? Color.white : Color.black
+        let sendGlyph = colorScheme == .dark ? Color.black : Color.white
+        return Button {
+            if isHoldingForSendActions {
+                isHoldingForSendActions = false
+                return
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            model.send()
+        } label: {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(canSubmit ? sendGlyph : Color(uiColor: .systemBackground))
+                .frame(width: 38, height: 38)
+                .background(
+                    canSubmit ? sendFill : Color.secondary,
+                    in: Circle()
+                )
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
+        .disabled(!canSubmit)
+        .accessibilityLabel("Send message")
+        .accessibilityHint(model.generationDisabledReason ?? "Send the message and its attachments.")
+        .accessibilityIdentifier("composer-send")
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .center).combined(with: .opacity))
+    }
+
+    private var composerStopButton: some View {
+        Button {
+            if isHoldingForSendActions {
+                isHoldingForSendActions = false
+                return
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            model.stop()
+        } label: {
+            Image(systemName: model.isStopping ? "hourglass" : "stop.fill")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                .frame(width: 38, height: 38)
+                .background(colorScheme == .dark ? Color.white : Color.black, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
+        .disabled(model.isStopping || model.isSteeringMutationInProgress)
+        .accessibilityLabel(model.isStopping ? "Stopping response" : "Stop response")
+        .accessibilityHint("Stop the current response.")
+        .accessibilityIdentifier("composer-send")
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .center).combined(with: .opacity))
+    }
+
+    /// Cancels the queued message from the send slot, like ChatGPT's X while
+    /// a next message waits. Same filled-circle visual language as stop.
+    private var composerCancelQueuedButton: some View {
+        Button {
+            guard let item = nextQueuedFollowUpItem else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            model.removeQueuedFollowUp(item)
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                .frame(width: 38, height: 38)
+                .background(colorScheme == .dark ? Color.white : Color.black, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
+        .disabled(model.isFollowUpMutationInProgress)
+        .accessibilityLabel("Cancel next queued message")
+        .accessibilityHint("Removes the message waiting at the front of the queue.")
+        .accessibilityIdentifier("composer-cancel-queued")
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .center).combined(with: .opacity))
+    }
+
+    private var composerDictationButton: some View {
+        Button {
+            Task {
+                await readAloudModel.stop()
+                dictationPresentation = VoiceDictationPresentation()
+            }
+        } label: {
+            Image(systemName: "mic")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canEditDraft)
+        .accessibilityLabel("Dictate message")
+        .accessibilityHint("Records temporary audio for this LibreChat server to transcribe into an editable draft.")
+        .accessibilityIdentifier("voice-dictation-button")
+    }
+
+    // MARK: - Camera
+
+    func requestCameraCapture() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            cameraAccessIssue = CameraCaptureAccessIssue(kind: .unavailable)
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            cameraPresentation = CameraCapturePresentation()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    if granted {
+                        cameraPresentation = CameraCapturePresentation()
+                    } else {
+                        cameraAccessIssue = CameraCaptureAccessIssue(kind: .denied)
+                    }
+                }
+            }
+        case .denied:
+            cameraAccessIssue = CameraCaptureAccessIssue(kind: .denied)
+        case .restricted:
+            cameraAccessIssue = CameraCaptureAccessIssue(kind: .restricted)
+        @unknown default:
+            cameraAccessIssue = CameraCaptureAccessIssue(kind: .restricted)
+        }
+    }
+
+    func openApplicationSettings() {
+        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(settingsURL)
+    }
+}

@@ -1,0 +1,115 @@
+import Foundation
+import LibreChatDomain
+import LibreChatProtocol
+import OSLog
+
+extension AppModel {
+    func sceneBecameActive() {
+        activeSceneCount += 1
+        guard activeSceneCount == 1 else { return }
+        lifecycleGeneration &+= 1
+        let generation = lifecycleGeneration
+        Task { await applicationBecameActive(lifecycleGeneration: generation) }
+    }
+
+    func sceneResignedActive() {
+        activeSceneCount = max(0, activeSceneCount - 1)
+        // Snapshot masking for a resigning scene is scene-local (driven by
+        // that scene's own scenePhase in AppRootView), so a still-active
+        // sibling window keeps working; the global lock below engages only
+        // when the LAST active scene resigns.
+        guard activeSceneCount == 0 else { return }
+        lifecycleGeneration &+= 1
+        let generation = lifecycleGeneration
+        Task { await applicationBecameInactive(lifecycleGeneration: generation) }
+    }
+
+    func applicationBecameInactive(lifecycleGeneration generation: Int? = nil) async {
+        // A stale inactive callback (superseded by a newer transition) must
+        // not flip the app inactive or cancel the foreground recovery.
+        guard generation == nil || generation == lifecycleGeneration else { return }
+        isApplicationActive = false
+        // The lock engages synchronously, before the first suspension point:
+        // iOS can capture the app-switcher snapshot as soon as the scene
+        // resigns active, and stream teardown below can await persistence
+        // work with conversations still on screen.
+        if appLock.isEnabled, phase == .signedIn { isAppLocked = true }
+        AppLog.generation.info("Application became inactive; checkpointing and detaching generation streams.")
+        cancelGenerationRecovery()
+        generationRecoverySignal = nil
+        // The validating closure is checked at the repository's
+        // post-checkpoint cancellation boundary, after the await that could
+        // have been superseded by a foreground recovery.
+        await activeRuntime?.repository.detachActiveStreams(
+            validating: { [weak self] in self?.lifecycleGeneration == generation }
+        )
+        if let generation, generation != lifecycleGeneration { return }
+        // Checkpointing can have (re)created SQLite sidecars; re-apply their
+        // backup exclusion while inactive/background, the state in which
+        // iCloud backups actually run.
+        AppDependencies.excludePrivateDataFromBackups(
+            storeURL: AppDependencies.defaultCacheStoreURL
+        )
+    }
+
+    func applicationBecameActive(lifecycleGeneration generation: Int? = nil) async {
+        // A stale active callback (superseded by a later resignation) must
+        // not mark the app active or restart work.
+        guard generation == nil || generation == lifecycleGeneration else { return }
+        isApplicationActive = true
+        // A session restored as authenticatedOffline can reconnect while the
+        // app is closed: revalidate its bearer on the next foreground.
+        if case .authenticatedOffline = authenticationState {
+            Task { await retryOfflineSession() }
+            return
+        }
+        // SQLite can recreate -wal/-shm sidecars after the one-shot
+        // exclusion; re-apply it on every activation so replacements never
+        // stay backup-eligible.
+        AppDependencies.excludePrivateDataFromBackups(storeURL: AppDependencies.defaultCacheStoreURL)
+        guard phase == .signedIn, !isOffline,
+              let activatingRuntime = activeRuntime,
+              let activatingProfileID = selectedServer?.id,
+              let activatingAccountID = selectedServer?.accountIdentifier else { return }
+        let selectionEpoch = profileSelectionEpoch
+        await uploadManager?.applicationBecameActive()
+        // A profile/account switch across this suspension owns the fresh
+        // recovery; the stale activation must not restart work for it.
+        guard selectionEpoch == profileSelectionEpoch,
+              selectedServer?.id == activatingProfileID,
+              selectedServer?.accountIdentifier == activatingAccountID else { return }
+        AppLog.generation.info("Application became active; starting generation reconciliation.")
+        startGenerationRecovery(
+            repository: activatingRuntime.repository,
+            profileID: activatingProfileID,
+            accountID: activatingAccountID,
+            publishToVisibleChat: true
+        )
+    }
+
+    func setAppLockEnabled(_ enabled: Bool) async {
+        // Enabling without a usable device-authentication policy would brick
+        // the app behind an unlock that can never succeed.
+        if enabled {
+            do {
+                if try await appLock.canUnlock() == false {
+                    notice = "Set up a passcode or biometrics before enabling the app lock."
+                    return
+                }
+            } catch {
+                notice = "Set up a passcode or biometrics before enabling the app lock."
+                return
+            }
+        }
+        appLock.isEnabled = enabled
+        if !enabled { isAppLocked = false }
+    }
+
+    func unlockApp() async {
+        do {
+            if try await appLock.unlock() { isAppLocked = false }
+        } catch {
+            notice = "Device authentication was not completed."
+        }
+    }
+}

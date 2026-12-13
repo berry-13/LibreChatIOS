@@ -1,0 +1,123 @@
+import DesignKit
+import Foundation
+import LibreChatDomain
+import LibreChatProtocol
+
+/// The narrow capability surface needed by the chat presentation model.
+///
+/// Keeping this protocol at the feature boundary lets generation, history,
+/// drafts, and pending interactions be exercised without constructing the
+/// concrete LibreChat transport/cache actor.
+protocol ChatFeatureRepository: ChatRepository, ConversationRepository, ConversationForkRepository, GenerationSteeringRepository, MessageEditingRepository, MessageFeedbackRepository, ArtifactRepository, GeneratedFileRepository, ChatFollowUpRepository, SpeechTranscriptionRepository, SpeechSynthesisRepository, SkillRepository {
+    func respond(
+        to interaction: PendingInteraction,
+        handle: GenerationHandle,
+        toolResolutions: [ToolApprovalResolution]?,
+        answer: String?,
+        batchAnswers: [String: String]?
+    ) async throws -> GenerationSnapshot
+    func recoverableGenerations() async throws -> [GenerationSnapshot]
+    func draft(conversationID: ConversationID) async -> String
+    func saveDraft(_ text: String, conversationID: ConversationID) async
+}
+
+/// Feature doubles that do not exercise steering remain intentionally
+/// source-compatible. Production uses LibreChatRepository's exact v2
+/// implementation; an unimplemented feature boundary fails closed.
+extension ChatFeatureRepository {
+    func skillInvocationCatalog(
+        for target: ConversationTarget
+    ) async throws -> SkillInvocationCatalog {
+        throw SkillInvocationError.unavailable
+    }
+
+    func speechCapabilities() async throws -> SpeechCapabilities {
+        SpeechCapabilities(supportsSpeechToText: false, supportsTextToSpeech: false)
+    }
+
+    func transcribe(_ request: SpeechTranscriptionRequest) async throws -> SpeechTranscription {
+        throw LibreChatProtocolError.unsupported("Speech-to-text is unavailable.")
+    }
+
+    func updateMessageFeedback(
+        _ request: MessageFeedbackRequest
+    ) async throws -> MessageFeedbackResult {
+        throw MessageFeedbackError.unavailable
+    }
+
+    func fork(_ request: ConversationForkRequest) async throws -> ConversationForkResult {
+        throw ConversationForkValidationError.invalidResponse
+    }
+
+    func submitSteer(
+        _ request: GenerationSteerRequest
+    ) async throws -> GenerationSteerSubmissionOutcome {
+        throw GenerationSteeringError.protocolMismatch
+    }
+
+    func cancelSteer(
+        _ request: GenerationSteerControlRequest
+    ) async throws -> GenerationSteerCancelOutcome {
+        throw GenerationSteeringError.protocolMismatch
+    }
+
+    func armSteer(
+        _ request: GenerationSteerControlRequest
+    ) async throws -> GenerationSteerArmOutcome {
+        throw GenerationSteeringError.protocolMismatch
+    }
+
+    func followUpQueue(conversationID: ConversationID) async throws -> FollowUpQueueSnapshot {
+        throw FollowUpQueueError.invalidTransition
+    }
+
+    func enqueueFollowUp(_ item: FollowUpQueueItem) async throws -> FollowUpQueueSnapshot {
+        throw FollowUpQueueError.invalidTransition
+    }
+
+    func editQueuedFollowUp(
+        itemID: FollowUpQueueItemID,
+        conversationID: ConversationID,
+        text: String
+    ) async throws -> FollowUpQueueSnapshot {
+        throw FollowUpQueueError.invalidTransition
+    }
+
+    func removeQueuedFollowUp(
+        itemID: FollowUpQueueItemID,
+        conversationID: ConversationID
+    ) async throws -> FollowUpQueueSnapshot {
+        throw FollowUpQueueError.invalidTransition
+    }
+
+    func drainFollowUp(after signal: FollowUpGenerationSignal) async throws -> FollowUpDrainResult {
+        throw FollowUpQueueError.invalidTransition
+    }
+
+    func followUpAdmissionProof(
+        for attempt: FollowUpAdmissionAttempt
+    ) async throws -> FollowUpAdmissionProof? {
+        nil
+    }
+
+    func recoverableSteerBatches(
+        conversationID: ConversationID
+    ) async throws -> [RecoverableSteerBatch] {
+        []
+    }
+
+    func acknowledgeRecoverableSteers(
+        handle: GenerationHandle,
+        identities: Set<RecoverableSteerIdentity>
+    ) async throws -> RecoverableSteerBatch? {
+        nil
+    }
+
+    func discardRecoverableSteer(
+        _ request: RecoverableSteerDiscardRequest
+    ) async throws -> RecoverableSteerDiscardOutcome {
+        throw RecoverableSteerDiscardError.sourceNotRecoverable
+    }
+}
+
+extension LibreChatRepository: ChatFeatureRepository {}

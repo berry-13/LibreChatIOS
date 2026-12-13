@@ -1,0 +1,400 @@
+import DesignKit
+import Foundation
+import LibreChatDomain
+import LibreChatProtocol
+import OSLog
+
+extension ChatModel {
+    var activeFollowUpItems: [FollowUpQueueItem] {
+        (followUpQueue?.items ?? []).filter { item in
+            if case .delivered = item.state { return false }
+            if case .deliveredWithoutEpoch = item.state { return false }
+            return true
+        }
+    }
+
+    var isFollowUpMutationInProgress: Bool { followUpOperation != nil }
+
+    func canRetryQueuedFollowUp(_ item: FollowUpQueueItem) -> Bool {
+        guard case .queued = item.state,
+              followUpOperation == nil,
+              canGenerateRemotely(),
+              routingState == .authoritative,
+              historyState == .authoritative,
+              item.namespace.profileID == profileID,
+              item.namespace.accountID == accountID,
+              item.namespace.conversationID == conversation.id,
+              let signal = generationSnapshot.flatMap(followUpSignal(from:)),
+              case let .completed(handle, _) = signal,
+              handle == item.sourceAnchor.handle,
+              generationSnapshot?.response?.parentMessageID == item.sourceAnchor.sourceUserMessageID
+        else { return false }
+        return true
+    }
+
+    var canQueueFollowUp: Bool {
+        guard canGenerateRemotely(),
+              isStreaming,
+              selectedSkillNames.isEmpty,
+              !conversation.isTemporaryConversation,
+              followUpOperation == nil,
+              !conversation.id.isLocalDraft,
+              routingState == .authoritative,
+              historyState != .unavailable,
+              let target = conversation.target,
+              (try? FollowUpTargetFingerprint(target: target)) != nil,
+              followUpAttachmentCandidates != nil,
+              activeFollowUpSource != nil else { return false }
+        let normalized = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !normalized.isEmpty && normalized.utf16.count <= 16_000
+    }
+
+    var followUpQueueDisabledReason: String? {
+        guard isStreaming else { return nil }
+        guard selectedSkillNames.isEmpty else {
+            return "Skills stay with the live composer. Send this selection after the current response finishes."
+        }
+        guard !conversation.isTemporaryConversation else {
+            return "Temporary Chat keeps the next message in the live composer instead of the durable queue."
+        }
+        guard canGenerateRemotely() else {
+            return compatibilityWarning() ?? "Queueing is unavailable while offline."
+        }
+        guard followUpAttachmentCandidates != nil else {
+            return uploadStatusMessage
+                ?? "Every queued attachment must be complete and match the current chat target."
+        }
+        guard activeFollowUpSource != nil else {
+            return "Queueing becomes available after LibreChat confirms this response’s message coordinates."
+        }
+        let normalized = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return "Write the next message before queueing it." }
+        guard normalized.utf16.count <= 16_000 else {
+            return "Shorten this queued message to 16,000 characters or fewer."
+        }
+        return followUpOperation == nil ? nil : "Finishing the current queue action."
+    }
+
+    func queueDraftFollowUp() {
+        guard canQueueFollowUp,
+              let source = activeFollowUpSource,
+              let target = conversation.target,
+              let queuedAttachments = followUpAttachmentCandidates else {
+            errorMessage = followUpQueueDisabledReason
+            return
+        }
+        let normalizedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let operation = FollowUpOperationKey(
+            id: UUID(),
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversation.id,
+            kind: .enqueueDraft(source: source.handle)
+        )
+        followUpOperation = operation
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if followUpOperation == operation { followUpOperation = nil }
+            }
+            do {
+                let current = try await repository.followUpQueue(
+                    conversationID: operation.conversationID
+                )
+                try Task.checkCancellation()
+                guard isCurrentFollowUpOperation(operation),
+                      activeGeneration == source.handle else {
+                    throw FollowUpQueueError.contextMismatch
+                }
+                let nextOrder = try Self.nextFollowUpOrder(after: current)
+                let namespace = try FollowUpQueueNamespace(
+                    profileID: profileID,
+                    accountID: accountID,
+                    conversationID: conversation.id
+                )
+                let item = try FollowUpQueueItem(
+                    id: FollowUpQueueItemID(),
+                    namespace: namespace,
+                    order: nextOrder,
+                    text: normalizedText,
+                    attachments: queuedAttachments,
+                    target: FollowUpTargetFingerprint(target: target),
+                    sourceAnchor: FollowUpSourceAnchor(
+                        handle: source.handle,
+                        sourceUserMessageID: source.userMessageID
+                    )
+                )
+                let updated = try await repository.enqueueFollowUp(item)
+                try Task.checkCancellation()
+                guard isCurrentFollowUpOperation(operation) else { return }
+                followUpQueue = updated
+                if !queuedAttachments.isEmpty {
+                    do {
+                        try await uploadManager?.markQueued(
+                            ids: queuedAttachments.map(\.uploadID),
+                            conversationID: conversation.id
+                        )
+                    } catch {
+                        // The queue journal is authoritative and the upload's
+                        // completed state still renews its server hold. Never
+                        // report the already-persisted item as not queued.
+                        AppLog.uploads.error(
+                            "Queued attachment ownership will be reconciled from the durable journal."
+                        )
+                    }
+                    removeQueueOwnedUploadsFromComposer()
+                }
+                draftTask?.cancel()
+                draftTask = nil
+                draft = ""
+                await repository.saveDraft("", conversationID: conversation.id)
+                errorMessage = nil
+
+                if let terminal = generationSnapshot.flatMap({ followUpSignal(from: $0) }),
+                   terminal.handle == source.handle {
+                    await continueWithFollowUpQueue(
+                        after: terminal,
+                        operationID: activeOperationID
+                    )
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard isCurrentFollowUpOperation(operation) else { return }
+                errorMessage = "This message was not queued. \(error.userFacingMessage)"
+                if error.isUnauthorized { await onUnauthorized() }
+            }
+        }
+    }
+
+    func removeQueuedFollowUp(_ item: FollowUpQueueItem) {
+        let canRemove: Bool
+        switch item.state {
+        case .queued, .blocked:
+            canRemove = true
+        case .reserved, .admitted, .deliveryUncertain, .committed,
+             .deliveredWithoutEpoch, .delivered:
+            canRemove = false
+        }
+        guard canRemove,
+              followUpOperation == nil,
+              item.namespace.profileID == profileID,
+              item.namespace.accountID == accountID,
+              item.namespace.conversationID == conversation.id else { return }
+        let operation = FollowUpOperationKey(
+            id: UUID(),
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversation.id,
+            kind: .remove(item.id)
+        )
+        followUpOperation = operation
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if followUpOperation == operation { followUpOperation = nil }
+            }
+            do {
+                let updated = try await repository.removeQueuedFollowUp(
+                    itemID: item.id,
+                    conversationID: operation.conversationID
+                )
+                guard isCurrentFollowUpOperation(operation) else { return }
+                followUpQueue = updated
+                let remainingUploadIDs = Set(updated.items.flatMap { $0.attachments.map(\.uploadID) })
+                let releasedUploadIDs = item.attachments.map(\.uploadID).filter {
+                    !remainingUploadIDs.contains($0)
+                }
+                if !releasedUploadIDs.isEmpty {
+                    try await uploadManager?.markUnqueued(
+                        ids: releasedUploadIDs,
+                        conversationID: conversation.id
+                    )
+                }
+                errorMessage = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard isCurrentFollowUpOperation(operation) else { return }
+                errorMessage = "The queued message could not be removed. \(error.userFacingMessage)"
+                if error.isUnauthorized { await onUnauthorized() }
+            }
+        }
+    }
+
+    func retryQueuedFollowUp(_ item: FollowUpQueueItem) {
+        guard canRetryQueuedFollowUp(item),
+              let signal = generationSnapshot.flatMap(followUpSignal(from:)) else { return }
+        let operation = FollowUpOperationKey(
+            id: UUID(),
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversation.id,
+            kind: .retry(item.id, source: signal.handle)
+        )
+        followUpOperation = operation
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if followUpOperation == operation { followUpOperation = nil }
+            }
+            _ = await continueWithFollowUpQueue(after: signal, operationID: nil)
+        }
+    }
+
+    func refreshFollowUpState() async {
+        guard !conversation.id.isLocalDraft,
+              !conversation.isTemporaryConversation else {
+            followUpQueue = nil
+            recoverableSteerBatches = []
+            return
+        }
+        do {
+            let queue = try await repository.followUpQueue(conversationID: conversation.id)
+            let recoveries = try await repository.recoverableSteerBatches(
+                conversationID: conversation.id
+            )
+            guard queue.namespace.profileID == profileID,
+                  queue.namespace.accountID == accountID,
+                  queue.namespace.conversationID == conversation.id else { return }
+            followUpQueue = queue
+            await reconcileQueuedUploadOwnership(queue)
+            recoverableSteerBatches = recoveries
+                .filter { owns($0.handle) && !$0.steers.isEmpty }
+                .sorted { $0.checkpointedAt > $1.checkpointedAt }
+        } catch {
+            // A corrupt journal or unavailable cache is never represented as
+            // an empty queue. Keep the last truthful presentation snapshot.
+            AppLog.persistence.error("Chat follow-up ownership refresh failed closed.")
+            if error.isUnauthorized { await onUnauthorized() }
+        }
+    }
+
+    static func nextFollowUpOrder(
+        after snapshot: FollowUpQueueSnapshot
+    ) throws -> FollowUpQueueOrder {
+        guard let maximum = snapshot.items.map(\.order.rawValue).max() else {
+            return FollowUpQueueOrder(rawValue: 1)
+        }
+        guard maximum < UInt64.max else { throw FollowUpQueueError.invalidReorder }
+        return FollowUpQueueOrder(rawValue: maximum + 1)
+    }
+
+    func isCurrentFollowUpOperation(_ operation: FollowUpOperationKey) -> Bool {
+        followUpOperation == operation
+            && profileID == operation.profileID
+            && accountID == operation.accountID
+            && conversation.id == operation.conversationID
+    }
+
+    func followUpSignal(
+        from snapshot: GenerationSnapshot
+    ) -> FollowUpGenerationSignal? {
+        guard owns(snapshot.handle), snapshot.state.isTerminal else { return nil }
+        return switch snapshot.state {
+        case .completed:
+            if let responseID = snapshot.response?.id,
+               !Self.isUnsavedMessageID(responseID) {
+                .completed(handle: snapshot.handle, responseMessageID: responseID)
+            } else {
+                nil
+            }
+        case .aborted:
+            .aborted(handle: snapshot.handle)
+        case .failed:
+            .failed(handle: snapshot.handle)
+        case .superseded:
+            .superseded(handle: snapshot.handle)
+        default:
+            nil
+        }
+    }
+
+    func recoverableCompletionSignal(
+        for handle: GenerationHandle
+    ) -> FollowUpGenerationSignal? {
+        guard let snapshot = generationSnapshot,
+              snapshot.handle == handle,
+              case .completed = snapshot.state,
+              let responseID = snapshot.response?.id,
+              let sourceUserID = snapshot.response?.parentMessageID,
+              !Self.isUnsavedMessageID(responseID),
+              !Self.isUnsavedMessageID(sourceUserID) else { return nil }
+        return .completed(handle: handle, responseMessageID: responseID)
+    }
+
+    /// Drives a persisted queue transition and, when one item is admitted,
+    /// hands its exact handle to a fresh snapshot consumer without blocking
+    /// the queue mutation UI for the duration of the generation.
+    @discardableResult
+    func continueWithFollowUpQueue(
+        after signal: FollowUpGenerationSignal,
+        operationID: UUID?
+    ) async -> Bool {
+        do {
+            let result = try await repository.drainFollowUp(after: signal)
+            await refreshFollowUpState()
+            switch result {
+            case let .admitted(itemID, handle):
+                guard owns(handle) else { return false }
+                if let operationID, activeOperationID != operationID { return false }
+                let nextOperationID = operationID ?? UUID()
+                activeOperationID = nextOperationID
+                activeGeneration = handle
+                generationSnapshot = GenerationSnapshot(handle: handle, state: .starting)
+                isStreaming = true
+                isStopping = false
+                stopRequested = false
+                errorMessage = nil
+                installAdmittedFollowUpUser(itemID: itemID, handle: handle)
+                sendTask = Task { [weak self] in
+                    guard let self else { return }
+                    await consumeSnapshots(handle: handle, operationID: nextOperationID)
+                }
+                return true
+
+            case .noWork, .committed, .deliveredWithoutEpoch, .delivered:
+                return false
+            case .deliveryUncertain:
+                errorMessage = "Checking the queued message…"
+            case .blocked:
+                errorMessage = "The next queued message needs review before it can be sent."
+            case .ambiguous:
+                errorMessage = "The queued message crossed an uncertain delivery boundary. It will not be sent again automatically."
+            }
+        } catch FollowUpDrainError.unauthorized {
+            await onUnauthorized()
+        } catch is CancellationError {
+            return false
+        } catch {
+            // Admission failures stay on the queue strip; the item keeps its
+            // "Next message" state and drains again after the next response.
+            errorMessage = nil
+        }
+        return false
+    }
+
+    private func installAdmittedFollowUpUser(
+        itemID: FollowUpQueueItemID,
+        handle: GenerationHandle
+    ) {
+        guard let item = followUpQueue?.items.first(where: { $0.id == itemID }),
+              case let .admitted(attempt, admittedHandle) = item.state,
+              admittedHandle == handle,
+              !messages.contains(where: { $0.id == attempt.clientMessageID }) else { return }
+        messages.append(ChatMessage(
+            id: attempt.clientMessageID,
+            conversationID: conversation.id,
+            parentMessageID: attempt.fingerprint.parentMessageID,
+            content: [.text(attempt.fingerprint.text)]
+                + attempt.fingerprint.attachments.map { .file($0.file) },
+            author: .user,
+            model: conversation.model,
+            endpoint: conversation.target?.endpoint,
+            createdAt: Date()
+        ))
+        preferredBranchFocusID = attempt.clientMessageID
+        preferredBranchFallbackID = attempt.fingerprint.parentMessageID
+        reconcileBranchSelection()
+    }
+}

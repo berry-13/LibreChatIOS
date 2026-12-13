@@ -1,0 +1,62 @@
+import DesignKit
+import LibreChatDomain
+import SwiftUI
+
+extension ChatView {
+    // MARK: - Conversation menu
+
+    @ViewBuilder
+    var conversationCommandSections: some View {
+        let organizer = ConversationOrganizerCommands(
+            conversation: model.conversation,
+            directories: menuDirectories,
+            repository: repository,
+            listModel: conversationListModel,
+            isOffline: isOffline(),
+            canUseBookmarks: canUseBookmarks(),
+            onUnauthorized: onUnauthorized
+        )
+
+        Button {
+            conversationToRename = model.conversation
+        } label: {
+            Label("Rename", systemImage: "pencil")
+        }
+        .disabled(isOffline() || model.conversation.id.isLocalDraft)
+
+        Button {
+            Task {
+                await conversationListModel.setPinned(
+                    model.conversation,
+                    pinned: model.conversation.pinned != true
+                )
+            }
+        } label: {
+            Label(
+                model.conversation.pinned == true ? "Unpin" : "Pin",
+                systemImage: model.conversation.pinned == true ? "pin.slash" : "pin"
+            )
+        }
+        .disabled(isOffline() || model.conversation.id.isLocalDraft)
+
+        organizer.moveToProjectSection
+        organizer.bookmarksSection
+
+        Button {
+            Task { await conversationListModel.archive(model.conversation) }
+        } label: {
+            Label("Archive", systemImage: "archivebox")
+        }
+        .disabled(isOffline() || model.conversation.id.isLocalDraft)
+
+        Button(role: .destructive) {
+            conversationToDelete = model.conversation
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
+    }
+
+    var conversationMenuLoadKey: String {
+        "\(model.conversation.id.rawValue)|\(canUseBookmarks())|\(isOffline())"
+    }
+}

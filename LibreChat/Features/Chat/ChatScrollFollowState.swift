@@ -1,0 +1,73 @@
+import DesignKit
+import LibreChatDomain
+import SwiftUI
+import UIKit
+
+struct ChatScrollFollowState: Equatable {
+    private static let automaticTolerance: CGFloat = 96
+    private static let userResumeTolerance: CGFloat = 12
+
+    private(set) var isFollowingBottom = true
+    private(set) var isUserInteracting = false
+    private var isExternalFocusSuspended = false
+    private var viewportHeight: CGFloat = 0
+    private var bottomOffset: CGFloat = 0
+
+    var shouldFollowContent: Bool {
+        isFollowingBottom && !isUserInteracting
+    }
+
+    mutating func updateViewportHeight(_ height: CGFloat) {
+        viewportHeight = height
+        reconcileGeometry()
+    }
+
+    mutating func updateBottomOffset(_ offset: CGFloat) {
+        bottomOffset = offset
+        reconcileGeometry()
+    }
+
+    mutating func updateDistanceFromBottom(_ distance: CGFloat) {
+        bottomOffset = viewportHeight + max(0, distance)
+        reconcileGeometry()
+    }
+
+    mutating func beginUserInteraction() {
+        isExternalFocusSuspended = false
+        isUserInteracting = true
+        isFollowingBottom = false
+    }
+
+    mutating func endUserInteraction() {
+        guard isUserInteracting else { return }
+        isUserInteracting = false
+        isFollowingBottom = distanceFromBottom <= Self.userResumeTolerance
+    }
+
+    mutating func requestFollowBottom() {
+        isExternalFocusSuspended = false
+        isUserInteracting = false
+        isFollowingBottom = true
+    }
+
+    mutating func suspendFollowing() {
+        isExternalFocusSuspended = true
+        isUserInteracting = false
+        isFollowingBottom = false
+    }
+
+    private var distanceFromBottom: CGFloat {
+        max(0, bottomOffset - viewportHeight)
+    }
+
+    private mutating func reconcileGeometry() {
+        guard viewportHeight > 0,
+              !isUserInteracting,
+              !isExternalFocusSuspended else { return }
+        if isFollowingBottom {
+            isFollowingBottom = distanceFromBottom <= Self.automaticTolerance
+        } else if distanceFromBottom <= Self.userResumeTolerance {
+            isFollowingBottom = true
+        }
+    }
+}
