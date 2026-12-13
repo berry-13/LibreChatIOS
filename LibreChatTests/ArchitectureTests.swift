@@ -104,7 +104,7 @@ final class ArchitectureTests: XCTestCase {
         }
     }
 
-    nonisolated private static func response(
+    nonisolated static func response(
         for request: URLRequest,
         status: Int,
         headers: [String: String] = [:]
@@ -117,7 +117,7 @@ final class ArchitectureTests: XCTestCase {
         )!
     }
 
-    nonisolated private static func bodyData(for request: URLRequest) throws -> Data {
+    nonisolated static func bodyData(for request: URLRequest) throws -> Data {
         if let body = request.httpBody { return body }
         let stream = try XCTUnwrap(request.httpBodyStream)
         stream.open()
