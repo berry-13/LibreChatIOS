@@ -86,7 +86,14 @@ final class MobileAuthProviderUITests: XCTestCase {
             buttonFound,
             "No 'Continue with \(provider.buttonName)' button; the server did not advertise it."
         )
-        if !button.isHittable { app.swipeUp() }
+        // The email field takes focus on appear, and its keyboard covers the
+        // lower provider buttons. Dismiss it (the form scrolls the keyboard
+        // away interactively) before scrolling the button into reach.
+        if app.keyboards.count > 0 {
+            app.scrollViews.firstMatch.swipeDown()
+        }
+        if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(button.isHittable, "'Continue with \(provider.buttonName)' is not reachable.")
         button.tap()
 
         // Ephemeral sessions skip the consent alert, but accept it if a
