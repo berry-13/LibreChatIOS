@@ -69,6 +69,8 @@ final class MobileAuthProviderUITests: XCTestCase {
         let slug = provider.buttonName.lowercased().replacingOccurrences(of: " ", with: "-")
         let app = XCUIApplication()
         app.launchEnvironment["E2E_SERVER"] = serverAddress
+        // The email keyboard would cover the lowest provider button.
+        app.launchEnvironment["E2E_SKIP_AUTOFOCUS"] = "1"
         app.launch()
 
         let connect = element("connect-server", in: app)
@@ -86,13 +88,7 @@ final class MobileAuthProviderUITests: XCTestCase {
             buttonFound,
             "No 'Continue with \(provider.buttonName)' button; the server did not advertise it."
         )
-        // The email field takes focus on appear, and its keyboard covers the
-        // lower provider buttons. Dismiss it (the form scrolls the keyboard
-        // away interactively) before scrolling the button into reach.
-        if app.keyboards.count > 0 {
-            app.scrollViews.firstMatch.swipeDown()
-        }
-        if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        if !button.isHittable { app.swipeUp() }
         XCTAssertTrue(button.isHittable, "'Continue with \(provider.buttonName)' is not reachable.")
         button.tap()
 

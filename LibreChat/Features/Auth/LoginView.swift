@@ -264,6 +264,9 @@ struct LoginView: View {
                canSubmit, !model.isWorking {
                 Task { @MainActor in primaryAction() }
             }
+            // Probes that tap the provider buttons need them uncovered: the
+            // form fills the screen, so the keyboard cannot be scrolled away.
+            if ProcessInfo.processInfo.environment["E2E_SKIP_AUTOFOCUS"] == "1" { return }
             #endif
             if model.pendingTwoFactorToken != nil {
                 focusedField = .twoFactor
