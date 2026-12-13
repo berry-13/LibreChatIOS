@@ -18,6 +18,7 @@ final class ConversationMenuDirectories {
         canUseProjects: Bool,
         onUnauthorized: @MainActor () async -> Void
     ) async {
+        if !canUseProjects { projects = [] }
         guard let repository, !isOffline else { return }
         // Projects are capability-gated: deployments without the feature must
         // not receive /api/projects requests from mere menu preloading.
@@ -38,7 +39,7 @@ final class ConversationMenuDirectories {
             : []
 
         do {
-            if let page = try await projectsPage {
+            if let page = try await projectsPage, !Task.isCancelled {
                 projects = page.projects.sorted {
                     $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
                 }

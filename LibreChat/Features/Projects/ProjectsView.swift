@@ -22,6 +22,7 @@ struct ProjectsView: View {
         _model = State(initialValue: ProjectListModel(
             repository: repository,
             isOffline: { appModel.isOffline },
+            allowsCreation: { appModel.canCreateProjects },
             onUnauthorized: appModel.expireSessionCallback()
         ))
     }
@@ -44,7 +45,7 @@ struct ProjectsView: View {
                         editingProject = nil
                         isShowingEditor = true
                     }
-                    .disabled(!model.canMutate)
+                    .disabled(!model.canCreate)
                 }
             }
             .navigationDestination(for: ChatProject.self) { project in
@@ -476,7 +477,8 @@ private struct ProjectEditorSheet: View {
                             if saved != nil { dismiss() }
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || (project == nil ? !model.canCreate : !model.canMutate))
                 }
             }
         }

@@ -83,7 +83,9 @@ CI (GitHub Actions, macOS 26 runners with Xcode 26.6) runs three workflows on ev
 
 ## Server compatibility
 
-Mobile browser-based login (OAuth/OIDC/SAML/social) relies on optional server extensions:
+See the [web and iOS parity report](docs/PARITY.md) for the pinned LibreChat dev revision, supported features and live HTTP checks.
+
+System-browser login with `ASWebAuthenticationSession` uses three optional server endpoints.
 
 ```text
 GET  /api/auth/mobile/config
@@ -91,7 +93,7 @@ GET  /api/auth/mobile/authorize
 POST /api/auth/mobile/token
 ```
 
-When these endpoints are absent, browser-only login methods are shown as unavailable; password login continues to work.
+On stock servers the app opens configured providers in a temporary in-app web view and adopts the session cookies after sign-in. Some providers block embedded browsers. Password login remains available when enabled by the server.
 
 ### Rate limiting and IP bans
 

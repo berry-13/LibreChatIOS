@@ -44,7 +44,7 @@ extension ConversationListView {
             canUseBookmarks: appModel.canUseBookmarks,
             onUnauthorized: appModel.expireSessionCallback()
         )
-        organizer.moveToProjectSection
+        if appModel.canUseProjects { organizer.moveToProjectSection }
         organizer.bookmarksSection
 
         Button("Archive", systemImage: "archivebox") {

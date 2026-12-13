@@ -3,7 +3,7 @@ import SwiftUI
 
 extension ConversationListView {
     private func loadProjectChats(for project: ChatProject) async {
-        guard let repository = appModel.repository, !appModel.isOffline else { return }
+        guard appModel.canUseProjects, let repository = appModel.repository else { return }
         loadingProjectChats.insert(project.id)
         defer { loadingProjectChats.remove(project.id) }
         guard let page = try? await repository.projectConversations(
@@ -19,7 +19,7 @@ extension ConversationListView {
     }
 
     func renameProject(_ project: ChatProject, to name: String) async {
-        guard let repository = appModel.repository, !appModel.isOffline else { return }
+        guard appModel.canUseProjects, let repository = appModel.repository else { return }
         let originatingProfileID = appModel.selectedServer?.id
         let originatingAccountID = appModel.user?.id
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,7 +47,7 @@ extension ConversationListView {
     }
 
     func deleteProject(_ project: ChatProject) async {
-        guard let repository = appModel.repository, !appModel.isOffline else { return }
+        guard appModel.canUseProjects, let repository = appModel.repository else { return }
         let originatingProfileID = appModel.selectedServer?.id
         let originatingAccountID = appModel.user?.id
         do {
@@ -102,7 +102,7 @@ extension ConversationListView {
                 guard appModel.canUseProjects else { return }
                 isShowingProjects = true
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: appModel.canCreateProjects ? "plus" : "folder")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 24, height: 24)
@@ -110,9 +110,9 @@ extension ConversationListView {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("New project")
-            .accessibilityHint("Opens the project browser to create and manage projects.")
-            .accessibilityIdentifier("projects-new-project")
+            .accessibilityLabel(appModel.canCreateProjects ? "New project" : "Browse projects")
+            .accessibilityHint("Opens the project browser.")
+            .accessibilityIdentifier(appModel.canCreateProjects ? "projects-new-project" : "projects-browse")
         }
         .padding(.leading, 8)
         .padding(.trailing, 4)
@@ -268,9 +268,9 @@ extension ConversationListView {
     }
 
     private func startNewChatInProject(_ project: ChatProject) async {
-        guard !appModel.isOffline else { return }
+        guard appModel.canUseProjects else { return }
         await model.loadTargets()
-        guard let option = model.targetCatalog?.effectiveDefaultOption
+        guard appModel.canUseProjects, let option = model.targetCatalog?.effectiveDefaultOption
             ?? model.targetCatalog?.options.first else { return }
         guard let canvas = await model.createConversation(
             title: "New Chat",

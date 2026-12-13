@@ -189,10 +189,14 @@ struct ConversationListView: View {
         var id: String { title }
     }
 
+    private var visibleProjectIDs: Set<ProjectID> {
+        appModel.canUseProjects ? Set(menuDirectories.projects.map(\.id)) : []
+    }
+
     /// Pinned conversations feed the unified Pinned section the view renders
     /// alongside the pinned model/agent chips; dated buckets follow.
     private var pinnedConversations: [LibreChatDomain.Conversation] {
-        model.listedConversations.filter { $0.pinned == true && $0.projectID == nil }
+        model.sidebarConversations(pinned: true, visibleProjects: visibleProjectIDs)
     }
 
     /// The catalog option matching a conversation's routing, so sidebar rows
@@ -209,8 +213,7 @@ struct ConversationListView: View {
 
     private var conversationSections: [ConversationSection] {
         var sections: [ConversationSection] = []
-        for conversation in model.listedConversations
-        where conversation.pinned != true && conversation.projectID == nil {
+        for conversation in model.sidebarConversations(pinned: false, visibleProjects: visibleProjectIDs) {
             let title = sidebarSectionTitle(for: conversation.updatedAt)
             if var last = sections.last, last.title == title {
                 last.conversations.append(conversation)
@@ -586,8 +589,8 @@ struct ConversationListView: View {
     }
 
     /// Menus cannot load content after presentation; the directories reload
-    /// whenever the session, connectivity, or bookmark capability changes.
+    /// whenever the session, connectivity, or directory permissions change.
     private var menuDirectoryLoadKey: String {
-        "\(appModel.repository == nil)-\(appModel.isOffline)-\(appModel.canUseBookmarks)"
+        "\(appModel.repository == nil)-\(appModel.isOffline)-\(appModel.canUseBookmarks)-\(appModel.canUseProjects)"
     }
 }

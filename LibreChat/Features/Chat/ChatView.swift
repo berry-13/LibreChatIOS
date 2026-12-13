@@ -166,7 +166,7 @@ struct ChatView: View {
     let canUseVoiceDictation: @MainActor () -> Bool
     let canUseReadAloud: @MainActor () -> Bool
     let canUseBookmarks: @MainActor () -> Bool
-    private let canUseProjects: @MainActor () -> Bool
+    let canUseProjects: @MainActor () -> Bool
     let isOffline: @MainActor () -> Bool
     let promptUserName: String?
     private let temporaryChatPolicy: TemporaryChatPolicy?

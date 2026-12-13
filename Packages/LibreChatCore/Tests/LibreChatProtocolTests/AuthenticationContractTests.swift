@@ -43,6 +43,30 @@ struct AuthenticationContractTests {
         #expect(AuthContractStub.count() == 2)
     }
 
+    @Test func confirmationAdoptsTheRotatedSessionDespiteAConcurrentRefresh() async throws {
+        AuthContractStub.reset()
+        defer { AuthContractStub.reset() }
+        let runtime = makeRuntime()
+        AuthContractStub.handler = { request in
+            if request.url?.path == "/api/auth/2fa/verify" { return Self.response(request, 200) }
+            if request.url?.path == "/api/auth/refresh" {
+                return Self.response(request, 200, body: #"{"token":"interim","user":{"_id":"u"}}"#)
+            }
+            #expect(request.url?.path == "/api/auth/2fa/confirm")
+            _ = try await runtime.authSession.refresh()
+            // Reduced from a successful opt-in confirmation on b70ee6ef.
+            return Self.response(request, 200, body: """
+                {"token":"rotated","user":{"_id":"u","id":"u","role":"USER","twoFactorEnabled":true}}
+                """)
+        }
+        await authenticate(runtime)
+        try await runtime.authSession.confirmTwoFactorSetup(code: "123456")
+        let bearer = try await runtime.authSession.authorizationValue()
+        let user = await runtime.authSession.user()
+        #expect(bearer == "Bearer rotated")
+        #expect(user?.twoFactorEnabled == true)
+    }
+
     @Test func twoFactorDisableSendsVerificationTokenNotPasswordKey() async throws {
         AuthContractStub.reset()
         AuthContractStub.handler = { request in
@@ -158,8 +182,8 @@ struct AuthenticationContractTests {
     }
 }
 
-private final class AuthContractStub: URLProtocol {
-    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?
+private final class AuthContractStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) async throws -> (HTTPURLResponse, Data))?
     nonisolated(unsafe) static var requestCount = 0
     private static let lock = NSLock()
 
@@ -187,9 +211,13 @@ private final class AuthContractStub: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Task { await respond() }
+    }
+
+    private func respond() async {
         do {
             guard let handler = Self.handler else { throw URLError(.badServerResponse) }
-            let (response, data) = try handler(request)
+            let (response, data) = try await handler(request)
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             if !data.isEmpty { client?.urlProtocol(self, didLoad: data) }
             client?.urlProtocolDidFinishLoading(self)

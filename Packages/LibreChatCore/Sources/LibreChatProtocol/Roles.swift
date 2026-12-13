@@ -48,6 +48,7 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
     public var mcpServers: LibreChatMCPPermissionsDTO?
     public var temporaryChat: LibreChatUsePermissionDTO?
     public var skills: LibreChatSkillPermissionsDTO?
+    public var projects: LibreChatProjectPermissionsDTO?
 
     public init(
         bookmarks: LibreChatBookmarkPermissionsDTO? = nil,
@@ -75,6 +76,17 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
         case mcpServers = "MCP_SERVERS"
         case temporaryChat = "TEMPORARY_CHAT"
         case skills = "SKILLS"
+        case projects = "PROJECTS"
+    }
+}
+
+public struct LibreChatProjectPermissionsDTO: Decodable, Equatable, Sendable {
+    public var use: Bool?
+    public var create: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case use = "USE"
+        case create = "CREATE"
     }
 }
 
@@ -305,6 +317,12 @@ public enum LibreChatRoleCapabilityMapper {
         result.agentPermissions = role.agentPermissions
         result.mcpPermissions = role.mcpPermissions
         result.skillPermissions = role.skillPermissions
+        // hasProjectsPermission defaults each missing bit to true on a loaded
+        // legacy role. A failed role lookup never enters this mapper.
+        result.projectPermissions = ProjectPermissions(
+            use: role.permissions?.projects?.use ?? true,
+            create: role.permissions?.projects?.create ?? true
+        )
         // Skills have no startup-config evidence: authenticated /api/config
         // payloads strip endpoint payloads, so the role's SKILLS permission
         // is the authoritative signal. Keep explicit startup advertisement

@@ -39,7 +39,7 @@ extension ChatView {
         }
         .disabled(isOffline() || model.conversation.id.isLocalDraft)
 
-        organizer.moveToProjectSection
+        if canUseProjects() { organizer.moveToProjectSection }
         organizer.bookmarksSection
 
         Button {
@@ -57,6 +57,6 @@ extension ChatView {
     }
 
     var conversationMenuLoadKey: String {
-        "\(model.conversation.id.rawValue)|\(canUseBookmarks())|\(isOffline())"
+        "\(model.conversation.id.rawValue)|\(canUseBookmarks())|\(canUseProjects())|\(isOffline())"
     }
 }
