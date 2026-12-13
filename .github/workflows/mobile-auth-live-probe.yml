@@ -108,7 +108,9 @@ jobs:
             | [$t, .exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
             | while IFS=$'\t' read -r test file name; do
                 short=$(echo "$test" | sed -E 's#.*/##; s#\(\)##')
-                cp "raw/$file" "probe-artifacts/${short}__${name}"
+                # upload-artifact rejects quotes, colons and similar in paths.
+                safe=$(printf '%s__%s' "$short" "$name" | tr -c 'A-Za-z0-9._-' '_')
+                cp "raw/$file" "probe-artifacts/$safe"
               done
           cp preflight.md probe-artifacts/ 2>/dev/null || true
           {
