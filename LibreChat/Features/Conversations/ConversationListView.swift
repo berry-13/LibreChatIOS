@@ -586,8 +586,8 @@ struct ConversationListView: View {
     }
 
     /// Menus cannot load content after presentation; the directories reload
-    /// whenever the session, connectivity, or bookmark capability changes.
+    /// whenever the session, connectivity, or directory permissions change.
     private var menuDirectoryLoadKey: String {
-        "\(appModel.repository == nil)-\(appModel.isOffline)-\(appModel.canUseBookmarks)"
+        "\(appModel.repository == nil)-\(appModel.isOffline)-\(appModel.canUseBookmarks)-\(appModel.canUseProjects)"
     }
 }
