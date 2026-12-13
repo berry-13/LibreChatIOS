@@ -27,6 +27,9 @@ public actor AuthSession {
     private var accessToken: String?
     private var currentUser: UserAccount?
     private var credentialRevision: UInt64 = 0
+    /// Changes on explicit sign-in and logout, including a new sign-in to
+    /// the same account. Token refreshes keep in-flight mutations valid.
+    private var sessionRevision: UInt64 = 0
     private var refreshTask: Task<AuthenticatedSession, Error>?
     /// Credential revision captured when the current refresh task started;
     /// a mismatch at adoption time means a clear raced the refresh.
@@ -316,6 +319,7 @@ public actor AuthSession {
     ) {
         accessToken = session.accessToken
         currentUser = session.user
+        if reason == .authenticated { sessionRevision &+= 1 }
         credentialRevision &+= 1
         if let encoded = try? JSONEncoder().encode(session) {
             persistSession(encoded)
@@ -363,6 +367,7 @@ public actor AuthSession {
         refreshTask?.cancel()
         accessToken = nil
         currentUser = nil
+        sessionRevision &+= 1
         credentialRevision &+= 1
         if let pending = pendingPersistenceWrite {
             _ = await pending.value
@@ -537,7 +542,7 @@ public actor AuthSession {
         body: Data? = nil,
         canRefresh: Bool = true
     ) async throws -> HTTPResponse {
-        let credential = try authorizationCredential()
+        let startingSession = sessionRevision
         var request = try await transport.request(
             method: method,
             path: path,
@@ -546,14 +551,14 @@ public actor AuthSession {
         )
         // Cookie lookup and network I/O both suspend. Never send a proof or
         // adopt a confirmation across a logout or account replacement.
-        guard credential.revision == credentialRevision else { throw LibreChatProtocolError.unauthorized }
+        guard sessionRevision == startingSession else { throw LibreChatProtocolError.unauthorized }
+        let credential = try authorizationCredential()
         request.setValue(credential.headerValue, forHTTPHeaderField: "Authorization")
         let response = try await transport.execute(request)
-        guard credential.revision == credentialRevision else { throw LibreChatProtocolError.unauthorized }
+        guard sessionRevision == startingSession else { throw LibreChatProtocolError.unauthorized }
         if response.statusCode == 401, canRefresh {
-            let accountID = currentUser?.id
-            _ = try await refresh()
-            guard currentUser?.id == accountID else { throw LibreChatProtocolError.unauthorized }
+            _ = try await refresh(ifRejected: credential)
+            guard sessionRevision == startingSession else { throw LibreChatProtocolError.unauthorized }
             // Confirmation requires the refreshed cookie as well as the bearer.
             return try await authorizedRequest(method: method, path: path, body: body, canRefresh: false)
         }

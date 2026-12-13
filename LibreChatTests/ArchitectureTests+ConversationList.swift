@@ -5,6 +5,23 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    func testChatsReturnToTheirSidebarSectionsWhenTheirProjectIsUnavailable() {
+        let projectID = ProjectID(rawValue: "project")
+        let pinned = Conversation(id: .init(rawValue: "pin"), title: "Pin", pinned: true, projectID: projectID)
+        let dated = Conversation(id: .init(rawValue: "chat"), title: "Chat", projectID: projectID)
+        let model = ConversationListModel(
+            repository: ConversationListRepositoryDouble(pages: []),
+            isOffline: { false },
+            onUnauthorized: {}
+        )
+        model.includeConversation(pinned)
+        model.includeConversation(dated)
+
+        XCTAssertTrue(model.sidebarConversations(pinned: true, visibleProjects: [projectID]).isEmpty)
+        XCTAssertEqual(model.sidebarConversations(pinned: true, visibleProjects: []), [pinned])
+        XCTAssertEqual(model.sidebarConversations(pinned: false, visibleProjects: []), [dated])
+    }
+
     func testConversationListPartialRefreshKeepsAlreadyLoadedOlderChats() async {
         let older = Conversation(id: ConversationID(rawValue: "older"), title: "Older")
         let first = Conversation(id: ConversationID(rawValue: "first"), title: "First")

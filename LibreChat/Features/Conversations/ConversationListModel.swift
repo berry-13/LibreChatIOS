@@ -146,6 +146,15 @@ final class ConversationListModel {
         conversations.filter { !$0.isTemporaryConversation }
     }
 
+    /// Only a project with a visible folder can take a chat out of the flat list.
+    func sidebarConversations(pinned: Bool, visibleProjects: Set<ProjectID>) -> [LibreChatDomain.Conversation] {
+        listedConversations.filter { conversation in
+            guard (conversation.pinned ?? false) == pinned else { return false }
+            guard let projectID = conversation.projectID else { return true }
+            return !visibleProjects.contains(projectID)
+        }
+    }
+
     var effectiveDefaultTargetID: ChatTargetOption.ID? {
         targetCatalog?.effectiveDefaultOptionID
     }
