@@ -1,0 +1,143 @@
+name: Mobile Auth Live Probe
+
+# Manual only: probes a live server's mobile sign-in providers from the iOS
+# simulator. It stops at each provider's login page and never enters
+# credentials.
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "LibreChat server with MOBILE_AUTH_ENABLED"
+        type: string
+        default: "https://chat.berry13.com"
+
+concurrency:
+  group: mobile-auth-live-probe
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DESTINATION: 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
+  SERVER: ${{ inputs.server }}
+
+jobs:
+  probe:
+    name: Mobile auth providers (iPhone 17 Pro, iOS 26.5)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # The server must advertise protocol 1, accept the exact request shape
+      # the app sends (S256 PKCE, librechat://auth/callback) and reject
+      # anything weaker before the simulator run means anything.
+      - name: Check server config and authorize request shape
+        run: |
+          set -euo pipefail
+          {
+            echo "## Server preflight ($SERVER)"
+            echo '```'
+            echo "GET /api/auth/mobile/config"
+            curl -fsS "$SERVER/api/auth/mobile/config"
+            echo
+          } >> preflight.md
+          AUTH="$SERVER/api/auth/mobile/authorize"
+          # RFC 7636 appendix B challenge; the app derives it the same way.
+          CHALLENGE=E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc
+          BASE="redirect_uri=librechat%3A%2F%2Fauth%2Fcallback&response_type=code&state=ci-probe-state-0123456789abcdef&profile=ci-probe"
+          status() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$AUTH?$1"; }
+          expect() {
+            local label="$1" want="$2" query="$3" got
+            got=$(status "$query")
+            echo "$label: $got" >> preflight.md
+            [[ "$got" == "$want"* ]] || { echo "::error::$label: expected $want, got $got"; return 1; }
+          }
+          fail=0
+          for provider in $(curl -fsS "$SERVER/api/auth/mobile/config" | jq -r '.providers[]'); do
+            expect "app shape, $provider" 302 \
+              "provider=$provider&$BASE&code_challenge=$CHALLENGE&code_challenge_method=S256" || fail=1
+          done
+          expect "no PKCE" 400 "provider=github&$BASE" || fail=1
+          expect "plain PKCE" 400 "provider=github&$BASE&code_challenge=$CHALLENGE&code_challenge_method=plain" || fail=1
+          expect "foreign redirect_uri" 400 \
+            "provider=github&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&response_type=code&state=ci-probe-state-0123456789abcdef&code_challenge=$CHALLENGE&code_challenge_method=S256" || fail=1
+          echo '```' >> preflight.md
+          cat preflight.md >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
+
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Probe providers in the simulator
+        env:
+          TEST_RUNNER_MOBILE_AUTH_SERVER: ${{ inputs.server }}
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            -only-testing:LibreChatUITests/MobileAuthProviderUITests \
+            -parallel-testing-enabled NO \
+            -resultBundlePath MobileAuthProbe.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Export screenshots and page labels
+        if: always()
+        run: |
+          set -euo pipefail
+          [ -d MobileAuthProbe.xcresult ] || exit 0
+          mkdir -p raw probe-artifacts
+          xcrun xcresulttool export attachments --path MobileAuthProbe.xcresult --output-path raw
+          # Name files after their attachment names, prefixed with the test.
+          jq -r '.[] | .testIdentifier as $t | .attachments[]
+            | [$t, .exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
+            | while IFS=$'\t' read -r test file name; do
+                short=$(echo "$test" | sed -E 's#.*/##; s#\(\)##')
+                cp "raw/$file" "probe-artifacts/${short}__${name}"
+              done
+          cp preflight.md probe-artifacts/ 2>/dev/null || true
+          {
+            echo "## Provider results"
+            for f in probe-artifacts/*-result* probe-artifacts/*labels*; do
+              [ -f "$f" ] || continue
+              echo "### $(basename "$f")"
+              echo '```'
+              head -c 4000 "$f"
+              echo
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -la probe-artifacts
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-auth-probe-screenshots
+          path: probe-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-auth-probe-xcresult
+          path: MobileAuthProbe.xcresult
+          if-no-files-found: ignore
+          retention-days: 7

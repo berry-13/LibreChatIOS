@@ -83,26 +83,20 @@ final class MobileAuthenticationCoordinator: NSObject, ASWebAuthenticationPresen
         guard configuration.protocolVersion == 1 else { throw MobileAuthenticationError.invalidConfiguration }
         let redirectURI = URL(string: "librechat://auth/callback")!
         let verifier = try Self.randomURLSafeValue(byteCount: 32)
-        let challenge = Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
         let state = try Self.randomURLSafeValue(byteCount: 24)
         let endpoint = try Self.endpoint(
             configuration.authorizationEndpoint,
             fallback: "api/auth/mobile/authorize",
             baseURL: profile.baseURL
         )
-        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
-            throw MobileAuthenticationError.invalidConfiguration
-        }
-        components.queryItems = [
-            URLQueryItem(name: "provider", value: provider.rawValue),
-            URLQueryItem(name: "redirect_uri", value: redirectURI.absoluteString),
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "profile", value: profile.id.rawValue)
-        ]
-        guard let authorizationURL = components.url else { throw MobileAuthenticationError.invalidConfiguration }
+        let authorizationURL = try Self.authorizationURL(
+            endpoint: endpoint,
+            provider: provider,
+            redirectURI: redirectURI,
+            codeChallenge: Self.codeChallenge(for: verifier),
+            state: state,
+            profileID: profile.id.rawValue
+        )
 
         return try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
@@ -145,6 +139,35 @@ final class MobileAuthenticationCoordinator: NSObject, ASWebAuthenticationPresen
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    }
+
+    /// RFC 7636 S256 challenge: base64url(SHA-256(ASCII(verifier))), unpadded.
+    static func codeChallenge(for verifier: String) -> String {
+        base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+    }
+
+    static func authorizationURL(
+        endpoint: URL,
+        provider: AuthenticationMethod,
+        redirectURI: URL,
+        codeChallenge: String,
+        state: String,
+        profileID: String
+    ) throws -> URL {
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) else {
+            throw MobileAuthenticationError.invalidConfiguration
+        }
+        components.queryItems = [
+            URLQueryItem(name: "provider", value: provider.rawValue),
+            URLQueryItem(name: "redirect_uri", value: redirectURI.absoluteString),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "profile", value: profileID)
+        ]
+        guard let url = components.url else { throw MobileAuthenticationError.invalidConfiguration }
+        return url
     }
 
     static func endpoint(_ advertised: String?, fallback: String, baseURL: URL) throws -> URL {

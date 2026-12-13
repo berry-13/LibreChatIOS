@@ -114,4 +114,40 @@ extension ArchitectureTests {
             )
         )
     }
+
+    func testMobileAuthorizationRequestUsesS256PKCEShape() throws {
+        // RFC 7636 appendix B vector.
+        XCTAssertEqual(
+            MobileAuthenticationCoordinator.codeChallenge(for: "dBjjvRzN1Ke0Hf0b6Bb6sT8gLY3QtRfbLmqH-SmpRp0"),
+            "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc"
+        )
+        let verifier = try MobileAuthenticationCoordinator.randomURLSafeValue(byteCount: 32)
+        XCTAssertEqual(verifier.count, 43)
+        XCTAssertNil(verifier.rangeOfCharacter(
+            from: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_").inverted
+        ))
+
+        let url = try MobileAuthenticationCoordinator.authorizationURL(
+            endpoint: XCTUnwrap(URL(string: "https://chat.example.com/api/auth/mobile/authorize")),
+            provider: .openID,
+            redirectURI: XCTUnwrap(URL(string: "librechat://auth/callback")),
+            codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc",
+            state: "state-value",
+            profileID: "profile-id"
+        )
+        let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") }),
+            [
+                "provider": "openID",
+                "redirect_uri": "librechat://auth/callback",
+                "response_type": "code",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeKt8URWbuGcSvXUNeFc",
+                "code_challenge_method": "S256",
+                "state": "state-value",
+                "profile": "profile-id"
+            ]
+        )
+        XCTAssertFalse(items.contains { $0.name == "code_verifier" }, "The verifier must never leave the device.")
+    }
 }
