@@ -74,6 +74,7 @@ struct SignedInRootView: View {
                 tabletNavigation
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signed-in-root")
         .task {
             await model.loadIfNeeded()
@@ -301,6 +302,7 @@ struct SignedInRootView: View {
                 closeSidebar()
             }
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sidebar-panel")
     }
 
@@ -766,6 +768,7 @@ struct NewChatPreparingPlaceholder: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("new-chat-preparing")
     }
 }

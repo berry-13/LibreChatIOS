@@ -110,6 +110,7 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
 private enum UITestFixtureResponse {
     private static let fileState = UITestFixtureFileState()
     private static let agentState = UITestFixtureAgentState()
+    private static let presetState = UITestFixturePresetState()
 
     struct Payload {
         let statusCode: Int
@@ -142,6 +143,7 @@ private enum UITestFixtureResponse {
             let response = Dictionary(uniqueKeysWithValues: allowedKeys.compactMap { key in
                 body[key].map { (key, $0) }
             })
+            presetState.install(response)
             return Payload(statusCode: 201, data: json(response))
         }
         if request.httpMethod == "POST", path == "/api/agents",
@@ -163,6 +165,10 @@ private enum UITestFixtureResponse {
             ]
             agentState.install(created)
             return Payload(statusCode: 201, data: json(created))
+        }
+        if request.httpMethod == "GET", path == "/api/agents/agent_fixture_created/expanded",
+           let created = agentState.createdAgent {
+            return success(created)
         }
         return switch path {
         case "/api/auth/refresh":
@@ -204,8 +210,10 @@ private enum UITestFixtureResponse {
             ])
         case "/api/models":
             success(["openAI": ["fixture-model", "fixture-model-2"]])
+        case "/api/categories":
+            success([["value": "research", "label": "Research"]])
         case "/api/presets":
-            success([
+            success(presetState.createdPresets + [
                 [
                     "presetId": "preset-fixture",
                     "title": "Research mode",
@@ -384,9 +392,26 @@ private enum UITestFixtureResponse {
         }
     }
 
+    private final class UITestFixturePresetState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var presets: [[String: Any]] = []
+
+        var createdPresets: [[String: Any]] {
+            lock.withLock { presets }
+        }
+
+        func install(_ preset: [String: Any]) {
+            lock.withLock { presets.append(preset) }
+        }
+    }
+
     private final class UITestFixtureAgentState: @unchecked Sendable {
         private let lock = NSLock()
         private var created: [String: Any]?
+
+        var createdAgent: [String: Any]? {
+            lock.withLock { created }
+        }
 
         func install(_ agent: [String: Any]) {
             lock.withLock { created = agent }

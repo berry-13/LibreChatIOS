@@ -3320,6 +3320,7 @@ struct TargetDropdownCard: View {
         )
         .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("target-dropdown")
         // Mobile back gesture, one-way only: a horizontal left→right drag on
         // a nested provider page pops back to the provider list. The reverse
@@ -3625,6 +3626,7 @@ struct PresetDropdownCard: View {
         )
         .adaptiveInteractiveGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("preset-dropdown")
     }
 }

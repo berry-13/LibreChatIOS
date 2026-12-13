@@ -251,6 +251,7 @@ struct ArtifactWorkspaceView: View {
         } message: {
             Text(saveError ?? "The edit could not be saved.")
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("artifact-workspace")
     }
 

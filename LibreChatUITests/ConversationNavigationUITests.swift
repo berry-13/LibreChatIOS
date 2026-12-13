@@ -26,13 +26,10 @@ final class ConversationNavigationUITests: XCTestCase {
             app.otherElements["signed-in-root"].waitForExistence(timeout: 5),
             "The deterministic signed-in fixture root should be visible."
         )
-        // Conversation rows live in the overlay drawer on iPhone.
-        let sidebarOpener = app.buttons["placeholder-open-sidebar"].firstMatch
-        if sidebarOpener.exists {
-            sidebarOpener.tap()
-        } else {
-            app.buttons["open-sidebar-button"].tap()
-        }
+        // Fixture mode skips the landing canvas and shows the placeholder.
+        let sidebarOpener = app.buttons["placeholder-open-sidebar"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(sidebarOpener, timeout: 5))
+        sidebarOpener.tap()
         let row = app.buttons["conversation-fixture-conversation"]
         XCTAssertTrue(
             row.waitForExistence(timeout: 5),
@@ -206,7 +203,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(waitUntilEnabledAndHittable(save, timeout: 3))
         save.tap()
 
-        XCTAssertFalse(element("preset-create-sheet", in: app).exists)
+        XCTAssertTrue(element("preset-create-sheet", in: app).waitForNonExistence(timeout: 5))
         // The confirmed preset appears in the preset dropdown for the next new chat.
         let presetButtonAgain = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButtonAgain.waitForExistence(timeout: 5))
@@ -222,7 +219,7 @@ final class ConversationNavigationUITests: XCTestCase {
         continueAfterFailure = false
         let app = launchFixtureApp()
 
-        app.buttons["Account"].tap()
+        app.buttons["account-menu-button"].tap()
         let agents = app.buttons["Agents"]
         XCTAssertTrue(agents.waitForExistence(timeout: 3))
         agents.tap()
@@ -242,9 +239,18 @@ final class ConversationNavigationUITests: XCTestCase {
         description.tap()
         description.typeText("Fixture evidence assistant")
 
-        let category = app.textFields["agent-create-category"]
+        let category = app.buttons["category-selector"]
         category.tap()
-        category.typeText("Research")
+        app.buttons["research"].tap()
+        XCTAssertEqual(category.value as? String, "research")
+
+        app.buttons["agent-create-model"].tap()
+        let provider = app.buttons["target-provider-endpoint:openAI"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(provider, timeout: 5))
+        provider.tap()
+        let model = app.buttons["target-option-openAI:fixture-model"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(model, timeout: 5))
+        model.tap()
 
         let instructions = element("agent-create-instructions", in: app)
         XCTAssertTrue(instructions.exists)
@@ -255,9 +261,9 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(waitUntilEnabledAndHittable(create, timeout: 3))
         create.tap()
 
-        XCTAssertFalse(element("agent-create-sheet", in: app).waitForExistence(timeout: 1))
+        XCTAssertTrue(element("agent-create-sheet", in: app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(
-            app.staticTexts["Native researcher"].waitForExistence(timeout: 5),
+            app.buttons["Native researcher"].waitForExistence(timeout: 5),
             "The directory should refresh only after the strict 201 confirmation."
         )
     }
@@ -266,7 +272,7 @@ final class ConversationNavigationUITests: XCTestCase {
         continueAfterFailure = false
         let app = launchFixtureApp()
 
-        app.buttons["Account"].tap()
+        app.buttons["account-menu-button"].tap()
         let files = app.buttons["Files"]
         XCTAssertTrue(files.waitForExistence(timeout: 3))
         files.tap()
@@ -383,7 +389,12 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(element("artifact-workspace", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Fixture artifact"].exists)
         XCTAssertTrue(element("artifact-workspace-provenance", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Native artifact workspace"].exists)
+        // The native Markdown renderer exposes the heading and body as one label.
+        let preview = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@ AND label ENDSWITH %@",
+            "Native artifact workspace", "This stays native and readable."
+        )).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
 
         app.navigationBars["Fixture artifact"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
@@ -443,7 +454,7 @@ final class ConversationNavigationUITests: XCTestCase {
     func testMessageSearchOpensAndFocusesExactNondefaultBranch() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
-        let search = app.searchFields["Search chats and messages"]
+        let search = app.textFields["conversation-search-field"]
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         XCTAssertTrue(waitUntilEnabledAndHittable(search, timeout: 5))
         search.tap()
@@ -469,15 +480,21 @@ final class ConversationNavigationUITests: XCTestCase {
         )
     }
 
+    private func openLastResponseMenu(in app: XCUIApplication) {
+        // Press the author caption. Pressing selectable Markdown opens the
+        // system text selection menu instead of the message actions.
+        let response = app.otherElements["message-fixture-message-80"]
+        let author = response.staticTexts["Assistant"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(author, timeout: 5))
+        author.press(forDuration: 1.2)
+    }
+
     func testSelectedAssistantOffersOneShotResponseRegenerationReview() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        let response = element("message-fixture-message-80", in: app)
-        XCTAssertTrue(response.waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.5)
-        response.press(forDuration: 1.2)
+        openLastResponseMenu(in: app)
 
         let regenerate = app.buttons["Regenerate response"]
         XCTAssertTrue(regenerate.waitForExistence(timeout: 6))
@@ -488,7 +505,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["A new response branch will be generated using the current chat target: fixture-model."].exists)
         XCTAssertTrue(app.buttons["response-regeneration-submit"].isEnabled)
         app.buttons["Cancel"].tap()
-        XCTAssertFalse(element("response-regeneration-sheet", in: app).exists)
+        XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForNonExistence(timeout: 3))
     }
 
     func testSavedMessageOffersOneShotConversationForkReview() throws {
@@ -496,10 +513,7 @@ final class ConversationNavigationUITests: XCTestCase {
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        let response = element("message-fixture-message-80", in: app)
-        XCTAssertTrue(response.waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.5)
-        response.press(forDuration: 1.2)
+        openLastResponseMenu(in: app)
 
         let fork = app.buttons["Branch in new chat"]
         XCTAssertTrue(fork.waitForExistence(timeout: 6))
@@ -510,6 +524,6 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Copies the selected path through this message"].exists)
         XCTAssertTrue(app.buttons["submit-conversation-fork"].isEnabled)
         app.buttons["Cancel"].tap()
-        XCTAssertFalse(element("conversation-fork-sheet", in: app).exists)
+        XCTAssertTrue(element("conversation-fork-sheet", in: app).waitForNonExistence(timeout: 3))
     }
 }

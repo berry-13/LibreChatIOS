@@ -4,6 +4,16 @@ import LibreChatProtocol
 import LibreChatTestSupport
 import Testing
 
+// Storage tests need live cookies, including the negative case where only
+// the insecure remote origin should cause rejection.
+private let futureExpiry: String = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+    return formatter.string(from: Date(timeIntervalSinceNow: 86_400))
+}()
+
 struct CookieRotationTests {
     @Test("Splitting comma-joined Set-Cookie preserves Expires dates")
     func splitMergedSetCookieHeader() {
@@ -35,7 +45,7 @@ struct CookieRotationTests {
         // into one comma-joined value. LibreChat's refresh rotation sends the
         // replacement refreshToken this way; losing it forced a 401 logout on
         // the next cold start.
-        let merged = "refreshToken=rotated-token; Path=/; Expires=Sat, 31 Oct 2026 18:00:00 GMT; HttpOnly; Secure, csrfToken=abc123; Path=/; Expires=Sat, 31 Oct 2026 18:00:00 GMT"
+        let merged = "refreshToken=rotated-token; Path=/; Expires=\(futureExpiry); HttpOnly; Secure, csrfToken=abc123; Path=/; Expires=\(futureExpiry)"
         await jar.absorb(
             responseHeaders: ["Set-Cookie": merged],
             for: baseURL.appending(path: "api/auth/refresh")
@@ -124,7 +134,7 @@ struct MirroredSecretStoreTests {
         // deployments. HTTPCookie drops `Secure` cookies for non-HTTPS URLs,
         // which used to leave the jar empty: the next cold start refreshed
         // with no cookie header and signed the user out.
-        let merged = "refreshToken=loopback-refresh; Path=/; Expires=Sat, 31 Oct 2026 18:00:00 GMT; HttpOnly; Secure; SameSite=Strict, token_provider=librechat; Path=/; Expires=Sat, 31 Oct 2026 18:00:00 GMT; HttpOnly; Secure; SameSite=Strict"
+        let merged = "refreshToken=loopback-refresh; Path=/; Expires=\(futureExpiry); HttpOnly; Secure; SameSite=Strict, token_provider=librechat; Path=/; Expires=\(futureExpiry); HttpOnly; Secure; SameSite=Strict"
         await jar.absorb(responseHeaders: ["Set-Cookie": merged], for: baseURL)
 
         let stored = await jar.snapshot()
@@ -143,7 +153,7 @@ struct MirroredSecretStoreTests {
             baseURL: baseURL,
             secretStore: secretStore
         )
-        let merged = "refreshToken=remote-refresh; Path=/; Expires=Sat, 31 Oct 2026 18:00:00 GMT; HttpOnly; Secure"
+        let merged = "refreshToken=remote-refresh; Path=/; Expires=\(futureExpiry); HttpOnly; Secure"
         await jar.absorb(responseHeaders: ["Set-Cookie": merged], for: baseURL)
 
         let stored = await jar.snapshot()
