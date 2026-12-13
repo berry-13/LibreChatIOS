@@ -1,0 +1,262 @@
+import LibreChatDomain
+import LibreChatProtocol
+import SwiftData
+import XCTest
+@testable import LibreChat
+
+extension ArchitectureTests {
+    func testConversationListPartialRefreshKeepsAlreadyLoadedOlderChats() async {
+        let older = Conversation(id: ConversationID(rawValue: "older"), title: "Older")
+        let first = Conversation(id: ConversationID(rawValue: "first"), title: "First")
+        let updatedFirst = Conversation(id: first.id, title: "First updated")
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: [first, older], nextCursor: nil),
+            ConversationPage(conversations: [updatedFirst], nextCursor: "next")
+        ])
+        let model = ConversationListModel(
+            repository: repository,
+            isOffline: { false },
+            onUnauthorized: {}
+        )
+
+        await model.reload()
+        await model.reload()
+
+        XCTAssertEqual(model.conversations.map(\.id), [first.id, older.id])
+        XCTAssertEqual(model.conversations.first?.title, "First updated")
+        XCTAssertEqual(model.nextCursor, "next")
+    }
+
+    func testAmbiguousConversationDuplicationLocksOneSourceUntilAuthoritativeReload() async {
+        let source = Conversation(id: ConversationID(rawValue: "source"), title: "Source")
+        let copy = Conversation(id: ConversationID(rawValue: "copy"), title: "Source")
+        let repository = ConversationListRepositoryDouble(
+            pages: [ConversationPage(conversations: [source])],
+            duplicateOutcomes: [
+                .failure(.ambiguous),
+                .success(ConversationDuplicationResult(conversation: copy, messages: []))
+            ]
+        )
+        let model = ConversationListModel(
+            repository: repository,
+            isOffline: { false },
+            onUnauthorized: {}
+        )
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+
+        let first = await model.duplicate(source, profileID: profileID, accountID: accountID)
+        XCTAssertNil(first)
+        XCTAssertTrue(model.isDuplicationLocked(source))
+        var requestCount = await repository.duplicateRequestCount()
+        XCTAssertEqual(requestCount, 1)
+
+        let blocked = await model.duplicate(source, profileID: profileID, accountID: accountID)
+        XCTAssertNil(blocked)
+        requestCount = await repository.duplicateRequestCount()
+        XCTAssertEqual(requestCount, 1)
+
+        await model.reload()
+        XCTAssertFalse(model.isDuplicationLocked(source))
+        let retried = await model.duplicate(source, profileID: profileID, accountID: accountID)
+        XCTAssertEqual(retried, copy)
+        XCTAssertEqual(model.conversations.first, copy)
+        requestCount = await repository.duplicateRequestCount()
+        XCTAssertEqual(requestCount, 2)
+    }
+
+    func testNewChatCatalogUsesServerDefaultAndRejectsAChoiceRemovedByRefresh() async {
+        let original = ChatTargetOption(
+            id: "endpoint:openAI:first",
+            label: "First",
+            target: ConversationTarget(endpoint: "openAI", model: "first")
+        )
+        let replacement = ChatTargetOption(
+            id: "endpoint:openAI:second",
+            label: "Second",
+            target: ConversationTarget(endpoint: "openAI", model: "second")
+        )
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let repository = ConversationListRepositoryDouble(
+            pages: [],
+            catalogs: [
+                TargetCatalogSnapshot(
+                    profileID: profileID,
+                    accountID: accountID,
+                    fetchedAt: Date(timeIntervalSince1970: 1),
+                    options: [original],
+                    effectiveDefaultOptionID: original.id,
+                    agentDiscoveryStatus: .notSupported
+                ),
+                TargetCatalogSnapshot(
+                    profileID: profileID,
+                    accountID: accountID,
+                    fetchedAt: Date(timeIntervalSince1970: 2),
+                    options: [replacement],
+                    effectiveDefaultOptionID: replacement.id,
+                    agentDiscoveryStatus: .notSupported
+                )
+            ]
+        )
+        let model = ConversationListModel(
+            repository: repository,
+            isOffline: { false },
+            onUnauthorized: {}
+        )
+
+        await model.loadTargets()
+        XCTAssertEqual(model.effectiveDefaultTargetID, original.id)
+
+        await model.loadTargets(forceRefresh: true)
+        XCTAssertEqual(model.effectiveDefaultTargetID, replacement.id)
+        let staleConversation = await model.createConversation(title: "Stale", target: original)
+        XCTAssertNil(staleConversation)
+        XCTAssertEqual(
+            model.targetError,
+            "That model or agent is no longer available. Refresh and choose again."
+        )
+        XCTAssertEqual(model.creationError, model.targetError)
+    }
+
+    func testTargetSelectedFromAnExistingProjectChatCreatesANewScopedLocalDraft() async throws {
+        let option = ChatTargetOption(
+            id: "endpoint:openAI:next",
+            label: "Next model",
+            target: ConversationTarget(endpoint: "openAI", model: "next")
+        )
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let projectID = ProjectID(rawValue: "project")
+        let repository = ConversationListRepositoryDouble(
+            pages: [],
+            catalogs: [TargetCatalogSnapshot(
+                profileID: profileID,
+                accountID: accountID,
+                fetchedAt: Date(timeIntervalSince1970: 1),
+                options: [option],
+                effectiveDefaultOptionID: option.id,
+                agentDiscoveryStatus: .notSupported
+            )]
+        )
+        let model = ConversationListModel(
+            repository: repository,
+            isOffline: { false },
+            onUnauthorized: {}
+        )
+
+        await model.loadTargets(forceRefresh: true)
+        let created = await model.createConversation(
+            title: "New chat",
+            target: option,
+            projectID: projectID
+        )
+        let conversation = try XCTUnwrap(created)
+
+        XCTAssertTrue(conversation.id.isLocalDraft)
+        XCTAssertEqual(conversation.projectID, projectID)
+        XCTAssertEqual(conversation.target, option.target)
+        // The unsent canvas is ephemeral: no sidebar row exists until the
+        // server assigns a real conversation identity at first send.
+        XCTAssertTrue(model.conversations.isEmpty)
+        let remembered = await repository.rememberedTargetSelections()
+        XCTAssertEqual(remembered.map(\.optionID), [option.id])
+        XCTAssertEqual(remembered.map(\.profileID), [profileID])
+        XCTAssertEqual(remembered.map(\.accountID), [accountID])
+    }
+
+    func testTargetRefreshFailsClosedWhenTheAccountBecomesOffline() async {
+        let option = ChatTargetOption(
+            id: "endpoint:openAI:online",
+            label: "Online model",
+            target: ConversationTarget(endpoint: "openAI", model: "online")
+        )
+        let repository = ConversationListRepositoryDouble(
+            pages: [],
+            catalogs: [TargetCatalogSnapshot(
+                profileID: ServerProfileID(rawValue: "profile"),
+                accountID: AccountID(rawValue: "account"),
+                fetchedAt: Date(timeIntervalSince1970: 1),
+                options: [option],
+                effectiveDefaultOptionID: option.id,
+                agentDiscoveryStatus: .notSupported
+            )]
+        )
+        let connectivity = MutableOfflineState()
+        let model = ConversationListModel(
+            repository: repository,
+            isOffline: { connectivity.value },
+            onUnauthorized: {}
+        )
+
+        await model.loadTargets()
+        XCTAssertEqual(model.availableTargets, [option])
+
+        connectivity.value = true
+        await model.loadTargets(forceRefresh: true)
+
+        XCTAssertTrue(model.availableTargets.isEmpty)
+        XCTAssertNil(model.effectiveDefaultTargetID)
+        XCTAssertEqual(model.targetError, "Chat targets are unavailable offline.")
+        let created = await model.createConversation(title: "Must not create", target: option)
+        XCTAssertNil(created)
+        XCTAssertEqual(model.creationError, "New chats are unavailable offline.")
+    }
+
+    func testTargetPickerGroupsAuthorizedOptionsWithoutChangingServerOrder() {
+        let options = [
+            ChatTargetOption(
+                id: "endpoint:openAI:model-b",
+                label: "OpenAI · Model B",
+                target: ConversationTarget(endpoint: "openAI", model: "model-b")
+            ),
+            ChatTargetOption(
+                id: "spec:careful",
+                label: "Careful mode",
+                subtitle: "Configured by this server",
+                target: ConversationTarget(endpoint: "openAI", model: "model-a", spec: "careful")
+            ),
+            ChatTargetOption(
+                id: "agent:saved-agent",
+                label: "Research agent",
+                target: ConversationTarget(endpoint: "agents", agentID: "saved-agent")
+            ),
+            ChatTargetOption(
+                id: "endpoint:anthropic:model-a",
+                label: "Anthropic · Model A",
+                target: ConversationTarget(endpoint: "anthropic", model: "model-a")
+            )
+        ]
+
+        let index = ChatTargetPickerIndex(options: options)
+
+        XCTAssertEqual(index.groups.map(\.category), [.configured, .agents, .models])
+        XCTAssertEqual(
+            index.groups.first(where: { $0.category == .models })?.options.map(\.id),
+            ["endpoint:openAI:model-b", "endpoint:anthropic:model-a"]
+        )
+    }
+
+    func testTargetPickerSearchMatchesEveryTermAcrossSafePresentationMetadata() {
+        let spec = ChatTargetOption(
+            id: "spec:careful",
+            label: "Careful mode",
+            subtitle: "Long-form research",
+            target: ConversationTarget(endpoint: "openAI", model: "gpt-test", spec: "careful")
+        )
+        let agent = ChatTargetOption(
+            id: "agent:opaque-server-id",
+            label: "Research agent",
+            target: ConversationTarget(endpoint: "agents", agentID: "opaque-server-id")
+        )
+        let index = ChatTargetPickerIndex(options: [spec, agent])
+
+        XCTAssertEqual(index.matching("research long").flatMap(\.options).map(\.id), [spec.id])
+        XCTAssertEqual(index.matching("agents research").flatMap(\.options).map(\.id), [agent.id])
+        XCTAssertTrue(
+            index.matching("opaque-server-id").isEmpty,
+            "Raw server agent identifiers must not become presentation search metadata"
+        )
+        XCTAssertEqual(index.matching("   "), index.groups)
+    }
+}

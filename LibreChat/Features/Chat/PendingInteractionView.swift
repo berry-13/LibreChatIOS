@@ -1,0 +1,357 @@
+import DesignKit
+import LibreChatDomain
+import SwiftUI
+
+struct PendingInteractionView: View {
+    let interaction: PendingInteraction
+    let isResponding: Bool
+    let respond: ([ToolApprovalResolution]?, String?, [String: String]?) -> Void
+    @State private var answer = ""
+    @State private var singleSelections: Set<String> = []
+    @State private var batchAnswers: [String: String] = [:]
+    @State private var batchSelections: [String: Set<String>] = [:]
+    @State private var toolDecisions: [String: ToolApprovalDecision] = [:]
+    @State private var editedArguments: [String: String] = [:]
+    @State private var responseTexts: [String: String] = [:]
+    @State private var rejectionReasons: [String: String] = [:]
+
+    var body: some View {
+        Group {
+            switch interaction {
+            case let .toolApproval(request):
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Approval required: \(request.toolName)", systemImage: "hand.raised")
+                        .font(.headline)
+                    if request.isExpired() {
+                        Text("This approval has expired. Resume the generation to check its current status.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Check status") { respond(nil, nil, nil) }
+                            .buttonStyle(.bordered)
+                    } else if let items = request.items,
+                              !items.isEmpty,
+                              items.allSatisfy({ $0.arguments != nil && !$0.allowedDecisions.isEmpty }) {
+                        ForEach(items) { item in
+                            toolApprovalItem(item)
+                        }
+                        Button(items.count == 1 ? "Submit decision" : "Submit \(items.count) decisions") {
+                            respond(resolutions(for: items), nil, nil)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(resolutions(for: items) == nil)
+                        .accessibilityHint("Submits one decision for every disclosed tool call")
+                    } else {
+                        Text("This approval does not disclose enough information for a safe native decision. Open this conversation in LibreChat’s web client.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            case let .userQuestion(question):
+                VStack(alignment: .leading, spacing: 8) {
+                    if question.isExpired() {
+                        Text("This question has expired. Check LibreChat before answering again.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Check status") { respond(nil, nil, nil) }
+                            .buttonStyle(.bordered)
+                    } else if let items = question.items, !items.isEmpty {
+                        ForEach(items) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let header = item.header {
+                                    Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                }
+                                Text(item.prompt).font(.headline)
+                                if let detail = item.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                                if item.options.isEmpty {
+                                    TextField("Answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                        .textFieldStyle(.roundedBorder)
+                                        .accessibilityLabel("Answer \(item.prompt)")
+                                } else {
+                                    ForEach(item.options, id: \.self) { option in
+                                        Button {
+                                            select(option, for: item)
+                                        } label: {
+                                            Label(
+                                                option,
+                                                systemImage: isSelected(option, for: item)
+                                                    ? "checkmark.circle.fill"
+                                                    : "circle"
+                                            )
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .accessibilityValue(isSelected(option, for: item) ? "Selected" : "Not selected")
+                                        .accessibilityAddTraits(isSelected(option, for: item) ? .isSelected : [])
+                                    }
+                                    TextField("Or type an answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                        .textFieldStyle(.roundedBorder)
+                                        .accessibilityLabel("Custom answer for \(item.prompt)")
+                                }
+                            }
+                        }
+                        Button("Submit answers") { respond(nil, nil, resolvedBatchAnswers(for: items)) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!batchIsComplete(items))
+                    } else {
+                        Text(question.prompt).font(.headline)
+                        if let detail = question.detail {
+                            Text(detail).font(.callout).foregroundStyle(.secondary)
+                        }
+                        ForEach(question.options, id: \.self) { option in
+                            Button {
+                                select(option, for: question)
+                            } label: {
+                                Label(
+                                    option,
+                                    systemImage: singleSelections.contains(option)
+                                        ? "checkmark.circle.fill"
+                                        : "circle"
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityValue(singleSelections.contains(option) ? "Selected" : "Not selected")
+                            .accessibilityAddTraits(singleSelections.contains(option) ? .isSelected : [])
+                        }
+                        TextField(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("Answer \(question.prompt)")
+                            .onChange(of: answer) { _, value in
+                                if question.allowsMultipleSelection != true,
+                                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    singleSelections = []
+                                }
+                            }
+                        Button("Submit") { respond(nil, resolvedAnswer(for: question), nil) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(resolvedAnswer(for: question).isEmpty)
+                    }
+                }
+            case let .externalAuthentication(request):
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Connect \(request.serviceName)", systemImage: "person.badge.key")
+                        .font(.headline)
+                    Text("This server action does not provide a profile-bound native authentication flow. Continue from the LibreChat web client.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(isResponding)
+        .overlay {
+            if isResponding {
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityLabel("Submitting response")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func toolApprovalItem(_ item: ToolApprovalItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(item.name).font(.headline)
+            if let summary = item.summary, !summary.isEmpty {
+                Text(summary).font(.callout).foregroundStyle(.secondary)
+            }
+            if let arguments = item.arguments {
+                DisclosureGroup("Arguments") {
+                    Text(arguments)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    ForEach(item.allowedDecisions, id: \.self) { decision in
+                        toolDecisionButton(decision, item: item)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(item.allowedDecisions, id: \.self) { decision in
+                        toolDecisionButton(decision, item: item)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("tool-decision-controls-\(item.id)")
+            switch toolDecisions[item.id] {
+            case .edit:
+                TextField("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id), axis: .vertical)
+                    .font(.system(.caption, design: .monospaced))
+                    .textFieldStyle(.roundedBorder)
+            case .respond:
+                TextField("Tool response", text: dictionaryBinding($responseTexts, key: item.id), axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+            case .reject:
+                TextField("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id), axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+            default:
+                EmptyView()
+            }
+        }
+        .padding(10)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tool call \(item.name)")
+    }
+
+    private func dictionaryBinding(
+        _ dictionary: Binding<[String: String]>,
+        key: String
+    ) -> Binding<String> {
+        Binding(
+            get: { dictionary.wrappedValue[key] ?? "" },
+            set: { dictionary.wrappedValue[key] = $0 }
+        )
+    }
+
+    @ViewBuilder
+    private func toolDecisionButton(
+        _ decision: ToolApprovalDecision,
+        item: ToolApprovalItem
+    ) -> some View {
+        Button(decisionLabel(decision)) {
+            toolDecisions[item.id] = toolDecisions[item.id] == decision ? nil : decision
+            if decision == .edit, editedArguments[item.id] == nil {
+                editedArguments[item.id] = item.arguments ?? "{}"
+            }
+        }
+        .buttonStyle(.bordered)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityValue(toolDecisions[item.id] == decision ? "Selected" : "Not selected")
+        .accessibilityAddTraits(toolDecisions[item.id] == decision ? .isSelected : [])
+    }
+
+    private func decisionLabel(_ decision: ToolApprovalDecision) -> String {
+        switch decision {
+        case .approve: "Approve"
+        case .reject: "Reject"
+        case .edit: "Edit arguments"
+        case .respond: "Respond"
+        }
+    }
+
+    private func resolutions(for items: [ToolApprovalItem]) -> [ToolApprovalResolution]? {
+        let values = items.compactMap { item -> ToolApprovalResolution? in
+            guard let decision = toolDecisions[item.id],
+                  item.allowedDecisions.contains(decision) else { return nil }
+            switch decision {
+            case .approve:
+                return ToolApprovalResolution(toolCallID: item.id, decision: .approve)
+            case .reject:
+                return ToolApprovalResolution(
+                    toolCallID: item.id,
+                    decision: .reject,
+                    reason: nonEmpty(rejectionReasons[item.id])
+                )
+            case .respond:
+                guard let response = nonEmpty(responseTexts[item.id]) else { return nil }
+                return ToolApprovalResolution(
+                    toolCallID: item.id,
+                    decision: .respond,
+                    responseText: response
+                )
+            case .edit:
+                guard let raw = nonEmpty(editedArguments[item.id]),
+                      let data = raw.data(using: .utf8),
+                      let value = try? JSONSerialization.jsonObject(with: data),
+                      value is [String: Any] else { return nil }
+                return ToolApprovalResolution(
+                    toolCallID: item.id,
+                    decision: .edit,
+                    editedArgumentsJSON: raw
+                )
+            }
+        }
+        return values.count == items.count ? values : nil
+    }
+
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+            return nil
+        }
+        return value
+    }
+
+    private func batchAnswerBinding(for item: UserQuestionItem) -> Binding<String> {
+        Binding(
+            get: { batchAnswers[item.id] ?? "" },
+            set: { value in
+                batchAnswers[item.id] = value
+                if !item.allowsMultipleSelection,
+                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    batchSelections[item.id] = []
+                }
+            }
+        )
+    }
+
+    private func select(_ option: String, for item: UserQuestionItem) {
+        if item.allowsMultipleSelection {
+            var selected = batchSelections[item.id] ?? []
+            if selected.contains(option) { selected.remove(option) } else { selected.insert(option) }
+            batchSelections[item.id] = selected
+        } else {
+            batchSelections[item.id] = [option]
+            batchAnswers[item.id] = ""
+        }
+    }
+
+    private func isSelected(_ option: String, for item: UserQuestionItem) -> Bool {
+        if item.allowsMultipleSelection {
+            return batchSelections[item.id]?.contains(option) == true
+        }
+        return batchSelections[item.id]?.contains(option) == true
+    }
+
+    private func resolvedBatchAnswers(for items: [UserQuestionItem]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: items.map { item in
+            if item.allowsMultipleSelection {
+                var values = item.options
+                    .filter { batchSelections[item.id]?.contains($0) == true }
+                    .map { item.optionValues[$0] ?? $0 }
+                let text = batchAnswers[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !text.isEmpty { values.append(text) }
+                return (item.id, values.joined(separator: ", "))
+            }
+            let text = batchAnswers[item.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty { return (item.id, text) }
+            guard let option = item.options.first(where: {
+                batchSelections[item.id]?.contains($0) == true
+            }) else { return (item.id, "") }
+            return (item.id, item.optionValues[option] ?? option)
+        })
+    }
+
+    private func batchIsComplete(_ items: [UserQuestionItem]) -> Bool {
+        resolvedBatchAnswers(for: items).values.allSatisfy { !$0.isEmpty }
+    }
+
+    private func select(_ option: String, for question: UserQuestion) {
+        if question.allowsMultipleSelection == true {
+            if singleSelections.contains(option) {
+                singleSelections.remove(option)
+            } else {
+                singleSelections.insert(option)
+            }
+        } else {
+            singleSelections = [option]
+            answer = ""
+        }
+    }
+
+    private func resolvedAnswer(for question: UserQuestion) -> String {
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if question.allowsMultipleSelection == true {
+            var values = question.options
+                .filter(singleSelections.contains)
+                .map { question.optionValues[$0] ?? $0 }
+            if !text.isEmpty { values.append(text) }
+            return values.joined(separator: ", ")
+        }
+        if !text.isEmpty { return text }
+        guard let option = question.options.first(where: singleSelections.contains) else { return "" }
+        return question.optionValues[option] ?? option
+    }
+}

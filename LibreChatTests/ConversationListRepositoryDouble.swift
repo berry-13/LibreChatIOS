@@ -1,0 +1,108 @@
+import LibreChatDomain
+import LibreChatProtocol
+import XCTest
+@testable import LibreChat
+
+actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
+    enum DuplicateOutcome: Sendable {
+        case success(ConversationDuplicationResult)
+        case failure(ConversationDuplicationError)
+    }
+
+    struct RememberedTargetSelection: Equatable {
+        let optionID: String
+        let profileID: ServerProfileID
+        let accountID: AccountID
+    }
+
+    private var pages: [ConversationPage]
+    private var catalogs: [TargetCatalogSnapshot]
+    private var duplicateOutcomes: [DuplicateOutcome]
+    private var duplicateRequests = 0
+    private var rememberedTargets: [RememberedTargetSelection] = []
+
+    init(
+        pages: [ConversationPage],
+        catalogs: [TargetCatalogSnapshot] = [],
+        duplicateOutcomes: [DuplicateOutcome] = []
+    ) {
+        self.pages = pages
+        self.catalogs = catalogs
+        self.duplicateOutcomes = duplicateOutcomes
+    }
+
+    func cachedConversations(limit: Int) -> ConversationPage? { nil }
+
+    func conversations(cursor: String?, limit: Int) -> ConversationPage {
+        guard !pages.isEmpty else { return ConversationPage(conversations: []) }
+        return pages.removeFirst()
+    }
+    func archivedConversations(cursor: String?, limit: Int) -> ConversationPage {
+        ConversationPage(conversations: [])
+    }
+
+    func conversation(id: ConversationID) throws -> Conversation {
+        throw LibreChatProtocolError.unsupported("Not used by this test.")
+    }
+
+    func cachedMessages(conversationID: ConversationID) -> [ChatMessage] { [] }
+    func messages(conversationID: ConversationID) -> [ChatMessage] { [] }
+    func searchConversations(query: String, cursor: String?, limit: Int) -> ConversationPage {
+        ConversationPage(conversations: [])
+    }
+    func searchMessages(query: String) -> MessageSearchPage { MessageSearchPage(results: []) }
+    func availableChatTargets() -> [ChatTargetOption] { [] }
+    func targetCatalog(recentOptionID: String?) -> TargetCatalogSnapshot {
+        guard !catalogs.isEmpty else {
+            return TargetCatalogSnapshot(
+                profileID: ServerProfileID(rawValue: "profile"),
+                accountID: AccountID(rawValue: "account"),
+                fetchedAt: Date(timeIntervalSince1970: 0),
+                options: [],
+                agentDiscoveryStatus: .notSupported
+            )
+        }
+        return catalogs.removeFirst()
+    }
+    func newChatTargetCatalog() -> TargetCatalogSnapshot {
+        targetCatalog(recentOptionID: nil)
+    }
+    func rememberRecentChatTargetOptionID(
+        _ optionID: String,
+        profileID: ServerProfileID,
+        accountID: AccountID
+    ) {
+        rememberedTargets.append(.init(
+            optionID: optionID,
+            profileID: profileID,
+            accountID: accountID
+        ))
+    }
+    func rememberedTargetSelections() -> [RememberedTargetSelection] { rememberedTargets }
+    func createConversation(title: String, target: ConversationTarget) -> Conversation {
+        Conversation(id: ConversationID(localDraftID: UUID()), title: title, target: target)
+    }
+    func delete(id: ConversationID) {}
+    func rename(id: ConversationID, title: String) throws -> Conversation {
+        throw LibreChatProtocolError.unsupported("Not used by this test.")
+    }
+    func archive(id: ConversationID, isArchived: Bool) throws -> Conversation {
+        throw LibreChatProtocolError.unsupported("Not used by this test.")
+    }
+    func pin(id: ConversationID, pinned: Bool) throws -> Conversation {
+        throw LibreChatProtocolError.unsupported("Not used by this test.")
+    }
+    func duplicate(
+        _ request: ConversationDuplicationRequest
+    ) throws -> ConversationDuplicationResult {
+        duplicateRequests += 1
+        guard !duplicateOutcomes.isEmpty else {
+            throw ConversationDuplicationError.preflightReadFailed
+        }
+        switch duplicateOutcomes.removeFirst() {
+        case let .success(result): return result
+        case let .failure(error): throw error
+        }
+    }
+    func duplicateRequestCount() -> Int { duplicateRequests }
+}
