@@ -542,3 +542,115 @@ struct RecoverableSteerStrip: View {
             .accessibilityHint("Requests one exact server-confirmed discard; uncertain results are not repeated")
     }
 }
+
+/// The follow-ups the server holds for this chat, in the same capsules as
+/// the local queue. A held turn cancels on the server; a refused one is
+/// only dismissed.
+struct ServerQueueStrip: View {
+    let turns: [ServerQueuedTurn]
+    let cancel: (ServerQueuedTurn) -> Void
+
+    var body: some View {
+        if !turns.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(turns) { turn in
+                        HStack(spacing: 8) {
+                            Image(systemName: icon(for: turn.state))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(tint(for: turn.state))
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(title(for: turn.state))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(turn.text)
+                                    .font(.caption)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 190, alignment: .leading)
+                            }
+
+                            if let label = cancelLabel(for: turn.state) {
+                                Button {
+                                    cancel(turn)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 24, height: 24)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(label)
+                            }
+                        }
+                        .padding(.leading, 12)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 7)
+                        .frame(minHeight: 40)
+                        .background(
+                            Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
+                            in: Capsule()
+                        )
+                        .adaptiveGlass(in: Capsule())
+                        .accessibilityElement(children: .contain)
+                        .accessibilityHint(hint(for: turn.state) ?? "")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .accessibilityLabel("Queued messages")
+            .accessibilityIdentifier("server-queue")
+        }
+    }
+
+    /// The web cancels only a turn the server still holds as queued.
+    private func cancelLabel(for state: ServerQueuedTurn.State) -> String? {
+        switch state {
+        case let .held(receipt) where receipt.status == .queued: "Cancel queued message"
+        case .rejected: "Dismiss message that was not queued"
+        default: nil
+        }
+    }
+
+    private func title(for state: ServerQueuedTurn.State) -> String {
+        switch state {
+        case .sending: "Queueing"
+        case let .held(receipt):
+            switch receipt.status {
+            case .queued: "Queued"
+            case .claimed, .admitted: "Sending next"
+            case .cancelled: "Cancelled"
+            case .dead: "Not sent"
+            }
+        case .uncertain: "Checking delivery"
+        case .rejected: "Not queued"
+        }
+    }
+
+    private func icon(for state: ServerQueuedTurn.State) -> String {
+        switch state {
+        case .sending: "hourglass"
+        case let .held(receipt): receipt.status == .queued ? "text.badge.plus" : "arrow.up.circle.fill"
+        case .uncertain: "questionmark.circle"
+        case .rejected: "exclamationmark.triangle"
+        }
+    }
+
+    private func tint(for state: ServerQueuedTurn.State) -> Color {
+        switch state {
+        case .uncertain, .rejected: .orange
+        default: .secondary
+        }
+    }
+
+    private func hint(for state: ServerQueuedTurn.State) -> String? {
+        switch state {
+        case .uncertain: "LibreChat is confirming whether this message was queued."
+        case let .rejected(message): message
+        default: nil
+        }
+    }
+}
