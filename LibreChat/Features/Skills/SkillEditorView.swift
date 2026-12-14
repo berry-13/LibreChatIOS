@@ -86,11 +86,6 @@ struct SkillEditorView: View {
             if let skill {
                 filesSection(skill)
             }
-            if canShare, skill != nil {
-                Section {
-                    Button("Share", systemImage: "person.2") { isSharing = true }
-                }
-            }
             if skill != nil, skill?.isExternallyManaged != true {
                 Section {
                     Button("Delete skill", role: .destructive) { isConfirmingDelete = true }
@@ -109,6 +104,14 @@ struct SkillEditorView: View {
                         if hasChanges { isConfirmingDiscard = true } else { dismiss() }
                     }
                     .disabled(isSaving)
+                }
+            }
+            // Sharing manages access, not content, so it stays available
+            // for synced skills whose fields are read-only.
+            if canShare, skill != nil {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button("Share", systemImage: "person.2") { isSharing = true }
+                        .disabled(isSaving)
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
