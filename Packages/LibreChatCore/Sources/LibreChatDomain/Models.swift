@@ -312,6 +312,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     public var lastResponseMessageID: MessageID?
     /// The user's read acknowledgement.
     public var lastSeenAt: Date?
+    /// The conversation's own context limit (`maxContextTokens`), when set.
+    public var maxContextTokens: Double?
 
     public init(
         id: ConversationID,
@@ -327,7 +329,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         expiresAt: Date? = nil,
         lastResponseAt: Date? = nil,
         lastResponseMessageID: MessageID? = nil,
-        lastSeenAt: Date? = nil
+        lastSeenAt: Date? = nil,
+        maxContextTokens: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -343,6 +346,7 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         self.lastResponseAt = lastResponseAt
         self.lastResponseMessageID = lastResponseMessageID
         self.lastSeenAt = lastSeenAt
+        self.maxContextTokens = maxContextTokens
     }
 
     /// The web's `isConversationUnseen`: a reply newer than the last

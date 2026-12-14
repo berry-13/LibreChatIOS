@@ -553,3 +553,17 @@ extension TokenUsageView {
         )
     }
 }
+
+/// How the deployment shows the context meter (`interface.contextUsage`,
+/// `interface.contextCost`, `interface.currency`).
+public struct ContextUsageSettings: Equatable, Sendable {
+    public var showsCost: Bool
+    public var currencyCode: String?
+    public var currencyRate: Double?
+
+    public init(showsCost: Bool = false, currencyCode: String? = nil, currencyRate: Double? = nil) {
+        self.showsCost = showsCost
+        self.currencyCode = currencyCode
+        self.currencyRate = currencyRate
+    }
+}

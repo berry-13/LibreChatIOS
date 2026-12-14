@@ -87,6 +87,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     public var lastResponseAt: String?
     public var lastResponseMessageID: String?
     public var lastSeenAt: String?
+    public var maxContextTokens: JSONValue?
 
     private enum CodingKeys: String, CodingKey {
         case conversationID = "conversationId"
@@ -98,7 +99,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
         case parentMessageID = "parentMessageId"
         case chatProjectID = "chatProjectId"
         case spec, promptPrefix, updatedAt, isArchived, pinned, isPinned, tags
-        case isTemporary, expiredAt
+        case isTemporary, expiredAt, maxContextTokens
     }
 
     public func domainModel() throws -> Conversation {
@@ -131,7 +132,8 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             expiresAt: expiredAt.flatMap(Self.date),
             lastResponseAt: lastResponseAt.flatMap(Self.date),
             lastResponseMessageID: lastResponseMessageID?.nonEmpty.map { MessageID(rawValue: $0) },
-            lastSeenAt: lastSeenAt.flatMap(Self.date)
+            lastSeenAt: lastSeenAt.flatMap(Self.date),
+            maxContextTokens: LibreChatContextLimits.positiveNumber(maxContextTokens)
         )
     }
 
