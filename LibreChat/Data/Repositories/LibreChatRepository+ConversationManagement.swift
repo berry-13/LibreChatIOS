@@ -401,3 +401,15 @@ extension LibreChatRepository {
         _ = try await runtime.restClient.send(request)
     }
 }
+
+extension LibreChatRepository {
+    func archiveAllConversations() async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatConversationBulkAPI.archiveAll())
+    }
+
+    func deleteAllConversations() async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatConversationBulkAPI.deleteAll())
+    }
+}

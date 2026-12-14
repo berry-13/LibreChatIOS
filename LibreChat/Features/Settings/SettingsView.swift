@@ -174,6 +174,10 @@ struct SettingsView: View {
                     await conversationListModel?.reload()
                 }
 
+                ChatBulkActionRows(appModel: appModel) {
+                    await conversationListModel?.reload()
+                }
+
             }
         }
     }
