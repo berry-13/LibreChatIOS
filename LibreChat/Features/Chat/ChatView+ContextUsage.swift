@@ -8,6 +8,8 @@ struct ContextLimitKey: Hashable {
     let target: ConversationTarget?
     let model: String?
     let maxContextTokens: Double?
+    /// A server policy refresh rereads the meter settings.
+    let policyRevision: Date?
 }
 
 /// Reads the chat's messages in its own body, so typing in the composer does
@@ -62,7 +64,8 @@ extension ChatView {
             conversationID: model.conversation.id,
             target: model.thinkingTarget,
             model: model.conversation.model,
-            maxContextTokens: model.conversation.maxContextTokens
+            maxContextTokens: model.conversation.maxContextTokens,
+            policyRevision: serverPolicyRevision()
         )
     }
 

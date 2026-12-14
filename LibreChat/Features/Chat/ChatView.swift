@@ -182,6 +182,8 @@ struct ChatView: View {
     let canUsePlayground: @MainActor () -> Bool
     let mcpAppsPolicy: @MainActor () -> MCPAppsPolicy?
     let compactionSupport: @MainActor () -> (idle: Bool, queued: Bool)
+    /// When the server policy was last read, so a refresh reloads what depends on it.
+    let serverPolicyRevision: @MainActor () -> Date?
     let isOffline: @MainActor () -> Bool
     let promptUserName: String?
     private let temporaryChatPolicy: TemporaryChatPolicy?
@@ -227,6 +229,7 @@ struct ChatView: View {
         canUsePlayground: @escaping @MainActor () -> Bool = { false },
         mcpAppsPolicy: @escaping @MainActor () -> MCPAppsPolicy? = { nil },
         compactionSupport: @escaping @MainActor () -> (idle: Bool, queued: Bool) = { (false, false) },
+        serverPolicyRevision: @escaping @MainActor () -> Date? = { nil },
         isOffline: @escaping @MainActor () -> Bool,
         promptUserName: String?,
         temporaryChatPolicy: TemporaryChatPolicy? = nil,
@@ -256,6 +259,7 @@ struct ChatView: View {
         self.canUsePlayground = canUsePlayground
         self.mcpAppsPolicy = mcpAppsPolicy
         self.compactionSupport = compactionSupport
+        self.serverPolicyRevision = serverPolicyRevision
         self.isOffline = isOffline
         self.promptUserName = promptUserName
         self.onUnauthorized = onUnauthorized
