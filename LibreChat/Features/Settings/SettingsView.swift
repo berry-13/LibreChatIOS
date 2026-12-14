@@ -15,6 +15,7 @@ struct SettingsView: View {
     /// Pulls a conversation into the sidebar list without navigating to it
     /// (used when an archived chat is unarchived from Settings).
     var includeConversation: ((LibreChatDomain.Conversation) -> Void)? = nil
+    @State private var codeEnvironmentsAvailable = false
     @Environment(\.dismiss) private var dismiss
     @State private var insightsAvailable = false
 
@@ -91,6 +92,9 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .task(id: appModel.user?.id) {
+            codeEnvironmentsAvailable = await appModel.repository?.codeEnvironmentsAvailable() ?? false
         }
         .onChange(of: appModel.phase) { _, phase in
             if phase != .signedIn { dismiss() }
@@ -307,6 +311,16 @@ struct SettingsView: View {
                         Label("Skills are unavailable for this account", systemImage: "wand.and.stars")
                             .foregroundStyle(.secondary)
                     }
+                }
+
+                if codeEnvironmentsAvailable {
+                    NavigationLink {
+                        CodeEnvironmentsView(repository: repository, onUnauthorized: appModel.expireSessionCallback())
+                    } label: {
+                        Label("Code environments", systemImage: "terminal")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Connect, check and revoke the code workers on machines you control.")
                 }
 
             }
