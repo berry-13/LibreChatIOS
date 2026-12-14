@@ -38,6 +38,7 @@
 		660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */; };
 		0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */; };
 		5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */; };
+		D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */; };
 		DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */; };
 		4560D2818005BCEAB59E7D24 /* ProviderModelList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3556B8C291EB9A86A518C700 /* ProviderModelList.swift */; };
 		DB30DD47965A82739D1510E4 /* ProviderRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E05F159FCBC011D14C32E394 /* ProviderRow.swift */; };
@@ -212,6 +213,7 @@
 		0C7D5EDD6BED2137ED63CCB6 /* ChatBulkActionRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */; };
 		E8774FA8A74C8FA9B9AD705A /* PasskeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B039589473F68B81EBE0225 /* PasskeysView.swift */; };
 		1028DB2CA2BFA0C568A01988 /* CodeEnvironmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */; };
+		87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */; };
 		706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */; };
 		546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */; };
 		A1000100000000000000001D /* AppLockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001E /* AppLockCoordinator.swift */; };
@@ -398,6 +400,7 @@
 		62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationMenuDirectories.swift"; sourceTree = "<group>"; };
 		7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageSearchRow.swift"; sourceTree = "<group>"; };
 		C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationRow.swift"; sourceTree = "<group>"; };
+		F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPullRequestMarks.swift; sourceTree = "<group>"; };
 		9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArchivedConversationsView.swift"; sourceTree = "<group>"; };
 		3556B8C291EB9A86A518C700 /* ProviderModelList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderModelList.swift"; sourceTree = "<group>"; };
 		E05F159FCBC011D14C32E394 /* ProviderRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderRow.swift"; sourceTree = "<group>"; };
@@ -573,6 +576,7 @@
 		240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBulkActionRows.swift; sourceTree = "<group>"; };
 		7B039589473F68B81EBE0225 /* PasskeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeysView.swift; sourceTree = "<group>"; };
 		29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeEnvironmentsView.swift; sourceTree = "<group>"; };
+		E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullRequestAccountSection.swift; sourceTree = "<group>"; };
 		ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountChangeViews.swift; sourceTree = "<group>"; };
 		48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationImportRow.swift; sourceTree = "<group>"; };
 		B2000100000000000000001E /* AppLockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockCoordinator.swift; sourceTree = "<group>"; };
@@ -888,6 +892,7 @@
 				62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */,
 				7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */,
 				C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */,
+				F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */,
 				9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */,
 				3556B8C291EB9A86A518C700 /* ProviderModelList.swift */,
 				E05F159FCBC011D14C32E394 /* ProviderRow.swift */,
@@ -1223,6 +1228,7 @@
 				240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */,
 				7B039589473F68B81EBE0225 /* PasskeysView.swift */,
 				29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */,
+				E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */,
 				ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */,
 				48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */,
 				B20001000000000000000061 /* PromptManagementView.swift */,
@@ -1530,6 +1536,7 @@
 				660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */,
 				0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */,
 				5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */,
+				D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */,
 				DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */,
 				4560D2818005BCEAB59E7D24 /* ProviderModelList.swift in Sources */,
 				DB30DD47965A82739D1510E4 /* ProviderRow.swift in Sources */,
@@ -1710,6 +1717,7 @@
 				0C7D5EDD6BED2137ED63CCB6 /* ChatBulkActionRows.swift in Sources */,
 				E8774FA8A74C8FA9B9AD705A /* PasskeysView.swift in Sources */,
 				1028DB2CA2BFA0C568A01988 /* CodeEnvironmentsView.swift in Sources */,
+				87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */,
 				706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */,
 				546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */,
 				A10001000000000000000061 /* PromptManagementView.swift in Sources */,

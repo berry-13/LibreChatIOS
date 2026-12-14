@@ -315,7 +315,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     /// The conversation's own context limit (`maxContextTokens`), when set.
     public var maxContextTokens: Double?
     /// The web's `isCodeConversation`: it ran against an attached code
-    /// workspace, so it can have a pull request.
+    /// workspace, so it can have a pull request. Nil when an older list
+    /// replica did not say; the sidebar still asks for those.
     public var isCodeConversation: Bool?
 
     public init(

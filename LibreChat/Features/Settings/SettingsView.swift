@@ -362,6 +362,13 @@ private struct SecuritySettingsPage: View {
                     }
                 }
             }
+            if let repository = appModel.repository {
+                PullRequestAccountSection(
+                    repository: repository,
+                    serverURL: appModel.selectedServer?.baseURL,
+                    onUnauthorized: appModel.expireSessionCallback()
+                )
+            }
             if let errorMessage {
                 Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
             }
