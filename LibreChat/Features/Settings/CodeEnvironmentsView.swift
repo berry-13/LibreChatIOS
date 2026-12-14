@@ -245,7 +245,7 @@ private struct CodeEnvironmentStatusBadge: View {
                 .padding(.vertical, 3)
                 .foregroundStyle(tint)
                 .background(tint.opacity(0.14), in: Capsule())
-            if let caption = status?.caption {
+            if !failed, let caption = status?.caption {
                 Text(caption).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -267,7 +267,7 @@ private struct CodeEnvironmentStatusBadge: View {
     }
 
     private var label: String {
-        if failed, status == nil { return "Status unavailable" }
+        if failed { return "Status unavailable" }
         switch status?.status {
         case nil: return "Checking"
         case .offline: return "Offline"
@@ -277,7 +277,7 @@ private struct CodeEnvironmentStatusBadge: View {
     }
 
     private var tint: Color {
-        if failed, status == nil { return .orange }
+        if failed { return .orange }
         switch status?.status {
         case nil: return .secondary
         case .offline: return .red
