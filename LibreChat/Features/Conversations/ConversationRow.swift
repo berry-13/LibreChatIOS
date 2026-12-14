@@ -31,8 +31,18 @@ struct ConversationRow: View {
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
+            if conversation.isUnseen {
+                Circle()
+                    .fill(Color.accentColor)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+            }
         }
-        .accessibilityValue(conversation.pinned == true ? "Pinned" : "")
+        .accessibilityValue(
+            [conversation.isUnseen ? "Unread" : nil, conversation.pinned == true ? "Pinned" : nil]
+                .compactMap { $0 }
+                .joined(separator: ", ")
+        )
         .contentShape(Rectangle())
     }
 }

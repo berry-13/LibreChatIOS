@@ -115,6 +115,11 @@ final class ConversationRecord {
     }
 }
 
+enum ConversationReadStateChange: Sendable {
+    case seen(reply: Date)
+    case unread(lastResponseAt: Date?, lastResponseMessageID: MessageID?)
+}
+
 @Model
 final class MessageRecord {
     @Attribute(.unique) var recordKey: String
@@ -483,6 +488,45 @@ actor CacheCoordinator: GenerationCheckpointStore {
             changed = true
         }
         if changed { try context.save() }
+    }
+
+    /// Applies confirmed read state to the cached record only, so a late
+    /// result cannot undo a rename or archive that finished first, or
+    /// recreate a record removed meanwhile. An acknowledgement never
+    /// regresses a newer cached reply or a later acknowledgement.
+    func updateConversationReadState(
+        _ change: ConversationReadStateChange,
+        profileID: ServerProfileID,
+        accountID: AccountID,
+        conversationID: ConversationID
+    ) throws {
+        let context = ModelContext(container)
+        let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
+        let id = conversationID.rawValue
+        let descriptor = FetchDescriptor<ConversationRecord>(
+            predicate: #Predicate { $0.namespace == namespace && $0.conversationID == id }
+        )
+        guard let record = try context.fetch(descriptor).first,
+              var conversation = try? JSONDecoder().decode(
+                LibreChatDomain.Conversation.self,
+                from: record.conversation
+              ) else { return }
+        switch change {
+        case let .seen(reply):
+            if let cachedReply = conversation.lastResponseAt, cachedReply > reply { return }
+            if let cachedSeen = conversation.lastSeenAt, cachedSeen >= reply { return }
+            conversation.lastSeenAt = reply
+        case let .unread(lastResponseAt, lastResponseMessageID):
+            conversation.lastSeenAt = nil
+            // Never replace a newer cached reply with the request's snapshot.
+            if let cached = conversation.lastResponseAt, let stamp = lastResponseAt, cached > stamp {
+                break
+            }
+            conversation.lastResponseAt = lastResponseAt
+            conversation.lastResponseMessageID = lastResponseMessageID
+        }
+        record.conversation = try JSONEncoder().encode(conversation)
+        try context.save()
     }
 
     func updateConversationTags(
