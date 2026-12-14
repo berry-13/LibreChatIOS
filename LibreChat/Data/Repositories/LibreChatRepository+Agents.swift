@@ -449,7 +449,7 @@ extension LibreChatRepository {
         }
     }
 
-    private func beginAgentMutation(id: AgentID) throws -> UUID {
+    func beginAgentMutation(id: AgentID) throws -> UUID {
         guard agentMutationIDs[id] == nil else {
             throw AgentManagementError.unavailable
         }
@@ -458,7 +458,7 @@ extension LibreChatRepository {
         return operationID
     }
 
-    private func finishAgentMutation(id: AgentID, operationID: UUID) {
+    func finishAgentMutation(id: AgentID, operationID: UUID) {
         guard agentMutationIDs[id] == operationID else { return }
         agentMutationIDs[id] = nil
     }
