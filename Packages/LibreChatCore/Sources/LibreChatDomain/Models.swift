@@ -68,10 +68,43 @@ public struct AuthenticatedSession: Codable, Equatable, Sendable {
 }
 
 public struct TwoFactorChallenge: Codable, Equatable, Sendable {
-    public let temporaryToken: String
+    /// What the temporary token proves. A server that requires two-factor
+    /// authentication answers sign-in for an unenrolled account with a setup
+    /// token, and the account must enroll before it receives a session.
+    public enum Purpose: String, Codable, Sendable {
+        case verification
+        case enrollment
+    }
 
-    public init(temporaryToken: String) {
+    public let temporaryToken: String
+    public let purpose: Purpose
+
+    public init(temporaryToken: String, purpose: Purpose = .verification) {
         self.temporaryToken = temporaryToken
+        self.purpose = purpose
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case temporaryToken, purpose
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        temporaryToken = try container.decode(String.self, forKey: .temporaryToken)
+        purpose = try container.decodeIfPresent(Purpose.self, forKey: .purpose) ?? .verification
+    }
+}
+
+/// The result of confirming the first authenticator code during required
+/// enrollment: the backup codes to save and the single-use token that
+/// records the user saw them.
+public struct RequiredTwoFactorConfirmation: Equatable, Sendable {
+    public let backupCodes: [String]
+    public let acknowledgementToken: String
+
+    public init(backupCodes: [String], acknowledgementToken: String) {
+        self.backupCodes = backupCodes
+        self.acknowledgementToken = acknowledgementToken
     }
 }
 

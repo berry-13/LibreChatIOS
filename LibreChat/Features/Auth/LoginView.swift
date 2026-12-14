@@ -1098,7 +1098,7 @@ private struct ServerChangeSheet: View {
     }
 }
 
-private extension View {
+extension View {
     func loginFieldStyle() -> some View {
         padding(.horizontal, 16)
             .frame(minHeight: 52)

@@ -155,6 +155,10 @@ extension AppModel {
             )
         } catch is CancellationError {
             return
+        } catch let required as TwoFactorEnrollmentRequired {
+            guard selectionEpoch == profileSelectionEpoch else { return }
+            authenticationState = .awaitingTwoFactor(required.challenge)
+            phase = .signedOut
         } catch let error as LibreChatProtocolError {
             guard selectionEpoch == profileSelectionEpoch else { return }
             // Server-controlled payloads ride inside protocol errors; only a

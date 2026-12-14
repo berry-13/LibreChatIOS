@@ -21,6 +21,10 @@ enum PendingInteractionResponseError: LocalizedError, Equatable, Sendable {
 extension Error {
     var isUnauthorized: Bool {
         if self as? LibreChatProtocolError == .unauthorized { return true }
+        // A refresh answered with a required-enrollment challenge (the
+        // administrator turned on mandatory 2FA): the session is over, and
+        // signing in again opens enrollment.
+        if self is TwoFactorEnrollmentRequired { return true }
         if let pending = self as? PendingInteractionResponseError,
            pending.underlying == .unauthorized {
             return true
