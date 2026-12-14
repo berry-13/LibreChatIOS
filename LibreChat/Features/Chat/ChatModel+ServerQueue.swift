@@ -67,9 +67,20 @@ extension ChatModel {
                 guard conversation.id == conversationID else { return }
                 serverQueueUnsupported = true
                 serverQueuedTurns.removeAll { $0.id == requestID }
-                // Back into the composer and through the local queue.
-                draft = draft.isEmpty ? text : draft
-                queueDraftFollowUp()
+                // The captured text goes to the local queue directly: the
+                // composer may already hold the next draft.
+                guard let target = conversation.target else {
+                    restoreUnqueuedText(text)
+                    return
+                }
+                enqueueLocalFollowUp(
+                    text: text,
+                    source: source,
+                    target: target,
+                    queuedAttachments: [],
+                    ownsDraft: false
+                )
+                return
             } catch let QueuedTurnFailure.rejected(_, message) {
                 updateServerQueuedTurn(requestID) {
                     $0.state = .rejected(message: message ?? "LibreChat did not queue this message.")
@@ -152,7 +163,10 @@ extension ChatModel {
                     guard conversation.id == conversationID else { break }
                     // A row the server does not know after a settled read was never committed.
                     let known = Set(receipts.map(\.clientRequestID))
-                    serverQueuedTurns.removeAll { $0.state == .uncertain && !known.contains($0.id) }
+                    for turn in serverQueuedTurns where turn.state == .uncertain && !known.contains(turn.id) {
+                        serverQueuedTurns.removeAll { $0.id == turn.id }
+                        restoreUnqueuedText(turn.text)
+                    }
                     applyQueuedTurnReceipts(receipts)
                     await attachAdmittedQueuedTurn()
                 } catch {
@@ -211,6 +225,14 @@ extension ChatModel {
             errorMessage = "A queued message started, but its reply could not be followed. \(error.userFacingMessage)"
             if error.isUnauthorized { await onUnauthorized() }
         }
+    }
+
+    /// Hands a follow-up that never reached a queue back to the composer,
+    /// after anything typed since, so no text is lost.
+    func restoreUnqueuedText(_ text: String) {
+        draft = draft.isEmpty ? text : draft + "\n\n" + text
+        draftChanged()
+        errorMessage = "This message was not queued. It is back in the composer."
     }
 
     private func updateServerQueuedTurn(_ id: String, _ change: (inout ServerQueuedTurn) -> Void) {

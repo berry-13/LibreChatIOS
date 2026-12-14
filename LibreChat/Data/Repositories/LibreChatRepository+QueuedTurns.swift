@@ -7,7 +7,7 @@ extension LibreChatRepository {
         _ = try activeAccountID()
         let response: HTTPResponse
         do {
-            response = try await executeSteeringRequest(LibreChatQueuedTurnsAPI.enqueue(request))
+            response = try await executeSteeringRequest(LibreChatQueuedTurnsAPI.enqueue(request), validatesStatus: false)
         } catch LibreChatProtocolError.unauthorized {
             throw LibreChatProtocolError.unauthorized
         } catch {
@@ -20,14 +20,15 @@ extension LibreChatRepository {
     func queuedTurns(conversationID: ConversationID, knownRequestIDs: [String]) async throws -> [QueuedTurnReceipt] {
         _ = try activeAccountID()
         let response = try await executeSteeringRequest(
-            LibreChatQueuedTurnsAPI.list(conversationID: conversationID.rawValue, clientRequestIDs: knownRequestIDs)
+            LibreChatQueuedTurnsAPI.list(conversationID: conversationID.rawValue, clientRequestIDs: knownRequestIDs),
+            validatesStatus: false
         )
         return try LibreChatQueuedTurnsAPI.listed(from: response).receipts
     }
 
     func cancelQueuedTurn(id: String) async throws -> QueuedTurnReceipt {
         _ = try activeAccountID()
-        let response = try await executeSteeringRequest(LibreChatQueuedTurnsAPI.cancel(queuedTurnID: id))
+        let response = try await executeSteeringRequest(LibreChatQueuedTurnsAPI.cancel(queuedTurnID: id), validatesStatus: false)
         return try LibreChatQueuedTurnsAPI.cancelled(from: response)
     }
 

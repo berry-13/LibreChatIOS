@@ -94,6 +94,25 @@ extension ChatModel {
             queueDraftOnServer(text: normalizedText, source: source)
             return
         }
+        enqueueLocalFollowUp(
+            text: normalizedText,
+            source: source,
+            target: target,
+            queuedAttachments: queuedAttachments,
+            ownsDraft: true
+        )
+    }
+
+    /// Persists a follow-up to the local queue. `ownsDraft` is false when the
+    /// text no longer lives in the composer (a server enqueue fell back), so
+    /// the composer is left alone and a failure hands the text back.
+    func enqueueLocalFollowUp(
+        text normalizedText: String,
+        source: FollowUpSourceContext,
+        target: ConversationTarget,
+        queuedAttachments: [FollowUpQueuedAttachment],
+        ownsDraft: Bool
+    ) {
         let operation = FollowUpOperationKey(
             id: UUID(),
             profileID: profileID,
@@ -154,10 +173,12 @@ extension ChatModel {
                     }
                     removeQueueOwnedUploadsFromComposer()
                 }
-                draftTask?.cancel()
-                draftTask = nil
-                draft = ""
-                await repository.saveDraft("", conversationID: conversation.id)
+                if ownsDraft {
+                    draftTask?.cancel()
+                    draftTask = nil
+                    draft = ""
+                    await repository.saveDraft("", conversationID: conversation.id)
+                }
                 errorMessage = nil
 
                 if let terminal = generationSnapshot.flatMap({ followUpSignal(from: $0) }),
@@ -171,6 +192,7 @@ extension ChatModel {
                 return
             } catch {
                 guard isCurrentFollowUpOperation(operation) else { return }
+                if !ownsDraft { restoreUnqueuedText(normalizedText) }
                 errorMessage = "This message was not queued. \(error.userFacingMessage)"
                 if error.isUnauthorized { await onUnauthorized() }
             }
