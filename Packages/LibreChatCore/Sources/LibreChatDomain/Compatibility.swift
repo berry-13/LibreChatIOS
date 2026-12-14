@@ -113,6 +113,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsEmailChange: Bool?
     /// The server accepts passkeys (`passkeyLoginEnabled`).
     public var supportsPasskeys: Bool?
+    /// The deployment turned on playground mode (`interface.playground`).
+    public var supportsPlayground: Bool?
     public var supportsTwoFactorAuth: Bool
     public var supportsMobileAuthentication: Bool
     public var authenticationMethods: Set<AuthenticationMethod>
@@ -215,6 +217,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.supportsAccountDeletion = nil
         result.supportsNameChange = nil
         result.supportsEmailChange = nil
+        result.supportsPlayground = nil
         result.balance = nil
         result.detectedAt = date
         return result

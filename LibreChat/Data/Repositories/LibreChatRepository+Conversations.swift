@@ -426,3 +426,23 @@ extension LibreChatRepository {
         ).excludedFiles)
     }
 }
+
+extension LibreChatRepository {
+    func playgroundState(conversationID: ConversationID) async throws -> PlaygroundStateDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatPlaygroundAPI.state(conversationID: conversationID))
+    }
+
+    /// Inserts the message and returns its ID. The caller reloads the history,
+    /// which the server re-parented.
+    func insertPlaygroundMessage(
+        _ change: PlaygroundInsertDTO,
+        conversationID: ConversationID
+    ) async throws -> MessageID {
+        _ = try activeAccountID()
+        let result = try await runtime.restClient.send(
+            LibreChatPlaygroundAPI.insert(conversationID: conversationID, change: change)
+        )
+        return MessageID(rawValue: result.messageId)
+    }
+}

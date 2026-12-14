@@ -156,7 +156,8 @@ extension ChatView {
                                 },
                                 allowsArtifactEditing: model.canEditArtifacts(
                                     in: entry.message.id
-                                )
+                                ),
+                                onPlaygroundInsert: playgroundInsertAction(for: entry.message)
                             )
                             .equatable()
 

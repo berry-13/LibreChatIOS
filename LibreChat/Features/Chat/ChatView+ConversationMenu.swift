@@ -40,6 +40,8 @@ extension ChatView {
         }
         .disabled(isOffline() || model.conversation.id.isLocalDraft)
 
+        playgroundMenuItem
+
         if canUseProjects() { organizer.moveToProjectSection }
         organizer.bookmarksSection
 
