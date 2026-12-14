@@ -240,6 +240,89 @@ actor UploadManager: UploadRepository {
         return upload
     }
 
+    /// Stages a file already in the user's library onto the next message, as
+    /// the web's attach-existing does. Every check a fresh upload gets for
+    /// this endpoint applies, since the file was stored for another one.
+    func attachExisting(
+        _ file: UploadedFile,
+        conversationID: ConversationID?,
+        target: ConversationTarget,
+        isTemporary: Bool = false
+    ) async throws -> PendingUpload {
+        let stageEpoch = sessionEpoch
+        guard !target.endpoint.isEmpty else {
+            throw LibreChatProtocolError.unsupported("Choose a model or agent before attaching a file.")
+        }
+        guard GenerationEndpointPolicy.route(for: target).supportsResumableV2 else {
+            throw LibreChatProtocolError.unsupported(
+                "This chat target cannot accept native attachments safely. Choose a supported target in New Chat."
+            )
+        }
+        guard let source = file.source, !source.isEmpty else {
+            throw LibreChatProtocolError.unsupported("That file cannot be attached.")
+        }
+        // Assistants-storage files live with that provider and cannot be reused here.
+        guard source != "openai", source != "azure" else {
+            throw LibreChatProtocolError.unsupported("Files stored with OpenAI assistants cannot be attached here.")
+        }
+        let alreadyStaged = uploadsByID.values.contains {
+            $0.conversationID == conversationID && $0.remoteFile?.id == file.id
+                && $0.state != .cancelled && $0.state != .attached
+        }
+        guard !alreadyStaged else {
+            throw FileUploadRejection(message: "That file is already attached.")
+        }
+        let mimeType = Self.mimeType(for: file.filename, supplied: file.mimeType)
+        let configuration = try await loadFileConfiguration()
+        guard stageEpoch == sessionEpoch else {
+            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
+        }
+        try validate(
+            byteCount: Int(clamping: file.bytes ?? 0),
+            mimeType: mimeType,
+            conversationID: conversationID,
+            endpoint: target.endpoint,
+            endpointType: target.endpointType,
+            configuration: configuration
+        )
+        let id = UUID()
+        let upload = PendingUpload(
+            id: id,
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversationID,
+            // Nothing is staged on device; the path only keeps the record's shape.
+            localURL: Self.stagingDirectory(profileID: profileID, accountID: accountID)
+                .appending(path: "\(id.uuidString)-existing"),
+            filename: file.filename,
+            mimeType: mimeType,
+            endpoint: target.endpoint,
+            endpointType: target.endpointType,
+            isTemporary: isTemporary,
+            width: file.width,
+            height: file.height,
+            progress: 1,
+            state: .completed,
+            remoteIdentifier: file.id,
+            remoteFile: file,
+            isExistingFile: true
+        )
+        uploadsByID[id] = upload
+        do {
+            try await cache.save(upload: upload)
+        } catch {
+            uploadsByID.removeValue(forKey: id)
+            throw error
+        }
+        guard stageEpoch == sessionEpoch else {
+            uploadsByID.removeValue(forKey: id)
+            try? await cache.removeUpload(id: id, profileID: profileID, accountID: accountID)
+            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
+        }
+        publish()
+        return upload
+    }
+
     func enqueue(_ upload: PendingUpload) async throws {
         uploadsByID[upload.id] = upload
         tasks[upload.id]?.cancel()
@@ -275,7 +358,9 @@ actor UploadManager: UploadRepository {
         tasks[id]?.cancel()
         tasks[id] = nil
         guard var upload = uploadsByID[id] else { return }
-        if upload.state == .completed, let remoteFile = upload.remoteFile {
+        // A library file attached by reference belongs to the library, not
+        // to this draft: removing the chip leaves it stored.
+        if upload.state == .completed, upload.isExistingFile != true, let remoteFile = upload.remoteFile {
             do {
                 try await deleteRemoteFile(remoteFile)
             } catch {

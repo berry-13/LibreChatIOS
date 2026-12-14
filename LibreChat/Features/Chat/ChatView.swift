@@ -119,6 +119,7 @@ struct ChatView: View {
     @State var chatViewportHeight: CGFloat = 0
     @State private var isShowingShare = false
     @State var chatFilesSelection: ChatFilesSelection?
+    @State var fileCatalogPresentation: FileCatalogPickerPresentation?
     @State var citationSelection: CitationSheetSelection?
     @State var artifactSelection: ArtifactWorkspaceSelection?
     @State var generatedFileSelection: GeneratedFileSheetSelection?
@@ -663,6 +664,11 @@ struct ChatView: View {
                 repository: repository,
                 onUnauthorized: onUnauthorized
             )
+        }
+        .sheet(item: $fileCatalogPresentation) { _ in
+            FileCatalogPicker(repository: repository, onUnauthorized: onUnauthorized) { file in
+                Task { await model.attachExisting(file) }
+            }
         }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)

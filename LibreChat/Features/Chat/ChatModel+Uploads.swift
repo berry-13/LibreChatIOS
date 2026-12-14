@@ -31,6 +31,29 @@ extension ChatModel {
         }
     }
 
+    /// Attaches a file already in the user's library.
+    func attachExisting(_ file: UploadedFile) async {
+        guard canStageAttachments,
+              let uploadManager,
+              let target = conversation.target else {
+            errorMessage = attachmentDisabledReason ?? "Attachments are not available right now."
+            return
+        }
+        do {
+            _ = try await uploadManager.attachExisting(
+                file,
+                conversationID: conversation.id,
+                target: target,
+                isTemporary: conversation.isTemporaryConversation
+            )
+            transientNotice = nil
+        } catch let rejection as FileUploadRejection {
+            transientNotice = rejection.message
+        } catch {
+            errorMessage = error.userFacingMessage
+        }
+    }
+
     func cancelUpload(_ upload: PendingUpload) {
         Task { await uploadManager?.cancel(id: upload.id) }
     }

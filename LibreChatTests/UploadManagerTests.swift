@@ -57,6 +57,44 @@ final class UploadManagerTests: XCTestCase {
         await context.manager.resetAfterCachePurge()
     }
 
+    func testLibraryFileAttachesWithoutUploadAndRemovingItKeepsTheStoredFile() async throws {
+        let recorder = UploadRequestRecorder()
+        UploadManagerURLProtocolStub.handler = { request in
+            recorder.record(request)
+            switch (request.httpMethod, request.url?.path) {
+            case ("GET", "/api/files/config"):
+                return (Self.response(request, status: 404), Data())
+            case ("POST", "/api/files/usage"):
+                return (Self.response(request, status: 200), Data(#"{"held":1}"#.utf8))
+            default:
+                XCTFail("Unexpected request: \(request.httpMethod ?? "nil") \(request.url?.path ?? "nil")")
+                return (Self.response(request, status: 404), Data())
+            }
+        }
+        let context = try await makeManager()
+        let file = UploadedFile(id: "library-1", filename: "report.pdf", mimeType: "application/pdf", bytes: 10, source: "local")
+
+        let attached = try await context.manager.attachExisting(
+            file,
+            conversationID: context.conversationID,
+            target: ConversationTarget(endpoint: "agents")
+        )
+        XCTAssertEqual(attached.state, .completed)
+        XCTAssertEqual(attached.remoteFile?.id, "library-1")
+        do {
+            _ = try await context.manager.attachExisting(
+                file,
+                conversationID: context.conversationID,
+                target: ConversationTarget(endpoint: "agents")
+            )
+            XCTFail("The same file must not be attached twice")
+        } catch is FileUploadRejection {}
+
+        await context.manager.cancel(id: attached.id)
+        XCTAssertEqual(recorder.count(method: "DELETE", path: "/api/files"), 0)
+        await context.manager.resetAfterCachePurge()
+    }
+
     func testLostUploadAcknowledgementReconcilesByTemporaryIDWithoutRepost() async throws {
         let recorder = UploadRequestRecorder()
         UploadManagerURLProtocolStub.handler = { request in
