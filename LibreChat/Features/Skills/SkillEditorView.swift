@@ -81,16 +81,19 @@ struct SkillEditorView: View {
                 }
             }
         }
-        .disabled(isLoading || isSaving || skill?.isExternallyManaged == true)
+        .disabled(isLoading || isSaving || skill?.isExternallyManaged == true || failedToLoad)
         .navigationTitle(skillID == nil ? "New skill" : (skill?.displayTitle ?? skill?.name ?? "Skill"))
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isSaving || hasChanges)
+        // A pushed editor with edits leaves only through the discard check.
+        .navigationBarBackButtonHidden(skillID != nil && (hasChanges || isSaving))
         .toolbar {
-            if skillID == nil {
+            if skillID == nil || hasChanges || isSaving {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         if hasChanges { isConfirmingDiscard = true } else { dismiss() }
                     }
+                    .disabled(isSaving)
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -98,7 +101,7 @@ struct SkillEditorView: View {
                     ProgressView()
                 } else if skill?.isExternallyManaged != true {
                     Button(skillID == nil ? "Create" : "Save") { Task { await save() } }
-                        .disabled(!hasChanges || isLoading)
+                        .disabled(!hasChanges || isLoading || failedToLoad)
                 }
             }
         }
@@ -112,6 +115,9 @@ struct SkillEditorView: View {
         }
         .task { await load() }
     }
+
+    /// An existing skill that never loaded must not fall back to creating one.
+    private var failedToLoad: Bool { skillID != nil && skill == nil && !isLoading }
 
     private var hasChanges: Bool {
         draft != (skill.map(SkillDraft.init(skill:)) ?? SkillDraft())
@@ -139,15 +145,15 @@ struct SkillEditorView: View {
         defer { isSaving = false }
         errorMessage = nil
         do {
-            if let skill {
+            if skillID == nil {
+                _ = try await repository.createSkill(draft)
+                await onChange()
+                dismiss()
+            } else if let skill {
                 let saved = try await repository.updateSkill(skill, with: draft)
                 self.skill = saved
                 draft = SkillDraft(skill: saved)
                 await onChange()
-            } else {
-                _ = try await repository.createSkill(draft)
-                await onChange()
-                dismiss()
             }
         } catch {
             await handle(error, fallback: "The skill could not be saved.")
