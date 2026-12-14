@@ -71,6 +71,22 @@ struct SettingsView: View {
                     )
                 }
 
+                if appModel.user?.role == RolePermissionRules.adminRole, let repository = appModel.repository {
+                    Section("Administration") {
+                        NavigationLink {
+                            RolePermissionsView(
+                                repository: repository,
+                                onSaved: { await appModel.refreshAuthenticatedServerPolicy() },
+                                onUnauthorized: appModel.expireSessionCallback()
+                            )
+                        } label: {
+                            Label("Admin Settings", systemImage: "person.badge.shield.checkmark")
+                        }
+                        .disabled(appModel.isOffline)
+                        .accessibilityHint("Choose what each role may do with prompts, agents, memories, MCP servers, skills, the marketplace and API agents.")
+                    }
+                }
+
                 Section("Server") {
                     NavigationLink {
                         ServersSettingsPage(appModel: appModel, dismissing: { dismiss() })
