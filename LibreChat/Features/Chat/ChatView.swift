@@ -725,7 +725,6 @@ struct ChatView: View {
             TraceViewer(
                 repository: repository,
                 conversationID: model.conversation.id,
-                showsCost: contextUsageSettings?.showsCost ?? false,
                 askedText: { [messages = model.messages] messageID in
                     guard let reply = messages.first(where: { $0.id.rawValue == messageID }),
                           let parent = messages.first(where: { $0.id == reply.parentMessageID }),

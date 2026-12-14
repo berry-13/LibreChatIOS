@@ -86,6 +86,12 @@ final class TraceViewerModel {
         }
     }
 
+    /// The web's `interface.contextCost`, read on its own: a deployment can
+    /// hide the context meter and still show costs.
+    func showsCost() async -> Bool {
+        await repository.traceShowsCost()
+    }
+
     func toggle(_ key: String) {
         if collapsed.contains(key) { collapsed.remove(key) } else { collapsed.insert(key) }
     }
@@ -202,7 +208,7 @@ enum TraceRecordPresentation {
 
 struct TraceViewer: View {
     @State private var model: TraceViewerModel
-    let showsCost: Bool
+    @State private var showsCost = false
     /// The user message each response answered, by response message id.
     let askedText: (String) -> String?
     @Environment(\.dismiss) private var dismiss
@@ -210,12 +216,10 @@ struct TraceViewer: View {
     init(
         repository: LibreChatRepository,
         conversationID: ConversationID,
-        showsCost: Bool,
         askedText: @escaping (String) -> String?,
         onUnauthorized: @escaping @MainActor () async -> Void
     ) {
         _model = State(initialValue: TraceViewerModel(repository: repository, conversationID: conversationID, onUnauthorized: onUnauthorized))
-        self.showsCost = showsCost
         self.askedText = askedText
     }
 
@@ -272,7 +276,10 @@ struct TraceViewer: View {
                 }
             }
             .refreshable { await model.load() }
-            .task { await model.load() }
+            .task {
+                showsCost = await model.showsCost()
+                await model.load()
+            }
             .navigationDestination(for: TraceNode.self) { node in
                 TraceRecordInspector(model: model, node: node, showsCost: showsCost)
             }
@@ -545,7 +552,7 @@ private struct TraceMessageView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Asked for \(call.name)").font(.caption.weight(.medium))
                     if let args = call.args?.value, !args.isEmpty {
-                        Text(args).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(6)
+                        Text(args).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                 }
             }
@@ -563,5 +570,11 @@ private struct TraceMessageView: View {
         case "tool": "Tool result · \(message.toolName ?? "tool")"
         default: "Assistant"
         }
+    }
+}
+
+extension LibreChatRepository {
+    func traceShowsCost() -> Bool {
+        startupConfiguration?.interface?.objectValue?["contextCost"] == .bool(true)
     }
 }
