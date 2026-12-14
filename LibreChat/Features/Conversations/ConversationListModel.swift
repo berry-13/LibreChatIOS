@@ -456,8 +456,12 @@ final class ConversationListModel {
         acknowledgingIDs.insert(id)
         attemptedAcknowledgements[id] = observed
         setLastSeen(observed, for: id, onlyIfResponse: observed)
+        // A listing read before the acknowledgement lands must not reinstall
+        // the unread row afterwards.
+        listingRevision &+= 1
         do {
             if try await repository.markConversationSeen(conversation) {
+                listingRevision &+= 1
                 // A refresh during the request may have reinstalled the
                 // unacknowledged row; the confirmed acknowledgement wins.
                 setLastSeen(observed, for: id, onlyIfResponse: observed)

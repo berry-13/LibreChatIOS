@@ -445,9 +445,22 @@ extension LibreChatRepository {
         var flagged = conversation
         flagged.lastSeenAt = nil
         if let stamp = result.responseDate {
-            flagged.lastResponseAt = stamp
-            // A stamp on a chat with no reply yet names no message.
-            if conversation.lastResponseAt == nil { flagged.lastResponseMessageID = nil }
+            if let known = conversation.lastResponseAt {
+                // A reply saved elsewhere since the row was read: adopt its
+                // stamp only together with its own message, or the chat could
+                // acknowledge it while showing the older reply.
+                if abs(stamp.timeIntervalSince(known)) >= 0.001,
+                   let fresh = try? await self.conversation(id: conversation.id),
+                   let freshStamp = fresh.lastResponseAt,
+                   abs(freshStamp.timeIntervalSince(stamp)) < 0.001 {
+                    flagged.lastResponseAt = freshStamp
+                    flagged.lastResponseMessageID = fresh.lastResponseMessageID
+                }
+            } else {
+                // A stamp on a chat with no reply yet names no message.
+                flagged.lastResponseAt = stamp
+                flagged.lastResponseMessageID = nil
+            }
         }
         try await cache.updateConversationReadState(
             .unread(lastResponseAt: flagged.lastResponseAt, lastResponseMessageID: flagged.lastResponseMessageID),
