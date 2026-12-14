@@ -23,7 +23,10 @@ struct ChatFilesSheet: View {
     @State private var excluded: Set<String>?
     @State private var loadFailed = false
     @State private var changeError: String?
-    @State private var saving: Set<String> = []
+    /// The file whose change is in flight. Each answer replaces the whole
+    /// list, so changes run one at a time: an older answer arriving last
+    /// would otherwise undo a newer change on screen.
+    @State private var saving: String?
 
     var body: some View {
         NavigationStack {
@@ -48,7 +51,7 @@ struct ChatFilesSheet: View {
                         ChatFileToggleRow(
                             row: row,
                             isExcluded: excluded?.contains(row.id) == true,
-                            isEnabled: excluded != nil && !saving.contains(row.id)
+                            isEnabled: excluded != nil && saving == nil
                         ) { include in
                             Task { await set(row, excluded: !include) }
                         }
@@ -82,9 +85,9 @@ struct ChatFilesSheet: View {
     }
 
     private func set(_ row: ChatFileRow, excluded next: Bool) async {
-        guard excluded != nil, !saving.contains(row.id) else { return }
-        saving.insert(row.id)
-        defer { saving.remove(row.id) }
+        guard excluded != nil, saving == nil else { return }
+        saving = row.id
+        defer { saving = nil }
         changeError = nil
         do {
             excluded = try await repository.setFileExcluded(row.id, excluded: next, conversationID: conversationID)
