@@ -19,6 +19,7 @@ final class TraceViewerModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private var seenTurns = Set<String>()
+    private var hasLoaded = false
 
     var mode: TraceMode = .simple {
         didSet { rebuild() }
@@ -40,6 +41,14 @@ final class TraceViewerModel {
     /// which keeps a refresh to one read of the per-user trace limit.
     func load() async {
         await fetch(cursor: nil, replacing: true)
+    }
+
+    /// The viewer's first read. Returning from the inspector reruns the list's
+    /// task, which must keep the older pages the reader already loaded.
+    func loadIfNeeded() async {
+        guard !hasLoaded else { return }
+        hasLoaded = true
+        await load()
     }
 
     func loadOlder() async {
@@ -286,7 +295,7 @@ struct TraceViewer: View {
             .refreshable { await model.load() }
             .task {
                 showsCost = await model.showsCost()
-                await model.load()
+                await model.loadIfNeeded()
             }
             .navigationDestination(for: TraceNode.self) { node in
                 TraceRecordInspector(model: model, node: node, showsCost: showsCost)
