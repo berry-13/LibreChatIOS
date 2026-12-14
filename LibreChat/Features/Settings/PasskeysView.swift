@@ -1,10 +1,18 @@
+import AuthenticationServices
 import LibreChatDomain
 import SwiftUI
+import UIKit
 
 /// The account's passkeys: rename and remove, as in the web's security
-/// settings. Removal takes the account password.
+/// settings. Removal takes the account password. A passkey is added on the
+/// server's own pages in the secure sign-in sheet, where Safari can run the
+/// ceremony for the server's origin without Associated Domains.
 struct PasskeysView: View {
     let repository: LibreChatRepository
+    var serverURL: URL?
+
+    @State private var registration = PasskeyRegistrationSheet()
+    @State private var isExplainingRegistration = false
 
     @State private var passkeys: [Passkey]?
     @State private var errorMessage: String?
@@ -35,7 +43,12 @@ struct PasskeysView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             } footer: {
-                Text("Add passkeys from LibreChat in a web browser. You can rename and remove them here.")
+                Text("Passkey sign-in in this app needs a server that supports mobile sign-in. You can rename and remove passkeys here.")
+            }
+            if serverURL != nil {
+                Section {
+                    Button("Add a passkey", systemImage: "plus") { isExplainingRegistration = true }
+                }
             }
             if let errorMessage {
                 Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
@@ -45,6 +58,19 @@ struct PasskeysView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
+        .alert("Add a passkey", isPresented: $isExplainingRegistration) {
+            Button("Cancel", role: .cancel) {}
+            Button("Continue") {
+                guard let serverURL else { return }
+                Task {
+                    await registration.present(serverURL)
+                    // The list is the only result the sheet hands back.
+                    await load()
+                }
+            }
+        } message: {
+            Text("LibreChat opens in a secure sheet. Sign in if asked, open Settings, then Account, then Passkeys, and add one there. Close the sheet when you are done.")
+        }
         .alert("Rename passkey", isPresented: isPresenting($renaming), presenting: renaming) { passkey in
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -129,5 +155,36 @@ struct PasskeysView: View {
         } catch {
             errorMessage = error.userFacingMessage
         }
+    }
+}
+
+/// Opens the server in an `ASWebAuthenticationSession`, which shares Safari's
+/// cookies and runs WebAuthn for the server's own origin. It has no callback:
+/// the session ends when the person closes the sheet.
+@MainActor
+final class PasskeyRegistrationSheet: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+
+    func present(_ serverURL: URL) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let session = ASWebAuthenticationSession(url: serverURL, callbackURLScheme: "librechat") { _, _ in
+                continuation.resume()
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            self.session = session
+            if !session.start() {
+                self.session = nil
+                continuation.resume()
+            }
+        }
+        session = nil
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }
