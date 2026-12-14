@@ -152,6 +152,12 @@ public protocol MCPRepository: Sendable {
     func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws
     /// Clears the user's stored variables and OAuth tokens for the server.
     func revokeMCP(_ name: MCPServerName) async throws
+    /// The editable definition of a server the user may edit; secrets blank.
+    func mcpServerDraft(_ name: MCPServerName) async throws -> MCPServerDraft
+    /// Returns the name the server assigned.
+    func createMCPServer(_ draft: MCPServerDraft) async throws -> MCPServerName
+    func updateMCPServer(_ name: MCPServerName, draft: MCPServerDraft) async throws
+    func deleteMCPServer(_ name: MCPServerName) async throws
 }
 
 public extension MCPRepository {
@@ -160,6 +166,12 @@ public extension MCPRepository {
     func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool] { [:] }
     func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws {}
     func revokeMCP(_ name: MCPServerName) async throws {}
+    func mcpServerDraft(_ name: MCPServerName) async throws -> MCPServerDraft { MCPServerDraft() }
+    func createMCPServer(_ draft: MCPServerDraft) async throws -> MCPServerName {
+        throw CancellationError()
+    }
+    func updateMCPServer(_ name: MCPServerName, draft: MCPServerDraft) async throws {}
+    func deleteMCPServer(_ name: MCPServerName) async throws {}
 }
 
 /// Server-authoritative personal memory access. Memory values are deliberately

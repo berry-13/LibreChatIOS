@@ -10,6 +10,13 @@ public struct LibreChatMCPServerDTO: Decodable, Equatable, Sendable {
     public var requiresOAuth: Bool?
     public var inspectionFailed: Bool?
     public var customUserVars: [String: LibreChatMCPCustomUserVarDTO]?
+    /// Set for servers stored in the database; YAML servers have none.
+    public var dbId: String?
+    public var url: String?
+    public var iconPath: String?
+    public var apiKey: LibreChatMCPServerAPIKeyDTO?
+    public var oauth: LibreChatMCPServerOAuthDTO?
+    public var obo: LibreChatMCPServerOBODTO?
 
     public init(
         title: String? = nil,
@@ -77,6 +84,7 @@ public enum LibreChatMCPMapper {
     public static func catalog(
         servers: LibreChatMCPServersDTO,
         statuses: LibreChatMCPConnectionStatusesDTO,
+        permissions: [String: Int] = [:],
         fetchedAt: Date = Date()
     ) throws -> MCPConnectionCatalog {
         guard statuses.success == true else {
@@ -88,6 +96,8 @@ public enum LibreChatMCPMapper {
             guard name.isValidDisplayIdentity else { return nil }
 
             let status = statuses.connectionStatus[rawName]
+            /// The web falls back to VIEW for servers without a database id.
+            let bits = server.dbId.flatMap { permissions[$0] } ?? 1
             let title = normalized(server.title, limit: 200) ?? rawName
             return MCPConnection(
                 name: name,
@@ -100,7 +110,9 @@ public enum LibreChatMCPMapper {
                 connectionState: connectionState(status?.connectionState),
                 authorizationState: authorizationState(status?.authorizationState),
                 inspectionFailed: server.inspectionFailed == true,
-                customVariables: customVariables(server.customUserVars)
+                customVariables: customVariables(server.customUserVars),
+                canEdit: bits & 2 != 0,
+                canDelete: bits & 4 != 0
             )
         }.sorted {
             let lhs = $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)

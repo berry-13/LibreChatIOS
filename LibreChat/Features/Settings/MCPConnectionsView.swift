@@ -18,6 +18,7 @@ final class MCPConnectionsModel {
 
     let repository: any MCPRepository
     let isOffline: @MainActor () -> Bool
+    let permissions: @MainActor () -> MCPPermissions?
     private let onUnauthorized: @MainActor () async -> Void
 
     private(set) var state: State = .idle
@@ -27,10 +28,12 @@ final class MCPConnectionsModel {
     init(
         repository: any MCPRepository,
         isOffline: @escaping @MainActor () -> Bool,
+        permissions: @escaping @MainActor () -> MCPPermissions? = { nil },
         onUnauthorized: @escaping @MainActor () async -> Void
     ) {
         self.repository = repository
         self.isOffline = isOffline
+        self.permissions = permissions
         self.onUnauthorized = onUnauthorized
     }
 
@@ -46,6 +49,15 @@ final class MCPConnectionsModel {
     func loadIfNeeded() async {
         guard state == .idle else { return }
         await reload()
+    }
+
+    /// The web's `canCreateEditMCPs`: the role's MCP create permission.
+    var canCreateServers: Bool {
+        permissions()?.create == true
+    }
+
+    func canEdit(_ connection: MCPConnection) -> Bool {
+        canCreateServers && connection.canEdit
     }
 
     func connection(named name: MCPServerName) -> MCPConnection? {
@@ -91,11 +103,13 @@ final class MCPConnectionsModel {
 
 struct MCPConnectionsView: View {
     @State private var model: MCPConnectionsModel
+    @State private var isAddingServer = false
 
     init(appModel: AppModel, repository: any MCPRepository) {
         _model = State(initialValue: MCPConnectionsModel(
             repository: repository,
             isOffline: { appModel.isOffline },
+            permissions: { appModel.mcpPermissions },
             onUnauthorized: appModel.expireSessionCallback()
         ))
     }
@@ -109,6 +123,18 @@ struct MCPConnectionsView: View {
         .searchable(text: $model.query, prompt: "Search MCP connections")
         .refreshable { await model.reload() }
         .task { await model.loadIfNeeded() }
+        .toolbar {
+            if model.canCreateServers, model.state == .loaded {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add MCP Server", systemImage: "plus") { isAddingServer = true }
+                        .disabled(model.isOffline())
+                        .accessibilityIdentifier("mcp-add-server")
+                }
+            }
+        }
+        .sheet(isPresented: $isAddingServer) {
+            MCPServerFormSheet(model: model, serverName: nil)
+        }
         .accessibilityIdentifier("mcp-connections")
     }
 
@@ -283,6 +309,8 @@ private struct MCPConnectionDetailView: View {
     @State private var authorization: AuthorizationRequest?
     @State private var isEditingVariables = false
     @State private var isConfirmingRevoke = false
+    @State private var isEditingServer = false
+    @Environment(\.dismiss) private var dismiss
 
     private struct AuthorizationRequest: Identifiable {
         let id = UUID()
@@ -365,6 +393,11 @@ private struct MCPConnectionDetailView: View {
             .disabled(isWorking || model.isOffline())
 
             Section("Configuration") {
+                if model.canEdit(connection) {
+                    Button("Edit MCP Server", systemImage: "pencil") { isEditingServer = true }
+                        .disabled(model.isOffline())
+                        .accessibilityIdentifier("mcp-edit-server")
+                }
                 LabeledContent("Transport", value: connection.transport.displayName)
                 LabeledContent("Managed by", value: connection.source.displayName)
                 LabeledContent(
@@ -384,6 +417,11 @@ private struct MCPConnectionDetailView: View {
                 cookies: request.cookies
             ) { result in
                 Task { await finishAuthorization(result) }
+            }
+        }
+        .sheet(isPresented: $isEditingServer) {
+            MCPServerFormSheet(model: model, serverName: connection.name) {
+                dismiss()
             }
         }
         .sheet(isPresented: $isEditingVariables) {

@@ -159,4 +159,45 @@ struct MCPConnectionsContractTests {
         )
         #expect(missing.mcpPermissions == MCPPermissions())
     }
+
+    @Test func theServerFormSendsWhatTheWebSendsAndNeverReadsSecretsBack() throws {
+        var draft = MCPServerDraft()
+        draft.title = "Docs"
+        draft.url = "mcp.example.com/mcp"
+        draft.authKind = .oauth
+        draft.oauthClientID = "client"
+        draft.tokenExchange = .basicAuthHeader
+        let request = try LibreChatMCPAPI.createServer(draft)
+        let body = try JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: Any]
+        let config = try #require(body?["config"] as? [String: Any])
+        #expect(config["url"] as? String == "https://mcp.example.com/mcp")
+        #expect(config["type"] as? String == "streamable-http")
+        #expect(config["oauth"] as? [String: String]
+            == ["client_id": "client", "token_exchange_method": "basic_auth_header"])
+        #expect(config["apiKey"] == nil && config["description"] == nil)
+
+        let stored = try JSONDecoder().decode(LibreChatMCPServerDTO.self, from: Data(#"""
+        {"title":"Docs","type":"sse","url":"https://mcp.example.com","dbId":"d1",
+         "apiKey":{"source":"admin","authorization_type":"custom","custom_header":"X-Key"}}
+        """#.utf8))
+        let edit = LibreChatMCPServerForm.draft(stored)
+        #expect(edit.authKind == .apiKey && edit.keyAuthorization == .custom && edit.customHeader == "X-Key")
+        #expect(edit.transport == .serverSentEvents && edit.apiKey.isEmpty)
+        var keepKey = edit
+        keepKey.title = "Docs 2"
+        let update = try LibreChatMCPAPI.updateServer(MCPServerName(rawValue: "docs"), draft: keepKey)
+        let apiKey = try JSONSerialization.jsonObject(with: try #require(update.body)) as? [String: Any]
+        #expect((apiKey?["config"] as? [String: Any])?["apiKey"] as? [String: String]
+            == ["source": "admin", "authorization_type": "custom", "custom_header": "X-Key"])
+
+        let catalog = try LibreChatMCPMapper.catalog(
+            servers: LibreChatMCPServersDTO(servers: ["docs": stored, "yaml": LibreChatMCPServerDTO(title: "Yaml")]),
+            statuses: LibreChatMCPConnectionStatusesDTO(success: true),
+            permissions: ["d1": 7]
+        )
+        #expect(catalog.connections.map(\.canEdit) == [true, false])
+        #expect(LibreChatMCPServerForm.errorMessage(LibreChatProtocolError.httpStatus(
+            400, message: "Failed to connect to MCP server \"temp\"", retryAfter: nil
+        ))?.hasPrefix("Connection attempt to the provided MCP server failed") == true)
+    }
 }
