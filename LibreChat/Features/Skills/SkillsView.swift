@@ -1,6 +1,7 @@
 import LibreChatDomain
 import LibreChatProtocol
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The skills this account can see, as on the web's Skills page: search,
 /// open one to read or edit it, and create a new one when the role allows.
@@ -15,6 +16,7 @@ struct SkillsView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var isCreating = false
+    @State private var isImporting = false
     /// Bumped on every reload so a late page from an older query is dropped.
     @State private var revision = 0
 
@@ -54,7 +56,12 @@ struct SkillsView: View {
         .toolbar {
             if permissions.create {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { isCreating = true } label: { Label("New skill", systemImage: "plus") }
+                    Menu {
+                        Button { isCreating = true } label: { Label("New skill", systemImage: "square.and.pencil") }
+                        Button { isImporting = true } label: { Label("Import skill", systemImage: "square.and.arrow.down") }
+                    } label: {
+                        Label("Add skill", systemImage: "plus")
+                    }
                 }
             }
         }
@@ -69,6 +76,14 @@ struct SkillsView: View {
             }
         }
         .task { permissions = (try? await repository.skillPermissions()) ?? SkillPermissions() }
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [UTType(filenameExtension: "md"), .zip, UTType(filenameExtension: "skill")]
+                .compactMap { $0 }
+        ) { result in
+            guard case let .success(url) = result else { return }
+            Task { await importSkill(from: url) }
+        }
     }
 
     private func reload() async {
@@ -85,6 +100,21 @@ struct SkillsView: View {
         } catch {
             guard current == revision else { return }
             await handle(error)
+        }
+    }
+
+    private func importSkill(from url: URL) async {
+        do {
+            try await repository.importSkill(from: url)
+            await reload()
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else if case let LibreChatProtocolError.httpStatus(_, message?, _) = error {
+                errorMessage = message
+            } else {
+                errorMessage = "The skill could not be imported."
+            }
         }
     }
 

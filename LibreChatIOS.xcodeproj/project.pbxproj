@@ -312,6 +312,7 @@
 		A1000100000000000000005D /* FileLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005D /* FileLibraryView.swift */; };
 		07BAC89678AC48465E653162 /* SkillEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B22164BAD872FB5F1A9035E /* SkillEditorView.swift */; };
 		64A8ED5CB208AD206B2A2CB5 /* SkillsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1343245E625090FA5CCE43 /* SkillsView.swift */; };
+		8FB435801FA50D129074224E /* SkillFileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD78358230200D5183B586D9 /* SkillFileView.swift */; };
 		7A50E5FCDB0E336792D3C669 /* FileTrashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B2A5B9E1ED9119ECDFAD59 /* FileTrashView.swift */; };
 		A1000100000000000000005E /* FileLibraryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005E /* FileLibraryModelTests.swift */; };
 		A1000100000000000000005F /* UserKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005F /* UserKeysView.swift */; };
@@ -644,6 +645,7 @@
 		B2000100000000000000005D /* FileLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryView.swift; sourceTree = "<group>"; };
 		3B22164BAD872FB5F1A9035E /* SkillEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillEditorView.swift; sourceTree = "<group>"; };
 		FF1343245E625090FA5CCE43 /* SkillsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillsView.swift; sourceTree = "<group>"; };
+		DD78358230200D5183B586D9 /* SkillFileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillFileView.swift; sourceTree = "<group>"; };
 		23B2A5B9E1ED9119ECDFAD59 /* FileTrashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTrashView.swift; sourceTree = "<group>"; };
 		B2000100000000000000005E /* FileLibraryModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryModelTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005F /* UserKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeysView.swift; sourceTree = "<group>"; };
@@ -1264,6 +1266,7 @@
 			children = (
 				3B22164BAD872FB5F1A9035E /* SkillEditorView.swift */,
 				FF1343245E625090FA5CCE43 /* SkillsView.swift */,
+				DD78358230200D5183B586D9 /* SkillFileView.swift */,
 			);
 			path = Skills;
 			sourceTree = "<group>";
@@ -1620,6 +1623,7 @@
 				A1000100000000000000005D /* FileLibraryView.swift in Sources */,
 				07BAC89678AC48465E653162 /* SkillEditorView.swift in Sources */,
 				64A8ED5CB208AD206B2A2CB5 /* SkillsView.swift in Sources */,
+				8FB435801FA50D129074224E /* SkillFileView.swift in Sources */,
 				7A50E5FCDB0E336792D3C669 /* FileTrashView.swift in Sources */,
 				A1000100000000000000004A /* PromptLibraryModel.swift in Sources */,
 				A1000100000000000000004B /* PromptLibraryView.swift in Sources */,

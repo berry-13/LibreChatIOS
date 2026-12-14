@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 import LibreChatDomain
 import LibreChatProtocol
 
@@ -41,5 +42,75 @@ extension LibreChatRepository {
     func deleteSkill(id: SkillID) async throws {
         _ = try activeAccountID()
         _ = try await runtime.restClient.send(LibreChatSkillAuthoringAPI.delete(id: id))
+    }
+}
+
+extension LibreChatRepository {
+    func skillFiles(skillID: SkillID) async throws -> [LibreChatSkillFileDTO] {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatSkillFilesAPI.files(skillID: skillID)).files
+    }
+
+    func skillFileContent(skillID: SkillID, relativePath: String) async throws -> LibreChatSkillFileContentDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(
+            LibreChatSkillFilesAPI.content(skillID: skillID, relativePath: relativePath)
+        )
+    }
+
+    /// Replaces a text file's contents, refused if it changed since it was opened.
+    /// Replaces the file only if `revision` is still current; returns the new revision.
+    func saveSkillFile(
+        skillID: SkillID,
+        file: LibreChatSkillFileDTO,
+        revision: String?,
+        text: String
+    ) async throws -> String? {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatSkillFilesAPI.upload(
+            skillID: skillID,
+            relativePath: file.relativePath,
+            data: Data(text.utf8),
+            mimeType: file.mimeType ?? "text/plain",
+            expectedFileID: revision ?? file.fileID
+        )).fileID
+    }
+
+    func addSkillFile(skillID: SkillID, from url: URL) async throws {
+        _ = try activeAccountID()
+        let (data, mimeType) = try Self.readPickedFile(url)
+        _ = try await runtime.restClient.send(LibreChatSkillFilesAPI.upload(
+            skillID: skillID,
+            relativePath: url.lastPathComponent,
+            data: data,
+            mimeType: mimeType
+        ))
+    }
+
+    func deleteSkillFile(skillID: SkillID, relativePath: String) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(
+            LibreChatSkillFilesAPI.delete(skillID: skillID, relativePath: relativePath)
+        )
+    }
+
+    func importSkill(from url: URL) async throws {
+        _ = try activeAccountID()
+        let (data, _) = try Self.readPickedFile(url)
+        _ = try await runtime.restClient.send(
+            LibreChatSkillFilesAPI.importSkill(data: data, filename: url.lastPathComponent)
+        )
+    }
+
+    private static func readPickedFile(_ url: URL) throws -> (Data, String) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= LibreChatSkillFilesAPI.maximumFileBytes else {
+            throw LibreChatProtocolError.unsupported("The file is too large.")
+        }
+        let data = try Data(contentsOf: url)
+        let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        return (data, mimeType)
     }
 }
