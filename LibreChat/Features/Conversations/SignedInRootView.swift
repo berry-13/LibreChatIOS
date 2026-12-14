@@ -455,7 +455,6 @@ struct SignedInRootView: View {
                     mcpAppsPolicy: { appModel.mcpAppsPolicy },
                     compactionSupport: { appModel.compactionSupport },
                     serverPolicyRevision: { appModel.compatibility?.capabilities.detectedAt },
-                serverPolicyRevision: { appModel.compatibility?.capabilities.detectedAt },
                     isOffline: { appModel.isOffline },
                     promptUserName: appModel.user?.name,
                     temporaryChatPolicy: appModel.temporaryChatPolicy,
