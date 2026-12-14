@@ -5,14 +5,19 @@ import Foundation
 
 /// Token counts come from persisted and provider payloads; malformed values
 /// count as zero so one bad entry cannot poison an aggregate.
+/// The largest count the meter keeps. The web caps at 2^53; a lower ceiling
+/// leaves room to sum millions of hostile values without overflowing `Int`,
+/// and no real context or conversation comes near a trillion tokens.
+public let tokenCountCeiling = 1 << 40
+
 public func normalizeTokenCount(_ value: Double?) -> Int {
     guard let value, value.isFinite, value > 0 else { return 0 }
-    return Int(min(value.rounded(.down), 9_007_199_254_740_991))
+    return Int(min(value.rounded(.down), Double(tokenCountCeiling)))
 }
 
 public func normalizeTokenCount(_ value: Int?) -> Int {
     guard let value, value > 0 else { return 0 }
-    return min(value, 9_007_199_254_740_991)
+    return min(value, tokenCountCeiling)
 }
 
 /// Provider-reported usage of one or more responses, in display units.

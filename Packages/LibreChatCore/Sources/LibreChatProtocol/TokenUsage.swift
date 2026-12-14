@@ -156,9 +156,12 @@ public enum LibreChatTokenUsage {
         Int((Double(chars) / 4).rounded(.toNearestOrAwayFromZero))
     }
 
-    /// A stored numeric length used as-is, as the web adds it.
+    /// A stored numeric length used as the web adds it, bounded so a hostile
+    /// value cannot trap the conversion or overflow the character sums.
     private static func jsLength(_ value: Double) -> Int {
-        value.isFinite ? Int(value.rounded(.towardZero)) : 0
+        guard value.isFinite else { return 0 }
+        let bound = Double(tokenCountCeiling)
+        return Int(min(max(value.rounded(.towardZero), -bound), bound))
     }
 
     static func number(_ value: JSONValue?) -> Double? {

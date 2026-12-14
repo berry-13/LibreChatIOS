@@ -39,4 +39,9 @@ struct TokenUsageContractTests {
         #expect(view.compactionReclaim == 75)
         #expect(view.cacheRead == 12)
     }
+
+    @Test func hostileStoredLengthsDoNotTrapHistoryDecoding() throws {
+        let view = try view(#"[{"messageId": "a1", "parentMessageId": "00000000-0000-0000-0000-000000000000", "isCreatedByUser": false, "content": [{"type": "tool_call", "tool_call": {"name": "x", "argsLength": 1e100, "outputLength": -1e300}}, {"type": "tool_call", "tool_call": {"name": "y", "argsLength": 1e100, "outputLength": 1e100}}]}]"#, tail: "a1", max: 120)
+        #expect(view.isEstimate && view.usedTokens <= tokenCountCeiling)
+    }
 }
