@@ -7,6 +7,8 @@ public enum ShareableResourceType: String, Sendable {
     case promptGroup
     case mcpServer
     case skill
+    /// Access to an agent through the Agents API ("Remote access").
+    case remoteAgent
 
     /// The role permission family whose `SHARE*` bits scope sharing.
     var permissionType: String {
@@ -15,6 +17,7 @@ public enum ShareableResourceType: String, Sendable {
         case .promptGroup: "PROMPTS"
         case .mcpServer: "MCP_SERVERS"
         case .skill: "SKILLS"
+        case .remoteAgent: "REMOTE_AGENTS"
         }
     }
 
