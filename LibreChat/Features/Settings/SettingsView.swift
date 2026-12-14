@@ -284,6 +284,15 @@ private struct SecuritySettingsPage: View {
             if appModel.selectedServer?.capabilities?.supportsTwoFactorAuth != false {
                 twoFactorSection
             }
+            if appModel.canManagePasskeys, let repository = appModel.repository {
+                Section {
+                    NavigationLink {
+                        PasskeysView(repository: repository)
+                    } label: {
+                        Label("Passkeys", systemImage: "person.badge.key")
+                    }
+                }
+            }
             if let errorMessage {
                 Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
             }

@@ -100,6 +100,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsNameChange: Bool?
     /// Nil until authenticated policy is known. Also requires email delivery.
     public var supportsEmailChange: Bool?
+    /// The server accepts passkeys (`passkeyLoginEnabled`).
+    public var supportsPasskeys: Bool?
     public var supportsTwoFactorAuth: Bool
     public var supportsMobileAuthentication: Bool
     public var authenticationMethods: Set<AuthenticationMethod>

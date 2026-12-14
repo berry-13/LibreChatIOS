@@ -67,6 +67,12 @@ extension AppModel {
         }
     }
 
+    /// Passkeys are a local-account credential on LibreChat.
+    var canManagePasskeys: Bool {
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return !isOffline && capabilities?.supportsPasskeys == true && user?.provider == "local"
+    }
+
     var canChangeDisplayName: Bool {
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
         return !isOffline && capabilities?.authenticatedPolicyVerified == true
