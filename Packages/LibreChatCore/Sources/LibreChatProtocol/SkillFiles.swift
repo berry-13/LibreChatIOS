@@ -58,6 +58,10 @@ public enum LibreChatSkillFilesAPI {
         expectedFileID: String? = nil,
         boundary: String = "LibreChatSkill-\(UUID().uuidString)"
     ) throws -> APIRequest<EmptyResponse> {
+        // Replacing a text file may intentionally empty it; a new file may not be empty.
+        guard expectedFileID != nil || !data.isEmpty else {
+            throw LibreChatProtocolError.unsupported("The file is empty.")
+        }
         let components = try filePath(skillID: skillID, relativePath: relativePath)
         var fields = [("relativePath", relativePath)]
         if let expectedFileID { fields.append(("expectedFileId", expectedFileID)) }
@@ -87,6 +91,7 @@ public enum LibreChatSkillFilesAPI {
         filename: String,
         boundary: String = "LibreChatSkill-\(UUID().uuidString)"
     ) throws -> APIRequest<EmptyResponse> {
+        guard !data.isEmpty else { throw LibreChatProtocolError.unsupported("The file is empty.") }
         let isMarkdown = (filename as NSString).pathExtension.lowercased() == "md"
         return try multipart(
             path: "api/skills/import",
@@ -118,7 +123,6 @@ public enum LibreChatSkillFilesAPI {
         data: Data,
         boundary: String
     ) throws -> APIRequest<EmptyResponse> {
-        guard !data.isEmpty else { throw LibreChatProtocolError.unsupported("The file is empty.") }
         guard data.count <= maximumFileBytes else { throw LibreChatProtocolError.unsupported("The file is too large.") }
         var body = Data()
         for (name, value) in fields {
