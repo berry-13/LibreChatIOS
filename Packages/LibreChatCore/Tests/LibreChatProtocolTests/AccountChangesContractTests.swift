@@ -12,6 +12,8 @@ struct AccountChangesContractTests {
         #expect(try body(rename.body) == ["name": "Ada O’Brien-Lovelace"])
         #expect(throws: LibreChatProtocolError.self) { try LibreChatAccountProfileAPI.updateName("<script>") }
         #expect(DisplayName.normalized(String(repeating: "a", count: 81)) == nil)
+        // The server counts UTF-16 units: 41 accented letters are 82 of them.
+        #expect(DisplayName.normalized(String(repeating: "e\u{0301}", count: 41)) == nil)
 
         let email = try LibreChatAccountProfileAPI.requestEmailChange(newEmail: " new@example.com ", currentPassword: "pw")
         #expect(email.method == .post)

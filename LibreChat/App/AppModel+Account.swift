@@ -41,14 +41,30 @@ extension AppModel {
     /// Renames the account, then rereads the profile so every surface shows
     /// the name the server stored.
     func updateDisplayName(_ name: String) async throws {
-        guard let runtime = activeRuntime, !isOffline else { throw LibreChatProtocolError.unauthorized }
-        try await runtime.repository.updateDisplayName(name)
-        _ = try await refreshAccountProfile()
+        try await accountEdit { repository in try await repository.updateDisplayName(name) }
+        // The rename landed; a failed profile refresh must not report it as failed.
+        _ = try? await refreshAccountProfile()
     }
 
     func requestEmailChange(newEmail: String, currentPassword: String) async throws {
-        guard let runtime = activeRuntime, !isOffline else { throw LibreChatProtocolError.unauthorized }
-        try await runtime.repository.requestEmailChange(newEmail: newEmail, currentPassword: currentPassword)
+        try await accountEdit { repository in
+            try await repository.requestEmailChange(newEmail: newEmail, currentPassword: currentPassword)
+        }
+    }
+
+    /// Account edits are never replayed after a 401, so an expired session
+    /// goes through the expiry flow, bound to the account that sent the edit.
+    private func accountEdit(_ operation: (LibreChatRepository) async throws -> Void) async throws {
+        guard let runtime = activeRuntime, !isOffline else {
+            throw LibreChatProtocolError.unsupported("Connect to the server to change your account.")
+        }
+        let expire = expireSessionCallback()
+        do {
+            try await operation(runtime.repository)
+        } catch LibreChatProtocolError.unauthorized {
+            await expire()
+            throw LibreChatProtocolError.unauthorized
+        }
     }
 
     var canChangeDisplayName: Bool {

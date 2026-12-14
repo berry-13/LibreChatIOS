@@ -68,26 +68,29 @@ struct EmailChangeSheet: View {
     @State private var newEmail = ""
     @State private var currentPassword = ""
     @State private var isSending = false
-    @State private var didSend = false
+    /// The address the link went to, fixed at submission.
+    @State private var sentTo: String?
     @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             Form {
-                if didSend {
+                if let sentTo {
                     Section {
-                        Label("Check \(newEmail) for a verification link.", systemImage: "envelope.badge")
+                        Label("Check \(sentTo) for a verification link.", systemImage: "envelope.badge")
                     } footer: {
                         Text("Your email address changes after you open the link.")
                     }
                 } else {
                     Section {
                         TextField("New email address", text: $newEmail)
+                            .disabled(isSending)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         SecureField("Current password", text: $currentPassword)
+                            .disabled(isSending)
                             .textContentType(.password)
                     } footer: {
                         Text("The change completes only after you open the verification link sent to the new address.")
@@ -100,7 +103,7 @@ struct EmailChangeSheet: View {
             .navigationTitle("Change email address")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if didSend {
+                if sentTo != nil {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 } else {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -135,7 +138,7 @@ struct EmailChangeSheet: View {
             do {
                 try await appModel.requestEmailChange(newEmail: trimmed, currentPassword: currentPassword)
                 currentPassword = ""
-                didSend = true
+                sentTo = trimmed
             } catch {
                 errorMessage = error.userFacingMessage
             }

@@ -981,7 +981,8 @@ public struct ContextUsage: Codable, Equatable, Hashable, Sendable {
 }
 
 /// LibreChat's `displayNameSchema`: 1 to 80 characters of letters, marks,
-/// digits, spaces, periods, apostrophes and hyphens, after trimming.
+/// digits, spaces, periods, apostrophes and hyphens, after trimming. The
+/// length counts UTF-16 code units, as the server's JavaScript does.
 public enum DisplayName {
     public static let maximumLength = 80
     public static let requirement =
@@ -989,7 +990,7 @@ public enum DisplayName {
 
     public static func normalized(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...maximumLength).contains(trimmed.count),
+        guard (1...maximumLength).contains(trimmed.utf16.count),
               trimmed.unicodeScalars.allSatisfy(isAllowed) else { return nil }
         return trimmed
     }
