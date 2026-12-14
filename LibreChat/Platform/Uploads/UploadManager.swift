@@ -319,7 +319,17 @@ actor UploadManager: UploadRepository {
             try? await cache.removeUpload(id: id, profileID: profileID, accountID: accountID)
             throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
         }
+        // The draft that uploaded this file no longer owns it alone: removing
+        // that chip must not delete a file this draft now references.
+        for var original in uploadsByID.values
+        where original.id != id && original.isExistingFile != true
+            && (original.remoteFile?.id ?? original.remoteIdentifier) == file.id {
+            original.isExistingFile = true
+            uploadsByID[original.id] = original
+            try? await cache.save(upload: original)
+        }
         publish()
+        await scheduleUsageRenewal(immediate: true)
         return upload
     }
 
@@ -360,7 +370,12 @@ actor UploadManager: UploadRepository {
         guard var upload = uploadsByID[id] else { return }
         // A library file attached by reference belongs to the library, not
         // to this draft: removing the chip leaves it stored.
-        if upload.state == .completed, upload.isExistingFile != true, let remoteFile = upload.remoteFile {
+        let referencedElsewhere = uploadsByID.values.contains { other in
+            other.id != id && other.state != .cancelled
+                && (other.remoteFile?.id ?? other.remoteIdentifier) == upload.remoteFile?.id
+        }
+        if upload.state == .completed, upload.isExistingFile != true, !referencedElsewhere,
+           let remoteFile = upload.remoteFile {
             do {
                 try await deleteRemoteFile(remoteFile)
             } catch {
