@@ -288,12 +288,19 @@ final class MobileAuthMockIdPUITests: XCTestCase {
 
         // A signed-in API call: the sidebar lists the conversation seeded for
         // this user, which the server only returns for a valid bearer token.
+        // A fresh sign-in lands on the placeholder canvas, whose own button
+        // opens the sidebar; the chat top bar has another.
         let opener = element("open-sidebar-button", in: app)
-        if opener.waitForExistence(timeout: 20) { opener.tap() }
+        let placeholderOpener = element("placeholder-open-sidebar", in: app)
+        if opener.waitForExistence(timeout: 8) && opener.isHittable {
+            opener.tap()
+        } else if placeholderOpener.waitForExistence(timeout: 20) {
+            placeholderOpener.tap()
+        }
         let conversation = element("conversation-\(Self.seededConversationID)", in: app)
-        let listed = conversation.waitForExistence(timeout: 30)
+        let listed = conversation.waitForExistence(timeout: 30) && conversation.isHittable
         snapshot("06-signed-in-conversations")
-        XCTAssertTrue(listed, "The seeded conversation was not listed; the signed-in API call failed.")
+        XCTAssertTrue(listed, "The seeded conversation was not visible in the sidebar; the signed-in API call failed.")
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
