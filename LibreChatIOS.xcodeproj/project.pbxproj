@@ -245,6 +245,7 @@
 		A10001000000000000000024 /* ProjectListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000024 /* ProjectListModel.swift */; };
 		A10001000000000000000025 /* ProjectDetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000025 /* ProjectDetailModel.swift */; };
 		A10001000000000000000026 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000026 /* ProjectsView.swift */; };
+		5F47DDCFF2EEB07E7D8EBABA /* ProjectResourcesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC80AD71F24D155E2C9443A8 /* ProjectResourcesView.swift */; };
 		A10001000000000000000027 /* SharedLinkOwnerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000027 /* SharedLinkOwnerModel.swift */; };
 		A10001000000000000000028 /* SharedLinkOwnerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000028 /* SharedLinkOwnerView.swift */; };
 		36FFEDB39B4BEC05CFA20D2B /* ResourceShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF46DC4F6A2A5BBD33948D0B /* ResourceShareView.swift */; };
@@ -574,6 +575,7 @@
 		B20001000000000000000024 /* ProjectListModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectListModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000025 /* ProjectDetailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDetailModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000026 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+		AC80AD71F24D155E2C9443A8 /* ProjectResourcesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectResourcesView.swift; sourceTree = "<group>"; };
 		B20001000000000000000027 /* SharedLinkOwnerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLinkOwnerModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000028 /* SharedLinkOwnerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLinkOwnerView.swift; sourceTree = "<group>"; };
 		DF46DC4F6A2A5BBD33948D0B /* ResourceShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceShareView.swift; sourceTree = "<group>"; };
@@ -1175,6 +1177,7 @@
 				B20001000000000000000024 /* ProjectListModel.swift */,
 				B20001000000000000000025 /* ProjectDetailModel.swift */,
 				B20001000000000000000026 /* ProjectsView.swift */,
+				AC80AD71F24D155E2C9443A8 /* ProjectResourcesView.swift */,
 			);
 			path = Projects;
 			sourceTree = "<group>";
@@ -1622,6 +1625,7 @@
 				A10001000000000000000024 /* ProjectListModel.swift in Sources */,
 				A10001000000000000000025 /* ProjectDetailModel.swift in Sources */,
 				A10001000000000000000026 /* ProjectsView.swift in Sources */,
+				5F47DDCFF2EEB07E7D8EBABA /* ProjectResourcesView.swift in Sources */,
 				A10001000000000000000027 /* SharedLinkOwnerModel.swift in Sources */,
 				A10001000000000000000028 /* SharedLinkOwnerView.swift in Sources */,
 				36FFEDB39B4BEC05CFA20D2B /* ResourceShareView.swift in Sources */,

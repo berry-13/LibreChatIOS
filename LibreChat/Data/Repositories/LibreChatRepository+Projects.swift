@@ -108,3 +108,48 @@ extension LibreChatRepository {
         return try await runtime.restClient.send(request).domainModel()
     }
 }
+
+extension LibreChatRepository {
+    var projectLimits: ChatProjectLimits {
+        ChatProjectLimits(startupConfiguration?.projects)
+    }
+
+    func projectFiles(id: ProjectID) async throws -> [ChatProjectFile] {
+        _ = try activeAccountID()
+        let files = try await runtime.restClient.send(LibreChatProjectResourcesAPI.files(id: id))
+        return files.compactMap { $0.domainModel(defaultAvailable: false) }
+    }
+
+    func availableProjectFiles(
+        id: ProjectID,
+        search: String?,
+        cursor: String?
+    ) async throws -> ChatProjectAvailableFilePage {
+        _ = try activeAccountID()
+        let page = try await runtime.restClient.send(
+            LibreChatProjectResourcesAPI.availableFiles(id: id, search: search, cursor: cursor)
+        )
+        return ChatProjectAvailableFilePage(
+            files: page.files.compactMap { $0.domainModel(defaultAvailable: true) },
+            nextCursor: page.nextCursor?.isEmpty == false ? page.nextCursor : nil
+        )
+    }
+
+    func addProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject {
+        _ = try activeAccountID()
+        let project = try await runtime.restClient.send(
+            LibreChatProjectResourcesAPI.addFile(id: id, fileID: fileID)
+        ).domainModel()
+        guard project.id == id else { throw LibreChatProtocolError.invalidResponse }
+        return project
+    }
+
+    func removeProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject {
+        _ = try activeAccountID()
+        let project = try await runtime.restClient.send(
+            LibreChatProjectResourcesAPI.removeFile(id: id, fileID: fileID)
+        ).domainModel()
+        guard project.id == id else { throw LibreChatProtocolError.invalidResponse }
+        return project
+    }
+}

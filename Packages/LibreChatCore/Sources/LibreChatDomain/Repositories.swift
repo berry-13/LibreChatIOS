@@ -336,6 +336,19 @@ public protocol ProjectRepository: Sendable {
         cursor: String?,
         limit: Int
     ) async throws -> ConversationPage
+    func projectFiles(id: ProjectID) async throws -> [ChatProjectFile]
+    func availableProjectFiles(id: ProjectID, search: String?, cursor: String?) async throws -> ChatProjectAvailableFilePage
+    func addProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject
+    func removeProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject
+}
+
+public extension ProjectRepository {
+    func projectFiles(id: ProjectID) async throws -> [ChatProjectFile] { [] }
+    func availableProjectFiles(id: ProjectID, search: String?, cursor: String?) async throws -> ChatProjectAvailableFilePage {
+        ChatProjectAvailableFilePage(files: [], nextCursor: nil)
+    }
+    func addProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject { try await project(id: id) }
+    func removeProjectFile(id: ProjectID, fileID: String) async throws -> ChatProject { try await project(id: id) }
 }
 
 public protocol ChatRepository: Sendable {

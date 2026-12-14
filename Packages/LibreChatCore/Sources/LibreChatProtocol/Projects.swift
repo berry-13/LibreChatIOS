@@ -12,10 +12,15 @@ public struct LibreChatProjectDTO: Codable, Equatable, Sendable {
     public var lastConversationID: String?
     public var createdAt: String?
     public var updatedAt: String?
+    public var instructions: String?
+    public var contextRevision: Int?
+    public var fileIDs: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case id = "_id"
         case name, description, conversationCount, lastConversationAt, createdAt, updatedAt
+        case instructions, contextRevision
+        case fileIDs = "file_ids"
         case lastConversationID = "lastConversationId"
     }
 
@@ -38,7 +43,10 @@ public struct LibreChatProjectDTO: Codable, Equatable, Sendable {
             lastConversationAt: lastConversationAt.flatMap(Self.date),
             lastConversationID: lastConversationID?.nonEmpty.map(ConversationID.init(rawValue:)),
             createdAt: createdAt.flatMap(Self.date),
-            updatedAt: updatedAt.flatMap(Self.date)
+            updatedAt: updatedAt.flatMap(Self.date),
+            instructions: instructions,
+            contextRevision: contextRevision,
+            fileIDs: fileIDs
         )
     }
 

@@ -20,6 +20,11 @@ public struct ChatProject: Codable, Equatable, Hashable, Identifiable, Sendable 
     public var lastConversationID: ConversationID?
     public var createdAt: Date?
     public var updatedAt: Date?
+    /// Workspace instructions added to new turns in the project's chats.
+    public var instructions: String?
+    /// Revision an instructions edit is based on; the server rejects a stale one.
+    public var contextRevision: Int?
+    public var fileIDs: [String]?
 
     public init(
         id: ProjectID,
@@ -29,8 +34,14 @@ public struct ChatProject: Codable, Equatable, Hashable, Identifiable, Sendable 
         lastConversationAt: Date? = nil,
         lastConversationID: ConversationID? = nil,
         createdAt: Date? = nil,
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        instructions: String? = nil,
+        contextRevision: Int? = nil,
+        fileIDs: [String]? = nil
     ) {
+        self.instructions = instructions
+        self.contextRevision = contextRevision
+        self.fileIDs = fileIDs
         self.id = id
         self.name = name
         self.description = description
@@ -101,10 +112,50 @@ public struct CreateChatProjectInput: Codable, Equatable, Sendable {
 public struct UpdateChatProjectInput: Codable, Equatable, Sendable {
     public var name: String?
     public var description: String?
+    public var instructions: String?
+    public var contextRevision: Int?
 
-    public init(name: String? = nil, description: String? = nil) {
+    public init(
+        name: String? = nil,
+        description: String? = nil,
+        instructions: String? = nil,
+        contextRevision: Int? = nil
+    ) {
         self.name = name
         self.description = description
+        self.instructions = instructions
+        self.contextRevision = contextRevision
+    }
+}
+
+/// One reference file of a project. A file that was deleted, expired, or is
+/// no longer the caller's stays listed as unavailable, without its metadata.
+public struct ChatProjectFile: Codable, Equatable, Identifiable, Sendable {
+    public var fileID: String
+    public var filename: String?
+    public var mimeType: String?
+    public var bytes: Int?
+    public var isAvailable: Bool
+
+    public var id: String { fileID }
+
+    public init(fileID: String, filename: String? = nil, mimeType: String? = nil, bytes: Int? = nil, isAvailable: Bool) {
+        self.fileID = fileID
+        self.filename = filename
+        self.mimeType = mimeType
+        self.bytes = bytes
+        self.isAvailable = isAvailable
+    }
+}
+
+/// A page of the caller's files that are not yet in the project.
+public struct ChatProjectAvailableFilePage: Equatable, Sendable {
+    public var files: [ChatProjectFile]
+    public var nextCursor: String?
+
+    public init(files: [ChatProjectFile], nextCursor: String?) {
+        self.files = files
+        self.nextCursor = nextCursor
     }
 }
 
