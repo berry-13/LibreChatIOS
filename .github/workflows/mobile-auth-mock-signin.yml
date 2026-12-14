@@ -7,6 +7,8 @@ name: Mobile Auth Mock Sign-In
 # signed in with a working API call. Nothing here touches a deployed server or
 # a real identity provider; every secret is generated inside the job.
 on:
+  push:
+    branches: [berry-13/ios-social-signin-mock]  # TEMP: iterate before merge
   workflow_dispatch:
     inputs:
       server-ref:
@@ -39,7 +41,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: berry-13/LibreChat
-          ref: ${{ inputs.server-ref }}
+          ref: ${{ inputs.server-ref || 'feat/mobile-auth' }}
           path: server
 
       - name: Set up Node
