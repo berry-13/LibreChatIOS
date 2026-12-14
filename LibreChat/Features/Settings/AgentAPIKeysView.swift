@@ -49,6 +49,9 @@ struct AgentAPIKeysView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Create key", systemImage: "plus") { isCreating = true }
+                    // Creating before the first list lands would leave the
+                    // existing keys out once the stale load is discarded.
+                    .disabled(keys == nil)
             }
         }
         .refreshable { await load() }
