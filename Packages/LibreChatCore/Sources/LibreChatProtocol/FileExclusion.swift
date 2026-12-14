@@ -71,7 +71,7 @@ public struct ChatFileRow: Equatable, Identifiable, Sendable {
         var rows: [ChatFileRow] = []
         var listed: [String: Int] = [:]
         for message in messages.reversed() {
-            for row in rows(of: message) {
+            for row in fileRows(of: message) {
                 if let at = listed[row.id] {
                     // An earlier message stored the file itself, where a later one only pointed at it.
                     if rows[at].name.isEmpty, !row.name.isEmpty { rows[at] = row }
@@ -86,7 +86,7 @@ public struct ChatFileRow: Equatable, Identifiable, Sendable {
 
     private static let codeContexts: Set<String> = ["execute_code", "execute_code_snapshot"]
 
-    private static func rows(of message: ChatMessage) -> [ChatFileRow] {
+    private static func fileRows(of message: ChatMessage) -> [ChatFileRow] {
         message.content.compactMap { part in
             switch part {
             case let .file(file):
