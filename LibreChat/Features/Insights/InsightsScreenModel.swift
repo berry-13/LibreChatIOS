@@ -26,6 +26,7 @@ final class InsightsScreenModel {
     private(set) var reportError: String?
     private(set) var isForbidden = false
     private(set) var isLoadingReport = false
+    private var reportRequest = UUID()
 
     init(repository: LibreChatRepository, onUnauthorized: @escaping @MainActor () async -> Void) {
         self.repository = repository
@@ -60,8 +61,12 @@ final class InsightsScreenModel {
     func loadReport() async {
         guard case let .granted(scopes) = access else { return }
         let requested = filters
+        let request = UUID()
+        reportRequest = request
         isLoadingReport = true
-        defer { isLoadingReport = false }
+        // Only the latest request settles the loading state: an obsolete
+        // one resuming after cancellation must not end its replacement's.
+        defer { if reportRequest == request { isLoadingReport = false } }
         do {
             let next = try await repository.insightsReport(filters: requested, scopes: scopes)
             guard requested == filters else { return }
