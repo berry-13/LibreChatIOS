@@ -20,6 +20,7 @@ struct ProjectInstructionsView: View {
     /// The editor stays locked until the draft and its revision are loaded,
     /// so nothing typed meanwhile is replaced.
     @State private var isLoaded = false
+    @State private var loadError: String?
 
     private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isTooLong: Bool { trimmed.utf16.count > limit }
@@ -29,8 +30,8 @@ struct ProjectInstructionsView: View {
             Section {
                 TextEditor(text: $draft)
                     .frame(minHeight: 220)
-                    .disabled(!isLoaded)
-                    .overlay { if !isLoaded { ProgressView() } }
+                    .disabled(!isLoaded || isSaving)
+                    .overlay { if !isLoaded, loadError == nil { ProgressView() } }
                     .accessibilityLabel("Workspace instructions")
             } header: {
                 Text("Workspace instructions")
@@ -41,6 +42,12 @@ struct ProjectInstructionsView: View {
                     Text("\(trimmed.utf16.count) / \(limit)")
                         .monospacedDigit()
                         .foregroundStyle(isTooLong ? .red : .secondary)
+                }
+            }
+            if let loadError {
+                Section {
+                    Text(loadError).foregroundStyle(.red)
+                    Button("Try again") { Task { await loadInstructions() } }
                 }
             }
             if let error {
@@ -59,15 +66,28 @@ struct ProjectInstructionsView: View {
                 }
             }
         }
-        .task {
-            // Start from the server's current revision, not the list snapshot
-            // the detail screen may still be refreshing.
-            await model.reload()
-            baseInstructions = model.project.instructions ?? ""
-            baseRevision = model.project.contextRevision
+        .task { await loadInstructions() }
+    }
+
+    /// Editing starts only from a successful read of the project itself; a
+    /// list summary or a failed refresh may lack the stored instructions.
+    private func loadInstructions() async {
+        loadError = nil
+        limit = await repository.projectLimits.maxInstructionsLength
+        do {
+            let project = try await repository.project(id: model.project.id)
+            baseInstructions = project.instructions ?? ""
+            baseRevision = project.contextRevision
             draft = baseInstructions
-            limit = await repository.projectLimits.maxInstructionsLength
             isLoaded = true
+        } catch is CancellationError {
+            return
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else {
+                loadError = "Could not load project instructions."
+            }
         }
     }
 
@@ -92,9 +112,11 @@ struct ProjectInstructionsView: View {
                 // Keep the draft. Saving again after this notice deliberately
                 // replaces the newer version, as on the web.
                 self.error = "This project was changed in another session. Review the latest version, then save again."
+                if let fresh = try? await repository.project(id: model.project.id) {
+                    baseInstructions = fresh.instructions ?? ""
+                    baseRevision = fresh.contextRevision
+                }
                 await model.reload()
-                baseInstructions = model.project.instructions ?? ""
-                baseRevision = model.project.contextRevision
             } else {
                 self.error = "Could not save project instructions."
             }
@@ -115,6 +137,9 @@ struct ProjectFilesView: View {
     @State private var actionError: String?
     @State private var limits = ChatProjectLimits(nil)
     @State private var isPicking = false
+    /// Bumped by every load and association change, so an older response
+    /// cannot restore a file that was just removed.
+    @State private var loadRevision = 0
 
     private var hasCapacity: Bool { files.count < limits.maxFiles }
 
@@ -188,15 +213,19 @@ struct ProjectFilesView: View {
     }
 
     private func load() async {
+        loadRevision &+= 1
+        let revision = loadRevision
         isLoading = true
-        defer { isLoading = false }
+        defer { if revision == loadRevision { isLoading = false } }
         do {
-            files = try await repository.projectFiles(id: model.project.id)
+            let loaded = try await repository.projectFiles(id: model.project.id)
+            guard revision == loadRevision else { return }
+            files = loaded
             loadError = nil
         } catch {
             if error.isUnauthorized {
                 await onUnauthorized()
-            } else if !(error is CancellationError) {
+            } else if !(error is CancellationError), revision == loadRevision {
                 loadError = error.userFacingMessage
             }
         }
@@ -222,6 +251,8 @@ struct ProjectFilesView: View {
     private func remove(_ file: ChatProjectFile) async {
         do {
             _ = try await repository.removeProjectFile(id: model.project.id, fileID: file.fileID)
+            loadRevision &+= 1
+            isLoading = false
             actionError = nil
             files.removeAll { $0.fileID == file.fileID }
             await model.reload()
