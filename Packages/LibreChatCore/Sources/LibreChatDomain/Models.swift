@@ -599,6 +599,9 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
     /// Like `artifactCatalog`, this lives inside the existing Codable cache
     /// blob and does not add a persistence-schema column.
     public var editableTextCatalog: [EditableMessageText]
+    /// What the message contributes to the context meter; nil for messages
+    /// cached before the meter existed.
+    public var tokenUsage: MessageTokenUsage?
 
     public init(
         id: MessageID,
@@ -617,7 +620,8 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         reasoningOverride: ReasoningOverride? = nil,
         citationAttachments: [CitationAttachment] = [],
         artifactCatalog: [ParsedArtifact] = [],
-        editableTextCatalog: [EditableMessageText] = []
+        editableTextCatalog: [EditableMessageText] = [],
+        tokenUsage: MessageTokenUsage? = nil
     ) {
         self.id = id
         self.conversationID = conversationID
@@ -636,10 +640,11 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         self.citationAttachments = citationAttachments
         self.artifactCatalog = artifactCatalog
         self.editableTextCatalog = editableTextCatalog
+        self.tokenUsage = tokenUsage
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, reasoningOverride, citationAttachments, artifactCatalog, editableTextCatalog
+        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, reasoningOverride, citationAttachments, artifactCatalog, editableTextCatalog, tokenUsage
     }
 
     public init(from decoder: Decoder) throws {
@@ -661,6 +666,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         citationAttachments = try container.decodeIfPresent([CitationAttachment].self, forKey: .citationAttachments) ?? []
         artifactCatalog = try container.decodeIfPresent([ParsedArtifact].self, forKey: .artifactCatalog) ?? []
         editableTextCatalog = try container.decodeIfPresent([EditableMessageText].self, forKey: .editableTextCatalog) ?? []
+        tokenUsage = try? container.decodeIfPresent(MessageTokenUsage.self, forKey: .tokenUsage)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -682,6 +688,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         try container.encode(citationAttachments, forKey: .citationAttachments)
         try container.encode(artifactCatalog, forKey: .artifactCatalog)
         try container.encode(editableTextCatalog, forKey: .editableTextCatalog)
+        try container.encodeIfPresent(tokenUsage, forKey: .tokenUsage)
     }
 
     public var rawPlainText: String {
