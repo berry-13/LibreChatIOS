@@ -82,9 +82,9 @@ extension ChatModel {
                 )
                 return
             } catch let QueuedTurnFailure.rejected(_, message) {
-                updateServerQueuedTurn(requestID) {
-                    $0.state = .rejected(message: message ?? "LibreChat did not queue this message.")
-                }
+                // Nothing was committed: the text goes back to the composer.
+                serverQueuedTurns.removeAll { $0.id == requestID }
+                restoreUnqueuedText(text, reason: message)
             } catch {
                 if error.isUnauthorized { await onUnauthorized() }
                 updateServerQueuedTurn(requestID) { $0.state = .uncertain }
@@ -141,8 +141,8 @@ extension ChatModel {
                 serverQueuedTurns.append(ServerQueuedTurn(id: receipt.clientRequestID, text: receipt.text, state: .held(receipt)))
             }
         }
-        if let dead = serverQueuedTurns.first(where: { $0.receipt?.status == .dead }) {
-            errorMessage = dead.receipt?.failureMessage ?? "A queued message could not be sent."
+        for dead in serverQueuedTurns where dead.receipt?.status == .dead {
+            restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage)
         }
         serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
     }
@@ -184,7 +184,9 @@ extension ChatModel {
     /// Follows the run the server started for the oldest admitted turn once
     /// this chat is idle, as the web attaches to an owed successor.
     private func attachAdmittedQueuedTurn() async {
-        guard !isStreaming, activeOperationID == nil,
+        // Idle means no reply is streaming: recovery can leave a finished
+        // operation installed, which must not block the successor.
+        guard !isStreaming,
               let turn = serverQueuedTurns.first(where: { $0.receipt?.status == .admitted }),
               let createdAt = turn.receipt?.generationCreatedAt else { return }
         let conversationID = conversation.id
@@ -194,7 +196,7 @@ extension ChatModel {
         } catch {
             return
         }
-        guard conversation.id == conversationID, !isStreaming, activeOperationID == nil else { return }
+        guard conversation.id == conversationID, !isStreaming else { return }
         serverQueuedTurns.removeAll { $0.id == turn.id }
         guard let snapshot, owns(snapshot.handle) else {
             // The run already ended: its turn is in history.
@@ -229,10 +231,11 @@ extension ChatModel {
 
     /// Hands a follow-up that never reached a queue back to the composer,
     /// after anything typed since, so no text is lost.
-    func restoreUnqueuedText(_ text: String) {
+    func restoreUnqueuedText(_ text: String, reason: String? = nil) {
         draft = draft.isEmpty ? text : draft + "\n\n" + text
         draftChanged()
-        errorMessage = "This message was not queued. It is back in the composer."
+        errorMessage = "This message was not sent. It is back in the composer."
+            + (reason.map { " \($0)" } ?? "")
     }
 
     private func updateServerQueuedTurn(_ id: String, _ change: (inout ServerQueuedTurn) -> Void) {
