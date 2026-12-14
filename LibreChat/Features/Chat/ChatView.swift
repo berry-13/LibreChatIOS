@@ -119,6 +119,8 @@ struct ChatView: View {
     /// height to the space actually visible above the composer.
     @State var chatViewportHeight: CGFloat = 0
     @State private var isShowingShare = false
+    @State private var pullRequests = ConversationPullRequestModel()
+    @State private var isShowingPullRequest = false
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
     @State var playgroundInsertSelection: PlaygroundInsertSelection?
@@ -579,6 +581,15 @@ struct ChatView: View {
                             .accessibilityIdentifier("preset-picker-button")
                             Divider()
                         }
+                        if let pullRequest = pullRequests.pullRequest {
+                            Button {
+                                isShowingPullRequest = true
+                            } label: {
+                                Label(pullRequest.label, systemImage: "arrow.triangle.pull")
+                            }
+                            .accessibilityLabel(pullRequest.summary)
+                            .accessibilityIdentifier("pull-request-menu-item")
+                        }
                         if canShare() {
                             Button {
                                 isShowingShare = true
@@ -672,6 +683,27 @@ struct ChatView: View {
                 canUseProjects: canUseProjects(),
                 onUnauthorized: onUnauthorized
             )
+        }
+        .task(id: PullRequestPollKey(
+            conversation: model.conversation.id,
+            isCode: model.conversation.isCodeConversation == true,
+            isActive: scenePhase == .active
+        )) {
+            await pullRequests.poll(
+                repository: repository,
+                conversation: model.conversation,
+                isActive: scenePhase == .active,
+                onUnauthorized: onUnauthorized
+            )
+        }
+        .sheet(isPresented: $isShowingPullRequest) {
+            PullRequestSheet(model: pullRequests) {
+                await pullRequests.refresh(
+                    repository: repository,
+                    conversationID: model.conversation.id,
+                    onUnauthorized: onUnauthorized
+                )
+            }
         }
         .sheet(isPresented: $isShowingShare) {
             SharedLinkOwnerView(
@@ -1019,4 +1051,10 @@ extension ChatView {
             model.sendAppMessage(text)
         }
     }
+}
+
+private struct PullRequestPollKey: Hashable {
+    let conversation: ConversationID
+    let isCode: Bool
+    let isActive: Bool
 }
