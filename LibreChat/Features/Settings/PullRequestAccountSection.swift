@@ -36,7 +36,7 @@ struct PullRequestAccountSection: View {
                         Button("Disconnect", role: .destructive) { isConfirmingDisconnect = true }
                             .disabled(isDisconnecting)
                             .accessibilityLabel("Disconnect \(name)")
-                    } else if statusFailed, status == nil {
+                    } else if statusFailed {
                         Button("Retry") { Task { await load() } }
                     } else if serverURL != nil, status?.configured == true {
                         Button("Connect") { isExplainingConnect = true }
@@ -79,7 +79,7 @@ struct PullRequestAccountSection: View {
     private var statusLabel: some View {
         if isChecking, status == nil {
             Text("Checking connection")
-        } else if statusFailed, status == nil {
+        } else if statusFailed, status?.connected != true {
             Text("Couldn't check the connection").foregroundStyle(.red)
         } else if status?.isUnused == true {
             Text("Not in use")
@@ -113,6 +113,8 @@ struct PullRequestAccountSection: View {
         do {
             try await repository.disconnectPullRequestAccount()
             disconnectFailed = false
+            // A disconnect always leaves no grant, whatever the next read says.
+            status?.connected = false
         } catch {
             if error.isUnauthorized {
                 await onUnauthorized()
