@@ -9,7 +9,7 @@ struct ConversationListView: View {
     let selectConversation: (ConversationID) -> Void
     let selectMessage: (MessageID, ConversationID) -> Void
     @State private var isShowingSettings = false
-    @State private var pullRequestMarks = ConversationPullRequestMarks()
+    @State var pullRequestMarks = ConversationPullRequestMarks()
     @Environment(\.scenePhase) private var scenePhase
     @State var isShowingProjects = false
     @State var conversationToDelete: LibreChatDomain.Conversation?
@@ -41,6 +41,8 @@ struct ConversationListView: View {
         .task(id: PullRequestMarksKey(
             account: appModel.user?.id,
             conversations: model.conversations.map(\.id),
+            // A reload with the same rows is still a chance to refresh stale marks.
+            listedAt: model.freshness,
             isActive: scenePhase == .active
         )) {
             await pullRequestMarks.load(
@@ -626,5 +628,6 @@ struct ConversationListView: View {
 private struct PullRequestMarksKey: Hashable {
     let account: AccountID?
     let conversations: [ConversationID]
+    let listedAt: Date?
     let isActive: Bool
 }

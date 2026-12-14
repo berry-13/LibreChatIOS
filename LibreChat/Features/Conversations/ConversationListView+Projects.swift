@@ -225,7 +225,11 @@ extension ConversationListView {
             Button {
                 selectConversation(conversation.id)
             } label: {
-                ConversationRow(conversation: conversation, targetOption: sidebarIconOption(for: conversation))
+                ConversationRow(
+                    conversation: conversation,
+                    targetOption: sidebarIconOption(for: conversation),
+                    pullRequest: pullRequestMarks.marks[conversation.id]
+                )
                     .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 3)
