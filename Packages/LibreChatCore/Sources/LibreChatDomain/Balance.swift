@@ -164,8 +164,8 @@ public enum BalanceRefillSchedule {
             components.second = second
             guard (1...12).contains(numbers[1]), numbers[3] <= 23, numbers[4] <= 59, second <= 59,
                   abs(offset) <= 14 * 3_600,
-                  let wall = Self.utc.date(from: components),
-                  Self.utc.component(.day, from: wall) == numbers[2] else { return nil }
+                  let wall = BalanceRefillSchedule.utc.date(from: components),
+                  BalanceRefillSchedule.utc.component(.day, from: wall) == numbers[2] else { return nil }
             time = wall.addingTimeInterval(Double(millis) / 1_000 - Double(offset))
             offsetSeconds = offset
         }
@@ -246,7 +246,7 @@ public enum BalanceRefillSchedule {
         return boundary.timeIntervalSince1970 - Double(anchor.offsetSeconds)
     }
 
-    private static let utc: Calendar = {
+    fileprivate static let utc: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
         return calendar
