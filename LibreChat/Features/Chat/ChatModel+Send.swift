@@ -10,13 +10,28 @@ extension ChatModel {
             errorMessage = generationDisabledReason
             return
         }
+        startSend(text: text, fromComposer: true)
+    }
 
+    /// An MCP App's `ui/message`: a new turn carrying only the App's text.
+    /// As on the web, the composer's draft, files, skill picks and thinking
+    /// level stay where they are.
+    @discardableResult
+    func sendAppMessage(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend, !text.isEmpty else { return false }
+        startSend(text: text, fromComposer: false)
+        return true
+    }
+
+    private func startSend(text: String, fromComposer: Bool) {
         let originalDraft = draft
         let originalManualSkills = selectedSkillNames
-        let reasoning = pendingReasoning.flatMap { pick in
+        let requestManualSkills = fromComposer ? originalManualSkills : []
+        let reasoning = fromComposer ? pendingReasoning.flatMap { pick in
             thinkingSettingTarget == thinkingTarget && thinkingSetting?.supports(pick) == true ? pick : nil
-        }
-        let completedUploads = uploads.filter { $0.state == .completed }
+        } : nil
+        let completedUploads = fromComposer ? uploads.filter { $0.state == .completed } : []
         let attachments = completedUploads.compactMap(\.remoteFile)
         guard completedUploads.count == attachments.count else {
             errorMessage = "One attachment is not ready to send."
@@ -56,7 +71,7 @@ extension ChatModel {
             model: conversation.model,
             endpoint: conversation.target?.endpoint,
             createdAt: Date(),
-            manualSkills: originalManualSkills.isEmpty ? nil : originalManualSkills,
+            manualSkills: requestManualSkills.isEmpty ? nil : requestManualSkills,
             reasoningOverride: reasoning
         ))
         messages.append(ChatMessage(
@@ -74,10 +89,12 @@ extension ChatModel {
 
         optimisticUserID = localUserID
         optimisticAssistantID = localAssistantID
-        draft = ""
-        selectedSkillNames = []
-        pendingReasoning = nil
-        draftChanged()
+        if fromComposer {
+            draft = ""
+            selectedSkillNames = []
+            pendingReasoning = nil
+            draftChanged()
+        }
         errorMessage = nil
         generationSnapshot = nil
         isStreaming = true
@@ -92,6 +109,7 @@ extension ChatModel {
                 text: text,
                 originalDraft: originalDraft,
                 originalManualSkills: originalManualSkills,
+                requestManualSkills: requestManualSkills,
                 parentMessageID: parentID,
                 attachments: attachments,
                 uploadIDs: completedUploads.map(\.id),
@@ -118,6 +136,7 @@ extension ChatModel {
         text: String,
         originalDraft: String,
         originalManualSkills: [String],
+        requestManualSkills: [String],
         parentMessageID: MessageID?,
         attachments: [UploadedFile],
         uploadIDs: [UUID],
@@ -133,7 +152,7 @@ extension ChatModel {
                 parentMessageID: parentMessageID,
                 text: text,
                 attachments: attachments,
-                manualSkills: originalManualSkills,
+                manualSkills: requestManualSkills,
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoningOverride: reasoning
             ))

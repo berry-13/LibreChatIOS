@@ -637,7 +637,9 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
         for attachment in attachments ?? [] {
             // Historical attachments and live SSE payloads enter the same
             // DTO/domain mapping and converge through the same upsert rule.
-            if let citation = try? LibreChatCitationAttachmentDTO(value: attachment).domainModel() {
+            if let apps = LibreChatMCPApps.contents(fromAttachment: attachment) {
+                mappedContent.append(contentsOf: apps)
+            } else if let citation = try? LibreChatCitationAttachmentDTO(value: attachment).domainModel() {
                 _ = citationReducer.upsert(citation)
             } else if LibreChatGeneratedFileDTO.canDecode(attachment),
                       let generated = try? LibreChatGeneratedFileDTO(value: attachment).domainModel() {
@@ -1140,6 +1142,8 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     public var allowEmailChange: Bool?
     public var passkeyLoginEnabled: Bool?
     public var balance: JSONValue?
+    /// Post-login only: the MCP Apps policy.
+    public var mcpApps: JSONValue?
 }
 
 public struct MobileAuthenticationConfigDTO: Codable, Equatable, Sendable {

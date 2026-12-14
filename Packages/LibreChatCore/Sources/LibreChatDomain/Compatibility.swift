@@ -115,6 +115,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsPasskeys: Bool?
     /// The deployment turned on playground mode (`interface.playground`).
     public var supportsPlayground: Bool?
+    /// Post-login only: the deployment's MCP Apps policy, nil when absent.
+    public var mcpApps: MCPAppsPolicy?
     /// Manual compaction is offered (`compactionEnabled`).
     public var supportsCompaction: Bool?
     /// Compaction can be queued into a running response (`queuedCompactionEnabled`).
@@ -222,6 +224,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.supportsNameChange = nil
         result.supportsEmailChange = nil
         result.supportsPlayground = nil
+        result.mcpApps = nil
         result.supportsCompaction = nil
         result.supportsQueuedCompaction = nil
         result.balance = nil

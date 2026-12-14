@@ -124,7 +124,10 @@ public struct LibreChatGenerationDecoder: Sendable {
         let eventName = object["event"]?.stringValue ?? event.event
         let eventData = normalizedObject(object["data"]) ?? object
         if object["type"]?.stringValue == "librechat:attachment" {
-            if let attachment = try? LibreChatCitationAttachmentDTO.generationAttachment(from: root) {
+            if let nested = object["attachment"],
+               let apps = LibreChatMCPApps.contents(fromAttachment: nested) {
+                apps.forEach { append(.attachment($0)) }
+            } else if let attachment = try? LibreChatCitationAttachmentDTO.generationAttachment(from: root) {
                 append(.citationAttachment(attachment))
             } else if LibreChatGeneratedFileDTO.canDecode(root),
                       let generated = try? LibreChatGeneratedFileDTO.generationAttachment(from: root) {
@@ -146,7 +149,9 @@ public struct LibreChatGenerationDecoder: Sendable {
                   let activity = activity(from: eventData, eventName: eventName) {
             append(.activity(activity))
         } else if eventName == "attachment" {
-            if let citation = try? LibreChatCitationAttachmentDTO.generationAttachment(from: .object(eventData)) {
+            if let apps = LibreChatMCPApps.contents(fromAttachment: .object(eventData)) {
+                apps.forEach { append(.attachment($0)) }
+            } else if let citation = try? LibreChatCitationAttachmentDTO.generationAttachment(from: .object(eventData)) {
                 append(.citationAttachment(citation))
             } else if LibreChatGeneratedFileDTO.canDecode(.object(eventData)),
                       let generated = try? LibreChatGeneratedFileDTO.generationAttachment(from: .object(eventData)) {

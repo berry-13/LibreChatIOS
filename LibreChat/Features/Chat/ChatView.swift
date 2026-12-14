@@ -102,6 +102,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) var scenePhase
     @State var model: ChatModel
     @State var photoItem: PhotosPickerItem?
+    @State var mcpAppEnvironment: MCPAppEnvironment?
     @State var isImportingFile = false
     @State var cameraPresentation: CameraCapturePresentation?
     @State var cameraAccessIssue: CameraCaptureAccessIssue?
@@ -176,6 +177,7 @@ struct ChatView: View {
     let canUseBookmarks: @MainActor () -> Bool
     let canUseProjects: @MainActor () -> Bool
     let canUsePlayground: @MainActor () -> Bool
+    let mcpAppsPolicy: @MainActor () -> MCPAppsPolicy?
     let compactionSupport: @MainActor () -> (idle: Bool, queued: Bool)
     let isOffline: @MainActor () -> Bool
     let promptUserName: String?
@@ -220,6 +222,7 @@ struct ChatView: View {
         canUseBookmarks: @escaping @MainActor () -> Bool = { false },
         canUseProjects: @escaping @MainActor () -> Bool = { false },
         canUsePlayground: @escaping @MainActor () -> Bool = { false },
+        mcpAppsPolicy: @escaping @MainActor () -> MCPAppsPolicy? = { nil },
         compactionSupport: @escaping @MainActor () -> (idle: Bool, queued: Bool) = { (false, false) },
         isOffline: @escaping @MainActor () -> Bool,
         promptUserName: String?,
@@ -248,6 +251,7 @@ struct ChatView: View {
         self.canUseBookmarks = canUseBookmarks
         self.canUseProjects = canUseProjects
         self.canUsePlayground = canUsePlayground
+        self.mcpAppsPolicy = mcpAppsPolicy
         self.compactionSupport = compactionSupport
         self.isOffline = isOffline
         self.promptUserName = promptUserName
@@ -280,6 +284,8 @@ struct ChatView: View {
     var body: some View {
         ScrollViewReader { proxy in
             chatStateContent
+            .environment(\.mcpAppEnvironment, mcpAppEnvironment)
+            .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
                 // There is nothing to jump to on a blank canvas, and any
                 // swipe there flips the follow controller, so the button
@@ -980,6 +986,22 @@ struct ChatView: View {
                 await readAloudModel.stop()
                 await model.checkpointDraft()
             }
+        }
+    }
+}
+
+extension ChatView {
+    /// One App environment per chat and policy, so open views keep their
+    /// budget while the chat is on screen.
+    func syncMCPAppEnvironment() {
+        guard let policy = mcpAppsPolicy() else {
+            mcpAppEnvironment = nil
+            return
+        }
+        guard mcpAppEnvironment?.policy != policy else { return }
+        let model = model
+        mcpAppEnvironment = MCPAppEnvironment(policy: policy, repository: repository) { text in
+            model.sendAppMessage(text)
         }
     }
 }
