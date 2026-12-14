@@ -190,7 +190,10 @@ public enum BalanceRefillSchedule {
     /// in a common year) instead of clamping.
     static func eligibility(after last: Date, value: Double, unit: BalanceRefillUnit) -> Date? {
         let amount = Int(value)
-        let calendar = Calendar.current
+        // JavaScript dates are Gregorian in the local time zone, whatever
+        // calendar the device displays.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
         var parts = calendar.dateComponents(
             [.era, .year, .month, .day, .hour, .minute, .second, .nanosecond],
             from: last
