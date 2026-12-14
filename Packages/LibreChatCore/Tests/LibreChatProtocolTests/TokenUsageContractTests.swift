@@ -22,9 +22,9 @@ struct TokenUsageContractTests {
         #expect(view.messagesPruned)
         #expect(view.toolCallTokens == 12)
         #expect(view.compactionReclaim == 40)
-        #expect([view.branchUsage.input, view.branchUsage.output, view.branchUsage.cacheRead] == [135, 80, 10])
+        #expect([view.branchUsage.input, view.branchUsage.output, view.branchUsage.cacheRead] == [135, 80, 10] as [Int])
         #expect(abs(view.branchUsage.cost - 0.003) < 1e-12 && view.branchUsage.costKnown)
-        #expect([view.totalUsage.input, view.totalUsage.output, view.totalUsage.cacheWrite] == [225, 100, 5])
+        #expect([view.totalUsage.input, view.totalUsage.output, view.totalUsage.cacheWrite] == [225, 100, 5] as [Int])
         #expect(!view.totalUsage.costKnown)
     }
 
