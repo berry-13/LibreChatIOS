@@ -125,6 +125,9 @@ struct ChatView: View {
     @State var isShowingSession = false
     /// The running reply a compaction was queued for, so it is not queued twice.
     @State var queuedCompactionCreatedAt: Int64?
+    @State var contextUsageSettings: ContextUsageSettings?
+    @State var contextLimit: Int?
+    @State var isShowingContextUsage = false
     @State var chatFilesSelection: ChatFilesSelection?
     @State var fileCatalogPresentation: FileCatalogPickerPresentation?
     @State var citationSelection: CitationSheetSelection?

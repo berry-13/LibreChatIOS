@@ -186,6 +186,8 @@ extension ChatView {
 
                         Spacer()
 
+                        contextUsageControl
+
                         if canUseVoiceDictation() {
                             composerDictationButton
                         }
