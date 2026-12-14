@@ -121,6 +121,8 @@ struct ChatView: View {
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
+    @State private var isShowingTrace = false
+    @State private var traceAvailable = false
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
     @State var playgroundInsertSelection: PlaygroundInsertSelection?
@@ -599,6 +601,14 @@ struct ChatView: View {
                             .disabled(!model.canShareSelectedBranch)
                             .accessibilityHint("Creates or manages this conversation's shared link.")
                         }
+                        if traceAvailable {
+                            Button {
+                                isShowingTrace = true
+                            } label: {
+                                Label("View trace", systemImage: "chart.bar.doc.horizontal")
+                            }
+                            .accessibilityHint("Shows the model calls and tools behind each response.")
+                        }
                         conversationCommandSections
                     }
                     .accessibilityHint("Share, organize, archive, or delete this conversation.")
@@ -704,6 +714,26 @@ struct ChatView: View {
                     onUnauthorized: onUnauthorized
                 )
             }
+        }
+        // The web asks again whenever a response settles, so a trace that
+        // arrives after the stream ends still unlocks the action.
+        .task(id: TraceAvailabilityKey(conversationID: model.conversation.id, isStreaming: model.isStreaming)) {
+            guard !model.isStreaming else { return }
+            traceAvailable = await repository.traceAvailable(conversationID: model.conversation.id)
+        }
+        .sheet(isPresented: $isShowingTrace) {
+            TraceViewer(
+                repository: repository,
+                conversationID: model.conversation.id,
+                showsCost: contextUsageSettings?.showsCost ?? false,
+                askedText: { [messages = model.messages] messageID in
+                    guard let reply = messages.first(where: { $0.id.rawValue == messageID }),
+                          let parent = messages.first(where: { $0.id == reply.parentMessageID }),
+                          parent.author == .user else { return nil }
+                    return parent.plainText
+                },
+                onUnauthorized: onUnauthorized
+            )
         }
         .sheet(isPresented: $isShowingShare) {
             SharedLinkOwnerView(
@@ -1057,4 +1087,9 @@ private struct PullRequestPollKey: Hashable {
     let conversation: ConversationID
     let isCode: Bool
     let isActive: Bool
+}
+
+private struct TraceAvailabilityKey: Hashable {
+    let conversationID: ConversationID
+    let isStreaming: Bool
 }
