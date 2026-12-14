@@ -133,6 +133,17 @@ extension ChatView {
             .accessibilityHint("Choose a file to include with your next request.")
             .accessibilityIdentifier("attach-file")
 
+            composerMenuDivider
+
+            Button {
+                isShowingAttachmentMenu = false
+                fileCatalogPresentation = FileCatalogPickerPresentation()
+            } label: {
+                Self.composerMenuRow("folder", "Your files")
+            }
+            .accessibilityHint("Choose a file you already uploaded to include with your next request.")
+            .accessibilityIdentifier("attach-existing-file")
+
             if canUseSkills() || !model.selectedSkillNames.isEmpty {
                 composerMenuDivider
                 Button {

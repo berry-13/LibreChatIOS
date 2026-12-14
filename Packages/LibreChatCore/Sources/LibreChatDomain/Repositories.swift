@@ -472,6 +472,9 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
     public var state: State
     public var remoteIdentifier: String?
     public var remoteFile: UploadedFile?
+    /// A file already in the user's library, attached by reference. Removing
+    /// it from the composer must never delete the stored file.
+    public var isExistingFile: Bool?
 
     public init(
         id: UUID = UUID(),
@@ -489,7 +492,8 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
         progress: Double = 0,
         state: State = .staged,
         remoteIdentifier: String? = nil,
-        remoteFile: UploadedFile? = nil
+        remoteFile: UploadedFile? = nil,
+        isExistingFile: Bool? = nil
     ) {
         self.id = id
         self.profileID = profileID
@@ -507,5 +511,6 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
         self.state = state
         self.remoteIdentifier = remoteIdentifier
         self.remoteFile = remoteFile
+        self.isExistingFile = isExistingFile
     }
 }

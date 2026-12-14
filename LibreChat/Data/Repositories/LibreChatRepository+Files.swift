@@ -248,4 +248,18 @@ extension LibreChatRepository {
         _ = try activeAccountID()
         _ = try await runtime.restClient.send(LibreChatFileTrashAPI.purge(fileID: id))
     }
+
+    /// One page of the composer's file library. Rows that do not map to an
+    /// attachable file are skipped rather than failing the page.
+    func fileCatalogPage(
+        search: String,
+        view: LibreChatFileCatalogAPI.View,
+        cursor: String?
+    ) async throws -> (files: [UploadedFile], nextCursor: String?) {
+        _ = try activeAccountID()
+        let page = try await runtime.restClient.send(
+            LibreChatFileCatalogAPI.page(search: search, view: view, cursor: cursor)
+        )
+        return (page.files.compactMap { try? $0.domainModel() }, page.nextCursor)
+    }
 }
