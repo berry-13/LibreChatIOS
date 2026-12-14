@@ -24,7 +24,7 @@ struct ChatBulkActionRows: View {
         ) { action in
             Button(action.confirmButton, role: .destructive) { Task { await run(action) } }
         } message: { action in
-            Text(action.confirmMessage)
+            Text(action.confirmMessage(forcesTemporaryRetention: appModel.forcesTemporaryRetention))
         }
         .alert(
             "Something went wrong",
@@ -103,8 +103,10 @@ private enum BulkAction: Identifiable {
         }
     }
 
-    var confirmMessage: String {
+    func confirmMessage(forcesTemporaryRetention: Bool) -> String {
         switch self {
+        case .archive where forcesTemporaryRetention:
+            "Are you sure you want to archive all chats? Temporary Chat is enabled for all chats by your administrator, so they will not appear under Archived chats and will be deleted automatically."
         case .archive:
             "Are you sure you want to archive all chats? They will be moved out of your chat list and remain available under Archived chats."
         case .delete:

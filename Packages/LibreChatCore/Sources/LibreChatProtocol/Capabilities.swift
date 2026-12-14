@@ -100,7 +100,8 @@ public struct CapabilityDetector: Sendable {
             // current-role permission remains required before presentation.
             interfaceEnabled: object["temporaryChat"]?.boolValue != false,
             roleAllowed: nil,
-            retentionHours: retention.flatMap { (1...8_760).contains($0) ? $0 : nil }
+            retentionHours: retention.flatMap { (1...8_760).contains($0) ? $0 : nil },
+            retentionMode: object["retentionMode"]?.stringValue
         )
     }
 
