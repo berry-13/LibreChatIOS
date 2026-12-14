@@ -109,7 +109,8 @@ public struct SkillDraft: Equatable, Sendable {
             return "Use lowercase letters, digits, and dashes only (kebab-case)"
         }
         if description.isEmpty { return "Description is required" }
-        if description.count > Self.descriptionMaxLength {
+        // The catalog mapper limits descriptions by UTF-16 length.
+        if description.utf16.count > Self.descriptionMaxLength {
             return "Description must be \(Self.descriptionMaxLength) characters or fewer"
         }
         return nil

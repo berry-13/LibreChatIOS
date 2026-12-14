@@ -41,7 +41,7 @@ struct SkillsView: View {
             if nextCursor != nil {
                 ProgressView()
                     .frame(maxWidth: .infinity)
-                    .task { await loadMore() }
+                    .task(id: "\(revision)|\(nextCursor ?? "")") { await loadMore() }
             } else if skills.isEmpty, !isLoading, errorMessage == nil {
                 Text(search.isEmpty ? "No skills yet." : "No skills match your search.")
                     .foregroundStyle(.secondary)
