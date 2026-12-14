@@ -163,7 +163,7 @@ jobs:
           mkdir -p client/dist
           echo '<!doctype html><html><head><base href="/"></head><body></body></html>' > client/dist/index.html
           set -a; . "$MOCK_DIR/server.env"; set +a
-          nohup node api/server/index.js > "$MOCK_DIR/server.log" 2>&1 &
+          DEBUG_LOGGING=true nohup node api/server/index.js > "$MOCK_DIR/server.log" 2>&1 &
           curl -fsS --retry 60 --retry-delay 2 --retry-connrefused "$SERVER/api/auth/mobile/config" \
             | tee "$MOCK_DIR/mobile-config.json"
 
@@ -239,6 +239,9 @@ jobs:
         if: always()
         run: |
           mkdir -p mock-artifacts/logs
+          xcrun simctl spawn booted log show --last 20m --style compact \
+            --predicate 'process == "LibreChat" OR process == "SafariViewService"' \
+            > mock-artifacts/logs/simulator-app.log 2>&1 || true
           for f in server.log idp.log mongo.log mobile-config.json; do
             cp "$MOCK_DIR/$f" mock-artifacts/logs/ 2>/dev/null || true
           done
