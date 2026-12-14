@@ -14,7 +14,7 @@ extension ChatModel {
         let originalDraft = draft
         let originalManualSkills = selectedSkillNames
         let reasoning = pendingReasoning.flatMap { pick in
-            thinkingSetting?.supports(pick) == true ? pick : nil
+            thinkingSettingTarget == conversation.target && thinkingSetting?.supports(pick) == true ? pick : nil
         }
         let completedUploads = uploads.filter { $0.state == .completed }
         let attachments = completedUploads.compactMap(\.remoteFile)

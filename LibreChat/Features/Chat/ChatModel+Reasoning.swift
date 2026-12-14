@@ -32,7 +32,11 @@ extension ChatModel {
     func loadThinkingSetting() async {
         let target = conversation.target
         if target != thinkingSettingTarget {
+            // The old target's control must not stay usable while the new
+            // one resolves.
             pendingReasoning = nil
+            thinkingSetting = nil
+            thinkingSettingTarget = nil
         }
         guard let target, !target.endpoint.isEmpty else {
             thinkingSetting = nil
