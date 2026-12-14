@@ -81,8 +81,9 @@ private struct RolePermissionEditor: View {
                         Toggle(toggle.label, isOn: binding(toggle.permission))
                     }
                 }
+                .disabled(isSaving)
                 if let sharingLabel = section.sharingLabel {
-                    sharingSection(sharingLabel)
+                    sharingSection(sharingLabel).disabled(isSaving)
                 }
                 Section {
                     Button {
@@ -93,7 +94,7 @@ private struct RolePermissionEditor: View {
                             if isSaving { Spacer(); ProgressView() }
                         }
                     }
-                    .disabled(isSaving || values == original)
+                    .disabled(isSaving)
                 } footer: {
                     if let message {
                         Text(message.text).foregroundStyle(message.isError ? .red : .green)
