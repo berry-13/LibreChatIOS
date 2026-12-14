@@ -480,8 +480,14 @@ final class ConversationListModel {
         attemptedAcknowledgements[id] = nil
     }
 
+    /// True while a seen acknowledgement for the chat is in flight. Marking
+    /// it unread waits until then, so the two never cross on the server.
+    func isAcknowledging(_ id: ConversationID) -> Bool {
+        acknowledgingIDs.contains(id)
+    }
+
     func markUnread(_ conversation: LibreChatDomain.Conversation) async {
-        guard activeOperationID == nil, !isOffline() else { return }
+        guard activeOperationID == nil, !isOffline(), !isAcknowledging(conversation.id) else { return }
         activeOperationID = conversation.id
         defer { activeOperationID = nil }
         do {

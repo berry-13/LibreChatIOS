@@ -19,7 +19,7 @@ extension ConversationListView {
             Button("Mark as unread", systemImage: "envelope.badge") {
                 Task { await model.markUnread(conversation) }
             }
-            .disabled(appModel.isOffline)
+            .disabled(appModel.isOffline || model.isAcknowledging(conversation.id))
         }
 
         Button("Rename", systemImage: "pencil") {
