@@ -40,8 +40,15 @@ struct ContextUsageMeter: View {
         inputs.isSubmitting = model.isStreaming
         if model.isStreaming, let generation = model.generationSnapshot {
             let live = generation.liveUsage
-            let responseID = generation.response?.id.rawValue
-            inputs.liveSnapshot = live.snapshot
+            // The web binds a turn's usage to the row it renders: the
+            // optimistic reply and its user message until history reloads.
+            let responseID = (model.optimisticAssistantID ?? generation.response?.id)?.rawValue
+            let rendered = responseID.flatMap { id in model.messages.first { $0.id.rawValue == id } }
+            if var snapshot = live.snapshot {
+                snapshot.responseMessageID = responseID
+                snapshot.anchorMessageID = rendered?.parentMessageID?.rawValue ?? snapshot.anchorMessageID
+                inputs.liveSnapshot = snapshot
+            }
             inputs.activeResponseID = responseID
             inputs.turnInProgress = responseID != nil && responseID == inputs.tailID
             inputs.pendingUsage = live.pendingUsage
