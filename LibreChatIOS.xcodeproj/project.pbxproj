@@ -294,6 +294,7 @@
 		A1000100000000000000003B /* MessageEditingPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003B /* MessageEditingPresentationTests.swift */; };
 		A1000100000000000000003C /* SteeringViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003C /* SteeringViews.swift */; };
 		304CF9E81AA15BFAE9D91C8B /* PullRequestViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 515EC608EE9C02E0153E771E /* PullRequestViews.swift */; };
+		1158612C0A43C9CDADA50F4C /* TraceViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5272C261921FE29549B216C5 /* TraceViewer.swift */; };
 		A1000100000000000000003D /* SteeringPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003D /* SteeringPresentationTests.swift */; };
 		A1000100000000000000003E /* SteeringRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003E /* SteeringRepositoryTests.swift */; };
 		A1000100000000000000003F /* ConversationForkViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000003F /* ConversationForkViews.swift */; };
@@ -652,6 +653,7 @@
 		B2000100000000000000003B /* MessageEditingPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageEditingPresentationTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000003C /* SteeringViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteeringViews.swift; sourceTree = "<group>"; };
 		515EC608EE9C02E0153E771E /* PullRequestViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullRequestViews.swift; sourceTree = "<group>"; };
+		5272C261921FE29549B216C5 /* TraceViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceViewer.swift; sourceTree = "<group>"; };
 		B2000100000000000000003D /* SteeringPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteeringPresentationTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000003E /* SteeringRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteeringRepositoryTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000003F /* ConversationForkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationForkViews.swift; sourceTree = "<group>"; };
@@ -1000,6 +1002,7 @@
 				B2000100000000000000003A /* MessageEditViews.swift */,
 				B2000100000000000000003C /* SteeringViews.swift */,
 				515EC608EE9C02E0153E771E /* PullRequestViews.swift */,
+				5272C261921FE29549B216C5 /* TraceViewer.swift */,
 				B2000100000000000000003F /* ConversationForkViews.swift */,
 				B2000100000000000000004A /* PromptLibraryModel.swift */,
 				B2000100000000000000004B /* PromptLibraryView.swift */,
@@ -1637,6 +1640,7 @@
 				A1000100000000000000004D /* MessageFeedbackViews.swift in Sources */,
 				A1000100000000000000003C /* SteeringViews.swift in Sources */,
 				304CF9E81AA15BFAE9D91C8B /* PullRequestViews.swift in Sources */,
+				1158612C0A43C9CDADA50F4C /* TraceViewer.swift in Sources */,
 				A1000100000000000000003F /* ConversationForkViews.swift in Sources */,
 				A1000100000000000000002D /* CitationViews.swift in Sources */,
 				A1000100000000000000002F /* ArtifactViews.swift in Sources */,
