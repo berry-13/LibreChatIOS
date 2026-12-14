@@ -1,0 +1,366 @@
+import LibreChatDomain
+import LibreChatProtocol
+import SwiftUI
+
+/// Edits a project's workspace instructions. The save names the revision it
+/// was based on, so an edit made elsewhere meanwhile is refused, not lost.
+struct ProjectInstructionsView: View {
+    let model: ProjectDetailModel
+    let repository: LibreChatRepository
+    let onUnauthorized: @MainActor () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var limit = 16_000
+    @State private var isSaving = false
+    @State private var error: String?
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isTooLong: Bool { trimmed.utf16.count > limit }
+
+    var body: some View {
+        Form {
+            Section {
+                TextEditor(text: $draft)
+                    .frame(minHeight: 220)
+                    .accessibilityLabel("Workspace instructions")
+            } header: {
+                Text("Workspace instructions")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Set the tone, goals, or background for chats in this project. Platform and safety rules still apply.")
+                    Text("Used for new messages in this project. Changes won't rewrite earlier messages.")
+                    Text("\(trimmed.utf16.count) / \(limit)")
+                        .monospacedDigit()
+                        .foregroundStyle(isTooLong ? .red : .secondary)
+                }
+            }
+            if let error {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+        .navigationTitle("Instructions")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Button("Save") { Task { await save() } }
+                        .disabled(!model.canMutate || isTooLong || trimmed == (model.project.instructions ?? ""))
+                }
+            }
+        }
+        .task {
+            draft = model.project.instructions ?? ""
+            limit = await repository.projectLimits.maxInstructionsLength
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        error = nil
+        do {
+            _ = try await repository.updateProject(
+                id: model.project.id,
+                input: UpdateChatProjectInput(
+                    instructions: trimmed,
+                    contextRevision: model.project.contextRevision
+                )
+            )
+            await model.reload()
+            dismiss()
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else if ChatProjectErrors.isConflict(error) {
+                // Keep the draft; the reload brings the newer revision to save against.
+                self.error = "This project was changed in another session. Review the latest version, then save again."
+                await model.reload()
+            } else {
+                self.error = "Could not save project instructions."
+            }
+        }
+    }
+}
+
+/// A project's reference files: what is attached, whether each is still
+/// usable, and adding or removing them.
+struct ProjectFilesView: View {
+    let model: ProjectDetailModel
+    let repository: LibreChatRepository
+    let onUnauthorized: @MainActor () async -> Void
+
+    @State private var files: [ChatProjectFile] = []
+    @State private var isLoading = true
+    @State private var loadError: String?
+    @State private var actionError: String?
+    @State private var limits = ChatProjectLimits(nil)
+    @State private var isPicking = false
+
+    private var hasCapacity: Bool { files.count < limits.maxFiles }
+
+    var body: some View {
+        List {
+            if isLoading && files.isEmpty {
+                HStack { Spacer(); ProgressView(); Spacer() }
+                    .listRowSeparator(.hidden)
+            } else if let loadError, files.isEmpty {
+                ContentUnavailableView {
+                    Label("Could not load project files", systemImage: "doc.badge.ellipsis")
+                } description: {
+                    Text(loadError)
+                } actions: {
+                    Button("Try again") { Task { await load() } }
+                }
+                .listRowSeparator(.hidden)
+            } else {
+                Section {
+                    if files.isEmpty {
+                        Text("No files yet.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(files) { file in
+                        ProjectFileRow(file: file)
+                            .swipeActions {
+                                Button("Remove", role: .destructive) {
+                                    Task { await remove(file) }
+                                }
+                                .disabled(!model.canMutate)
+                            }
+                    }
+                } header: {
+                    Text("\(files.count) of \(limits.maxFiles)")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("When File Search is enabled, chats can use relevant excerpts rather than whole files.")
+                        Text("Removing a file affects future messages, not chat history.")
+                    }
+                }
+            }
+            if let actionError {
+                Label(actionError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .navigationTitle("Files")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Add files", systemImage: "plus") { isPicking = true }
+                    .disabled(!model.canMutate || !hasCapacity)
+                    .accessibilityIdentifier("project-add-files")
+            }
+        }
+        .task {
+            limits = await repository.projectLimits
+            await load()
+        }
+        .sheet(isPresented: $isPicking) {
+            ProjectAvailableFilesSheet(
+                projectID: model.project.id,
+                repository: repository,
+                onUnauthorized: onUnauthorized,
+                canAddMore: { hasCapacity },
+                add: add
+            )
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            files = try await repository.projectFiles(id: model.project.id)
+            loadError = nil
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else if !(error is CancellationError) {
+                loadError = error.userFacingMessage
+            }
+        }
+    }
+
+    /// Returns the message to show when the add was refused.
+    private func add(_ file: ChatProjectFile) async -> String? {
+        do {
+            _ = try await repository.addProjectFile(id: model.project.id, fileID: file.fileID)
+            actionError = nil
+            await load()
+            await model.reload()
+            return nil
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+                return nil
+            }
+            return ChatProjectErrors.addFileMessage(error, limits: limits)
+        }
+    }
+
+    private func remove(_ file: ChatProjectFile) async {
+        do {
+            _ = try await repository.removeProjectFile(id: model.project.id, fileID: file.fileID)
+            actionError = nil
+            files.removeAll { $0.fileID == file.fileID }
+            await model.reload()
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else {
+                actionError = "Could not remove this file from the project."
+            }
+        }
+    }
+}
+
+private struct ProjectFileRow: View {
+    let file: ChatProjectFile
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: file.isAvailable ? "doc.text" : "doc.badge.ellipsis")
+                .foregroundStyle(file.isAvailable ? Color.accentColor : .secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.filename ?? "Unavailable file")
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    if let bytes = file.bytes {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                    }
+                    Text(file.isAvailable ? "Ready" : "Unavailable")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The caller's own files that are not yet in the project, searchable and paged.
+private struct ProjectAvailableFilesSheet: View {
+    let projectID: ProjectID
+    let repository: LibreChatRepository
+    let onUnauthorized: @MainActor () async -> Void
+    let canAddMore: () -> Bool
+    let add: (ChatProjectFile) async -> String?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var files: [ChatProjectFile] = []
+    @State private var nextCursor: String?
+    @State private var isLoading = false
+    @State private var revision = 0
+    @State private var added: Set<String> = []
+    @State private var adding: String?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if files.isEmpty && !isLoading {
+                    ContentUnavailableView(
+                        query.isEmpty ? "No files to add" : "No matching files",
+                        systemImage: "doc",
+                        description: Text("Files you upload in chats appear here.")
+                    )
+                    .listRowSeparator(.hidden)
+                }
+                ForEach(files) { file in
+                    Button {
+                        Task { await choose(file) }
+                    } label: {
+                        HStack {
+                            ProjectFileRow(file: file)
+                            Spacer()
+                            if adding == file.fileID {
+                                ProgressView()
+                            } else if added.contains(file.fileID) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.accentColor)
+                                    .accessibilityLabel("Added")
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(adding != nil || added.contains(file.fileID))
+                    .task {
+                        if file.fileID == files.last?.fileID, nextCursor != nil { await loadPage(reset: false) }
+                    }
+                }
+                if isLoading {
+                    HStack { Spacer(); ProgressView(); Spacer() }
+                        .listRowSeparator(.hidden)
+                }
+                if let error {
+                    Text(error).foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Add files")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "Search files")
+            .task(id: query) {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                await loadPage(reset: true)
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func loadPage(reset: Bool) async {
+        if reset {
+            revision += 1
+            nextCursor = nil
+        } else if isLoading {
+            return
+        }
+        let expected = revision
+        let search = query
+        isLoading = true
+        defer { if expected == revision { isLoading = false } }
+        do {
+            let page = try await repository.availableProjectFiles(
+                id: projectID,
+                search: search,
+                cursor: reset ? nil : nextCursor
+            )
+            guard expected == revision else { return }
+            files = reset ? page.files : files + page.files.filter { new in !files.contains { $0.fileID == new.fileID } }
+            nextCursor = page.nextCursor
+            error = nil
+        } catch {
+            guard expected == revision else { return }
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else if !(error is CancellationError) {
+                self.error = error.userFacingMessage
+            }
+        }
+    }
+
+    private func choose(_ file: ChatProjectFile) async {
+        guard canAddMore() else {
+            error = "The project is at its file limit."
+            return
+        }
+        adding = file.fileID
+        defer { adding = nil }
+        if let message = await add(file) {
+            error = message
+        } else {
+            added.insert(file.fileID)
+            error = nil
+        }
+    }
+}

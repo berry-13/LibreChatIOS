@@ -264,6 +264,38 @@ private struct ProjectDetailView: View {
                 Text(description)
                     .foregroundStyle(.secondary)
             }
+            if model.state != .offline, model.state != .unauthorized {
+                Section {
+                    NavigationLink {
+                        ProjectInstructionsView(
+                            model: model,
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        LabeledContent {
+                            Text(model.project.instructions?.isEmpty == false ? "Set" : "None")
+                        } label: {
+                            Label("Instructions", systemImage: "text.alignleft")
+                        }
+                    }
+                    .accessibilityIdentifier("project-instructions")
+                    NavigationLink {
+                        ProjectFilesView(
+                            model: model,
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        LabeledContent {
+                            Text("\(model.project.fileIDs?.count ?? 0)")
+                        } label: {
+                            Label("Files", systemImage: "doc.on.doc")
+                        }
+                    }
+                    .accessibilityIdentifier("project-files")
+                }
+            }
             switch model.state {
             case .idle where model.conversations.isEmpty,
                  .loading where model.conversations.isEmpty:
