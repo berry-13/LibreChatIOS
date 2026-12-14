@@ -15,6 +15,11 @@ public struct LibreChatMCPServerOAuthDTO: Codable, Equatable, Sendable {
     public var token_url: String?
     public var scope: String?
     public var token_exchange_method: String?
+    public var redirect_uri: String?
+    public var grant_types_supported: [String]?
+    public var token_endpoint_auth_methods_supported: [String]?
+    public var response_types_supported: [String]?
+    public var code_challenge_methods_supported: [String]?
 }
 
 public struct LibreChatMCPServerOBODTO: Codable, Equatable, Sendable {
@@ -67,7 +72,12 @@ public enum LibreChatMCPServerForm {
                 authorization_url: nonEmpty(draft.oauthAuthorizationURL),
                 token_url: nonEmpty(draft.oauthTokenURL),
                 scope: nonEmpty(draft.oauthScope),
-                token_exchange_method: draft.tokenExchange?.rawValue
+                token_exchange_method: draft.tokenExchange?.rawValue,
+                redirect_uri: nonEmpty(draft.oauthRedirectURI),
+                grant_types_supported: draft.oauthSupportedLists["grant_types_supported"],
+                token_endpoint_auth_methods_supported: draft.oauthSupportedLists["token_endpoint_auth_methods_supported"],
+                response_types_supported: draft.oauthSupportedLists["response_types_supported"],
+                code_challenge_methods_supported: draft.oauthSupportedLists["code_challenge_methods_supported"]
             )
             config.oauth = oauth == LibreChatMCPServerOAuthDTO() ? nil : oauth
         case .onBehalfOf:
@@ -104,6 +114,13 @@ public enum LibreChatMCPServerForm {
             draft.oauthTokenURL = oauth.token_url ?? ""
             draft.oauthScope = oauth.scope ?? ""
             draft.tokenExchange = oauth.token_exchange_method.flatMap(MCPServerDraft.TokenExchange.init(rawValue:))
+            draft.oauthRedirectURI = oauth.redirect_uri ?? ""
+            draft.oauthSupportedLists = [
+                "grant_types_supported": oauth.grant_types_supported,
+                "token_endpoint_auth_methods_supported": oauth.token_endpoint_auth_methods_supported,
+                "response_types_supported": oauth.response_types_supported,
+                "code_challenge_methods_supported": oauth.code_challenge_methods_supported,
+            ].compactMapValues { $0 }
         }
         return draft
     }

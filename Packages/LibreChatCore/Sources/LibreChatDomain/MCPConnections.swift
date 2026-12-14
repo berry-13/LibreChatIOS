@@ -246,6 +246,10 @@ public struct MCPServerDraft: Equatable, Sendable {
     public var oauthTokenURL = ""
     public var oauthScope = ""
     public var tokenExchange: TokenExchange?
+    /// OAuth settings the form does not show (`redirect_uri` and the
+    /// `*_supported` lists), kept so an edit does not reset them.
+    public var oauthRedirectURI = ""
+    public var oauthSupportedLists: [String: [String]] = [:]
     public var oboScopes = ""
 
     public init() {}

@@ -60,6 +60,11 @@ final class MCPConnectionsModel {
         canCreateServers && connection.canEdit
     }
 
+    /// The server checks DELETE on its own, so it is offered on its own.
+    func canDelete(_ connection: MCPConnection) -> Bool {
+        canCreateServers && connection.canDelete
+    }
+
     func connection(named name: MCPServerName) -> MCPConnection? {
         catalog?.connections.first { $0.name == name }
     }
@@ -310,6 +315,7 @@ private struct MCPConnectionDetailView: View {
     @State private var isEditingVariables = false
     @State private var isConfirmingRevoke = false
     @State private var isEditingServer = false
+    @State private var isConfirmingDelete = false
     @Environment(\.dismiss) private var dismiss
 
     private struct AuthorizationRequest: Identifiable {
@@ -398,6 +404,12 @@ private struct MCPConnectionDetailView: View {
                         .disabled(model.isOffline())
                         .accessibilityIdentifier("mcp-edit-server")
                 }
+                if model.canDelete(connection) {
+                    Button("Delete MCP Server", systemImage: "trash", role: .destructive) {
+                        isConfirmingDelete = true
+                    }
+                    .disabled(isWorking || model.isOffline())
+                }
                 LabeledContent("Transport", value: connection.transport.displayName)
                 LabeledContent("Managed by", value: connection.source.displayName)
                 LabeledContent(
@@ -419,10 +431,17 @@ private struct MCPConnectionDetailView: View {
                 Task { await finishAuthorization(result) }
             }
         }
+        .confirmationDialog(
+            "Delete MCP Server?",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { Task { await deleteServer() } }
+        } message: {
+            Text("Are you sure you want to delete this MCP server?")
+        }
         .sheet(isPresented: $isEditingServer) {
-            MCPServerFormSheet(model: model, serverName: connection.name) {
-                dismiss()
-            }
+            MCPServerFormSheet(model: model, serverName: connection.name)
         }
         .sheet(isPresented: $isEditingVariables) {
             MCPVariablesSheet(connection: connection, model: model) {
@@ -494,6 +513,22 @@ private struct MCPConnectionDetailView: View {
             }
         } catch {
             notice = await model.message(for: error)
+        }
+    }
+
+    private func deleteServer() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await model.repository.deleteMCPServer(connection.name)
+            await model.reload()
+            dismiss()
+        } catch {
+            if let mapped = LibreChatMCPServerForm.errorMessage(error) {
+                notice = mapped
+            } else {
+                notice = await model.message(for: error)
+            }
         }
     }
 

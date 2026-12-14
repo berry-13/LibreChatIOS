@@ -9,7 +9,6 @@ struct MCPServerFormSheet: View {
     let model: MCPConnectionsModel
     /// Nil creates a server.
     let serverName: MCPServerName?
-    var onDeleted: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = MCPServerDraft()
@@ -18,17 +17,12 @@ struct MCPServerFormSheet: View {
     @State private var isLoading = false
     @State private var loadFailed = false
     @State private var isSaving = false
-    @State private var isConfirmingDelete = false
     @State private var error: String?
     @State private var createdServer: MCPServerName?
     @State private var origin: URL?
     @State private var hasLoaded = false
 
     private var isEditing: Bool { serverName != nil }
-
-    private var connection: MCPConnection? {
-        serverName.flatMap(model.connection(named:))
-    }
 
     private var canConfigureOBO: Bool {
         model.permissions()?.configureOnBehalfOf == true
@@ -67,15 +61,6 @@ struct MCPServerFormSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(isSaving || (isEditing ? draft != original : draft != MCPServerDraft()))
             .toolbar { toolbar }
-            .confirmationDialog(
-                "Delete MCP Server?",
-                isPresented: $isConfirmingDelete,
-                titleVisibility: .visible
-            ) {
-                Button("Delete", role: .destructive) { Task { await delete() } }
-            } message: {
-                Text("Are you sure you want to delete this MCP server?")
-            }
             .task { await load() }
         }
     }
@@ -174,12 +159,6 @@ struct MCPServerFormSheet: View {
                 }
             }
 
-            if isEditing, connection?.canDelete == true {
-                Section {
-                    Button("Delete MCP Server", role: .destructive) { isConfirmingDelete = true }
-                        .disabled(isSaving)
-                }
-            }
         }
     }
 
@@ -337,21 +316,6 @@ struct MCPServerFormSheet: View {
                     dismiss()
                 }
             }
-        } catch {
-            await show(error)
-        }
-    }
-
-    private func delete() async {
-        guard let serverName else { return }
-        isSaving = true
-        error = nil
-        defer { isSaving = false }
-        do {
-            try await model.repository.deleteMCPServer(serverName)
-            await model.reload()
-            dismiss()
-            onDeleted()
         } catch {
             await show(error)
         }
