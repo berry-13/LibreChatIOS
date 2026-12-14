@@ -114,6 +114,56 @@ extension LibreChatRepository {
         ChatProjectLimits(startupConfiguration?.projects)
     }
 
+    /// The web's `canUploadFromDevice`: the agents endpoint offers file
+    /// search and the role may use it.
+    func canUploadProjectFiles() async -> Bool {
+        guard (try? activeAccountID()) != nil,
+              let roleName = activeUserRole?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !roleName.isEmpty,
+              let roleRequest = try? LibreChatRolesAPI.get(roleName: roleName) else { return false }
+        async let endpoints = try? runtime.restClient.send(APIRequest<JSONValue>(
+            path: "api/endpoints",
+            retryPolicy: .idempotent(maximumAttempts: 2)
+        ))
+        async let role = try? runtime.restClient.send(roleRequest)
+        let (endpointsValue, roleValue) = await (endpoints, role)
+        return roleValue?.permissions?.fileSearch?.use == true
+            && endpointsValue?.objectValue?["agents"]?.objectValue?["capabilities"]?.arrayValue?
+                .contains(where: { $0.stringValue == "file_search" }) == true
+    }
+
+    /// Uploads a device file for project search and returns its file id once
+    /// the server has embedded it.
+    func uploadProjectSearchFile(
+        at fileURL: URL,
+        filename: String,
+        mimeType: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> String {
+        _ = try activeAccountID()
+        let fileID = UUID().uuidString.lowercased()
+        let boundary = "LibreChat-\(UUID().uuidString)"
+        let bodyURL = FileManager.default.temporaryDirectory.appending(path: "project-upload-\(fileID).body")
+        defer { try? FileManager.default.removeItem(at: bodyURL) }
+        try LibreChatProjectUpload.writeBody(
+            from: fileURL,
+            filename: filename,
+            mimeType: mimeType,
+            fileID: fileID,
+            boundary: boundary,
+            to: bodyURL
+        )
+        let uploaded = try await runtime.restClient.sendUploadFile(
+            LibreChatProjectUpload.request(boundary: boundary),
+            bodyFileURL: bodyURL,
+            progress: progress
+        )
+        guard let uploadedID = uploaded.fileID, LibreChatProjectUpload.isSearchable(uploaded) else {
+            throw LibreChatProtocolError.unsupported("The uploaded file could not be prepared for project search.")
+        }
+        return uploadedID
+    }
+
     func projectFiles(id: ProjectID) async throws -> [ChatProjectFile] {
         _ = try activeAccountID()
         let files = try await runtime.restClient.send(LibreChatProjectResourcesAPI.files(id: id))
