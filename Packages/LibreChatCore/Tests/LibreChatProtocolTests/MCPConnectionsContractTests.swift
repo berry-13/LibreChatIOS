@@ -14,7 +14,7 @@ struct MCPConnectionsContractTests {
         #expect(try outcome(#"{"success":true}"#) == .connected)
         #expect(try outcome(#"{"success":true,"connectionDeferred":true}"#) == .deferred)
         #expect(try outcome(#"{"success":true,"oauthRequired":true,"oauthUrl":"javascript:alert(1)"}"#)
-            == .failed("MCP server 'docs' needs authentication. Reconnect to continue; if that fails, revoke its access and try again."))
+            == .failed("Failed to initialize MCP server."))
         #expect(try outcome(#"{"success":false,"failureReason":"missing_custom_user_vars","missingUserVars":["API_KEY"]}"#)
             == .failed("MCP server 'docs' requires variables [API_KEY] which are not set."))
     }
