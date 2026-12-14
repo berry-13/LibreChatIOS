@@ -1155,6 +1155,8 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     /// Post-login only.
     public var allowEmailChange: Bool?
     public var passkeyLoginEnabled: Bool?
+    /// `ENABLE_INSIGHTS`: Insights is open beyond administrators.
+    public var insightsEnabled: Bool?
     public var balance: JSONValue?
     /// Post-login only: the MCP Apps policy.
     public var mcpApps: JSONValue?
