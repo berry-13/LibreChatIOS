@@ -190,6 +190,9 @@ private struct SubagentThreadView: View {
     @State private var earlier: String?
     @State private var isLoadingEarlier = false
     @State private var errorMessage: String?
+    @State private var citationSelection: CitationSheetSelection?
+    @State private var artifactSelection: ArtifactWorkspaceSelection?
+    @State private var generatedFileSelection: GeneratedFileSheetSelection?
 
     var body: some View {
         ScrollView {
@@ -212,9 +215,9 @@ private struct SubagentThreadView: View {
                         MessageRow(
                             message: message,
                             isStreaming: false,
-                            onCitationSelected: { _ in },
-                            onArtifactSelected: { _ in },
-                            onGeneratedFileSelected: { _ in },
+                            onCitationSelected: { citationSelection = $0 },
+                            onArtifactSelected: { artifactSelection = $0 },
+                            onGeneratedFileSelected: { generatedFileSelection = $0 },
                             allowsArtifactEditing: false
                         )
                     }
@@ -228,6 +231,28 @@ private struct SubagentThreadView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await loadLatest() }
         .task { if messages == nil { await loadLatest() } }
+        // Outputs open read-only: a subagent's thread is not edited from here.
+        .sheet(item: $citationSelection) { CitationSourceSheet(selection: $0) }
+        .navigationDestination(item: $artifactSelection) { selection in
+            ArtifactWorkspaceView(selection: selection, canEditNow: { false })
+        }
+        .sheet(item: $generatedFileSelection) { selection in
+            GeneratedFileSheetView(
+                selection: selection,
+                currentFile: selection.file,
+                refresh: { file in try await authorized { try await repository.refreshGeneratedFile(file) } },
+                download: { file in try await authorized { try await repository.downloadGeneratedFile(file) } }
+            )
+        }
+    }
+
+    private func authorized<T>(_ operation: () async throws -> T) async throws -> T {
+        do {
+            return try await operation()
+        } catch {
+            if error.isUnauthorized { await onUnauthorized() }
+            throw error
+        }
     }
 
     private func loadLatest() async {
