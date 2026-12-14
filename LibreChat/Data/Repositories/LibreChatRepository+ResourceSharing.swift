@@ -16,6 +16,15 @@ extension LibreChatRepository {
         return ShareScopes(role: role, resourceType: type)
     }
 
+    /// The web's share gate: the role may share this resource type and the
+    /// caller holds the SHARE bit on this resource.
+    func canShareResource(_ type: ShareableResourceType, id: String) async -> Bool {
+        guard let scopes = try? await shareScopes(for: type), scopes.canShare,
+              let permissions = try? await runtime.restClient.send(LibreChatSharingAPI.effectivePermissions(type, id: id))
+        else { return false }
+        return (permissions.permissionBits ?? 0) & 8 != 0
+    }
+
     func shareState(_ type: ShareableResourceType, id: String) async throws -> ResourceShareState {
         _ = try activeAccountID()
         return try await runtime.restClient.send(LibreChatSharingAPI.state(type, id: id)).state

@@ -144,6 +144,17 @@ public enum LibreChatSharingAPI {
         )
     }
 
+    /// `{ permissionBits }` (VIEW 1, EDIT 2, DELETE 4, SHARE 8).
+    public static func effectivePermissions(
+        _ type: ShareableResourceType,
+        id: String
+    ) -> APIRequest<LibreChatAgentEffectivePermissionsDTO> {
+        APIRequest(
+            path: "api/permissions/\(type.rawValue)/\(id)/effective",
+            pathComponents: ["api", "permissions", type.rawValue, id, "effective"]
+        )
+    }
+
     public static func roles(_ type: ShareableResourceType) -> APIRequest<[ShareAccessRole]> {
         APIRequest(
             path: "api/permissions/\(type.rawValue)/roles",
