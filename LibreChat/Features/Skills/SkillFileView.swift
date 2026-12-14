@@ -17,9 +17,13 @@ struct SkillFileView: View {
     @State private var isBinary = false
     @State private var isSaving = false
     @State private var errorMessage: String?
-    /// The revision the shown content belongs to, refreshed on every load.
-    @State private var revision: LibreChatSkillFileDTO?
+    /// The revision the shown content was read from or saved as.
+    @State private var revision: String?
     @State private var isStale = false
+    @State private var isConfirmingDiscard = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var hasChanges: Bool { original != nil && text != original }
 
     var body: some View {
         Group {
@@ -54,7 +58,14 @@ struct SkillFileView: View {
         }
         .navigationTitle(file.relativePath)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(hasChanges || isSaving)
         .toolbar {
+            if hasChanges || isSaving {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { isConfirmingDiscard = true }
+                        .disabled(isSaving)
+                }
+            }
             if isEditable, !isBinary, original != nil {
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
@@ -66,18 +77,19 @@ struct SkillFileView: View {
                 }
             }
         }
+        .confirmationDialog("Discard unsaved changes?", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) { dismiss() }
+        }
         .task { await load() }
     }
 
     private func load(force: Bool = false) async {
         guard original == nil || force else { return }
         do {
-            // The list's entry can be older than the content; read both now so a
-            // save names the revision of what is shown.
-            async let listed = repository.skillFiles(skillID: skillID)
-            async let contentValue = repository.skillFileContent(skillID: skillID, relativePath: file.relativePath)
-            let (files, content) = try await (listed, contentValue)
-            revision = files.first { $0.relativePath == file.relativePath } ?? file
+            // The content names its own revision, so a save is checked against
+            // exactly what is shown.
+            let content = try await repository.skillFileContent(skillID: skillID, relativePath: file.relativePath)
+            revision = content.fileId ?? file.fileID
             isStale = false
             errorMessage = nil
             isBinary = content.isBinary || content.content == nil
@@ -93,11 +105,13 @@ struct SkillFileView: View {
         defer { isSaving = false }
         errorMessage = nil
         do {
-            try await repository.saveSkillFile(skillID: skillID, file: revision ?? file, text: text)
+            let saved = try await repository.saveSkillFile(skillID: skillID, file: file, revision: revision, text: text)
             original = text
-            // The replacement is a new revision; pick it up for the next save.
-            if let files = try? await repository.skillFiles(skillID: skillID) {
-                revision = files.first { $0.relativePath == file.relativePath } ?? revision
+            if let saved {
+                revision = saved
+            } else {
+                // Without the new revision, read back what was stored with its own.
+                await load(force: true)
             }
             await onSaved()
         } catch {

@@ -26,6 +26,17 @@ public struct LibreChatSkillFilesDTO: Decodable, Equatable, Sendable {
 public struct LibreChatSkillFileContentDTO: Decodable, Equatable, Sendable {
     public var isBinary: Bool
     public var content: String?
+    /// The revision this content was read from.
+    public var fileId: String?
+}
+
+/// The stored file an upload returns; `file_id` is its new revision.
+public struct LibreChatSkillFileRevisionDTO: Decodable, Equatable, Sendable {
+    public var fileID: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case fileID = "file_id"
+    }
 }
 
 public enum LibreChatSkillFilesAPI {
@@ -57,7 +68,7 @@ public enum LibreChatSkillFilesAPI {
         mimeType: String,
         expectedFileID: String? = nil,
         boundary: String = "LibreChatSkill-\(UUID().uuidString)"
-    ) throws -> APIRequest<EmptyResponse> {
+    ) throws -> APIRequest<LibreChatSkillFileRevisionDTO> {
         // Replacing a text file may intentionally empty it; a new file may not be empty.
         guard expectedFileID != nil || !data.isEmpty else {
             throw LibreChatProtocolError.unsupported("The file is empty.")
@@ -114,7 +125,7 @@ public enum LibreChatSkillFilesAPI {
         return ["api", "skills", skillID.rawValue, "files"] + segments
     }
 
-    private static func multipart(
+    private static func multipart<Response: Decodable & Sendable>(
         path: String,
         pathComponents: [String],
         fields: [(String, String)],
@@ -122,7 +133,7 @@ public enum LibreChatSkillFilesAPI {
         mimeType: String,
         data: Data,
         boundary: String
-    ) throws -> APIRequest<EmptyResponse> {
+    ) throws -> APIRequest<Response> {
         guard data.count <= maximumFileBytes else { throw LibreChatProtocolError.unsupported("The file is too large.") }
         var body = Data()
         for (name, value) in fields {

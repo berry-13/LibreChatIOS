@@ -59,15 +59,21 @@ extension LibreChatRepository {
     }
 
     /// Replaces a text file's contents, refused if it changed since it was opened.
-    func saveSkillFile(skillID: SkillID, file: LibreChatSkillFileDTO, text: String) async throws {
+    /// Replaces the file only if `revision` is still current; returns the new revision.
+    func saveSkillFile(
+        skillID: SkillID,
+        file: LibreChatSkillFileDTO,
+        revision: String?,
+        text: String
+    ) async throws -> String? {
         _ = try activeAccountID()
-        _ = try await runtime.restClient.send(LibreChatSkillFilesAPI.upload(
+        return try await runtime.restClient.send(LibreChatSkillFilesAPI.upload(
             skillID: skillID,
             relativePath: file.relativePath,
             data: Data(text.utf8),
             mimeType: file.mimeType ?? "text/plain",
-            expectedFileID: file.fileID
-        ))
+            expectedFileID: revision ?? file.fileID
+        )).fileID
     }
 
     func addSkillFile(skillID: SkillID, from url: URL) async throws {
