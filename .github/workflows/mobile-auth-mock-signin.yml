@@ -7,8 +7,6 @@ name: Mobile Auth Mock Sign-In
 # signed in with a working API call. Nothing here touches a deployed server or
 # a real identity provider; every secret is generated inside the job.
 on:
-  push:
-    branches: [berry-13/ios-social-signin-mock]  # TEMP: iterate before merge
   workflow_dispatch:
     inputs:
       server-ref:
