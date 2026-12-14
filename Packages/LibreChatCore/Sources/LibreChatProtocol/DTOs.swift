@@ -605,6 +605,9 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
     public var title: String?
     /// Injected from the authoritative database message during search.
     public var iconURL: String?
+    /// Read for the context meter only.
+    public var tokenCount: JSONValue?
+    public var metadata: JSONValue?
 
     private enum CodingKeys: String, CodingKey {
         case messageID = "messageId"
@@ -613,6 +616,7 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
         case text, sender, isCreatedByUser, model, endpoint, content, files, attachments, error, unfinished, feedback, createdAt, manualSkills, quotes, reasoningOverride
         case isTemporary, expiredAt
         case title, iconURL
+        case tokenCount, metadata
         case finishReason = "finish_reason"
     }
 
@@ -691,6 +695,14 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
             editableTextCatalog: Self.editableTextCatalog(
                 primaryText: text,
                 content: content ?? []
+            ),
+            tokenUsage: LibreChatTokenUsage.messageUsage(
+                isCreatedByUser: isCreatedByUser == true,
+                tokenCount: tokenCount,
+                metadata: metadata,
+                content: content,
+                text: text,
+                quotes: quotes
             )
         )
     }
