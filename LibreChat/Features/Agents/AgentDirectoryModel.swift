@@ -220,7 +220,7 @@ final class AgentDirectoryModel {
         let expectedQuery = normalizedQuery
         do {
             if needsCategories {
-                await refreshCategories()
+                await refreshCategories(revision: expectedRevision)
                 guard expectedRevision == revision else { return }
                 guard state != .unauthorized else { return }
             }
@@ -264,8 +264,10 @@ final class AgentDirectoryModel {
             if let created = lookup.agents.first(where: { $0.name == attempted }) {
                 creationRequiresRefresh = false
                 attemptedCreationName = nil
-                // Only the unfiltered tab is sure to hold a new agent.
+                // Only the unfiltered, newest-first tab is sure to hold a new
+                // agent at the top; other orders keep the server's page as is.
                 if filter.category == AgentCategory.all,
+                   filter.sort == .newest,
                    !agents.contains(where: { $0.id == created.id }) {
                     agents.insert(created, at: 0)
                 }
@@ -283,9 +285,11 @@ final class AgentDirectoryModel {
 
     /// A failed category fetch keeps the last tabs and still lists agents; only
     /// an expired session stops the load.
-    private func refreshCategories() async {
+    private func refreshCategories(revision expectedRevision: UInt64) async {
         do {
             let fetched = try await repository.agentCategories()
+            // A newer reload or filter change owns the tabs and the selection.
+            guard expectedRevision == revision else { return }
             needsCategories = false
             categories = fetched
             let values = Set(fetched.map(\.value))
@@ -294,6 +298,7 @@ final class AgentDirectoryModel {
                 filter.category = defaultCategory
             }
         } catch {
+            guard expectedRevision == revision else { return }
             if error.isUnauthorized { await handle(error) }
         }
     }
