@@ -20,6 +20,8 @@ struct SkillEditorView: View {
     @State private var errorMessage: String?
     @State private var isConfirmingDelete = false
     @State private var isConfirmingDiscard = false
+    @State private var files: [LibreChatSkillFileDTO] = []
+    @State private var isAddingFile = false
 
     var body: some View {
         Form {
@@ -43,6 +45,7 @@ struct SkillEditorView: View {
             } header: {
                 Text("Name")
             }
+            .disabled(fieldsLocked)
             Section {
                 TextField(
                     "Apply Acme Corp brand guidelines to presentations and documents...",
@@ -56,6 +59,7 @@ struct SkillEditorView: View {
             } footer: {
                 Text("Be specific about when this skill should apply.")
             }
+            .disabled(fieldsLocked)
             Section {
                 Picker("Invoked by", selection: $draft.mode) {
                     Text("Both").tag(SkillInvocationMode.both)
@@ -69,11 +73,16 @@ struct SkillEditorView: View {
                     "Auto lets the agent choose this skill when a task fits. Manual runs it only when you call it yourself. Both allows either."
                 )
             }
+            .disabled(fieldsLocked)
             Section("Instructions") {
                 TextEditor(text: $draft.body)
                     .font(.system(.body, design: .monospaced))
                     .frame(minHeight: 240)
                     .accessibilityLabel("Instructions")
+            }
+            .disabled(fieldsLocked)
+            if let skill {
+                filesSection(skill)
             }
             if skill != nil, skill?.isExternallyManaged != true {
                 Section {
@@ -81,7 +90,6 @@ struct SkillEditorView: View {
                 }
             }
         }
-        .disabled(isLoading || isSaving || skill?.isExternallyManaged == true || failedToLoad)
         .navigationTitle(skillID == nil ? "New skill" : (skill?.displayTitle ?? skill?.name ?? "Skill"))
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isSaving || hasChanges)
@@ -114,6 +122,79 @@ struct SkillEditorView: View {
             Button("Discard", role: .destructive) { dismiss() }
         }
         .task { await load() }
+        .fileImporter(isPresented: $isAddingFile, allowedContentTypes: [.item]) { result in
+            guard case let .success(url) = result, let skill else { return }
+            Task { await addFile(url, to: skill) }
+        }
+    }
+
+    @ViewBuilder
+    private func filesSection(_ skill: LibreChatSkillDTO) -> some View {
+        let skillID = SkillID(rawValue: skill.id)
+        let editable = !skill.isExternallyManaged
+        Section("Files") {
+            ForEach(files) { file in
+                NavigationLink {
+                    SkillFileView(
+                        repository: repository,
+                        skillID: skillID,
+                        file: file,
+                        isEditable: editable,
+                        onUnauthorized: onUnauthorized,
+                        onSaved: { await loadFiles(skillID) }
+                    )
+                } label: {
+                    LabeledContent(file.relativePath) {
+                        if let bytes = file.bytes {
+                            Text(Int64(bytes).formatted(.byteCount(style: .file)))
+                        }
+                    }
+                }
+                .deleteDisabled(!editable)
+            }
+            .onDelete { offsets in
+                let removed = offsets.map { files[$0] }
+                Task { await deleteFiles(removed, from: skillID) }
+            }
+            if editable {
+                Button("Add file") { isAddingFile = true }
+            }
+        }
+    }
+
+    private func loadFiles(_ skillID: SkillID) async {
+        do {
+            files = try await repository.skillFiles(skillID: skillID)
+                .sorted { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }
+        } catch {
+            await handle(error, fallback: "This skill's files could not be loaded.")
+        }
+    }
+
+    private func addFile(_ url: URL, to skill: LibreChatSkillDTO) async {
+        let skillID = SkillID(rawValue: skill.id)
+        do {
+            try await repository.addSkillFile(skillID: skillID, from: url)
+            await loadFiles(skillID)
+        } catch {
+            await handle(error, fallback: "The file could not be added.")
+        }
+    }
+
+    private func deleteFiles(_ removed: [LibreChatSkillFileDTO], from skillID: SkillID) async {
+        for file in removed {
+            do {
+                try await repository.deleteSkillFile(skillID: skillID, relativePath: file.relativePath)
+            } catch {
+                await handle(error, fallback: "The file could not be deleted.")
+                break
+            }
+        }
+        await loadFiles(skillID)
+    }
+
+    private var fieldsLocked: Bool {
+        isLoading || isSaving || skill?.isExternallyManaged == true || failedToLoad
     }
 
     /// An existing skill that never loaded must not fall back to creating one.
@@ -131,6 +212,7 @@ struct SkillEditorView: View {
             let loaded = try await repository.skill(id: skillID)
             skill = loaded
             draft = SkillDraft(skill: loaded)
+            await loadFiles(skillID)
         } catch {
             await handle(error, fallback: "This skill could not be loaded.")
         }
