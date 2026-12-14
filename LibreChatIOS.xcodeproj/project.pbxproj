@@ -110,6 +110,7 @@
 		3B2F7B4FB3D5FEC1B511C953 /* ChatFeatureRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */; };
 		03AD0D8ECA8C602572D91002 /* PlaygroundInsertSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E189D027AB2DBD0DEC23C62E /* PlaygroundInsertSheet.swift */; };
 		EFF90FFC002A8FC6C0D5C3C4 /* ChatView+Playground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063C27F7DD7BFE9DBE772FF2 /* ChatView+Playground.swift */; };
+		FBFA4D9B227082D1A1A3DC2A /* SessionActivitySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECDCE6EB42965FC6C10DE294 /* SessionActivitySheet.swift */; };
 		B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */; };
 		1E6EC667B45684B6F743E640 /* FileCatalogPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */; };
 		7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */; };
@@ -435,6 +436,7 @@
 		B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatFeatureRepository.swift"; sourceTree = "<group>"; };
 		E189D027AB2DBD0DEC23C62E /* PlaygroundInsertSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundInsertSheet.swift; sourceTree = "<group>"; };
 		063C27F7DD7BFE9DBE772FF2 /* ChatView+Playground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatView+Playground.swift"; sourceTree = "<group>"; };
+		ECDCE6EB42965FC6C10DE294 /* SessionActivitySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionActivitySheet.swift; sourceTree = "<group>"; };
 		97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFilesSheet.swift; sourceTree = "<group>"; };
 		EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileCatalogPicker.swift; sourceTree = "<group>"; };
 		43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Hydration.swift"; sourceTree = "<group>"; };
@@ -887,6 +889,7 @@
 				B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */,
 				E189D027AB2DBD0DEC23C62E /* PlaygroundInsertSheet.swift */,
 				063C27F7DD7BFE9DBE772FF2 /* ChatView+Playground.swift */,
+				ECDCE6EB42965FC6C10DE294 /* SessionActivitySheet.swift */,
 				97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */,
 				EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */,
 				43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */,
@@ -1485,6 +1488,7 @@
 				3B2F7B4FB3D5FEC1B511C953 /* ChatFeatureRepository.swift in Sources */,
 				03AD0D8ECA8C602572D91002 /* PlaygroundInsertSheet.swift in Sources */,
 				EFF90FFC002A8FC6C0D5C3C4 /* ChatView+Playground.swift in Sources */,
+				FBFA4D9B227082D1A1A3DC2A /* SessionActivitySheet.swift in Sources */,
 				B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */,
 				1E6EC667B45684B6F743E640 /* FileCatalogPicker.swift in Sources */,
 				7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */,
