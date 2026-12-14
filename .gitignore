@@ -19,6 +19,8 @@ build/
 .build/
 .swiftpm/
 Package.resolved
+!Packages/LibreChatCore/Package.resolved
+!LibreChatIOS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Upstream reference clone (danny-avila/LibreChat)
 reference/
