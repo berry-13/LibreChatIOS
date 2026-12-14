@@ -162,6 +162,10 @@ struct SettingsView: View {
                     }
                 }
 
+                ConversationImportRow(appModel: appModel) {
+                    await conversationListModel?.reload()
+                }
+
             }
         }
     }

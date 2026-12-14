@@ -388,3 +388,16 @@ extension LibreChatRepository {
         }
     }
 }
+
+extension LibreChatRepository {
+    /// Imports the conversations in one JSON export. The server returns no
+    /// conversations, so callers reload their lists afterwards.
+    func importConversations(fileData: Data, filename: String) async throws {
+        _ = try activeAccountID()
+        let request = try LibreChatConversationImportAPI.importConversations(
+            fileData: fileData,
+            filename: filename
+        )
+        _ = try await runtime.restClient.send(request)
+    }
+}
