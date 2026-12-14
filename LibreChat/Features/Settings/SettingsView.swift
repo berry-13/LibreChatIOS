@@ -325,7 +325,7 @@ private struct SecuritySettingsPage: View {
             if appModel.canManagePasskeys, let repository = appModel.repository {
                 Section {
                     NavigationLink {
-                        PasskeysView(repository: repository)
+                        PasskeysView(repository: repository, serverURL: appModel.selectedServer?.baseURL)
                     } label: {
                         Label("Passkeys", systemImage: "person.badge.key")
                     }

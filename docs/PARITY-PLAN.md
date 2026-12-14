@@ -20,7 +20,7 @@ How the iOS app reaches the LibreChat web app, in stages. The gap list is [PARIT
 | 1.4 | Display name and email change: rename, change request and confirmation. | `/user/name`, `/user/email/{change,verify}` |
 | 1.5 | Passkeys: list, rename and delete natively. | `/auth/passkey[/:id]` |
 
-Passkey registration and sign-in are an owner decision. A native WebAuthn ceremony on iOS only works when the app's Associated Domains entitlement names the server and the server publishes an `apple-app-site-association` file for the app, which a client for arbitrary self-hosted servers cannot do. Two options remain: run the ceremonies in the existing web sign-in sheet, where Safari handles WebAuthn for the server's own origin, or support native passkeys only for named domains. Until that is decided, 1.5 ships management only.
+Passkey registration and sign-in are an owner decision. A native WebAuthn ceremony on iOS only works when the app's Associated Domains entitlement names the server and the server publishes an `apple-app-site-association` file for the app, which a client for arbitrary self-hosted servers cannot do. Two options remain: run the ceremonies in the existing web sign-in sheet, where Safari handles WebAuthn for the server's own origin, or support native passkeys only for named domains. The owner chose the sign-in sheet: registration ships there, and passkey sign-in waits on a server mobile-auth route.
 
 Tool credentials (`/user/plugins`) belong with the agent tools editor in stage 3.
 
