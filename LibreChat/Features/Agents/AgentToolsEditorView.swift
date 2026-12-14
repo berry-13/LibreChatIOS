@@ -15,6 +15,8 @@ struct AgentToolsEditorView: View {
     @State private var capabilities: [AgentCapability] = []
     @State private var favorites: Set<ToolFavorite> = []
     @State private var favoriteError: String?
+    /// One request per star at a time, so a fast second tap cannot race it.
+    @State private var pendingFavorites: Set<ToolFavorite> = []
     @State private var original: AgentToolSelection?
     @State private var selection = AgentToolSelection(tools: [])
     @State private var loadError: String?
@@ -170,10 +172,13 @@ struct AgentToolsEditorView: View {
                 .foregroundStyle(starred ? Color.yellow : Color.secondary)
         }
         .buttonStyle(.borderless)
+        .disabled(pendingFavorites.contains(ToolFavorite(kind: kind, itemID: id)))
         .accessibilityLabel(starred ? "Remove \(name) from favorites" : "Add \(name) to favorites")
     }
 
     private func toggleFavorite(_ favorite: ToolFavorite) async {
+        guard pendingFavorites.insert(favorite).inserted else { return }
+        defer { pendingFavorites.remove(favorite) }
         let isOn = !favorites.contains(favorite)
         favoriteError = nil
         // Optimistic, as the web's star; a refused change is put back.
