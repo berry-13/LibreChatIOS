@@ -49,4 +49,14 @@ extension LibreChatRepository {
             LibreChatAgentToolsAPI.saveCredentials(pluginKey: pluginKey, values: values)
         )
     }
+
+    func toolFavorites() async throws -> Set<ToolFavorite> {
+        _ = try activeAccountID()
+        return LibreChatAgentTools.toolFavorites(from: try await runtime.restClient.send(LibreChatAgentToolsAPI.toolFavorites()))
+    }
+
+    func setToolFavorite(_ favorite: ToolFavorite, isFavorite: Bool) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatAgentToolsAPI.setToolFavorite(favorite, isFavorite: isFavorite))
+    }
 }
