@@ -70,6 +70,11 @@ extension ChatView {
             // The queued message hugs the composer: the strip is the last
             // chrome above the pill so a waiting message reads as part of
             // the send surface, with its X cancel sitting in the send slot.
+            ServerQueueStrip(
+                turns: model.serverQueuedTurns,
+                cancel: { model.cancelServerQueuedTurn($0) }
+            )
+
             FollowUpQueueStrip(
                 items: model.activeFollowUpItems,
                 isBusy: model.isFollowUpMutationInProgress,
