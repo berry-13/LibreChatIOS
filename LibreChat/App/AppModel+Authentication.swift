@@ -323,6 +323,14 @@ extension AppModel {
     /// Leaving enrollment signs the pending account out on the server first;
     /// an expired setup token has nothing left to sign out.
     func cancelRequiredTwoFactorSetup() async throws {
+        // Finalization may already have stored a session whose adoption
+        // failed; abandoning enrollment must not let a relaunch restore it.
+        let authSession = activeRuntime?.protocolRuntime.authSession
+        defer {
+            if let authSession {
+                Task { try? await authSession.clearAuthentication(clearCookies: true) }
+            }
+        }
         do {
             try await enrollmentStep(spendsCredential: false) { authSession, challenge in
                 try await authSession.cancelRequiredTwoFactorSetup(temporaryToken: challenge.temporaryToken)
