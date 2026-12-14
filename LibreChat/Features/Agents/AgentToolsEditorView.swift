@@ -1,8 +1,8 @@
 import LibreChatDomain
 import SwiftUI
 
-/// The agent builder's Tools list: add or remove catalog tools, entering the
-/// user's own credentials first when a tool needs them. Capabilities, MCP
+/// The agent builder's Tools list: built-in capabilities and catalog tools,
+/// entering the user's own credentials first when a tool needs them. MCP
 /// tools and actions already on the agent are kept as they are.
 struct AgentToolsEditorView: View {
     let agentID: AgentID
@@ -12,6 +12,7 @@ struct AgentToolsEditorView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var catalog: [AgentToolPlugin] = []
+    @State private var capabilities: [AgentCapability] = []
     @State private var original: AgentToolSelection?
     @State private var selection = AgentToolSelection(tools: [])
     @State private var loadError: String?
@@ -83,6 +84,13 @@ struct AgentToolsEditorView: View {
                             .foregroundStyle(.red)
                     }
                 }
+                if !capabilities.isEmpty {
+                    Section("Capabilities") {
+                        ForEach(capabilities) { capability in
+                            capabilityRow(capability)
+                        }
+                    }
+                }
                 Section {
                     if added.isEmpty {
                         Text("No tools added to \(agentName).")
@@ -94,7 +102,7 @@ struct AgentToolsEditorView: View {
                 } header: {
                     Text("Added")
                 } footer: {
-                    Text("Code, search, MCP servers and actions on this agent are kept as they are.")
+                    Text("MCP servers and actions on this agent are kept as they are.")
                 }
                 Section("Available") {
                     if available.isEmpty {
@@ -109,6 +117,23 @@ struct AgentToolsEditorView: View {
             .searchable(text: $searchText, prompt: "Search tools")
             .disabled(isSaving)
         }
+    }
+
+    private func capabilityRow(_ capability: AgentCapability) -> some View {
+        let isOn = selection.isEnabled(capability)
+        let locked = isOn && !selection.canDisable(capability)
+        return Toggle(isOn: Binding(
+            get: { selection.isEnabled(capability) },
+            set: { selection.set(capability, enabled: $0) }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(capability.title)
+                Text(locked ? "Remove this agent's files on the web to turn it off." : capability.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(locked)
     }
 
     private func row(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
@@ -170,8 +195,10 @@ struct AgentToolsEditorView: View {
         do {
             async let catalogTask = repository.agentToolCatalog()
             async let toolsTask = repository.agentTools(id: agentID)
-            let (plugins, tools) = try await (catalogTask, toolsTask)
+            async let capabilitiesTask = repository.availableAgentCapabilities()
+            let (plugins, tools, allowed) = try await (catalogTask, toolsTask, capabilitiesTask)
             catalog = plugins
+            capabilities = allowed
             original = tools
             selection = tools
         } catch {
@@ -186,7 +213,7 @@ struct AgentToolsEditorView: View {
         saveError = nil
         defer { isSaving = false }
         do {
-            let saved = try await repository.updateAgentTools(id: agentID, tools: selection.tools)
+            let saved = try await repository.updateAgentTools(id: agentID, selection: selection)
             original = saved
             selection = saved
             dismiss()
@@ -285,6 +312,26 @@ private struct AgentToolCredentialsView: View {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
             self.error = error.userFacingMessage
+        }
+    }
+}
+
+private extension AgentCapability {
+    var title: String {
+        switch self {
+        case .executeCode: "Run code"
+        case .webSearch: "Web search"
+        case .artifacts: "Artifacts"
+        case .fileSearch: "File search"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .executeCode: "Lets the agent write and run code."
+        case .webSearch: "Lets the agent search the web for current information."
+        case .artifacts: "Lets the agent create interactive previews."
+        case .fileSearch: "Lets the agent search the files you give it."
         }
     }
 }

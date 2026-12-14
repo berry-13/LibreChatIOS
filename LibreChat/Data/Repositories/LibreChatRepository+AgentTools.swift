@@ -12,16 +12,35 @@ extension LibreChatRepository {
     func agentTools(id: AgentID) async throws -> AgentToolSelection {
         _ = try activeAccountID()
         let value = try await runtime.restClient.send(LibreChatAgentToolsAPI.agent(id: id))
-        return AgentToolSelection(tools: LibreChatAgentTools.tools(fromAgent: value))
+        return LibreChatAgentTools.selection(fromAgent: value)
+    }
+
+    /// Built-ins this deployment and the user's role allow on an agent.
+    func availableAgentCapabilities() async throws -> [AgentCapability] {
+        _ = try activeAccountID()
+        let endpoints = try await runtime.restClient.send(LibreChatAgentToolsAPI.endpoints())
+        // An unreadable role offers no permission-gated capability.
+        var role: JSONValue?
+        if let roleName = activeUserRole?.trimmingCharacters(in: .whitespacesAndNewlines), !roleName.isEmpty {
+            role = try? await runtime.restClient.send(APIRequest<JSONValue>(
+                path: "api/roles/\(roleName)",
+                pathComponents: ["api", "roles", roleName]
+            ))
+        }
+        return LibreChatAgentTools.availableCapabilities(endpoints: endpoints, role: role)
     }
 
     /// Saves the whole list. The server drops tools the user may not use, so
     /// the saved list is what it answers with.
-    func updateAgentTools(id: AgentID, tools: [String]) async throws -> AgentToolSelection {
+    func updateAgentTools(id: AgentID, selection: AgentToolSelection) async throws -> AgentToolSelection {
         let operationID = try beginAgentMutation(id: id)
         defer { finishAgentMutation(id: id, operationID: operationID) }
-        let value = try await runtime.restClient.send(LibreChatAgentToolsAPI.updateTools(agentID: id, tools: tools))
-        return AgentToolSelection(tools: LibreChatAgentTools.tools(fromAgent: value))
+        let value = try await runtime.restClient.send(LibreChatAgentToolsAPI.updateTools(
+            agentID: id,
+            tools: selection.resolvedTools,
+            artifacts: selection.artifacts
+        ))
+        return LibreChatAgentTools.selection(fromAgent: value)
     }
 
     func saveAgentToolCredentials(pluginKey: String, values: [String: String]) async throws {

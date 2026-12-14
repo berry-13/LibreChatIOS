@@ -49,14 +49,43 @@ public struct AgentToolPlugin: Codable, Equatable, Hashable, Sendable, Identifia
     public var needsSetup: Bool { !authFields.isEmpty && !isAuthenticated }
 }
 
-/// The tool list of an agent being edited. Entries this editor does not
-/// manage (capabilities, MCP tools, actions) are carried through untouched.
-public struct AgentToolSelection: Equatable, Sendable {
-    public private(set) var tools: [String]
+/// The built-in capabilities the agent builder toggles, in the web's order.
+public enum AgentCapability: String, CaseIterable, Identifiable, Sendable {
+    case executeCode = "execute_code"
+    case webSearch = "web_search"
+    case artifacts
+    case fileSearch = "file_search"
 
-    public init(tools: [String]) {
+    public var id: String { rawValue }
+
+    /// The role permission the web requires before offering it.
+    public var rolePermission: String? {
+        switch self {
+        case .executeCode: "RUN_CODE"
+        case .webSearch: "WEB_SEARCH"
+        case .fileSearch: "FILE_SEARCH"
+        case .artifacts: nil
+        }
+    }
+}
+
+/// The tool list of an agent being edited. Entries this editor does not
+/// manage (MCP tools, actions) are carried through untouched.
+public struct AgentToolSelection: Equatable, Sendable {
+    public static let defaultArtifactsMode = "default"
+
+    public private(set) var tools: [String]
+    /// The agent's `artifacts` mode; empty is off.
+    public private(set) var artifacts: String
+    public let codeFileCount: Int
+    public let searchFileCount: Int
+
+    public init(tools: [String], artifacts: String = "", codeFileCount: Int = 0, searchFileCount: Int = 0) {
         var seen = Set<String>()
         self.tools = tools.filter { seen.insert($0).inserted }
+        self.artifacts = artifacts
+        self.codeFileCount = codeFileCount
+        self.searchFileCount = searchFileCount
     }
 
     public func contains(_ key: String) -> Bool { tools.contains(key) }
@@ -67,5 +96,44 @@ public struct AgentToolSelection: Equatable, Sendable {
 
     public mutating func remove(_ key: String) {
         tools.removeAll { $0 == key }
+    }
+
+    /// File-backed capabilities stay on while the agent has their files,
+    /// as the web resolves them on save.
+    public func isEnabled(_ capability: AgentCapability) -> Bool {
+        switch capability {
+        case .artifacts: !artifacts.isEmpty
+        case .executeCode: contains(capability.rawValue) || codeFileCount > 0
+        case .fileSearch: contains(capability.rawValue) || searchFileCount > 0
+        case .webSearch: contains(capability.rawValue)
+        }
+    }
+
+    /// The web makes the user remove the files before turning these off.
+    public func canDisable(_ capability: AgentCapability) -> Bool {
+        switch capability {
+        case .executeCode: codeFileCount == 0
+        case .fileSearch: searchFileCount == 0
+        case .artifacts, .webSearch: true
+        }
+    }
+
+    /// The list to save: an agent with code or search files keeps that
+    /// capability's tool, as the web's `resolveCapabilityTools` adds it.
+    public var resolvedTools: [String] {
+        var result = tools
+        for capability in [AgentCapability.fileSearch, .executeCode] where isEnabled(capability) {
+            if !result.contains(capability.rawValue) { result.append(capability.rawValue) }
+        }
+        return result
+    }
+
+    public mutating func set(_ capability: AgentCapability, enabled: Bool) {
+        if capability == .artifacts {
+            artifacts = enabled ? Self.defaultArtifactsMode : ""
+            return
+        }
+        guard enabled || canDisable(capability) else { return }
+        if enabled { add(capability.rawValue) } else { remove(capability.rawValue) }
     }
 }
