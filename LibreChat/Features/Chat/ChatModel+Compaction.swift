@@ -6,7 +6,10 @@ extension ChatModel {
     /// The message an idle compaction would summarize up to: the selected
     /// branch's confirmed leaf, unless it is itself a compaction summary.
     var compactionLeaf: ChatMessage? {
+        // A paused or recovering response still owns the chat through its
+        // handle, even while nothing streams.
         guard !isStreaming, state == .loaded, !conversation.id.isLocalDraft,
+              activeGeneration == nil, activeOperationID == nil,
               responseRegenerationOperation == nil,
               let leaf = visibleMessages.last,
               !leaf.id.rawValue.hasPrefix("local-"),
@@ -155,9 +158,16 @@ extension ChatModel {
             // A profile switch or explicit teardown owns the subsequent UI.
         } catch {
             guard activeOperationID == operationID, activeGeneration == handle else { return }
-            finishOperation(operationID)
+            // Keep the proven winner's handle so Resume can reconnect, as a
+            // send that lost admission does; only this operation ends.
+            isStreaming = false
+            isStopping = false
+            stopRequested = false
+            activeOperationID = nil
             historyState = .notCurrent
-            errorMessage = error.isUnauthorized ? nil : error.userFacingMessage
+            errorMessage = error.isUnauthorized
+                ? nil
+                : "Connection to the newer response paused. Use Resume to reconnect."
             if error.isUnauthorized { await onUnauthorized() }
         }
     }
