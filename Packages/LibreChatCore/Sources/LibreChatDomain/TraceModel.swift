@@ -379,7 +379,8 @@ private struct Builder {
     mutating func resolveViewTree(turnsWithWork: Set<String>) {
         for id in order {
             guard let node = nodes[id] else { continue }
-            nodes[id]?.shown = mode == .full || isListed(node, turnsWithWork: turnsWithWork)
+            let shown = mode == .full || isListed(node, turnsWithWork: turnsWithWork)
+            nodes[id]?.shown = shown
         }
         for id in order where nodes[id]?.shown == true {
             let viewParent = mode == .full ? nodes[id]?.parentId : nearestStepAncestor(id)
