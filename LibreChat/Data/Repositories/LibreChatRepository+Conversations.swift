@@ -404,3 +404,25 @@ extension LibreChatRepository {
         try? await cache.saveDraft(text, profileID: profile.id, accountID: accountID, conversationID: conversationID)
     }
 }
+
+extension LibreChatRepository {
+    /// The file IDs the conversation leaves out of its later turns.
+    func excludedFileIDs(conversationID: ConversationID) async throws -> Set<String> {
+        _ = try activeAccountID()
+        return try await Set(runtime.restClient.send(
+            LibreChatFileExclusionAPI.read(conversationID: conversationID)
+        ).excludedFiles)
+    }
+
+    /// Leaves a file out (`true`) or takes it back in; returns the stored list.
+    func setFileExcluded(
+        _ fileID: String,
+        excluded: Bool,
+        conversationID: ConversationID
+    ) async throws -> Set<String> {
+        _ = try activeAccountID()
+        return try await Set(runtime.restClient.send(
+            LibreChatFileExclusionAPI.set(conversationID: conversationID, fileIDs: [fileID], excluded: excluded)
+        ).excludedFiles)
+    }
+}

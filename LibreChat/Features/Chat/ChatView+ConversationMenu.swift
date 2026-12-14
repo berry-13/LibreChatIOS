@@ -1,5 +1,6 @@
 import DesignKit
 import LibreChatDomain
+import LibreChatProtocol
 import SwiftUI
 
 extension ChatView {
@@ -41,6 +42,16 @@ extension ChatView {
 
         if canUseProjects() { organizer.moveToProjectSection }
         organizer.bookmarksSection
+
+        let fileRows = ChatFileRow.collect(model.messages)
+        if !fileRows.isEmpty {
+            Button {
+                chatFilesSelection = ChatFilesSelection(rows: fileRows)
+            } label: {
+                Label("Files", systemImage: "doc.on.doc")
+            }
+            .disabled(isOffline() || model.conversation.id.isLocalDraft)
+        }
 
         Button {
             Task { await conversationListModel.archive(model.conversation) }

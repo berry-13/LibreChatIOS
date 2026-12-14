@@ -108,6 +108,7 @@
 		A10001000000000000000010 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000010 /* ChatModel.swift */; };
 		7B2D0465E19A05E3D84547FD /* ConversationHydrationFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA5315DA802CEAE3E753274 /* ConversationHydrationFailure.swift */; };
 		3B2F7B4FB3D5FEC1B511C953 /* ChatFeatureRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */; };
+		B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */; };
 		7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */; };
 		270B0BD8DCDAB7D75EBA164D /* ChatModel+Streaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */; };
 		D759EE55A536317080DAFB4B /* ChatModel+Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */; };
@@ -426,6 +427,7 @@
 		B20001000000000000000010 /* ChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModel.swift; sourceTree = "<group>"; };
 		2FA5315DA802CEAE3E753274 /* ConversationHydrationFailure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationHydrationFailure.swift"; sourceTree = "<group>"; };
 		B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatFeatureRepository.swift"; sourceTree = "<group>"; };
+		97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFilesSheet.swift; sourceTree = "<group>"; };
 		43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Hydration.swift"; sourceTree = "<group>"; };
 		C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Streaming.swift"; sourceTree = "<group>"; };
 		18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Feedback.swift"; sourceTree = "<group>"; };
@@ -871,6 +873,7 @@
 				B20001000000000000000010 /* ChatModel.swift */,
 				2FA5315DA802CEAE3E753274 /* ConversationHydrationFailure.swift */,
 				B0D02355F0F188DC434406A7 /* ChatFeatureRepository.swift */,
+				97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */,
 				43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */,
 				C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */,
 				18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */,
@@ -1462,6 +1465,7 @@
 				A10001000000000000000010 /* ChatModel.swift in Sources */,
 				7B2D0465E19A05E3D84547FD /* ConversationHydrationFailure.swift in Sources */,
 				3B2F7B4FB3D5FEC1B511C953 /* ChatFeatureRepository.swift in Sources */,
+				B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */,
 				7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */,
 				270B0BD8DCDAB7D75EBA164D /* ChatModel+Streaming.swift in Sources */,
 				D759EE55A536317080DAFB4B /* ChatModel+Feedback.swift in Sources */,
