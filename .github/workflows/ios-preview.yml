@@ -1,0 +1,100 @@
+name: iOS Preview
+
+# Owner previews: screenshots and a screen recording of the app on the
+# simulator, driven by PreviewTourUITests in fixture mode (sample data in the
+# app, no server, no accounts). Runs on preview/** branches and on request.
+on:
+  push:
+    branches: ['preview/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DESTINATION: 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
+
+jobs:
+  preview:
+    name: Preview tour (iPhone 17 Pro, iOS 26.5)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
+      - name: Boot the simulator
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries[] | select(.key | endswith("iOS-26-5")) | .value[]
+            | select(.name == "iPhone 17 Pro") | .udid' | head -n 1)
+          [ -n "$UDID" ] || { echo "::error::iPhone 17 Pro (iOS 26.5) simulator not found"; exit 1; }
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Run the tour while recording
+        run: |
+          set -o pipefail
+          mkdir -p preview
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force preview/tour.mp4 &
+          REC=$!
+          sleep 2
+          status=0
+          xcodebuild test-without-building \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            -only-testing:LibreChatUITests/PreviewTourUITests \
+            -parallel-testing-enabled NO \
+            -resultBundlePath Preview.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions || status=$?
+          kill -INT "$REC"
+          wait "$REC" || true
+          ls -la preview
+          # A screen that could not be reached is reported, not fatal: the
+          # artifact still carries every screen that was.
+          [ "$status" = 0 ] || echo "::warning::Some tour steps failed; see the test report."
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          [ -d Preview.xcresult ] || exit 0
+          mkdir -p raw
+          xcrun xcresulttool export attachments --path Preview.xcresult --output-path raw
+          jq -r '.[] | .attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
+            | while IFS=$'\t' read -r file name; do
+                safe=$(printf '%s' "$name" | sed 's/_[0-9A-F-]\{36\}//' | tr -c 'A-Za-z0-9._-' '_')
+                cp "raw/$file" "preview/$safe"
+              done
+          ls -la preview
+
+      - name: Upload preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-preview
+          path: preview
+          if-no-files-found: warn
+          retention-days: 14

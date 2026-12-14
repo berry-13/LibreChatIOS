@@ -21,7 +21,7 @@ struct UITestFixture {
         let user = UserAccount(
             id: AccountID(rawValue: "ui-test-account"),
             name: "UI Test User",
-            role: "USER"
+            role: UITestFixturePreview.isEnabled ? "ADMIN" : "USER"
         )
         return UITestFixture(
             profile: profile,
@@ -126,6 +126,9 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
+        if UITestFixturePreview.isEnabled, let preview = UITestFixturePreview.payload(for: request) {
+            return Payload(statusCode: preview.status, data: json(preview.body))
+        }
         // Library deletion moves the file to Trash; the trashed file leaves
         // the catalog, which the app verifies afterwards.
         if request.httpMethod == "POST", path.hasPrefix("/api/files/trash/") {
@@ -338,6 +341,9 @@ private enum UITestFixtureResponse {
             ]
             if index > 1 {
                 message["parentMessageId"] = "fixture-message-\(index - 1)"
+            }
+            if let tokens = UITestFixturePreview.tokenCount(forMessage: index) {
+                message["tokenCount"] = tokens
             }
             return message
     }
