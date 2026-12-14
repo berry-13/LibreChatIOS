@@ -125,7 +125,7 @@ public enum LibreChatAgentActions {
         mutating func convert(_ spec: OpenAPIValue) throws -> Functions {
             var tools: [OpenAPIValue] = []
             var operationKeys: [String] = []
-            var operationsByKey: [String: ActionOperation] = [:]
+            var operationsByKey: [ExactKey: ActionOperation] = [:]
 
             var baseURL = ""
             if let servers = try get(spec, "servers"), servers != .null,
@@ -203,14 +203,14 @@ public enum LibreChatAgentActions {
                     }
 
                     let operationParameters = try arrayMap(try get(operation, "parameters")).map { try resolveRef($0) }
-                    var overrides = Set<String>()
+                    var overrides = Set<ExactKey>()
                     for parameter in operationParameters {
-                        overrides.insert("\(template(try get(parameter, "in"))):\(template(try get(parameter, "name")))")
+                        overrides.insert(ExactKey("\(template(try get(parameter, "in"))):\(template(try get(parameter, "name")))"))
                     }
                     var inherited: [OpenAPIValue] = []
                     for parameter in try arrayMap(pathItemParameters) {
                         let resolved = try resolveRef(parameter)
-                        if !overrides.contains("\(template(try get(resolved, "in"))):\(template(try get(resolved, "name")))") {
+                        if !overrides.contains(ExactKey("\(template(try get(resolved, "in"))):\(template(try get(resolved, "name")))")) {
                             inherited.append(resolved)
                         }
                     }
@@ -249,27 +249,27 @@ public enum LibreChatAgentActions {
                     }
 
                     // The last declaration historically owns the flat key, including body fields.
-                    var winners: [String: Int] = [:]
+                    var winners: [ExactKey: Int] = [:]
                     for (offset, field) in fields.enumerated() {
-                        winners[field.name] = offset
+                        winners[ExactKey(field.name)] = offset
                     }
-                    var reserved = Set(fields.map(\.name))
-                    var collisions = Set<String>()
+                    var reserved = Set(fields.map { ExactKey($0.name) })
+                    var collisions = Set<ExactKey>()
                     for (offset, field) in fields.enumerated() {
                         var key = field.name
-                        if winners[key] != offset {
-                            collisions.insert(key)
+                        if winners[ExactKey(key)] != offset {
+                            collisions.insert(ExactKey(key))
                             let prefix = "\(field.location)_\(key)"
                             key = prefix
                             var suffix = 2
-                            while reserved.contains(key) {
+                            while reserved.contains(ExactKey(key)) {
                                 try countWork(depth: 0)
                                 key = "\(prefix)_\(suffix)"
                                 suffix += 1
                             }
-                            reserved.insert(key)
+                            reserved.insert(ExactKey(key))
                         }
-                        if collisions.contains(field.name) {
+                        if collisions.contains(ExactKey(field.name)) {
                             let schemaDescription = try get(field.schema, "description")
                             let first = field.description == nil || field.description == .null ? schemaDescription : field.description
                             let parts = [first, .string("Request location: \(field.location) (\(field.name)).")]
@@ -307,16 +307,16 @@ public enum LibreChatAgentActions {
                     tools.append(.object(OpenAPIObject([("type", .string("function")), ("function", .object(OpenAPIObject(function)))])))
 
                     let key = operationID.jsString
-                    if operationsByKey[key] == nil {
+                    if operationsByKey[ExactKey(key)] == nil {
                         operationKeys.append(key)
                     }
-                    operationsByKey[key] = ActionOperation(name: key, method: method, path: path, domain: baseURL)
+                    operationsByKey[ExactKey(key)] = ActionOperation(name: key, method: method, path: path, domain: baseURL)
                 }
             }
 
             let integerKeys = operationKeys.filter(OpenAPIObject.isArrayIndex).sorted { (UInt32($0) ?? 0) < (UInt32($1) ?? 0) }
             let orderedKeys = integerKeys + operationKeys.filter { !OpenAPIObject.isArrayIndex($0) }
-            return Functions(tools: tools, operations: orderedKeys.compactMap { operationsByKey[$0] })
+            return Functions(tools: tools, operations: orderedKeys.compactMap { operationsByKey[ExactKey($0)] })
         }
 
         // MARK: Schema helpers
@@ -373,28 +373,28 @@ public enum LibreChatAgentActions {
 
         mutating func mergeFields(_ members: [OpenAPIValue]) throws -> OpenAPIObject {
             var keys: [String] = []
-            var properties: [String: OpenAPIValue] = [:]
+            var properties: [ExactKey: OpenAPIValue] = [:]
             var required: [OpenAPIValue] = []
             for member in members {
                 let memberProperties = try get(member, "properties")
                 for (key, value) in (memberProperties == .null ? nil : memberProperties)?.jsEntries ?? [] {
                     try countWork(depth: 0)
-                    if let previous = properties[key] {
-                        properties[key] = .object(OpenAPIObject([("allOf", .array([try resolveRef(previous), try resolveRef(value)]))]))
+                    if let previous = properties[ExactKey(key)] {
+                        properties[ExactKey(key)] = .object(OpenAPIObject([("allOf", .array([try resolveRef(previous), try resolveRef(value)]))]))
                     } else {
                         keys.append(key)
-                        properties[key] = value
+                        properties[ExactKey(key)] = value
                     }
                 }
                 for key in try iterate(try get(member, "required"), nullish: true) {
                     try countWork(depth: 0)
-                    if !required.contains(key) {
+                    if !required.contains(where: { sameValue($0, key) }) {
                         required.append(key)
                     }
                 }
             }
             return OpenAPIObject([
-                ("properties", .object(OpenAPIObject(keys.map { ($0, properties[$0] ?? .null) }))),
+                ("properties", .object(OpenAPIObject(keys.map { ($0, properties[ExactKey($0)] ?? .null) }))),
                 ("required", .array(required)),
             ])
         }
@@ -567,8 +567,10 @@ public enum LibreChatAgentActions {
         return result
     }
 
-    private static func sameValue(_ lhs: OpenAPIValue, _ rhs: OpenAPIValue) -> Bool {
+    /// SameValueZero, with strings compared by code units as JavaScript does.
+    static func sameValue(_ lhs: OpenAPIValue, _ rhs: OpenAPIValue) -> Bool {
         switch (lhs, rhs) {
+        case let (.string(left), .string(right)): return ExactKey(left) == ExactKey(right)
         case let (.object(left), .object(right)): return left === right
         case (.array, .array): return false
         default: return lhs == rhs
@@ -579,8 +581,13 @@ public enum LibreChatAgentActions {
     static func includes(_ value: OpenAPIValue?, _ name: String) throws -> Bool {
         switch value {
         case nil, .null?: return false
-        case let .array(values)?: return values.contains(.string(name))
-        case let .string(string)?: return string.contains(name) || name.isEmpty
+        case let .array(values)?: return values.contains { sameValue($0, .string(name)) }
+        case let .string(string)?:
+            let haystack = Array(string.utf16)
+            let needle = Array(name.utf16)
+            guard !needle.isEmpty else { return true }
+            guard needle.count <= haystack.count else { return false }
+            return (0...(haystack.count - needle.count)).contains { haystack[$0..<$0 + needle.count].elementsEqual(needle) }
         default: throw ParseError.malformed
         }
     }

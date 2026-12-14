@@ -68,6 +68,29 @@ struct AgentActionsContractTests {
         ])
     }
 
+    @Test func yamlAliasesLargeIntegersAndEquivalentKeysMatchTheWeb() throws {
+        let validation = LibreChatAgentActions.validate(#"""
+        servers: [{url: "https://x.dev"}]
+        paths:
+          /a:
+            post:
+              operationId: a
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      allOf:
+                        - &base {properties: {x: {type: string, default: 1000000000000000100}}}
+                        - *base
+                        - properties: {"caf\u00e9": {type: string}, "cafe\u0301": {type: number}}
+        """#)
+        let spec = try #require(validation.spec)
+        let tools = OpenAPIValue.array(try LibreChatAgentActions.functions(from: spec).tools).jsonText
+        let expected = #"[{"type":"function","function":{"name":"a","description":"","parameters":{"type":"object","properties":{"x":{"type":"string","default":1000000000000000100},"#
+            + "\"caf\u{E9}\":{\"type\":\"string\"},\"cafe\u{301}\":{\"type\":\"number\"}},\"required\":[]}}}]"
+        #expect(Array(tools.utf8) == Array(expected.utf8))
+    }
+
     @Test func invalidSpecsReportTheWebsMessages() {
         let cases: [(String, Bool, String)] = [
             (#"{"openapi":"3.0.0","paths":{"/a":{}}}"#, false, "Could not find a valid URL in `servers`"),

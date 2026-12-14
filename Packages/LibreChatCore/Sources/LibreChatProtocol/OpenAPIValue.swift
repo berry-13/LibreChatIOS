@@ -201,36 +201,46 @@ public enum OpenAPIValue: Sendable, Equatable {
     }
 }
 
+/// A property key compared by its exact code units, as JavaScript compares
+/// keys. Swift's `String` equality would merge canonically equivalent keys.
+struct ExactKey: Hashable, Sendable {
+    let utf8: [UInt8]
+
+    init(_ string: String) {
+        utf8 = Array(string.utf8)
+    }
+}
+
 /// An ordered object. A class, so `$ref` resolution yields the same instance
 /// each time, matching the identity checks in the web's `allOf` handling.
 public final class OpenAPIObject: Sendable, Equatable {
     /// Entries in JavaScript property order: integer-like keys ascending, then insertion order.
     public let entries: [(key: String, value: OpenAPIValue)]
-    private let index: [String: Int]
+    private let index: [ExactKey: Int]
 
     /// Builds an object as repeated assignment would: a repeated key keeps its first position and takes the last value.
     public init(_ pairs: [(String, OpenAPIValue)]) {
         var keys: [String] = []
-        var values: [String: OpenAPIValue] = [:]
+        var values: [ExactKey: OpenAPIValue] = [:]
         for (key, value) in pairs {
-            if values.updateValue(value, forKey: key) == nil {
+            if values.updateValue(value, forKey: ExactKey(key)) == nil {
                 keys.append(key)
             }
         }
         let integers = keys.filter(OpenAPIObject.isArrayIndex).sorted { (UInt32($0) ?? 0) < (UInt32($1) ?? 0) }
         let others = keys.filter { !OpenAPIObject.isArrayIndex($0) }
-        let ordered = (integers + others).map { (key: $0, value: values[$0] ?? .null) }
+        let ordered = (integers + others).map { (key: $0, value: values[ExactKey($0)] ?? .null) }
         entries = ordered
-        index = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element.key, $0.offset) })
+        index = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { (ExactKey($0.element.key), $0.offset) })
     }
 
     public subscript(key: String) -> OpenAPIValue? {
-        index[key].map { entries[$0].value }
+        index[ExactKey(key)].map { entries[$0].value }
     }
 
     public var keys: [String] { entries.map(\.key) }
 
-    func has(_ key: String) -> Bool { index[key] != nil }
+    func has(_ key: String) -> Bool { index[ExactKey(key)] != nil }
 
     /// `{ ...self, [key]: value }`.
     func setting(_ key: String, _ value: OpenAPIValue) -> OpenAPIObject {
@@ -265,7 +275,8 @@ extension OpenAPIValue {
         guard let node = try compose(yaml: text, YAMLSchema.resolver) else {
             return nil
         }
-        return try YAMLSchema.value(of: node)
+        var aliases: [String: OpenAPIObject] = [:]
+        return try YAMLSchema.value(of: node, aliases: &aliases)
     }
 }
 
@@ -465,39 +476,49 @@ private enum YAMLSchema {
         Tag.Name(rawValue: node.tag.description)
     }
 
-    static func value(of node: Node, depth: Int = 0) throws -> OpenAPIValue {
+    /// `aliases` holds each converted mapping by its source position: an alias
+    /// composes to its anchor's node, so it yields the same object, as in js-yaml.
+    static func value(of node: Node, depth: Int = 0, aliases: inout [String: OpenAPIObject]) throws -> OpenAPIValue {
         guard depth < 10_000 else { throw OpenAPILoadError.invalidYAML("nesting") }
         switch node {
         case let .scalar(scalar):
             return try value(of: scalar, tag: tagName(node))
         case let .sequence(sequence):
             guard tagName(node) == .seq else { throw OpenAPILoadError.invalidYAML("unknown tag") }
-            return .array(try sequence.map { try value(of: $0, depth: depth + 1) })
+            var values: [OpenAPIValue] = []
+            for item in sequence {
+                values.append(try value(of: item, depth: depth + 1, aliases: &aliases))
+            }
+            return .array(values)
         case let .mapping(mapping):
             guard tagName(node) == .map else { throw OpenAPILoadError.invalidYAML("unknown tag") }
+            let position = node.mark.map { "\($0.line):\($0.column)" }
+            if let position, let object = aliases[position] {
+                return .object(object)
+            }
             var pairs: [(String, OpenAPIValue)] = []
-            var explicit = Set<String>()
-            var merged = Set<String>()
+            var explicit = Set<ExactKey>()
+            var merged = Set<ExactKey>()
             func store(_ key: String, _ value: OpenAPIValue) throws {
-                if explicit.contains(key) {
+                if explicit.contains(ExactKey(key)) {
                     throw OpenAPILoadError.invalidYAML("duplicated mapping key")
                 }
-                explicit.insert(key)
-                merged.remove(key)
+                explicit.insert(ExactKey(key))
+                merged.remove(ExactKey(key))
                 pairs.append((key, value))
             }
             func merge(_ source: OpenAPIValue) throws {
                 guard case let .object(object) = source else {
                     throw OpenAPILoadError.invalidYAML("cannot merge mappings")
                 }
-                for (key, value) in object.entries where !explicit.contains(key) && !merged.contains(key) {
-                    merged.insert(key)
+                for (key, value) in object.entries where !explicit.contains(ExactKey(key)) && !merged.contains(ExactKey(key)) {
+                    merged.insert(ExactKey(key))
                     pairs.append((key, value))
                 }
             }
             for (keyNode, valueNode) in mapping {
                 if case .scalar = keyNode, tagName(keyNode) == .merge {
-                    let source = try value(of: valueNode, depth: depth + 1)
+                    let source = try value(of: valueNode, depth: depth + 1, aliases: &aliases)
                     if case let .array(sources) = source {
                         for item in sources { try merge(item) }
                     } else {
@@ -508,10 +529,12 @@ private enum YAMLSchema {
                 guard case .scalar = keyNode else {
                     throw OpenAPILoadError.invalidYAML("complex mapping key")
                 }
-                let key = try value(of: keyNode, depth: depth + 1).jsString
-                try store(key, try value(of: valueNode, depth: depth + 1))
+                let key = try value(of: keyNode, depth: depth + 1, aliases: &aliases).jsString
+                try store(key, try value(of: valueNode, depth: depth + 1, aliases: &aliases))
             }
-            return .object(OpenAPIObject(pairs))
+            let object = OpenAPIObject(pairs)
+            if let position { aliases[position] = object }
+            return .object(object)
         }
     }
 
@@ -552,7 +575,11 @@ private enum YAMLSchema {
         if value == "0" { return sign * 0 }
         let radix: Int
         if value.hasPrefix("0b") { radix = 2 } else if value.hasPrefix("0x") { radix = 16 } else if value.hasPrefix("0o") { radix = 8 } else { radix = 10 }
-        if radix != 10 { value.removeFirst(2) }
+        // One correctly rounded conversion, like js-yaml's parseInt(value, 10).
+        if radix == 10 {
+            return Double(value).map { sign * $0 }
+        }
+        value.removeFirst(2)
         var result = 0.0
         for character in value {
             guard let digit = character.hexDigitValue, digit < radix else { return nil }
