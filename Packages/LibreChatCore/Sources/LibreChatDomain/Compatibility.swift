@@ -34,15 +34,24 @@ public struct TemporaryChatPolicy: Codable, Equatable, Sendable {
     public var interfaceEnabled: Bool
     public var roleAllowed: Bool?
     public var retentionHours: Int?
+    /// `interface.retentionMode`: `all`, `temporary` or `ephemeral`.
+    public var retentionMode: String?
 
     public init(
         interfaceEnabled: Bool,
         roleAllowed: Bool? = nil,
-        retentionHours: Int? = nil
+        retentionHours: Int? = nil,
+        retentionMode: String? = nil
     ) {
         self.interfaceEnabled = interfaceEnabled
         self.roleAllowed = roleAllowed
         self.retentionHours = retentionHours
+        self.retentionMode = retentionMode
+    }
+
+    /// The web's `isForcedTemporaryRetention`: every chat is temporary.
+    public var forcesTemporaryRetention: Bool {
+        retentionMode == "ephemeral"
     }
 
     public var isAvailable: Bool {

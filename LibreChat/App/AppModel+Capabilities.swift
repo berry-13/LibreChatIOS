@@ -133,6 +133,13 @@ extension AppModel {
         return capabilities?.authenticatedPolicyVerified == true
             && capabilities?.supportsAccountDeletion == true
     }
+    /// The administrator made every chat temporary, so archived chats are
+    /// deleted instead of listed under Archived chats.
+    var forcesTemporaryRetention: Bool {
+        (compatibility?.capabilities ?? selectedServer?.capabilities)?
+            .temporaryChatPolicy?.forcesTemporaryRetention == true
+    }
+
     var temporaryChatPolicy: TemporaryChatPolicy? {
         guard !isOffline else { return nil }
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
