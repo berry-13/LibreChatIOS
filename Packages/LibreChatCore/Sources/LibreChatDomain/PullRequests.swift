@@ -144,3 +144,32 @@ public struct PullRequestPresentation: Hashable, Sendable {
 public struct ConversationPullRequestResponse: Codable, Hashable, Sendable {
     public var pullRequest: ConversationPullRequest?
 }
+
+/// Whether the signed-in user connected their own provider account for pull
+/// request lookups.
+public struct PullRequestConnection: Codable, Hashable, Sendable {
+    /// Whether users can connect an account on this deployment at all.
+    public var configured: Bool
+    public var provider: PullRequestProvider?
+    /// Can be true while `configured` is false: a grant made before the app
+    /// was turned off can, and should, still be disconnected.
+    public var connected: Bool
+
+    public init(configured: Bool, provider: PullRequestProvider? = nil, connected: Bool) {
+        self.configured = configured
+        self.provider = provider
+        self.connected = connected
+    }
+
+    /// A grant pull requests no longer use: it can only be disconnected.
+    public var isUnused: Bool { connected && !configured }
+
+    /// The web's `ConnectedAccounts` row is hidden unless there is a grant to
+    /// remove or a provider to connect. Before the status loads, the startup
+    /// config names the provider.
+    public static func showsRow(status: PullRequestConnection?, advertised: PullRequestProvider?) -> Bool {
+        if status?.connected == true { return true }
+        guard let status else { return advertised != nil }
+        return status.provider != nil && status.configured
+    }
+}
