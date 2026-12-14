@@ -447,7 +447,7 @@ private struct TraceRecordInspector: View {
                     LabeledContent("Into response", value: TraceRecordPresentation.duration(node.start - turn.start))
                 }
                 if let firstToken = node.firstToken {
-                    LabeledContent("Time to first token", value: TraceRecordPresentation.duration(firstToken - node.start))
+                    LabeledContent("Time to first token", value: TraceRecordPresentation.duration(max(0, firstToken - node.start)))
                 }
                 if let modelName = record.model { LabeledContent("Model", value: modelName) }
                 if showsCost, let cost = record.cost { LabeledContent("Cost", value: TraceRecordPresentation.cost(cost)) }
