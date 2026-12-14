@@ -18,6 +18,7 @@ final class MCPConnectionsModel {
 
     let repository: any MCPRepository
     let isOffline: @MainActor () -> Bool
+    let permissions: @MainActor () -> MCPPermissions?
     private let onUnauthorized: @MainActor () async -> Void
 
     private(set) var state: State = .idle
@@ -27,10 +28,12 @@ final class MCPConnectionsModel {
     init(
         repository: any MCPRepository,
         isOffline: @escaping @MainActor () -> Bool,
+        permissions: @escaping @MainActor () -> MCPPermissions? = { nil },
         onUnauthorized: @escaping @MainActor () async -> Void
     ) {
         self.repository = repository
         self.isOffline = isOffline
+        self.permissions = permissions
         self.onUnauthorized = onUnauthorized
     }
 
@@ -46,6 +49,26 @@ final class MCPConnectionsModel {
     func loadIfNeeded() async {
         guard state == .idle else { return }
         await reload()
+    }
+
+    /// The web's `canCreateEditMCPs`: the role's MCP create permission.
+    var canCreateServers: Bool {
+        permissions()?.create == true
+    }
+
+    /// The form edits HTTP and SSE servers only, as the web's does; another
+    /// transport would be rewritten on save.
+    func canEdit(_ connection: MCPConnection) -> Bool {
+        guard canCreateServers, connection.canEdit else { return false }
+        switch connection.transport {
+        case .streamableHTTP, .serverSentEvents: return true
+        default: return false
+        }
+    }
+
+    /// The server checks DELETE on its own, so it is offered on its own.
+    func canDelete(_ connection: MCPConnection) -> Bool {
+        canCreateServers && connection.canDelete
     }
 
     func connection(named name: MCPServerName) -> MCPConnection? {
@@ -91,11 +114,13 @@ final class MCPConnectionsModel {
 
 struct MCPConnectionsView: View {
     @State private var model: MCPConnectionsModel
+    @State private var isAddingServer = false
 
     init(appModel: AppModel, repository: any MCPRepository) {
         _model = State(initialValue: MCPConnectionsModel(
             repository: repository,
             isOffline: { appModel.isOffline },
+            permissions: { appModel.mcpPermissions },
             onUnauthorized: appModel.expireSessionCallback()
         ))
     }
@@ -109,6 +134,18 @@ struct MCPConnectionsView: View {
         .searchable(text: $model.query, prompt: "Search MCP connections")
         .refreshable { await model.reload() }
         .task { await model.loadIfNeeded() }
+        .toolbar {
+            if model.canCreateServers, model.state == .loaded {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add MCP Server", systemImage: "plus") { isAddingServer = true }
+                        .disabled(model.isOffline())
+                        .accessibilityIdentifier("mcp-add-server")
+                }
+            }
+        }
+        .sheet(isPresented: $isAddingServer) {
+            MCPServerFormSheet(model: model, serverName: nil)
+        }
         .accessibilityIdentifier("mcp-connections")
     }
 
@@ -283,6 +320,9 @@ private struct MCPConnectionDetailView: View {
     @State private var authorization: AuthorizationRequest?
     @State private var isEditingVariables = false
     @State private var isConfirmingRevoke = false
+    @State private var isEditingServer = false
+    @State private var isConfirmingDelete = false
+    @Environment(\.dismiss) private var dismiss
 
     private struct AuthorizationRequest: Identifiable {
         let id = UUID()
@@ -365,6 +405,17 @@ private struct MCPConnectionDetailView: View {
             .disabled(isWorking || model.isOffline())
 
             Section("Configuration") {
+                if model.canEdit(connection) {
+                    Button("Edit MCP Server", systemImage: "pencil") { isEditingServer = true }
+                        .disabled(model.isOffline())
+                        .accessibilityIdentifier("mcp-edit-server")
+                }
+                if model.canDelete(connection) {
+                    Button("Delete MCP Server", systemImage: "trash", role: .destructive) {
+                        isConfirmingDelete = true
+                    }
+                    .disabled(isWorking || model.isOffline())
+                }
                 LabeledContent("Transport", value: connection.transport.displayName)
                 LabeledContent("Managed by", value: connection.source.displayName)
                 LabeledContent(
@@ -385,6 +436,18 @@ private struct MCPConnectionDetailView: View {
             ) { result in
                 Task { await finishAuthorization(result) }
             }
+        }
+        .confirmationDialog(
+            "Delete MCP Server?",
+            isPresented: $isConfirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { Task { await deleteServer() } }
+        } message: {
+            Text("Are you sure you want to delete this MCP server?")
+        }
+        .sheet(isPresented: $isEditingServer) {
+            MCPServerFormSheet(model: model, serverName: connection.name)
         }
         .sheet(isPresented: $isEditingVariables) {
             MCPVariablesSheet(connection: connection, model: model) {
@@ -456,6 +519,22 @@ private struct MCPConnectionDetailView: View {
             }
         } catch {
             notice = await model.message(for: error)
+        }
+    }
+
+    private func deleteServer() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await model.repository.deleteMCPServer(connection.name)
+            await model.reload()
+            dismiss()
+        } catch {
+            if let mapped = LibreChatMCPServerForm.errorMessage(error) {
+                notice = mapped
+            } else {
+                notice = await model.message(for: error)
+            }
         }
     }
 

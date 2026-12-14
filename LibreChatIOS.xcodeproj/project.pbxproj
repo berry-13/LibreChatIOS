@@ -307,6 +307,7 @@
 		A10001000000000000000059 /* DesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = F10001000000000000000003 /* DesignKit */; };
 		A1000100000000000000005A /* MCPConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005A /* MCPConnectionsView.swift */; };
 		DBF5EEF84AAABE50E9474CAC /* MCPAuthorizationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B168F09B6DB394504A2B55D /* MCPAuthorizationSheet.swift */; };
+		5BD70C07C97FC5CFFBEDC5DE /* MCPServerFormSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BBB1EB9195BE19764C4C9B1 /* MCPServerFormSheet.swift */; };
 		A1000100000000000000005B /* MCPConnectionsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005B /* MCPConnectionsModelTests.swift */; };
 		A1000100000000000000005C /* FileLibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005C /* FileLibraryModel.swift */; };
 		A1000100000000000000005D /* FileLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005D /* FileLibraryView.swift */; };
@@ -640,6 +641,7 @@
 		B20001000000000000000058 /* GenerationActivityPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerationActivityPresentationTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005A /* MCPConnectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPConnectionsView.swift; sourceTree = "<group>"; };
 		7B168F09B6DB394504A2B55D /* MCPAuthorizationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAuthorizationSheet.swift; sourceTree = "<group>"; };
+		6BBB1EB9195BE19764C4C9B1 /* MCPServerFormSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServerFormSheet.swift; sourceTree = "<group>"; };
 		B2000100000000000000005B /* MCPConnectionsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPConnectionsModelTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005C /* FileLibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryModel.swift; sourceTree = "<group>"; };
 		B2000100000000000000005D /* FileLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryView.swift; sourceTree = "<group>"; };
@@ -1151,6 +1153,7 @@
 				B20001000000000000000048 /* MemoriesView.swift */,
 				B2000100000000000000005A /* MCPConnectionsView.swift */,
 				7B168F09B6DB394504A2B55D /* MCPAuthorizationSheet.swift */,
+				6BBB1EB9195BE19764C4C9B1 /* MCPServerFormSheet.swift */,
 				B2000100000000000000005F /* UserKeysView.swift */,
 				1E6168218C584FA0EAC01C8A /* BalanceView.swift */,
 				A15DC68667E5036B6760CBB4 /* AgentAPIKeysView.swift */,
@@ -1616,6 +1619,7 @@
 				A10001000000000000000048 /* MemoriesView.swift in Sources */,
 				A1000100000000000000005A /* MCPConnectionsView.swift in Sources */,
 				DBF5EEF84AAABE50E9474CAC /* MCPAuthorizationSheet.swift in Sources */,
+				5BD70C07C97FC5CFFBEDC5DE /* MCPServerFormSheet.swift in Sources */,
 				A1000100000000000000005F /* UserKeysView.swift in Sources */,
 				82250D3AF802D242390572C3 /* BalanceView.swift in Sources */,
 				B7D1F60F6BC1DA78369EC67C /* AgentAPIKeysView.swift in Sources */,

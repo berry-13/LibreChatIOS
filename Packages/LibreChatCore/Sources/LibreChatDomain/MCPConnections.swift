@@ -125,6 +125,11 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
     public var inspectionFailed: Bool
     /// Values each user supplies for this server (API keys, usernames).
     public var customVariables: [MCPCustomVariable] = []
+    /// The EDIT bit on a database-stored server. The web also requires the
+    /// role's MCP create permission before offering Edit.
+    public var canEdit: Bool = false
+    /// The DELETE bit on a database-stored server; same role gate.
+    public var canDelete: Bool = false
 
     public init(
         name: MCPServerName,
@@ -137,9 +142,13 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
         connectionState: MCPConnectionState = .unknown(nil),
         authorizationState: MCPAuthorizationState = .unknown(nil),
         inspectionFailed: Bool = false,
-        customVariables: [MCPCustomVariable] = []
+        customVariables: [MCPCustomVariable] = [],
+        canEdit: Bool = false,
+        canDelete: Bool = false
     ) {
         self.customVariables = customVariables
+        self.canEdit = canEdit
+        self.canDelete = canDelete
         self.name = name
         self.title = title
         self.description = description
@@ -188,4 +197,81 @@ public enum MCPConnectOutcome: Equatable, Sendable {
     case deferred
     case authorize(URL)
     case failed(String)
+}
+
+/// The fields of the web's MCP server form. Secrets are never read back, so
+/// on edit an empty key or client secret keeps the stored one.
+public struct MCPServerDraft: Equatable, Sendable {
+    public enum Transport: String, CaseIterable, Sendable {
+        case streamableHTTP = "streamable-http"
+        case serverSentEvents = "sse"
+    }
+
+    public enum AuthKind: String, CaseIterable, Sendable {
+        case none
+        case apiKey = "service_http"
+        case oauth
+        case onBehalfOf = "obo"
+    }
+
+    public enum KeySource: String, Sendable {
+        case admin
+        case user
+    }
+
+    public enum KeyAuthorization: String, CaseIterable, Sendable {
+        case bearer
+        case basic
+        case custom
+    }
+
+    public enum TokenExchange: String, CaseIterable, Sendable {
+        case defaultPost = "default_post"
+        case basicAuthHeader = "basic_auth_header"
+    }
+
+    public var title = ""
+    public var description = ""
+    public var iconPath = ""
+    public var url = ""
+    public var transport = Transport.streamableHTTP
+    public var authKind = AuthKind.none
+    public var keySource = KeySource.admin
+    public var keyAuthorization = KeyAuthorization.bearer
+    public var apiKey = ""
+    public var customHeader = ""
+    public var oauthClientID = ""
+    public var oauthClientSecret = ""
+    public var oauthAuthorizationURL = ""
+    public var oauthTokenURL = ""
+    public var oauthScope = ""
+    public var tokenExchange: TokenExchange?
+    /// OAuth settings the form does not show (`redirect_uri` and the
+    /// `*_supported` lists), kept so an edit does not reset them.
+    public var oauthRedirectURI = ""
+    public var oauthSupportedLists: [String: [String]] = [:]
+    public var oboScopes = ""
+
+    public init() {}
+
+    /// `MCP_SERVER_TITLE_PATTERN`: a letter or number first, then letters,
+    /// numbers, marks, spaces, hyphens and apostrophes.
+    public var isTitleValid: Bool {
+        guard let first = title.unicodeScalars.first,
+              CharacterSet.alphanumerics.subtracting(.nonBaseCharacters).contains(first) else { return false }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'\u{2019} -"))
+        return title.unicodeScalars.allSatisfy(allowed.contains)
+    }
+
+    /// The web adds `https://` when no scheme is typed.
+    public var normalizedURL: String {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return trimmed.contains("://") ? trimmed : "https://" + trimmed
+    }
+
+    public var isURLValid: Bool {
+        guard let url = URL(string: normalizedURL), let host = url.host(), !host.isEmpty else { return false }
+        return ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+    }
 }

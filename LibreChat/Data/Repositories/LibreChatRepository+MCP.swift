@@ -7,10 +7,34 @@ extension LibreChatRepository {
         _ = try activeAccountID()
         async let servers = runtime.restClient.send(LibreChatMCPAPI.servers())
         async let statuses = runtime.restClient.send(LibreChatMCPAPI.connectionStatuses())
+        /// Without the map every server reads as view-only, as on the web.
+        async let permissions = try? runtime.restClient.send(LibreChatMCPAPI.serverPermissions())
         return try await LibreChatMCPMapper.catalog(
             servers: servers,
-            statuses: statuses
+            statuses: statuses,
+            permissions: permissions ?? [:]
         )
+    }
+
+    func mcpServerDraft(_ name: MCPServerName) async throws -> MCPServerDraft {
+        _ = try activeAccountID()
+        return try await LibreChatMCPServerForm.draft(runtime.restClient.send(LibreChatMCPAPI.server(name)))
+    }
+
+    func createMCPServer(_ draft: MCPServerDraft) async throws -> MCPServerName {
+        _ = try activeAccountID()
+        let created = try await runtime.restClient.send(LibreChatMCPAPI.createServer(draft))
+        return MCPServerName(rawValue: created.serverName)
+    }
+
+    func updateMCPServer(_ name: MCPServerName, draft: MCPServerDraft) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatMCPAPI.updateServer(name, draft: draft))
+    }
+
+    func deleteMCPServer(_ name: MCPServerName) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatMCPAPI.deleteServer(name))
     }
 
     func connectMCP(_ name: MCPServerName) async throws -> MCPConnectOutcome {
