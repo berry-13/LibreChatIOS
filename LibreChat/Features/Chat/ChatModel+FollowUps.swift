@@ -36,6 +36,7 @@ extension ChatModel {
         guard canGenerateRemotely(),
               isStreaming,
               selectedSkillNames.isEmpty,
+              pendingReasoning == nil,
               !conversation.isTemporaryConversation,
               followUpOperation == nil,
               !conversation.id.isLocalDraft,
@@ -53,6 +54,9 @@ extension ChatModel {
         guard isStreaming else { return nil }
         guard selectedSkillNames.isEmpty else {
             return "Skills stay with the live composer. Send this selection after the current response finishes."
+        }
+        guard pendingReasoning == nil else {
+            return "A thinking level stays with the live composer. Send this message after the current response finishes."
         }
         guard !conversation.isTemporaryConversation else {
             return "Temporary Chat keeps the next message in the live composer instead of the durable queue."

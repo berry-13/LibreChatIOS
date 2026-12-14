@@ -284,7 +284,8 @@ extension LibreChatRepository {
             manualSkills: isResponseRegenerate
                 ? validatedManualSkills
                 : (validatedManualSkills.isEmpty ? nil : validatedManualSkills),
-            quotes: isResponseRegenerate ? [] : nil
+            quotes: isResponseRegenerate ? [] : nil,
+            reasoningOverride: request.reasoningOverride
         )
         let startRequest = try APIRequest<GenerationStartResponseDTO>(
             path: "api/agents/chat",

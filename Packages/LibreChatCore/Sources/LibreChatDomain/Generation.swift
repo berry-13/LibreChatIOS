@@ -550,6 +550,8 @@ public struct ChatRequest: Codable, Equatable, Sendable {
     /// LibreChat's ambiguous-start history reconciliation uses both values.
     public var clientMessageID: MessageID
     public var action: ChatRequestAction
+    /// The thinking level picked for this turn, if any.
+    public var reasoningOverride: ReasoningOverride?
 
     public init(
         profileID: ServerProfileID,
@@ -563,7 +565,8 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         recoverySteerID: String? = nil,
         clientRequestID: UUID = UUID(),
         clientMessageID: MessageID = MessageID(rawValue: UUID().uuidString),
-        action: ChatRequestAction = .send
+        action: ChatRequestAction = .send,
+        reasoningOverride: ReasoningOverride? = nil
     ) {
         self.profileID = profileID
         self.accountID = accountID
@@ -577,11 +580,13 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         self.clientRequestID = clientRequestID
         self.clientMessageID = clientMessageID
         self.action = action
+        self.reasoningOverride = reasoningOverride
     }
 
     private enum CodingKeys: String, CodingKey {
         case profileID, accountID, conversation, parentMessageID, text, attachments, manualSkills
         case expectedPredecessorCreatedAt, recoverySteerID, clientRequestID, clientMessageID, action
+        case reasoningOverride
     }
 
     public init(from decoder: Decoder) throws {
@@ -602,6 +607,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         clientMessageID = try container.decodeIfPresent(MessageID.self, forKey: .clientMessageID)
             ?? MessageID(rawValue: UUID().uuidString)
         action = try container.decodeIfPresent(ChatRequestAction.self, forKey: .action) ?? .send
+        reasoningOverride = try? container.decodeIfPresent(ReasoningOverride.self, forKey: .reasoningOverride)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -618,5 +624,6 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         try container.encode(clientRequestID, forKey: .clientRequestID)
         try container.encode(clientMessageID, forKey: .clientMessageID)
         try container.encode(action, forKey: .action)
+        try container.encodeIfPresent(reasoningOverride, forKey: .reasoningOverride)
     }
 }

@@ -254,6 +254,13 @@ final class ChatModel {
     var skillCatalog: SkillInvocationCatalog?
     var isLoadingSkills = false
     var selectedSkillNames: [String] = []
+    /// The composer's thinking control for the current target; nil hides it.
+    var thinkingSetting: ReasoningSetting?
+    /// A level picked for the next turn only. Later turns on that branch
+    /// inherit it from the sent message, as the server runs them.
+    var pendingReasoning: ReasoningOverride?
+    /// The target `thinkingSetting` was resolved for.
+    var thinkingSettingTarget: ConversationTarget?
     var draft = ""
     var errorMessage: String?
     /// Transient, auto-dismissing notice (toast). Used for rejections that
