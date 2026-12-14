@@ -291,6 +291,7 @@ final class ChatModel {
     /// The server answered that it has no queue here: follow-ups stay local.
     var serverQueueUnsupported = false
     var serverQueueTask: Task<Void, Never>?
+    var serverQueueSuspended = false
     var uncertainConversationForkTargets: Set<MessageID> = []
     var uncertainFeedbackTargets: Set<MessageID> = []
     var optimisticUserID: MessageID?

@@ -49,7 +49,6 @@ extension ChatModel {
         draftTask = nil
         draft = ""
         let conversationID = conversation.id
-        Task { await repository.saveDraft("", conversationID: conversationID) }
         let request = QueuedTurnRequest(
             conversationID: conversationID.rawValue,
             parentMessageID: source.userMessageID.rawValue,
@@ -63,6 +62,9 @@ extension ChatModel {
                 let receipt = try await repository.enqueueQueuedTurn(request)
                 guard conversation.id == conversationID else { return }
                 applyQueuedTurnReceipts([receipt])
+                // The saved draft keeps the text until the server holds it,
+                // so a relaunch mid-request cannot lose the follow-up.
+                if draft.isEmpty { await repository.saveDraft("", conversationID: conversationID) }
             } catch QueuedTurnFailure.unsupported {
                 guard conversation.id == conversationID else { return }
                 serverQueueUnsupported = true
@@ -96,7 +98,9 @@ extension ChatModel {
     /// Reads the turns the server holds for this chat, including ones queued
     /// from another device, and follows them until they settle.
     func refreshServerQueuedTurns() async {
-        guard !serverQueueUnsupported else { return }
+        serverQueueSuspended = false
+        guard !serverQueueUnsupported, !conversation.id.isLocalDraft,
+              !conversation.isTemporaryConversation else { return }
         let conversationID = conversation.id
         do {
             let receipts = try await repository.queuedTurns(
@@ -150,11 +154,12 @@ extension ChatModel {
     /// Polls the list read every two seconds while a row is unsettled, and
     /// attaches to the run the server starts for an admitted turn.
     func startServerQueuePolling() {
-        guard serverQueueTask == nil, serverQueueNeedsPolling else { return }
+        guard serverQueueTask == nil, !serverQueueSuspended, serverQueueNeedsPolling else { return }
         let conversationID = conversation.id
         serverQueueTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self, conversation.id == conversationID, serverQueueNeedsPolling else { break }
+                guard let self, !serverQueueSuspended, conversation.id == conversationID,
+                      serverQueueNeedsPolling else { break }
                 do {
                     let receipts = try await repository.queuedTurns(
                         conversationID: conversationID,
@@ -177,8 +182,17 @@ extension ChatModel {
                 }
                 try? await Task.sleep(for: .seconds(2))
             }
-            self?.serverQueueTask = nil
+            // A cancelled loop was already replaced or suspended.
+            if !Task.isCancelled { self?.serverQueueTask = nil }
         }
+    }
+
+    /// Stops polling and attaching while the chat is off screen or the app
+    /// is inactive, as stream teardown does; activation reconciles again.
+    func suspendServerQueue() {
+        serverQueueSuspended = true
+        serverQueueTask?.cancel()
+        serverQueueTask = nil
     }
 
     /// Follows the run the server started for the oldest admitted turn once
@@ -186,7 +200,7 @@ extension ChatModel {
     private func attachAdmittedQueuedTurn() async {
         // Idle means no reply is streaming: recovery can leave a finished
         // operation installed, which must not block the successor.
-        guard !isStreaming,
+        guard !isStreaming, !serverQueueSuspended,
               let turn = serverQueuedTurns.first(where: { $0.receipt?.status == .admitted }),
               let createdAt = turn.receipt?.generationCreatedAt else { return }
         let conversationID = conversation.id
@@ -196,7 +210,7 @@ extension ChatModel {
         } catch {
             return
         }
-        guard conversation.id == conversationID, !isStreaming else { return }
+        guard conversation.id == conversationID, !isStreaming, !serverQueueSuspended else { return }
         serverQueuedTurns.removeAll { $0.id == turn.id }
         guard let snapshot, owns(snapshot.handle) else {
             // The run already ended: its turn is in history.
@@ -207,6 +221,10 @@ extension ChatModel {
         let operationID = UUID()
         activeOperationID = operationID
         activeGeneration = handle
+        // The successor owns the streamed reply, never a recovered predecessor's.
+        optimisticAssistantID = snapshot.response?.id
+        preferredBranchFocusID = snapshot.response?.id
+        preferredBranchFallbackID = snapshot.response?.parentMessageID
         isStreaming = true
         isStopping = false
         await reload()

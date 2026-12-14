@@ -89,8 +89,10 @@ extension ChatModel {
         }
         let normalizedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         // The web queues with the server whenever it advertises queued turns;
-        // attachments and older servers keep the local queue.
-        if !serverQueueUnsupported, queuedAttachments.isEmpty, source.handle.generationCreatedAt != nil {
+        // attachments and older servers keep the local queue, and so does
+        // anything queued behind a waiting local item, to keep the order.
+        if !serverQueueUnsupported, queuedAttachments.isEmpty, activeFollowUpItems.isEmpty,
+           source.handle.generationCreatedAt != nil {
             queueDraftOnServer(text: normalizedText, source: source)
             return
         }
