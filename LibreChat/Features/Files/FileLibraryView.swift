@@ -372,7 +372,7 @@ private struct FileLibraryDetailView: View {
                                 Button {
                                     isConfirmingDeletion = true
                                 } label: {
-                                    Label("Move to Trash", systemImage: "trash")
+                                    Label("Delete", systemImage: "trash")
                                         .foregroundStyle(.red)
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: 30)

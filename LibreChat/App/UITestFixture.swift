@@ -126,9 +126,11 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
-        if request.httpMethod == "DELETE", path == "/api/files" {
+        // Library deletion moves the file to Trash; the trashed file leaves
+        // the catalog, which the app verifies afterwards.
+        if request.httpMethod == "POST", path.hasPrefix("/api/files/trash/") {
             fileState.deleteBudgetFile()
-            return success(["message": "Files deleted successfully"])
+            return Payload(statusCode: 204, data: Data())
         }
         if request.httpMethod == "POST", path == "/api/presets",
            let data = request.httpBody,
