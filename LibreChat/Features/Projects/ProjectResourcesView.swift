@@ -17,6 +17,9 @@ struct ProjectInstructionsView: View {
     @State private var limit = 16_000
     @State private var isSaving = false
     @State private var error: String?
+    /// The editor stays locked until the draft and its revision are loaded,
+    /// so nothing typed meanwhile is replaced.
+    @State private var isLoaded = false
 
     private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isTooLong: Bool { trimmed.utf16.count > limit }
@@ -26,6 +29,8 @@ struct ProjectInstructionsView: View {
             Section {
                 TextEditor(text: $draft)
                     .frame(minHeight: 220)
+                    .disabled(!isLoaded)
+                    .overlay { if !isLoaded { ProgressView() } }
                     .accessibilityLabel("Workspace instructions")
             } header: {
                 Text("Workspace instructions")
@@ -50,7 +55,7 @@ struct ProjectInstructionsView: View {
                     ProgressView()
                 } else {
                     Button("Save") { Task { await save() } }
-                        .disabled(!model.canMutate || isTooLong || trimmed == baseInstructions)
+                        .disabled(!isLoaded || !model.canMutate || isTooLong || trimmed == baseInstructions)
                 }
             }
         }
@@ -62,6 +67,7 @@ struct ProjectInstructionsView: View {
             baseRevision = model.project.contextRevision
             draft = baseInstructions
             limit = await repository.projectLimits.maxInstructionsLength
+            isLoaded = true
         }
     }
 
