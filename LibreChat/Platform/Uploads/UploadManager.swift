@@ -265,17 +265,20 @@ actor UploadManager: UploadRepository {
         guard source != "openai", source != "azure" else {
             throw LibreChatProtocolError.unsupported("Files stored with OpenAI assistants cannot be attached here.")
         }
+        let mimeType = Self.mimeType(for: file.filename, supplied: file.mimeType)
+        let configuration = try await loadFileConfiguration()
+        guard stageEpoch == sessionEpoch else {
+            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
+        }
+        // Checked after the configuration await and before the insert below,
+        // with no suspension between, so two quick picks of the same file
+        // cannot both pass.
         let alreadyStaged = uploadsByID.values.contains {
             $0.conversationID == conversationID && $0.remoteFile?.id == file.id
                 && $0.state != .cancelled && $0.state != .attached
         }
         guard !alreadyStaged else {
             throw FileUploadRejection(message: "That file is already attached.")
-        }
-        let mimeType = Self.mimeType(for: file.filename, supplied: file.mimeType)
-        let configuration = try await loadFileConfiguration()
-        guard stageEpoch == sessionEpoch else {
-            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
         }
         try validate(
             byteCount: Int(clamping: file.bytes ?? 0),
