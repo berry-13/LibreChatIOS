@@ -59,6 +59,8 @@ struct SkillFileView: View {
         .navigationTitle(file.relativePath)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(hasChanges || isSaving)
+        // Settings is a sheet; swiping it away must not bypass the discard check.
+        .interactiveDismissDisabled(hasChanges || isSaving)
         .toolbar {
             if hasChanges || isSaving {
                 ToolbarItem(placement: .cancellationAction) {
