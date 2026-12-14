@@ -84,10 +84,15 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     public var chatProjectID: String?
     public var isTemporary: Bool?
     public var expiredAt: String?
+    public var lastResponseAt: String?
+    public var lastResponseMessageID: String?
+    public var lastSeenAt: String?
 
     private enum CodingKeys: String, CodingKey {
         case conversationID = "conversationId"
         case title, endpoint, endpointType, model
+        case lastResponseAt, lastSeenAt
+        case lastResponseMessageID = "lastResponseMessageId"
         case agentID = "agent_id"
         case assistantID = "assistant_id"
         case parentMessageID = "parentMessageId"
@@ -123,11 +128,14 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             tags: tags,
             projectID: chatProjectID?.nonEmpty.map(ProjectID.init(rawValue:)),
             isTemporary: isTemporary,
-            expiresAt: expiredAt.flatMap(Self.date)
+            expiresAt: expiredAt.flatMap(Self.date),
+            lastResponseAt: lastResponseAt.flatMap(Self.date),
+            lastResponseMessageID: lastResponseMessageID?.nonEmpty.map { MessageID(rawValue: $0) },
+            lastSeenAt: lastSeenAt.flatMap(Self.date)
         )
     }
 
-    private static func date(_ value: String) -> Date? {
+    static func date(_ value: String) -> Date? {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)

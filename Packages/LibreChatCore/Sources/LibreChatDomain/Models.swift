@@ -305,6 +305,13 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     /// are still temporary.
     public var isTemporary: Bool?
     public var expiresAt: Date?
+    /// Stamped when a reply is saved (or by "mark as unread" on a chat with
+    /// no reply yet); compared with `lastSeenAt` for the unread dot.
+    public var lastResponseAt: Date?
+    /// The reply `lastResponseAt` names; absent for a manual marker.
+    public var lastResponseMessageID: MessageID?
+    /// The user's read acknowledgement.
+    public var lastSeenAt: Date?
 
     public init(
         id: ConversationID,
@@ -317,7 +324,10 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         tags: [String]? = nil,
         projectID: ProjectID? = nil,
         isTemporary: Bool? = nil,
-        expiresAt: Date? = nil
+        expiresAt: Date? = nil,
+        lastResponseAt: Date? = nil,
+        lastResponseMessageID: MessageID? = nil,
+        lastSeenAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -330,6 +340,17 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         self.projectID = projectID
         self.isTemporary = isTemporary
         self.expiresAt = expiresAt
+        self.lastResponseAt = lastResponseAt
+        self.lastResponseMessageID = lastResponseMessageID
+        self.lastSeenAt = lastSeenAt
+    }
+
+    /// The web's `isConversationUnseen`: a reply newer than the last
+    /// acknowledgement, or one never acknowledged.
+    public var isUnseen: Bool {
+        guard let lastResponseAt else { return false }
+        guard let lastSeenAt else { return true }
+        return lastSeenAt < lastResponseAt
     }
 
     public var isTemporaryConversation: Bool {

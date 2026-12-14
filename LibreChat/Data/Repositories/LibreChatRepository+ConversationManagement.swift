@@ -415,4 +415,59 @@ extension LibreChatRepository {
         // follow-ups, recovery records and staged uploads.
         try await cache.deleteAllConversations(profileID: profile.id, accountID: accountID)
     }
+
+    func markConversationSeen(_ conversation: LibreChatDomain.Conversation) async throws -> Bool {
+        let accountID = try activeAccountID()
+        let modified = try await runtime.restClient.send(
+            LibreChatConversationReadStateAPI.markSeen(
+                conversationID: conversation.id,
+                lastResponseAt: conversation.lastResponseAt
+            )
+        ).modified
+        if modified, let reply = conversation.lastResponseAt {
+            try await cache.updateConversationReadState(
+                .seen(reply: reply),
+                profileID: profile.id,
+                accountID: accountID,
+                conversationID: conversation.id
+            )
+        }
+        return modified
+    }
+
+    func markConversationUnread(
+        _ conversation: LibreChatDomain.Conversation
+    ) async throws -> LibreChatDomain.Conversation {
+        let accountID = try activeAccountID()
+        let result = try await runtime.restClient.send(
+            LibreChatConversationReadStateAPI.markUnread(conversationID: conversation.id)
+        )
+        var flagged = conversation
+        flagged.lastSeenAt = nil
+        if let stamp = result.responseDate {
+            if let known = conversation.lastResponseAt {
+                // A reply saved elsewhere since the row was read: adopt its
+                // stamp only together with its own message, or the chat could
+                // acknowledge it while showing the older reply.
+                if abs(stamp.timeIntervalSince(known)) >= 0.001,
+                   let fresh = try? await self.conversation(id: conversation.id),
+                   let freshStamp = fresh.lastResponseAt,
+                   abs(freshStamp.timeIntervalSince(stamp)) < 0.001 {
+                    flagged.lastResponseAt = freshStamp
+                    flagged.lastResponseMessageID = fresh.lastResponseMessageID
+                }
+            } else {
+                // A stamp on a chat with no reply yet names no message.
+                flagged.lastResponseAt = stamp
+                flagged.lastResponseMessageID = nil
+            }
+        }
+        try await cache.updateConversationReadState(
+            .unread(lastResponseAt: flagged.lastResponseAt, lastResponseMessageID: flagged.lastResponseMessageID),
+            profileID: profile.id,
+            accountID: accountID,
+            conversationID: conversation.id
+        )
+        return flagged
+    }
 }

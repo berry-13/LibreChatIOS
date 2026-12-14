@@ -175,6 +175,21 @@ struct ChatView: View {
     private let onConversationDismissed: @MainActor (ConversationID) -> Void
     private let onOpenSidebar: @MainActor () -> Void
 
+    /// The unread reply this chat is showing: set only when the transcript
+    /// has loaded and contains the reply the sidebar row names.
+    /// Offline reads nil, so reconnecting changes the value and the reply
+    /// read meanwhile is acknowledged then.
+    private var displayedUnseenReply: Date? {
+        guard !isOffline(), model.state == .loaded,
+              let row = conversationListModel.conversation(withID: model.conversation.id),
+              row.isUnseen else { return nil }
+        if let replyID = row.lastResponseMessageID,
+           !model.visibleMessages.contains(where: { $0.id == replyID }) {
+            return nil
+        }
+        return row.lastResponseAt
+    }
+
     init(
         conversation: LibreChatDomain.Conversation,
         profileID: ServerProfileID,
@@ -896,6 +911,13 @@ struct ChatView: View {
                 await readAloudModel.reconcile(available: Set(identities))
             }
         }
+        // The chat on screen is read, as on the web, but only once its
+        // transcript has loaded and shows the reply being acknowledged.
+        .onChange(of: displayedUnseenReply, initial: true) { _, reply in
+            guard let reply else { return }
+            Task { await conversationListModel.markSeen(model.conversation.id, reply: reply) }
+        }
+        .onAppear { conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id) }
         .task(id: generationRecoverySignal?.sequence) {
             guard let generationRecoverySignal else { return }
             await model.loadIfNeeded()

@@ -13,6 +13,15 @@ extension ConversationListView {
         }
         .disabled(appModel.isOffline || conversation.id.isLocalDraft)
 
+        // The chat on screen is read by definition, so it never offers this.
+        if !conversation.isUnseen, selectedConversationID != conversation.id,
+           !conversation.id.isLocalDraft {
+            Button("Mark as unread", systemImage: "envelope.badge") {
+                Task { await model.markUnread(conversation) }
+            }
+            .disabled(appModel.isOffline || model.isAcknowledging(conversation.id))
+        }
+
         Button("Rename", systemImage: "pencil") {
             renameTitle = conversation.title
             conversationToRename = conversation

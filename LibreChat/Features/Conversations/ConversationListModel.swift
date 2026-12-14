@@ -21,9 +21,21 @@ protocol ConversationListFeatureRepository: ConversationRepository, TargetCatalo
     func replaceChatFavorites(_ favorites: [ChatFavorite]) async throws -> [ChatFavorite]
     func pinnedOrder() async throws -> [String]
     func replacePinnedOrder(_ keys: [String]) async throws -> [String]
+    /// Acknowledges the conversation's `lastResponseAt` and caches the result.
+    /// Returns false when a newer reply already exists.
+    func markConversationSeen(_ conversation: LibreChatDomain.Conversation) async throws -> Bool
+    /// Flags the conversation unread, caches it and returns the updated row.
+    func markConversationUnread(_ conversation: LibreChatDomain.Conversation) async throws -> LibreChatDomain.Conversation
 }
 
 extension ConversationListFeatureRepository {
+    func markConversationSeen(_ conversation: LibreChatDomain.Conversation) async throws -> Bool { true }
+    func markConversationUnread(
+        _ conversation: LibreChatDomain.Conversation
+    ) async throws -> LibreChatDomain.Conversation {
+        throw LibreChatProtocolError.unsupported("Read state is unavailable.")
+    }
+
     /// Favorites are an optional surface; doubles without live pins read an
     /// empty directory and never mutate.
     func chatFavorites() async throws -> [ChatFavorite] { [] }
@@ -93,6 +105,9 @@ final class ConversationListModel {
     private(set) var creationError: String?
     private(set) var isCreating = false
     private(set) var activeOperationID: ConversationID?
+    private var acknowledgingIDs: Set<ConversationID> = []
+    private var attemptedAcknowledgements: [ConversationID: Date] = [:]
+    private var deferredAcknowledgements: [ConversationID: Date] = [:]
     private(set) var duplicationUncertainIDs: Set<ConversationID> = []
     private(set) var favorites: [ChatFavorite] = []
     /// The server's combined pinned-section order (`pinnedOrder` keys).
@@ -417,6 +432,96 @@ final class ConversationListModel {
             if error.isUnauthorized { await onUnauthorized() }
             paginationError = error.userFacingMessage
         }
+    }
+
+    /// Acknowledges the reply on screen, as the web does for the open chat.
+    /// A stale acknowledgement (a newer reply arrived elsewhere) or a failure
+    /// puts the dot back. Each reply gets one attempt, so a rollback cannot
+    /// start a retry loop; a newer reply or reopening the chat tries again.
+    /// `reply` is the `lastResponseAt` the chat is displaying; only that
+    /// reply is acknowledged, never a newer one the sidebar learned of.
+    func markSeen(_ id: ConversationID, reply: Date) async {
+        if acknowledgingIDs.contains(id) {
+            // A newer reply shown while one is in flight is acknowledged
+            // when that request finishes.
+            deferredAcknowledgements[id] = reply
+            return
+        }
+        guard !isOffline(), !id.isLocalDraft,
+              let conversation = conversations.first(where: { $0.id == id }),
+              conversation.isUnseen,
+              let observed = conversation.lastResponseAt,
+              observed == reply,
+              attemptedAcknowledgements[id] != observed else { return }
+        acknowledgingIDs.insert(id)
+        attemptedAcknowledgements[id] = observed
+        setLastSeen(observed, for: id, onlyIfResponse: observed)
+        // A listing read before the acknowledgement lands must not reinstall
+        // the unread row afterwards.
+        listingRevision &+= 1
+        do {
+            if try await repository.markConversationSeen(conversation) {
+                listingRevision &+= 1
+                // A refresh during the request may have reinstalled the
+                // unacknowledged row; the confirmed acknowledgement wins.
+                setLastSeen(observed, for: id, onlyIfResponse: observed)
+            } else {
+                setLastSeen(nil, for: id, onlyIfResponse: observed)
+            }
+        } catch {
+            setLastSeen(nil, for: id, onlyIfResponse: observed)
+            if error.isUnauthorized { await onUnauthorized() }
+        }
+        acknowledgingIDs.remove(id)
+        // The attempt map keeps this bounded: the same reply is never retried.
+        if let deferred = deferredAcknowledgements.removeValue(forKey: id) {
+            await markSeen(id, reply: deferred)
+        }
+    }
+
+    /// Lets a chat that is opened again retry an acknowledgement that failed.
+    func resetAcknowledgementAttempt(for id: ConversationID) {
+        attemptedAcknowledgements[id] = nil
+    }
+
+    /// True while a seen acknowledgement for the chat is in flight. Marking
+    /// it unread waits until then, so the two never cross on the server.
+    func isAcknowledging(_ id: ConversationID) -> Bool {
+        acknowledgingIDs.contains(id)
+    }
+
+    func markUnread(_ conversation: LibreChatDomain.Conversation) async {
+        guard activeOperationID == nil, !isOffline(), !isAcknowledging(conversation.id) else { return }
+        activeOperationID = conversation.id
+        defer { activeOperationID = nil }
+        // A listing read before this change must not reinstall the read row.
+        listingRevision &+= 1
+        do {
+            let updated = try await repository.markConversationUnread(conversation)
+            if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
+                conversations[index].lastSeenAt = nil
+                // A newer reply fetched while the request ran is kept.
+                let hasNewerReply = conversations[index].lastResponseAt.map { current in
+                    updated.lastResponseAt.map { current > $0 } ?? false
+                } ?? false
+                if !hasNewerReply {
+                    conversations[index].lastResponseAt = updated.lastResponseAt
+                    conversations[index].lastResponseMessageID = updated.lastResponseMessageID
+                }
+            }
+            paginationError = nil
+        } catch {
+            if error.isUnauthorized { await onUnauthorized() }
+            paginationError = "Failed to mark conversation as unread"
+        }
+    }
+
+    /// Writes the local acknowledgement only while the row still shows the
+    /// reply it was made for, so a refresh that brought a newer one wins.
+    private func setLastSeen(_ date: Date?, for id: ConversationID, onlyIfResponse response: Date?) {
+        guard let index = conversations.firstIndex(where: { $0.id == id }),
+              conversations[index].lastResponseAt == response else { return }
+        conversations[index].lastSeenAt = date
     }
 
     func archive(_ conversation: LibreChatDomain.Conversation) async {
