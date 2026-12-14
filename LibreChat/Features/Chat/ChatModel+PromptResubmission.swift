@@ -62,7 +62,12 @@ extension ChatModel {
                 attachments: [],
                 clientRequestID: operation.clientRequestID,
                 clientMessageID: operation.clientMessageID,
-                action: .editPromptAndResubmit(sourceUserMessageID: operation.sourceMessageID)
+                action: .editPromptAndResubmit(sourceUserMessageID: operation.sourceMessageID),
+                // The replacement is a sibling of the source, so it cannot inherit
+                // the source's level; carry it while the current model offers it.
+                reasoningOverride: messages.first { $0.id == operation.sourceMessageID }?.reasoningOverride.flatMap {
+                    thinkingSettingTarget == conversation.target && thinkingSetting?.supports($0) == true ? $0 : nil
+                }
             ))
             try Task.checkCancellation()
             try requireCurrentPromptResubmit(operation)
