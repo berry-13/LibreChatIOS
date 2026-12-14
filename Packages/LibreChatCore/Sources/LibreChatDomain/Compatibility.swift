@@ -79,6 +79,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsProjects: Bool
     /// Nil until the current user's role is known, including for older cache entries.
     public var projectPermissions: ProjectPermissions?
+    /// Nil until the current user's role is known.
+    public var canUseAgentAPIKeys: Bool?
     /// Nil before authenticated interface discovery or after policy failure.
     /// LibreChat's loaded interface defaults this feature to enabled, but the
     /// native UI still requires current authenticated evidence.
@@ -194,6 +196,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.speechCapabilities = nil
         result.supportsProjects = false
         result.projectPermissions = nil
+        result.canUseAgentAPIKeys = nil
         result.supportsPresets = nil
         result.temporaryChatPolicy = nil
         result.supportsBookmarks = nil
