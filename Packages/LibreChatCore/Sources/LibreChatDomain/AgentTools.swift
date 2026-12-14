@@ -90,6 +90,26 @@ public struct AgentToolSelection: Equatable, Sendable {
 
     public func contains(_ key: String) -> Bool { tools.contains(key) }
 
+    /// An OpenAPI action tool (`operationId_action_domain`), told apart from
+    /// an MCP tool whose name happens to contain `_action_`, as the web's `isActionTool` does.
+    public static func isActionTool(_ name: String) -> Bool {
+        guard let action = name.range(of: "_action_") else { return false }
+        guard let mcp = name.range(of: "_mcp_") else { return true }
+        return mcp.lowerBound < action.lowerBound
+    }
+
+    /// After an action is saved or deleted the server owns the action tools:
+    /// unsaved choices for every other tool stay, as the web's
+    /// `mergeDirtyToolsWithServerActions` keeps them.
+    public func rebasingActions(onto serverTools: [String]) -> AgentToolSelection {
+        var copy = self
+        copy.tools = tools.filter { !Self.isActionTool($0) }
+        for tool in serverTools where Self.isActionTool(tool) && !copy.tools.contains(tool) {
+            copy.tools.append(tool)
+        }
+        return copy
+    }
+
     public mutating func add(_ key: String) {
         if !tools.contains(key) { tools.append(key) }
     }

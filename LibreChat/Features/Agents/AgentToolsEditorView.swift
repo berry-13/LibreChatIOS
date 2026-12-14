@@ -1,9 +1,10 @@
 import LibreChatDomain
+import LibreChatProtocol
 import SwiftUI
 
 /// The agent builder's Tools list: built-in capabilities and catalog tools,
-/// entering the user's own credentials first when a tool needs them. MCP
-/// tools and actions already on the agent are kept as they are.
+/// entering the user's own credentials first when a tool needs them, and the
+/// agent's OpenAPI actions. MCP tools already on the agent are kept as they are.
 struct AgentToolsEditorView: View {
     let agentID: AgentID
     let agentName: String
@@ -24,6 +25,9 @@ struct AgentToolsEditorView: View {
     @State private var isSaving = false
     @State private var credentialTarget: AgentToolPlugin?
     @State private var searchText = ""
+    @State private var actions: [AgentAction] = []
+    @State private var actionsEnabled = false
+    @State private var actionTarget: ActionTarget?
 
     private var added: [AgentToolPlugin] { catalog.filter { selection.contains($0.key) } }
 
@@ -62,6 +66,16 @@ struct AgentToolsEditorView: View {
                             Button("Save") { Task { await save() } }
                                 .disabled(!hasChanges)
                         }
+                    }
+                }
+                .sheet(item: $actionTarget) { target in
+                    AgentActionEditorView(
+                        agentID: agentID,
+                        action: target.action,
+                        repository: repository,
+                        onUnauthorized: onUnauthorized
+                    ) { serverTools in
+                        Task { await actionsChanged(serverTools) }
                     }
                 }
                 .sheet(item: $credentialTarget) { plugin in
@@ -119,7 +133,25 @@ struct AgentToolsEditorView: View {
                 } header: {
                     Text("Added")
                 } footer: {
-                    Text("MCP servers and actions on this agent are kept as they are.")
+                    Text("MCP servers on this agent are kept as they are.")
+                }
+                if actionsEnabled || !actions.isEmpty {
+                    Section("Actions") {
+                        ForEach(actions) { action in
+                            Button { actionTarget = ActionTarget(action: action) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(action.name)
+                                        .foregroundStyle(.primary)
+                                    Text(action.endpointCount == 1 ? "1 endpoint" : "\(action.endpointCount) endpoints")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if actionsEnabled {
+                            Button("Add Action", systemImage: "plus") { actionTarget = ActionTarget(action: nil) }
+                        }
+                    }
                 }
                 if !favoriteAvailable.isEmpty {
                     Section("Favorites") {
@@ -258,11 +290,26 @@ struct AgentToolsEditorView: View {
             capabilities = allowed
             // Favorites only order the list; the editor works without them.
             favorites = (try? await repository.toolFavorites()) ?? []
+            // Actions are edited on their own; the tools list works without them.
+            actions = (try? await repository.agentActions(agentID: agentID)) ?? []
+            actionsEnabled = (try? await repository.agentActionsEnabled()) ?? false
             original = tools
             selection = tools
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
             loadError = error.userFacingMessage
+        }
+    }
+
+    /// An action save or delete is already on the server: keep the unsaved
+    /// choices for other tools and take the server's action tools.
+    private func actionsChanged(_ serverTools: [String]?) async {
+        if let serverTools {
+            original = original?.rebasingActions(onto: serverTools)
+            selection = selection.rebasingActions(onto: serverTools)
+        }
+        if let refreshed = try? await repository.agentActions(agentID: agentID) {
+            actions = refreshed
         }
     }
 
@@ -393,4 +440,9 @@ private extension AgentCapability {
         case .fileSearch: "Lets the agent search the files you give it."
         }
     }
+}
+
+private struct ActionTarget: Identifiable {
+    let action: AgentAction?
+    var id: String { action?.id ?? "new" }
 }
