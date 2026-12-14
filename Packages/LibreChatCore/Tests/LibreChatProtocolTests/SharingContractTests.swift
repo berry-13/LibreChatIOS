@@ -22,7 +22,8 @@ struct SharingContractTests {
         let draft = ResourceShareState(principals: [owner, promoted, duplicateOwner, added], isPublic: false, publicRoleID: nil)
 
         let request = try LibreChatSharingAPI.update(.agent, id: "a1", from: current, to: draft)
-        let body = try #require(try JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: Any])
+        let requestBody = try #require(request.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: requestBody) as? [String: Any])
         let updated = try #require(body["updated"] as? [[String: Any]])
         #expect(updated.map { $0["id"] as? String } == ["g1", "ADMIN"])
         #expect(updated[0]["accessRoleId"] as? String == "agent_editor")
@@ -31,9 +32,8 @@ struct SharingContractTests {
         #expect(body["public"] == nil)
 
         let publicDraft = ResourceShareState(principals: current.principals, isPublic: true, publicRoleID: "agent_viewer")
-        let publicBody = try #require(try JSONSerialization.jsonObject(
-            with: try #require(LibreChatSharingAPI.update(.agent, id: "a1", from: current, to: publicDraft).body)
-        ) as? [String: Any])
+        let publicData = try #require(LibreChatSharingAPI.update(.agent, id: "a1", from: current, to: publicDraft).body)
+        let publicBody = try #require(try JSONSerialization.jsonObject(with: publicData) as? [String: Any])
         #expect(publicBody["public"] as? Bool == true)
         #expect(publicBody["publicAccessRoleId"] as? String == "agent_viewer")
     }
