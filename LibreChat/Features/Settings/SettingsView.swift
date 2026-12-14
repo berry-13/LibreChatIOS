@@ -119,6 +119,19 @@ struct SettingsView: View {
                     .accessibilityHint("Browse saved agents and start chats with them.")
                 }
 
+                if appModel.canUseSkills {
+                    NavigationLink {
+                        SkillsView(
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        Label("Skills", systemImage: "wand.and.stars")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Create, edit, and delete skills.")
+                }
+
                 NavigationLink {
                     ProjectsView(appModel: appModel, repository: repository) { conversation in
                         openConversation?(conversation)
