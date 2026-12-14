@@ -553,6 +553,27 @@ actor CacheCoordinator: GenerationCheckpointStore {
         }
     }
 
+    /// Removes every cached chat of the account and its content, as
+    /// `deleteConversation` does for one, after the server deleted them all.
+    func deleteAllConversations(profileID: ServerProfileID, accountID: AccountID) throws {
+        let context = ModelContext(container)
+        let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
+        var ids = Set(try context.fetch(FetchDescriptor<ConversationRecord>(
+            predicate: #Predicate { $0.namespace == namespace }
+        )).map(\.conversationID))
+        // Messages can outlive their row when a sync already dropped it.
+        ids.formUnion(try context.fetch(FetchDescriptor<MessageRecord>(
+            predicate: #Predicate { $0.namespace == namespace }
+        )).map(\.conversationID))
+        for id in ids {
+            try deleteConversation(
+                profileID: profileID,
+                accountID: accountID,
+                conversationID: ConversationID(rawValue: id)
+            )
+        }
+    }
+
     func deleteConversation(profileID: ServerProfileID, accountID: AccountID, conversationID: ConversationID) throws {
         let context = ModelContext(container)
         let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)

@@ -409,7 +409,10 @@ extension LibreChatRepository {
     }
 
     func deleteAllConversations() async throws {
-        _ = try activeAccountID()
+        let accountID = try activeAccountID()
         _ = try await runtime.restClient.send(LibreChatConversationBulkAPI.deleteAll())
+        // Same local cleanup as deleting one chat: messages, drafts, queued
+        // follow-ups, recovery records and staged uploads.
+        try await cache.deleteAllConversations(profileID: profile.id, accountID: accountID)
     }
 }
