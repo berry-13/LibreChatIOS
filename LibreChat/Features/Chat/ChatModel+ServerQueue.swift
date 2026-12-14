@@ -44,6 +44,16 @@ extension ChatModel {
     func queueDraftOnServer(text: String, source: FollowUpSourceContext) {
         guard let createdAt = source.handle.generationCreatedAt else { return }
         let requestID = UUID().uuidString.lowercased()
+        // Holding the queue action serializes enqueues, so a fallback to
+        // the local queue never races another follow-up's.
+        let operation = FollowUpOperationKey(
+            id: UUID(),
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversation.id,
+            kind: .enqueueDraft(source: source.handle)
+        )
+        followUpOperation = operation
         serverQueuedTurns.append(ServerQueuedTurn(id: requestID, text: text, state: .sending))
         draftTask?.cancel()
         draftTask = nil
@@ -58,6 +68,9 @@ extension ChatModel {
         )
         Task { [weak self] in
             guard let self else { return }
+            defer {
+                if followUpOperation == operation { followUpOperation = nil }
+            }
             do {
                 let receipt = try await repository.enqueueQueuedTurn(request)
                 guard conversation.id == conversationID else { return }
@@ -69,6 +82,7 @@ extension ChatModel {
                 guard conversation.id == conversationID else { return }
                 serverQueueUnsupported = true
                 serverQueuedTurns.removeAll { $0.id == requestID }
+                if followUpOperation == operation { followUpOperation = nil }
                 // The captured text goes to the local queue directly: the
                 // composer may already hold the next draft.
                 guard let target = conversation.target else {
@@ -160,6 +174,8 @@ extension ChatModel {
             while !Task.isCancelled {
                 guard let self, !serverQueueSuspended, conversation.id == conversationID,
                       serverQueueNeedsPolling else { break }
+                // Only rows settled before the read began can be judged by it.
+                let asked = Set(serverQueuedTurns.filter { $0.state != .sending }.map(\.id))
                 do {
                     let receipts = try await repository.queuedTurns(
                         conversationID: conversationID,
@@ -168,7 +184,9 @@ extension ChatModel {
                     guard conversation.id == conversationID else { break }
                     // A row the server does not know after a settled read was never committed.
                     let known = Set(receipts.map(\.clientRequestID))
-                    for turn in serverQueuedTurns where turn.state == .uncertain && !known.contains(turn.id) {
+                    // An acknowledged turn can vanish too, when a process-local
+                    // queue restarts: either way it will never be sent.
+                    for turn in serverQueuedTurns where asked.contains(turn.id) && !known.contains(turn.id) {
                         serverQueuedTurns.removeAll { $0.id == turn.id }
                         restoreUnqueuedText(turn.text)
                     }
@@ -227,6 +245,15 @@ extension ChatModel {
         preferredBranchFallbackID = snapshot.response?.parentMessageID
         isStreaming = true
         isStopping = false
+        // The reply is followed outside the polling task, which suspending
+        // the queue cancels; the stream keeps its own operation ownership.
+        Task { [weak self] in
+            await self?.followQueuedSuccessor(snapshot, operationID: operationID)
+        }
+    }
+
+    private func followQueuedSuccessor(_ snapshot: GenerationSnapshot, operationID: UUID) async {
+        let handle = snapshot.handle
         await reload()
         guard activeGeneration == handle, activeOperationID == operationID else { return }
         apply(snapshot)
