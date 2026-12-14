@@ -56,8 +56,14 @@ final class MCPConnectionsModel {
         permissions()?.create == true
     }
 
+    /// The form edits HTTP and SSE servers only, as the web's does; another
+    /// transport would be rewritten on save.
     func canEdit(_ connection: MCPConnection) -> Bool {
-        canCreateServers && connection.canEdit
+        guard canCreateServers, connection.canEdit else { return false }
+        switch connection.transport {
+        case .streamableHTTP, .serverSentEvents: return true
+        default: return false
+        }
     }
 
     /// The server checks DELETE on its own, so it is offered on its own.
