@@ -298,6 +298,7 @@
 		A1000100000000000000005B /* MCPConnectionsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005B /* MCPConnectionsModelTests.swift */; };
 		A1000100000000000000005C /* FileLibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005C /* FileLibraryModel.swift */; };
 		A1000100000000000000005D /* FileLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005D /* FileLibraryView.swift */; };
+		7A50E5FCDB0E336792D3C669 /* FileTrashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B2A5B9E1ED9119ECDFAD59 /* FileTrashView.swift */; };
 		A1000100000000000000005E /* FileLibraryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005E /* FileLibraryModelTests.swift */; };
 		A1000100000000000000005F /* UserKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005F /* UserKeysView.swift */; };
 		82250D3AF802D242390572C3 /* BalanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E6168218C584FA0EAC01C8A /* BalanceView.swift */; };
@@ -615,6 +616,7 @@
 		B2000100000000000000005B /* MCPConnectionsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPConnectionsModelTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005C /* FileLibraryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryModel.swift; sourceTree = "<group>"; };
 		B2000100000000000000005D /* FileLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryView.swift; sourceTree = "<group>"; };
+		23B2A5B9E1ED9119ECDFAD59 /* FileTrashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileTrashView.swift; sourceTree = "<group>"; };
 		B2000100000000000000005E /* FileLibraryModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryModelTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005F /* UserKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeysView.swift; sourceTree = "<group>"; };
 		1E6168218C584FA0EAC01C8A /* BalanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceView.swift; sourceTree = "<group>"; };
@@ -1211,6 +1213,7 @@
 			children = (
 				B2000100000000000000005C /* FileLibraryModel.swift */,
 				B2000100000000000000005D /* FileLibraryView.swift */,
+				23B2A5B9E1ED9119ECDFAD59 /* FileTrashView.swift */,
 			);
 			path = Files;
 			sourceTree = "<group>";
@@ -1555,6 +1558,7 @@
 				B7D1F60F6BC1DA78369EC67C /* AgentAPIKeysView.swift in Sources */,
 				A1000100000000000000005C /* FileLibraryModel.swift in Sources */,
 				A1000100000000000000005D /* FileLibraryView.swift in Sources */,
+				7A50E5FCDB0E336792D3C669 /* FileTrashView.swift in Sources */,
 				A1000100000000000000004A /* PromptLibraryModel.swift in Sources */,
 				A1000100000000000000004B /* PromptLibraryView.swift in Sources */,
 				A1000100000000000000001D /* AppLockCoordinator.swift in Sources */,

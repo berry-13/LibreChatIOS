@@ -314,7 +314,7 @@ final class ConversationNavigationUITests: XCTestCase {
             "A server-compatible owner file should expose the confirmed deletion action."
         )
         delete.tap()
-        let confirm = app.buttons["Delete file"]
+        let confirm = app.buttons["Move to Trash"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
 

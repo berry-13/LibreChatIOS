@@ -54,7 +54,10 @@ extension LibreChatRepository {
     func deleteFile(_ item: FileLibraryItem) async throws -> FileLibraryDeletionResult {
         let requestedProfileID = profile.id
         let requestedAccountID = try activeAccountID()
-        let request = try LibreChatFilesAPI.delete(item)
+        // The identity rules for owner deletion still apply; the request is the
+        // web's move to Trash, which a restore can undo.
+        _ = try LibreChatFilesAPI.delete(item)
+        let request = LibreChatFileTrashAPI.moveToTrash(fileID: item.id)
         guard fileDeletionIDs.insert(item.id).inserted else {
             throw FileLibraryError.deletionInProgress
         }
@@ -227,5 +230,22 @@ extension LibreChatRepository {
             throw error
         }
         return try Data(contentsOf: localURL)
+    }
+}
+
+extension LibreChatRepository {
+    func trashedFiles(cursor: String?) async throws -> TrashPageDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatFileTrashAPI.list(cursor: cursor))
+    }
+
+    func restoreTrashedFile(id: String) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatFileTrashAPI.restore(fileID: id))
+    }
+
+    func purgeTrashedFile(id: String) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatFileTrashAPI.purge(fileID: id))
     }
 }
