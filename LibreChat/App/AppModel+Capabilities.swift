@@ -20,6 +20,12 @@ extension AppModel {
         return nil
     }
     var isOffline: Bool { authenticationState.isReadOnly }
+    /// The balance settings when the server keeps balances; post-login only.
+    var balanceConfiguration: BalanceConfiguration? {
+        guard let configuration = compatibility?.capabilities.balance ?? selectedServer?.capabilities?.balance,
+              configuration.enabled else { return nil }
+        return configuration
+    }
     var canGenerate: Bool {
         guard !isOffline else { return false }
         return compatibility?.capabilities.generation.canGenerate

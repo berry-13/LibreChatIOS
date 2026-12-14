@@ -107,6 +107,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var authenticationMethods: Set<AuthenticationMethod>
     public var preLogin: PreLoginCapabilities?
     public var publicLegal: PublicLegalConfiguration?
+    /// Post-login only: nil until an authenticated config read reports it.
+    public var balance: BalanceConfiguration?
     public var detectedAt: Date
     public var buildIdentifier: String?
 
@@ -137,6 +139,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         authenticationMethods: Set<AuthenticationMethod> = [],
         preLogin: PreLoginCapabilities? = nil,
         publicLegal: PublicLegalConfiguration? = nil,
+        balance: BalanceConfiguration? = nil,
         detectedAt: Date = Date(),
         buildIdentifier: String? = nil
     ) {
@@ -166,6 +169,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         self.authenticationMethods = authenticationMethods
         self.preLogin = preLogin
         self.publicLegal = publicLegal
+        self.balance = balance
         self.detectedAt = detectedAt
         self.buildIdentifier = buildIdentifier
     }
@@ -199,6 +203,7 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.supportsAccountDeletion = nil
         result.supportsNameChange = nil
         result.supportsEmailChange = nil
+        result.balance = nil
         result.detectedAt = date
         return result
     }

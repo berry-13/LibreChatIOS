@@ -51,6 +51,7 @@ public struct CapabilityDetector: Sendable {
             authenticationMethods: authenticationMethods,
             preLogin: preLoginCapabilities(from: startup),
             publicLegal: publicLegalConfiguration(from: startup.interface),
+            balance: authenticated ? balanceConfiguration(from: startup) : nil,
             detectedAt: now,
             buildIdentifier: buildIdentifier(from: startup.buildInfo)
         )
@@ -74,6 +75,21 @@ public struct CapabilityDetector: Sendable {
             warnings.append(.resumableGenerationRequired)
         }
         return CompatibilityResult(supported: true, warnings: warnings, capabilities: capabilities)
+    }
+
+    /// `balance.display` falls back to credits for unknown modes, and an
+    /// invalid currency rate is dropped, as the web client does.
+    private func balanceConfiguration(from startup: StartupConfigDTO) -> BalanceConfiguration? {
+        guard let balance = startup.balance?.objectValue else { return nil }
+        let currency = startup.interface?.objectValue?["currency"]?.objectValue
+        let rate = currency?["rate"]?.doubleValue
+        return BalanceConfiguration(
+            enabled: balance["enabled"]?.boolValue == true,
+            display: balance["display"]?.stringValue.flatMap(BalanceDisplayMode.init(rawValue:)) ?? .credits,
+            startBalance: balance["startBalance"]?.doubleValue,
+            currencyCode: currency?["code"]?.stringValue,
+            currencyRate: rate.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        )
     }
 
     private func temporaryChatPolicy(from interface: JSONValue?) -> TemporaryChatPolicy {
