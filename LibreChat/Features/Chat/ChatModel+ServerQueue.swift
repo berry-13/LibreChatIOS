@@ -1,0 +1,220 @@
+import Foundation
+import LibreChatDomain
+import LibreChatProtocol
+
+/// A follow-up the server queues for this chat (`useQueueEnqueue`'s
+/// server-owned row), keyed by the request ID this client chose.
+struct ServerQueuedTurn: Identifiable, Equatable {
+    enum State: Equatable {
+        /// The enqueue POST is in flight.
+        case sending
+        /// The server holds the turn.
+        case held(QueuedTurnReceipt)
+        /// The POST's outcome is unknown; the list read settles it.
+        case uncertain
+        /// The server refused it and committed nothing.
+        case rejected(message: String)
+    }
+
+    let id: String
+    let text: String
+    var state: State
+
+    var receipt: QueuedTurnReceipt? {
+        if case let .held(receipt) = state { return receipt }
+        return nil
+    }
+}
+
+extension ChatModel {
+    /// Server queue rows still owed an outcome, which keep the list read polling.
+    private var serverQueueNeedsPolling: Bool {
+        serverQueuedTurns.contains { turn in
+            switch turn.state {
+            case .sending, .uncertain: true
+            case let .held(receipt): receipt.isSettling || receipt.status == .admitted
+            case .rejected: false
+            }
+        }
+    }
+
+    /// Queues the draft with the server, as the web does whenever the run's
+    /// lineage is known. A server without queued turns gets the follow-up
+    /// back in the local queue.
+    func queueDraftOnServer(text: String, source: FollowUpSourceContext) {
+        guard let createdAt = source.handle.generationCreatedAt else { return }
+        let requestID = UUID().uuidString.lowercased()
+        serverQueuedTurns.append(ServerQueuedTurn(id: requestID, text: text, state: .sending))
+        draftTask?.cancel()
+        draftTask = nil
+        draft = ""
+        let conversationID = conversation.id
+        Task { await repository.saveDraft("", conversationID: conversationID) }
+        let request = QueuedTurnRequest(
+            conversationID: conversationID.rawValue,
+            parentMessageID: source.userMessageID.rawValue,
+            clientRequestID: requestID,
+            text: text,
+            expectedPredecessorCreatedAt: createdAt
+        )
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let receipt = try await repository.enqueueQueuedTurn(request)
+                guard conversation.id == conversationID else { return }
+                applyQueuedTurnReceipts([receipt])
+            } catch QueuedTurnFailure.unsupported {
+                guard conversation.id == conversationID else { return }
+                serverQueueUnsupported = true
+                serverQueuedTurns.removeAll { $0.id == requestID }
+                // Back into the composer and through the local queue.
+                draft = draft.isEmpty ? text : draft
+                queueDraftFollowUp()
+            } catch let QueuedTurnFailure.rejected(_, message) {
+                updateServerQueuedTurn(requestID) {
+                    $0.state = .rejected(message: message ?? "LibreChat did not queue this message.")
+                }
+            } catch {
+                if error.isUnauthorized { await onUnauthorized() }
+                updateServerQueuedTurn(requestID) { $0.state = .uncertain }
+            }
+            startServerQueuePolling()
+        }
+    }
+
+    /// Reads the turns the server holds for this chat, including ones queued
+    /// from another device, and follows them until they settle.
+    func refreshServerQueuedTurns() async {
+        guard !serverQueueUnsupported else { return }
+        let conversationID = conversation.id
+        do {
+            let receipts = try await repository.queuedTurns(
+                conversationID: conversationID,
+                knownRequestIDs: serverQueuedTurns.map(\.id)
+            )
+            guard conversation.id == conversationID else { return }
+            applyQueuedTurnReceipts(receipts)
+            startServerQueuePolling()
+        } catch QueuedTurnFailure.unsupported {
+            serverQueueUnsupported = true
+        } catch {
+            if error.isUnauthorized { await onUnauthorized() }
+        }
+    }
+
+    /// Cancels a held turn, or forgets one the server refused.
+    func cancelServerQueuedTurn(_ turn: ServerQueuedTurn) {
+        guard let receipt = turn.receipt else {
+            if case .rejected = turn.state { serverQueuedTurns.removeAll { $0.id == turn.id } }
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let updated = try await repository.cancelQueuedTurn(id: receipt.queuedTurnID)
+                applyQueuedTurnReceipts([updated])
+            } catch {
+                if error.isUnauthorized { await onUnauthorized() }
+                errorMessage = "This queued message could not be cancelled. \(error.userFacingMessage)"
+            }
+        }
+    }
+
+    /// Folds the server's receipts into the rows this client holds.
+    func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt]) {
+        for receipt in receipts where receipt.conversationID == conversation.id.rawValue {
+            if let index = serverQueuedTurns.firstIndex(where: { $0.id == receipt.clientRequestID }) {
+                serverQueuedTurns[index].state = .held(receipt)
+            } else if receipt.isSettling {
+                // Queued from another device or tab: show it too.
+                serverQueuedTurns.append(ServerQueuedTurn(id: receipt.clientRequestID, text: receipt.text, state: .held(receipt)))
+            }
+        }
+        if let dead = serverQueuedTurns.first(where: { $0.receipt?.status == .dead }) {
+            errorMessage = dead.receipt?.failureMessage ?? "A queued message could not be sent."
+        }
+        serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
+    }
+
+    /// Polls the list read every two seconds while a row is unsettled, and
+    /// attaches to the run the server starts for an admitted turn.
+    func startServerQueuePolling() {
+        guard serverQueueTask == nil, serverQueueNeedsPolling else { return }
+        let conversationID = conversation.id
+        serverQueueTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, conversation.id == conversationID, serverQueueNeedsPolling else { break }
+                do {
+                    let receipts = try await repository.queuedTurns(
+                        conversationID: conversationID,
+                        knownRequestIDs: serverQueuedTurns.map(\.id)
+                    )
+                    guard conversation.id == conversationID else { break }
+                    // A row the server does not know after a settled read was never committed.
+                    let known = Set(receipts.map(\.clientRequestID))
+                    serverQueuedTurns.removeAll { $0.state == .uncertain && !known.contains($0.id) }
+                    applyQueuedTurnReceipts(receipts)
+                    await attachAdmittedQueuedTurn()
+                } catch {
+                    if error.isUnauthorized {
+                        await onUnauthorized()
+                        break
+                    }
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            self?.serverQueueTask = nil
+        }
+    }
+
+    /// Follows the run the server started for the oldest admitted turn once
+    /// this chat is idle, as the web attaches to an owed successor.
+    private func attachAdmittedQueuedTurn() async {
+        guard !isStreaming, activeOperationID == nil,
+              let turn = serverQueuedTurns.first(where: { $0.receipt?.status == .admitted }),
+              let createdAt = turn.receipt?.generationCreatedAt else { return }
+        let conversationID = conversation.id
+        let snapshot: GenerationSnapshot?
+        do {
+            snapshot = try await repository.queuedTurnGeneration(conversationID: conversationID, generationCreatedAt: createdAt)
+        } catch {
+            return
+        }
+        guard conversation.id == conversationID, !isStreaming, activeOperationID == nil else { return }
+        serverQueuedTurns.removeAll { $0.id == turn.id }
+        guard let snapshot, owns(snapshot.handle) else {
+            // The run already ended: its turn is in history.
+            await reload()
+            return
+        }
+        let handle = snapshot.handle
+        let operationID = UUID()
+        activeOperationID = operationID
+        activeGeneration = handle
+        isStreaming = true
+        isStopping = false
+        await reload()
+        guard activeGeneration == handle, activeOperationID == operationID else { return }
+        apply(snapshot)
+        if snapshot.state.isTerminal {
+            await reloadAfterGeneration()
+            finishOperation(operationID)
+            return
+        }
+        do {
+            try await repository.resume(handle)
+            guard activeGeneration == handle, activeOperationID == operationID else { return }
+            await consumeSnapshots(handle: handle, operationID: operationID)
+        } catch {
+            guard activeGeneration == handle, activeOperationID == operationID else { return }
+            isStreaming = false
+            errorMessage = "A queued message started, but its reply could not be followed. \(error.userFacingMessage)"
+            if error.isUnauthorized { await onUnauthorized() }
+        }
+    }
+
+    private func updateServerQueuedTurn(_ id: String, _ change: (inout ServerQueuedTurn) -> Void) {
+        guard let index = serverQueuedTurns.firstIndex(where: { $0.id == id }) else { return }
+        change(&serverQueuedTurns[index])
+    }
+}

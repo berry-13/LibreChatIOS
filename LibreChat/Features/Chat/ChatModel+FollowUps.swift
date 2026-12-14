@@ -88,6 +88,12 @@ extension ChatModel {
             return
         }
         let normalizedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The web queues with the server whenever it advertises queued turns;
+        // attachments and older servers keep the local queue.
+        if !serverQueueUnsupported, queuedAttachments.isEmpty, source.handle.generationCreatedAt != nil {
+            queueDraftOnServer(text: normalizedText, source: source)
+            return
+        }
         let operation = FollowUpOperationKey(
             id: UUID(),
             profileID: profileID,
@@ -253,6 +259,7 @@ extension ChatModel {
             recoverableSteerBatches = []
             return
         }
+        await refreshServerQueuedTurns()
         do {
             let queue = try await repository.followUpQueue(conversationID: conversation.id)
             let recoveries = try await repository.recoverableSteerBatches(

@@ -286,6 +286,11 @@ final class ChatModel {
     var uncertainSteering: UncertainSteeringKey?
     var conversationForkOperation: ConversationForkOperationKey?
     var followUpOperation: FollowUpOperationKey?
+    /// Follow-ups the server queued for this chat, in submission order.
+    var serverQueuedTurns: [ServerQueuedTurn] = []
+    /// The server answered that it has no queue here: follow-ups stay local.
+    var serverQueueUnsupported = false
+    var serverQueueTask: Task<Void, Never>?
     var uncertainConversationForkTargets: Set<MessageID> = []
     var uncertainFeedbackTargets: Set<MessageID> = []
     var optimisticUserID: MessageID?

@@ -135,6 +135,7 @@
 		882AE89F55769C49A5C79082 /* ChatModel+Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68533015EC37E4BB7C80E8A1 /* ChatModel+Sharing.swift */; };
 		C53C2EE4122DD587842CABE8 /* ChatModel+Skills.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECAAF5EB4352D8CAC5D7E86 /* ChatModel+Skills.swift */; };
 		182AC699F29514C6CB149AC6 /* ChatModel+FollowUps.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC041D3D8DE105E6C1B6B8B7 /* ChatModel+FollowUps.swift */; };
+		EB2622C922E7555F3C8E6F0F /* ChatModel+ServerQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */; };
 		DC40D148290FA279C85BCF36 /* ChatModel+Composer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */; };
 		A10001000000000000000011 /* MessageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000011 /* MessageRow.swift */; };
 		3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */; };
@@ -166,6 +167,7 @@
 		9A12BB109955E87F690CB20F /* LibreChatRepository+GenerationTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74579ACF3FCDE658AC462DE1 /* LibreChatRepository+GenerationTransport.swift */; };
 		05B4D7F81F98E8407C8D6B6B /* LibreChatRepository+Checkpoints.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F251C6871814722DFBFEB4 /* LibreChatRepository+Checkpoints.swift */; };
 		DD3141D33742C49F3D4DBC13 /* LibreChatRepository+FollowUps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51C20E5ADAD95E39222C5634 /* LibreChatRepository+FollowUps.swift */; };
+		FC777FCDC4A263D55C14528A /* LibreChatRepository+QueuedTurns.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC93A25E76BEF77ABF0E2435 /* LibreChatRepository+QueuedTurns.swift */; };
 		DA17E8FE6310C8815174035C /* LibreChatRepository+Steering.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9E601115A209315F0B8C8B /* LibreChatRepository+Steering.swift */; };
 		527DEC88841F754A444CC0E3 /* LibreChatRepository+Interactions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA6CA122AE7F0BA9BCB3A0FC /* LibreChatRepository+Interactions.swift */; };
 		CEFC8964CAE1485A1DFDF343 /* LibreChatRepository+Recovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76746EB381739452EC8A5640 /* LibreChatRepository+Recovery.swift */; };
@@ -483,6 +485,7 @@
 		68533015EC37E4BB7C80E8A1 /* ChatModel+Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Sharing.swift"; sourceTree = "<group>"; };
 		7ECAAF5EB4352D8CAC5D7E86 /* ChatModel+Skills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Skills.swift"; sourceTree = "<group>"; };
 		DC041D3D8DE105E6C1B6B8B7 /* ChatModel+FollowUps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+FollowUps.swift"; sourceTree = "<group>"; };
+		4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+ServerQueue.swift"; sourceTree = "<group>"; };
 		2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Composer.swift"; sourceTree = "<group>"; };
 		B20001000000000000000011 /* MessageRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRow.swift; sourceTree = "<group>"; };
 		2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppViews.swift; sourceTree = "<group>"; };
@@ -515,6 +518,7 @@
 		74579ACF3FCDE658AC462DE1 /* LibreChatRepository+GenerationTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+GenerationTransport.swift"; sourceTree = "<group>"; };
 		A9F251C6871814722DFBFEB4 /* LibreChatRepository+Checkpoints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Checkpoints.swift"; sourceTree = "<group>"; };
 		51C20E5ADAD95E39222C5634 /* LibreChatRepository+FollowUps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+FollowUps.swift"; sourceTree = "<group>"; };
+		AC93A25E76BEF77ABF0E2435 /* LibreChatRepository+QueuedTurns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+QueuedTurns.swift"; sourceTree = "<group>"; };
 		1E9E601115A209315F0B8C8B /* LibreChatRepository+Steering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Steering.swift"; sourceTree = "<group>"; };
 		BA6CA122AE7F0BA9BCB3A0FC /* LibreChatRepository+Interactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Interactions.swift"; sourceTree = "<group>"; };
 		76746EB381739452EC8A5640 /* LibreChatRepository+Recovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Recovery.swift"; sourceTree = "<group>"; };
@@ -959,6 +963,7 @@
 				68533015EC37E4BB7C80E8A1 /* ChatModel+Sharing.swift */,
 				7ECAAF5EB4352D8CAC5D7E86 /* ChatModel+Skills.swift */,
 				DC041D3D8DE105E6C1B6B8B7 /* ChatModel+FollowUps.swift */,
+				4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */,
 				2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */,
 				B20001000000000000000011 /* MessageRow.swift */,
 				2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */,
@@ -1112,6 +1117,7 @@
 				74579ACF3FCDE658AC462DE1 /* LibreChatRepository+GenerationTransport.swift */,
 				A9F251C6871814722DFBFEB4 /* LibreChatRepository+Checkpoints.swift */,
 				51C20E5ADAD95E39222C5634 /* LibreChatRepository+FollowUps.swift */,
+				AC93A25E76BEF77ABF0E2435 /* LibreChatRepository+QueuedTurns.swift */,
 				1E9E601115A209315F0B8C8B /* LibreChatRepository+Steering.swift */,
 				BA6CA122AE7F0BA9BCB3A0FC /* LibreChatRepository+Interactions.swift */,
 				76746EB381739452EC8A5640 /* LibreChatRepository+Recovery.swift */,
@@ -1587,6 +1593,7 @@
 				882AE89F55769C49A5C79082 /* ChatModel+Sharing.swift in Sources */,
 				C53C2EE4122DD587842CABE8 /* ChatModel+Skills.swift in Sources */,
 				182AC699F29514C6CB149AC6 /* ChatModel+FollowUps.swift in Sources */,
+				EB2622C922E7555F3C8E6F0F /* ChatModel+ServerQueue.swift in Sources */,
 				DC40D148290FA279C85BCF36 /* ChatModel+Composer.swift in Sources */,
 				A10001000000000000000011 /* MessageRow.swift in Sources */,
 				3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */,
@@ -1617,6 +1624,7 @@
 				9A12BB109955E87F690CB20F /* LibreChatRepository+GenerationTransport.swift in Sources */,
 				05B4D7F81F98E8407C8D6B6B /* LibreChatRepository+Checkpoints.swift in Sources */,
 				DD3141D33742C49F3D4DBC13 /* LibreChatRepository+FollowUps.swift in Sources */,
+				FC777FCDC4A263D55C14528A /* LibreChatRepository+QueuedTurns.swift in Sources */,
 				DA17E8FE6310C8815174035C /* LibreChatRepository+Steering.swift in Sources */,
 				527DEC88841F754A444CC0E3 /* LibreChatRepository+Interactions.swift in Sources */,
 				CEFC8964CAE1485A1DFDF343 /* LibreChatRepository+Recovery.swift in Sources */,
