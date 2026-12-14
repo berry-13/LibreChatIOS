@@ -292,12 +292,19 @@ extension AppModel {
         }
     }
 
-    func finalizeRequiredTwoFactorSetup(finalizationToken: String) async throws {
-        guard let activeRuntime else { throw LibreChatProtocolError.invalidResponse }
-        let selectionEpoch = profileSelectionEpoch
-        let session = try await enrollmentStep(spendsCredential: true) { authSession, _ in
+    /// Finalization spends its token, so the caller keeps the returned
+    /// session and retries only `adoptEnrolledSession` if adoption fails.
+    func finalizeRequiredTwoFactorSetup(finalizationToken: String) async throws -> AuthenticatedSession {
+        try await enrollmentStep(spendsCredential: true) { authSession, _ in
             try await authSession.finalizeRequiredTwoFactorSetup(finalizationToken: finalizationToken)
         }
+    }
+
+    func adoptEnrolledSession(_ session: AuthenticatedSession) async throws {
+        guard let activeRuntime, pendingTwoFactorEnrollment != nil else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        let selectionEpoch = profileSelectionEpoch
         isWorking = true
         defer { isWorking = false }
         try validateBrowserAuthenticationContext(

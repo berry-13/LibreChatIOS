@@ -21,6 +21,9 @@ struct TwoFactorEnrollmentView: View {
     /// Acknowledgement is single-use, so a failed finalize retries with the
     /// finalization token instead of acknowledging again.
     @State private var finalizationToken: String?
+    /// Kept so a failure while installing the session locally retries only
+    /// that step, never the spent finalization token.
+    @State private var enrolledSession: AuthenticatedSession?
     @State private var errorMessage: String?
     @State private var didCopyKey = false
     @FocusState private var isCodeFocused: Bool
@@ -208,6 +211,10 @@ struct TwoFactorEnrollmentView: View {
 
     private func finish(_ confirmation: RequiredTwoFactorConfirmation) {
         run {
+            if let enrolledSession {
+                try await model.adoptEnrolledSession(enrolledSession)
+                return
+            }
             let token: String
             if let finalizationToken {
                 token = finalizationToken
@@ -217,7 +224,9 @@ struct TwoFactorEnrollmentView: View {
                 )
                 finalizationToken = token
             }
-            try await model.finalizeRequiredTwoFactorSetup(finalizationToken: token)
+            let session = try await model.finalizeRequiredTwoFactorSetup(finalizationToken: token)
+            enrolledSession = session
+            try await model.adoptEnrolledSession(session)
         }
     }
 
