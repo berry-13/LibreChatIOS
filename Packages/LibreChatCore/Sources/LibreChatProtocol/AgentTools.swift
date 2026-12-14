@@ -17,13 +17,21 @@ public enum LibreChatAgentToolsAPI {
         )
     }
 
-    public static func updateTools(agentID: AgentID, tools: [String]) throws -> APIRequest<JSONValue> {
-        try APIRequest(
+    public static func updateTools(agentID: AgentID, tools: [String], artifacts: String? = nil) throws -> APIRequest<JSONValue> {
+        var body: [String: JSONValue] = ["tools": .array(tools.map(JSONValue.string))]
+        if let artifacts { body["artifacts"] = .string(artifacts) }
+        return try APIRequest(
             method: .patch,
             path: "api/agents/\(agentID.rawValue)",
             pathComponents: ["api", "agents", agentID.rawValue],
-            body: JSONValue.object(["tools": .array(tools.map(JSONValue.string))])
+            body: JSONValue.object(body)
         )
+    }
+
+    /// The deployment's endpoint config; `agents.capabilities` lists the
+    /// built-ins agents may use.
+    public static func endpoints() -> APIRequest<JSONValue> {
+        APIRequest(path: "api/endpoints", pathComponents: ["api", "endpoints"])
     }
 
     /// Saves the user's own credentials for a tool, as the web's tool
@@ -70,6 +78,35 @@ public enum LibreChatAgentTools {
                 authFields: fields,
                 isAuthenticated: object["authenticated"]?.boolValue == true
             )
+        }
+    }
+
+    /// The editable tool state of an expanded agent.
+    public static func selection(fromAgent value: JSONValue) -> AgentToolSelection {
+        let object = value.objectValue ?? [:]
+        let resources = object["tool_resources"]?.objectValue
+        func fileCount(_ resource: String, _ listKey: String) -> Int {
+            if let files = object[listKey]?.arrayValue { return files.count }
+            return resources?[resource]?.objectValue?["file_ids"]?.arrayValue?.count ?? 0
+        }
+        return AgentToolSelection(
+            tools: tools(fromAgent: value),
+            artifacts: object["artifacts"]?.stringValue ?? "",
+            codeFileCount: fileCount("execute_code", "code_files"),
+            searchFileCount: fileCount("file_search", "knowledge_files")
+        )
+    }
+
+    /// The built-ins the deployment enables (`agents.capabilities`) and the
+    /// user's role permits, as the web's tool catalog offers them.
+    public static func availableCapabilities(endpoints: JSONValue, role: JSONValue?) -> [AgentCapability] {
+        let enabled = Set((endpoints.objectValue?["agents"]?.objectValue?["capabilities"]?.arrayValue ?? [])
+            .compactMap(\.stringValue))
+        let permissions = role?.objectValue?["permissions"]?.objectValue ?? [:]
+        return AgentCapability.allCases.filter { capability in
+            guard enabled.contains(capability.rawValue) else { return false }
+            guard let permission = capability.rolePermission else { return true }
+            return permissions[permission]?.objectValue?["USE"]?.boolValue == true
         }
     }
 

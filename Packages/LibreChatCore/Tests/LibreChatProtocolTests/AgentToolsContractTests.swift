@@ -47,4 +47,36 @@ struct AgentToolsContractTests {
             "isEntityTool": .bool(true),
         ]))
     }
+
+    @Test func capabilitiesFollowTheDeploymentRoleAndAgentFiles() throws {
+        let endpoints = JSONValue.object(["agents": .object([
+            "capabilities": .array(["execute_code", "web_search", "artifacts", "file_search"].map(JSONValue.string)),
+        ])])
+        let role = JSONValue.object(["permissions": .object([
+            "RUN_CODE": .object(["USE": .bool(true)]),
+            "WEB_SEARCH": .object(["USE": .bool(false)]),
+            "FILE_SEARCH": .object(["USE": .bool(true)]),
+        ])])
+        #expect(LibreChatAgentTools.availableCapabilities(endpoints: endpoints, role: role)
+            == [.executeCode, .artifacts, .fileSearch])
+        #expect(LibreChatAgentTools.availableCapabilities(endpoints: endpoints, role: nil) == [.artifacts])
+
+        var selection = LibreChatAgentTools.selection(fromAgent: .object([
+            "tools": .array(["web_search"].map(JSONValue.string)),
+            "tool_resources": .object(["file_search": .object(["file_ids": .array([.string("f1")])])]),
+        ]))
+        #expect(selection.isEnabled(.fileSearch))
+        selection.set(.fileSearch, enabled: false)
+        #expect(selection.isEnabled(.fileSearch))
+        selection.set(.artifacts, enabled: true)
+        selection.set(.webSearch, enabled: false)
+        let request = try LibreChatAgentToolsAPI.updateTools(
+            agentID: AgentID(rawValue: "agent_1"),
+            tools: selection.resolvedTools,
+            artifacts: selection.artifacts
+        )
+        let data = try #require(request.body)
+        #expect(try JSONDecoder().decode(JSONValue.self, from: data)
+            == .object(["tools": .array([.string("file_search")]), "artifacts": .string("default")]))
+    }
 }
