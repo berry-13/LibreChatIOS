@@ -28,6 +28,9 @@ struct AgentToolsEditorView: View {
     @State private var actions: [AgentAction] = []
     @State private var actionsEnabled = false
     @State private var actionTarget: ActionTarget?
+    /// Set when an action change could not be read back: saving the list
+    /// then could resend tools the server already removed.
+    @State private var toolsOutOfDate = false
 
     private var added: [AgentToolPlugin] { catalog.filter { selection.contains($0.key) } }
 
@@ -64,7 +67,7 @@ struct AgentToolsEditorView: View {
                             ProgressView()
                         } else {
                             Button("Save") { Task { await save() } }
-                                .disabled(!hasChanges)
+                                .disabled(!hasChanges || toolsOutOfDate)
                         }
                     }
                 }
@@ -304,6 +307,14 @@ struct AgentToolsEditorView: View {
     /// An action save or delete is already on the server: keep the unsaved
     /// choices for other tools and take the server's action tools.
     private func actionsChanged(_ serverTools: [String]?) async {
+        var serverTools = serverTools
+        if serverTools == nil {
+            serverTools = try? await repository.agentTools(id: agentID).tools
+        }
+        if serverTools == nil {
+            toolsOutOfDate = true
+            saveError = "This agent's tools could not be refreshed. Close Tools and open it again before saving."
+        }
         if let serverTools {
             original = original?.rebasingActions(onto: serverTools)
             selection = selection.rebasingActions(onto: serverTools)
@@ -314,7 +325,7 @@ struct AgentToolsEditorView: View {
     }
 
     private func save() async {
-        guard hasChanges, !isSaving else { return }
+        guard hasChanges, !toolsOutOfDate, !isSaving else { return }
         isSaving = true
         saveError = nil
         defer { isSaving = false }

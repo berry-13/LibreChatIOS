@@ -22,12 +22,13 @@ public enum LibreChatAgentActionsAPI {
         if let actionID { body.append(("action_id", .string(actionID))) }
         body.append(("metadata", OpenAPIValue(.object(metadata))))
         body.append(("functions", .array(functions)))
+        let data: Data? = Data(OpenAPIValue.object(OpenAPIObject(body)).jsonText.utf8)
         return APIRequest(
             method: .post,
             path: "api/agents/actions/\(agentID.rawValue)",
             pathComponents: ["api", "agents", "actions", agentID.rawValue],
             headers: ["Content-Type": "application/json"],
-            body: Data(OpenAPIValue.object(OpenAPIObject(body)).jsonText.utf8),
+            body: data,
             retryPolicy: .never
         )
     }

@@ -18,6 +18,8 @@ struct AgentActionEditorView: View {
     @State private var spec = ""
     @State private var auth = AgentActionAuthForm()
     @State private var functions: LibreChatAgentActions.Functions?
+    /// The spec `functions` was parsed from; a save needs it to be the current text.
+    @State private var validatedSpec: String?
     @State private var validationError: String?
     @State private var isValidating = false
     @State private var hasLoaded = false
@@ -26,7 +28,9 @@ struct AgentActionEditorView: View {
     @State private var showsAuthentication = false
     @State private var confirmsDelete = false
 
-    private var canSave: Bool { !(functions?.tools.isEmpty ?? true) && !isSaving }
+    private var canSave: Bool {
+        validatedSpec == spec && !(functions?.tools.isEmpty ?? true) && !isSaving
+    }
 
     var body: some View {
         NavigationStack {
@@ -166,6 +170,7 @@ struct AgentActionEditorView: View {
         let input = spec
         guard !input.isEmpty else {
             functions = nil
+            validatedSpec = nil
             validationError = nil
             isValidating = false
             return
@@ -192,9 +197,11 @@ struct AgentActionEditorView: View {
         switch result {
         case let .success(parsed):
             functions = parsed
+            validatedSpec = input
             validationError = nil
         case let .failure(failure):
             functions = nil
+            validatedSpec = nil
             validationError = failure.message
         }
     }
