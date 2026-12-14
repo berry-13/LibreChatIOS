@@ -66,7 +66,7 @@ extension ChatModel {
                 // The replacement is a sibling of the source, so it cannot inherit
                 // the source's level; carry it while the current model offers it.
                 reasoningOverride: messages.first { $0.id == operation.sourceMessageID }?.reasoningOverride.flatMap {
-                    thinkingSettingTarget == conversation.target && thinkingSetting?.supports($0) == true ? $0 : nil
+                    thinkingSettingTarget == thinkingTarget && thinkingSetting?.supports($0) == true ? $0 : nil
                 }
             ))
             try Task.checkCancellation()

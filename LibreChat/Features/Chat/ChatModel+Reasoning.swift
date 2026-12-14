@@ -27,10 +27,20 @@ extension ChatModel {
         return nil
     }
 
+    /// The target the thinking control belongs to. The branch pointer moves
+    /// with every completed turn and has no bearing on the model's levels.
+    var thinkingTarget: ConversationTarget? {
+        conversation.target.map { target in
+            var target = target
+            target.parentMessageID = nil
+            return target
+        }
+    }
+
     /// Re-resolves the thinking control for the chat's current target. A pick
     /// made for another target is dropped, as the web composer drops it.
     func loadThinkingSetting() async {
-        let target = conversation.target
+        let target = thinkingTarget
         if target != thinkingSettingTarget {
             // The old target's control must not stay usable while the new
             // one resolves.
@@ -45,14 +55,14 @@ extension ChatModel {
         }
         do {
             let setting = try await repository.thinkingSetting(for: target)
-            guard conversation.target == target else { return }
+            guard thinkingTarget == target else { return }
             thinkingSetting = setting
             thinkingSettingTarget = target
             if let pendingReasoning, setting?.supports(pendingReasoning) != true {
                 self.pendingReasoning = nil
             }
         } catch {
-            guard conversation.target == target else { return }
+            guard thinkingTarget == target else { return }
             thinkingSetting = nil
             thinkingSettingTarget = target
             if error.isUnauthorized { await onUnauthorized() }
