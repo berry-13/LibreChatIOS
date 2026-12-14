@@ -1,6 +1,7 @@
 import LibreChatDomain
 import LibreChatProtocol
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Edits a project's workspace instructions. The save names the revision it
 /// was based on, so an edit made elsewhere meanwhile is refused, not lost.
@@ -140,8 +141,12 @@ struct ProjectFilesView: View {
     /// Bumped by every load and association change, so an older response
     /// cannot restore a file that was just removed.
     @State private var loadRevision = 0
+    @State private var canUpload = false
+    @State private var isImporting = false
+    @State private var uploads: [ProjectUploadItem] = []
 
-    private var hasCapacity: Bool { files.count < limits.maxFiles }
+    private var pendingCount: Int { uploads.filter { $0.failure == nil }.count }
+    private var hasCapacity: Bool { files.count + pendingCount < limits.maxFiles }
 
     var body: some View {
         List {
@@ -162,6 +167,11 @@ struct ProjectFilesView: View {
                     if files.isEmpty {
                         Text("No files yet.")
                             .foregroundStyle(.secondary)
+                    }
+                    ForEach(uploads) { item in
+                        ProjectUploadRow(item: item) {
+                            uploads.removeAll { $0.id == item.id }
+                        }
                     }
                     ForEach(files) { file in
                         ProjectFileRow(file: file)
@@ -192,14 +202,25 @@ struct ProjectFilesView: View {
         .refreshable { await load() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add files", systemImage: "plus") { isPicking = true }
-                    .disabled(!model.canMutate || !hasCapacity)
-                    .accessibilityIdentifier("project-add-files")
+                Menu("Add files", systemImage: "plus") {
+                    if canUpload {
+                        Button("Upload from device", systemImage: "square.and.arrow.up") { isImporting = true }
+                    }
+                    Button("Choose existing file", systemImage: "link") { isPicking = true }
+                }
+                .disabled(!model.canMutate || !hasCapacity)
+                .accessibilityIdentifier("project-add-files")
             }
         }
         .task {
             limits = await repository.projectLimits
+            async let allowed = repository.canUploadProjectFiles()
             await load()
+            canUpload = await allowed
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case let .success(urls) = result else { return }
+            startUploads(urls)
         }
         .sheet(isPresented: $isPicking) {
             ProjectAvailableFilesSheet(
@@ -229,6 +250,72 @@ struct ProjectFilesView: View {
                 loadError = error.userFacingMessage
             }
         }
+    }
+
+    /// The web's `handleUploadChange`: files that break a project limit are
+    /// refused up front and take no capacity; the rest fill what is left.
+    private func startUploads(_ urls: [URL]) {
+        var capacity = max(0, limits.maxFiles - files.count - pendingCount)
+        for url in urls {
+            let filename = url.lastPathComponent
+            // Picked files outside the sandbox can be read only inside their scope.
+            let scoped = url.startAccessingSecurityScopedResource()
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            let mimeType = values?.contentType?.preferredMIMEType
+                ?? UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+                ?? "application/octet-stream"
+            guard let size = values?.fileSize else {
+                uploads.append(ProjectUploadItem(filename: filename, failure: "An error occurred while uploading the file."))
+                continue
+            }
+            if let refusal = limits.refusal(byteCount: Int64(size), mimeType: mimeType) {
+                uploads.append(ProjectUploadItem(filename: filename, failure: refusal))
+                continue
+            }
+            guard capacity > 0 else { continue }
+            capacity -= 1
+            let item = ProjectUploadItem(filename: filename)
+            uploads.append(item)
+            Task { await upload(item, from: url, mimeType: mimeType) }
+        }
+    }
+
+    private func upload(_ item: ProjectUploadItem, from url: URL, mimeType: String) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let fileID: String
+        do {
+            fileID = try await repository.uploadProjectSearchFile(
+                at: url,
+                filename: item.filename,
+                mimeType: mimeType,
+                progress: { _ in }
+            )
+        } catch {
+            if error.isUnauthorized { await onUnauthorized(); return }
+            var message = "An error occurred while uploading the file."
+            if case let LibreChatProtocolError.httpStatus(_, serverMessage?, _) = error,
+               !serverMessage.trimmingCharacters(in: .whitespaces).isEmpty {
+                message = serverMessage
+            }
+            fail(item, message)
+            return
+        }
+        do {
+            _ = try await repository.addProjectFile(id: model.project.id, fileID: fileID)
+            uploads.removeAll { $0.id == item.id }
+            await load()
+            await model.reload()
+        } catch {
+            if error.isUnauthorized { await onUnauthorized(); return }
+            fail(item, ChatProjectErrors.addFileMessage(error, limits: limits))
+        }
+    }
+
+    private func fail(_ item: ProjectUploadItem, _ message: String) {
+        guard let index = uploads.firstIndex(where: { $0.id == item.id }) else { return }
+        uploads[index].failure = message
     }
 
     /// Returns the message to show when the add was refused.
@@ -263,6 +350,42 @@ struct ProjectFilesView: View {
                 actionError = "Could not remove this file from the project."
             }
         }
+    }
+}
+
+struct ProjectUploadItem: Identifiable, Equatable {
+    let id = UUID()
+    let filename: String
+    var failure: String?
+}
+
+private struct ProjectUploadRow: View {
+    let item: ProjectUploadItem
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if item.failure == nil {
+                ProgressView()
+            } else {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.filename).lineLimit(1)
+                Text(item.failure ?? "Processing")
+                    .font(.caption)
+                    .foregroundStyle(item.failure == nil ? Color.secondary : Color.red)
+            }
+            if item.failure != nil {
+                Spacer(minLength: 0)
+                Button("Dismiss", systemImage: "xmark", action: dismiss)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

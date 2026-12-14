@@ -105,6 +105,8 @@ public struct ChatProjectLimits: Equatable, Sendable {
     public var maxFiles: Int
     public var fileSizeLimitMB: Double?
     public var totalSizeLimitMB: Double?
+    /// `projects.files.supportedMimeTypes`, regular expressions as on the web.
+    public var supportedMimeTypes: [String]?
 
     public init(_ projects: JSONValue?) {
         guard case let .object(object)? = projects else {
@@ -119,6 +121,27 @@ public struct ChatProjectLimits: Equatable, Sendable {
             fileSizeLimitMB: files["fileSizeLimit"]?.doubleValue,
             totalSizeLimitMB: files["totalSizeLimit"]?.doubleValue
         )
+        supportedMimeTypes = files["supportedMimeTypes"]?.arrayValue?.compactMap(\.stringValue)
+    }
+
+    /// The web's `getFileLimitMessage`: the limit a file breaks, checked
+    /// before it is uploaded.
+    public func refusal(byteCount: Int64, mimeType: String) -> String? {
+        if let fileSizeLimitMB, Double(byteCount) > fileSizeLimitMB * 1_048_576 {
+            return "This file is larger than the \(Self.format(fileSizeLimitMB)) MB allowed for project files."
+        }
+        if let supportedMimeTypes {
+            let matches = supportedMimeTypes.contains { pattern in
+                guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+                return regex.firstMatch(in: mimeType, range: NSRange(mimeType.startIndex..., in: mimeType)) != nil
+            }
+            if !matches { return "This file type cannot be added to a project." }
+        }
+        return nil
+    }
+
+    static func format(_ value: Double) -> String {
+        value.rounded() == value ? String(Int(value)) : String(value)
     }
 
     public init(maxInstructionsLength: Int, maxFiles: Int, fileSizeLimitMB: Double? = nil, totalSizeLimitMB: Double? = nil) {
@@ -154,7 +177,7 @@ public enum ChatProjectErrors {
     /// file-count limit for any other 409.
     public static func addFileMessage(_ error: Error, limits: ChatProjectLimits) -> String {
         func size(_ value: Double?) -> String {
-            value.map { $0.rounded() == $0 ? String(Int($0)) : String($0) } ?? ""
+            value.map(ChatProjectLimits.format) ?? ""
         }
         switch code(of: error) {
         case "CHAT_PROJECT_FILES_OFF":
@@ -175,5 +198,64 @@ public enum ChatProjectErrors {
             }
             return "Could not add this file to the project."
         }
+    }
+}
+
+/// The web's project upload (`ProjectResources.runUpload`): a file-search
+/// message file on the agents endpoint, then an add to the project.
+public enum LibreChatProjectUpload {
+    public static func request(boundary: String) -> APIRequest<LibreChatFileDTO> {
+        APIRequest(
+            method: .post,
+            path: "api/files",
+            pathComponents: ["api", "files"],
+            headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"],
+            retryPolicy: .never
+        )
+    }
+
+    /// Streams the multipart body to `bodyURL`, fields first so the server
+    /// reads them before the file.
+    public static func writeBody(
+        from fileURL: URL,
+        filename: String,
+        mimeType: String,
+        fileID: String,
+        boundary: String,
+        to bodyURL: URL
+    ) throws {
+        try Data().write(to: bodyURL)
+        let handle = try FileHandle(forWritingTo: bodyURL)
+        defer { try? handle.close() }
+        var head = Data()
+        for (name, value) in [
+            ("file_id", fileID),
+            ("endpoint", "agents"),
+            ("message_file", "true"),
+            ("tool_resource", "file_search"),
+        ] {
+            head.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        let encoded = filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? filename
+        head.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(encoded)\"\r\n".utf8))
+        head.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
+        try handle.write(contentsOf: head)
+        let source = try FileHandle(forReadingFrom: fileURL)
+        defer { try? source.close() }
+        while let chunk = try source.read(upToCount: 1_048_576), !chunk.isEmpty {
+            try handle.write(contentsOf: chunk)
+        }
+        try handle.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+    }
+
+    /// The web's `isEligibleFile`: embedded for search, stored as a message
+    /// attachment, and not expired.
+    public static func isSearchable(_ file: LibreChatFileDTO, now: Date = Date()) -> Bool {
+        guard file.embedded == true, file.context == "message_attachment" else { return false }
+        guard let expiredAt = file.expiredAt else { return true }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = formatter.date(from: expiredAt) ?? ISO8601DateFormatter().date(from: expiredAt)
+        return date.map { $0 > now } ?? true
     }
 }
