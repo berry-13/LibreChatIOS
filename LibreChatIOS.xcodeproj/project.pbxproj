@@ -38,6 +38,7 @@
 		660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */; };
 		0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */; };
 		5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */; };
+		D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */; };
 		DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */; };
 		4560D2818005BCEAB59E7D24 /* ProviderModelList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3556B8C291EB9A86A518C700 /* ProviderModelList.swift */; };
 		DB30DD47965A82739D1510E4 /* ProviderRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E05F159FCBC011D14C32E394 /* ProviderRow.swift */; };
@@ -398,6 +399,7 @@
 		62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationMenuDirectories.swift"; sourceTree = "<group>"; };
 		7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageSearchRow.swift"; sourceTree = "<group>"; };
 		C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationRow.swift"; sourceTree = "<group>"; };
+		F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPullRequestMarks.swift; sourceTree = "<group>"; };
 		9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArchivedConversationsView.swift"; sourceTree = "<group>"; };
 		3556B8C291EB9A86A518C700 /* ProviderModelList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderModelList.swift"; sourceTree = "<group>"; };
 		E05F159FCBC011D14C32E394 /* ProviderRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderRow.swift"; sourceTree = "<group>"; };
@@ -888,6 +890,7 @@
 				62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */,
 				7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */,
 				C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */,
+				F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */,
 				9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */,
 				3556B8C291EB9A86A518C700 /* ProviderModelList.swift */,
 				E05F159FCBC011D14C32E394 /* ProviderRow.swift */,
@@ -1530,6 +1533,7 @@
 				660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */,
 				0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */,
 				5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */,
+				D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */,
 				DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */,
 				4560D2818005BCEAB59E7D24 /* ProviderModelList.swift in Sources */,
 				DB30DD47965A82739D1510E4 /* ProviderRow.swift in Sources */,

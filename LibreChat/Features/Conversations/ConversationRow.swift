@@ -9,6 +9,8 @@ struct ConversationRow: View {
     /// Resolved catalog option for the row's routing, when the list can
     /// supply one, it carries the agent/spec's own avatar or image.
     var targetOption: ChatTargetOption?
+    /// The pull request the conversation opened, as the web's row mark.
+    var pullRequest: ConversationPullRequest?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -31,6 +33,10 @@ struct ConversationRow: View {
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
+            if let pullRequest {
+                PullRequestIcon(presentation: pullRequest.presentation)
+                    .font(.caption)
+            }
             if conversation.isUnseen {
                 Circle()
                     .fill(Color.accentColor)
@@ -39,7 +45,7 @@ struct ConversationRow: View {
             }
         }
         .accessibilityValue(
-            [conversation.isUnseen ? "Unread" : nil, conversation.pinned == true ? "Pinned" : nil]
+            [conversation.isUnseen ? "Unread" : nil, conversation.pinned == true ? "Pinned" : nil, pullRequest?.summary]
                 .compactMap { $0 }
                 .joined(separator: ", ")
         )
