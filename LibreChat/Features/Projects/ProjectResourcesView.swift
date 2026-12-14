@@ -11,6 +11,9 @@ struct ProjectInstructionsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
+    /// The revision `draft` was loaded from; a save is checked against it.
+    @State private var baseRevision: Int?
+    @State private var baseInstructions = ""
     @State private var limit = 16_000
     @State private var isSaving = false
     @State private var error: String?
@@ -47,12 +50,17 @@ struct ProjectInstructionsView: View {
                     ProgressView()
                 } else {
                     Button("Save") { Task { await save() } }
-                        .disabled(!model.canMutate || isTooLong || trimmed == (model.project.instructions ?? ""))
+                        .disabled(!model.canMutate || isTooLong || trimmed == baseInstructions)
                 }
             }
         }
         .task {
-            draft = model.project.instructions ?? ""
+            // Start from the server's current revision, not the list snapshot
+            // the detail screen may still be refreshing.
+            await model.reload()
+            baseInstructions = model.project.instructions ?? ""
+            baseRevision = model.project.contextRevision
+            draft = baseInstructions
             limit = await repository.projectLimits.maxInstructionsLength
         }
     }
@@ -66,7 +74,7 @@ struct ProjectInstructionsView: View {
                 id: model.project.id,
                 input: UpdateChatProjectInput(
                     instructions: trimmed,
-                    contextRevision: model.project.contextRevision
+                    contextRevision: baseRevision
                 )
             )
             await model.reload()
@@ -75,9 +83,12 @@ struct ProjectInstructionsView: View {
             if error.isUnauthorized {
                 await onUnauthorized()
             } else if ChatProjectErrors.isConflict(error) {
-                // Keep the draft; the reload brings the newer revision to save against.
+                // Keep the draft. Saving again after this notice deliberately
+                // replaces the newer version, as on the web.
                 self.error = "This project was changed in another session. Review the latest version, then save again."
                 await model.reload()
+                baseInstructions = model.project.instructions ?? ""
+                baseRevision = model.project.contextRevision
             } else {
                 self.error = "Could not save project instructions."
             }
