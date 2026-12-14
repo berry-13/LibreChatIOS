@@ -371,6 +371,12 @@ struct ConversationListView: View {
                         ForEach(pinnedConversations) { conversation in
                             pinnedConversationRow(conversation)
                         }
+                        // Long-press and drag reorders, stored as the web's
+                        // shared pinned order.
+                        .onMove { source, destination in
+                            let visible = pinnedConversations
+                            Task { await model.movePinnedConversations(visible, from: source, to: destination) }
+                        }
                     }
                     }
 

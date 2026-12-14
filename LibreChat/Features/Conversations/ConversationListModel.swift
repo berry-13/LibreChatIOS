@@ -14,12 +14,21 @@ protocol ConversationListFeatureRepository: ConversationRepository, TargetCatalo
     /// Reads one saved composer draft; backs the sidebar's unsent-draft rows.
     func draft(conversationID: ConversationID) async -> String
     func saveDraft(_ text: String, conversationID: ConversationID) async
+    // Requirements, not extension-only members: through the existential an
+    // extension-only method dispatches statically to the empty default, and
+    // the live favorites were never read.
+    func chatFavorites() async throws -> [ChatFavorite]
+    func replaceChatFavorites(_ favorites: [ChatFavorite]) async throws -> [ChatFavorite]
+    func pinnedOrder() async throws -> [String]
+    func replacePinnedOrder(_ keys: [String]) async throws -> [String]
 }
 
 extension ConversationListFeatureRepository {
     /// Favorites are an optional surface; doubles without live pins read an
     /// empty directory and never mutate.
     func chatFavorites() async throws -> [ChatFavorite] { [] }
+    func pinnedOrder() async throws -> [String] { [] }
+    func replacePinnedOrder(_ keys: [String]) async throws -> [String] { keys }
     func replaceChatFavorites(_ favorites: [ChatFavorite]) async throws -> [ChatFavorite] { favorites }
     func draft(conversationID: ConversationID) async -> String { "" }
     func saveDraft(_ text: String, conversationID: ConversationID) async {}
@@ -86,6 +95,10 @@ final class ConversationListModel {
     private(set) var activeOperationID: ConversationID?
     private(set) var duplicationUncertainIDs: Set<ConversationID> = []
     private(set) var favorites: [ChatFavorite] = []
+    /// The server's combined pinned-section order (`pinnedOrder` keys).
+    private(set) var pinnedOrder: [String] = []
+    private var pinnedOrderWrite: Task<[String], Error>?
+    private var pinnedOrderRevision = 0
     private(set) var presetLibrary: PresetLibrarySnapshot?
     private(set) var isLoadingPresets = false
     private(set) var presetError: String?
@@ -99,7 +112,7 @@ final class ConversationListModel {
     /// offers them again.
     var favoriteOptions: [ChatTargetOption] {
         let options = availableTargets
-        return favorites.compactMap { favorite in
+        return orderedFavorites.compactMap { favorite in
             switch favorite {
             case let .agent(id):
                 return options.first { $0.target.agentID == id }
@@ -146,13 +159,21 @@ final class ConversationListModel {
         conversations.filter { !$0.isTemporaryConversation }
     }
 
-    /// Only a project with a visible folder can take a chat out of the flat list.
+    /// Favorites in the stored pinned order.
+    var orderedFavorites: [ChatFavorite] {
+        LibreChatPinnedOrderAPI.ordered(favorites, by: pinnedOrder, key: LibreChatPinnedOrderAPI.key(for:))
+    }
+
+    /// Only a project with a visible folder can take a chat out of the flat
+    /// list. Pinned chats follow the stored pinned order.
     func sidebarConversations(pinned: Bool, visibleProjects: Set<ProjectID>) -> [LibreChatDomain.Conversation] {
-        listedConversations.filter { conversation in
+        let listed = listedConversations.filter { conversation in
             guard (conversation.pinned ?? false) == pinned else { return false }
             guard let projectID = conversation.projectID else { return true }
             return !visibleProjects.contains(projectID)
         }
+        guard pinned else { return listed }
+        return LibreChatPinnedOrderAPI.ordered(listed, by: pinnedOrder) { LibreChatPinnedOrderAPI.key(for: $0.id) }
     }
 
     var effectiveDefaultTargetID: ChatTargetOption.ID? {
@@ -730,6 +751,7 @@ final class ConversationListModel {
 
     private func loadFavorites() async {
         guard !isOffline() else { return }
+        await loadPinnedOrder()
         do {
             let loaded = try await repository.chatFavorites()
             favorites = loaded
@@ -739,6 +761,54 @@ final class ConversationListModel {
             if error.isUnauthorized { await onUnauthorized() }
             favorites = []
             confirmedFavorites = []
+        }
+    }
+
+    private func loadPinnedOrder() async {
+        guard pinnedOrderWrite == nil else { return }
+        let revision = pinnedOrderRevision
+        do {
+            let loaded = try await repository.pinnedOrder()
+            // A reorder that started meanwhile owns the order now.
+            guard revision == pinnedOrderRevision else { return }
+            pinnedOrder = loaded
+        } catch is CancellationError {
+        } catch {
+            if error.isUnauthorized { await onUnauthorized() }
+            // Without a stored order the pinned items keep their natural order.
+        }
+    }
+
+    /// Moves pinned chats within the Pinned section and stores the combined
+    /// order (favorites first, then chats, as the web keeps the kinds
+    /// grouped). A failure restores the previous order.
+    func movePinnedConversations(
+        _ visible: [LibreChatDomain.Conversation],
+        from source: IndexSet,
+        to destination: Int
+    ) async {
+        guard !isOffline(), pinnedOrderWrite == nil else { return }
+        var moved = visible
+        moved.move(fromOffsets: source, toOffset: destination)
+        let previous = pinnedOrder
+        let keys = LibreChatPinnedOrderAPI.merging(
+            moved.map { LibreChatPinnedOrderAPI.key(for: $0.id) },
+            into: pinnedOrder,
+            displayed: orderedFavorites.map(LibreChatPinnedOrderAPI.key(for:))
+                + visible.map { LibreChatPinnedOrderAPI.key(for: $0.id) }
+        )
+        pinnedOrderRevision &+= 1
+        pinnedOrder = keys
+        let repository = self.repository
+        let write = Task { try await repository.replacePinnedOrder(keys) }
+        pinnedOrderWrite = write
+        defer { pinnedOrderWrite = nil }
+        do {
+            pinnedOrder = try await write.value
+        } catch {
+            pinnedOrder = previous
+            if error.isUnauthorized { await onUnauthorized() }
+            paginationError = "The pinned order could not be saved."
         }
     }
 
