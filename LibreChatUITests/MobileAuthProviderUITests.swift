@@ -264,7 +264,8 @@ final class MobileAuthMockIdPUITests: XCTestCase {
         let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")]
         let signInButton = "Sign in as Mock User"
         var target: XCUIElement?
-        let deadline = Date().addingTimeInterval(60)
+        // Safari's first start on a CI runner can stall on Apple service lookups.
+        let deadline = Date().addingTimeInterval(150)
         while target == nil, Date() < deadline {
             target = hosts
                 .map { $0.webViews.buttons[signInButton] }
