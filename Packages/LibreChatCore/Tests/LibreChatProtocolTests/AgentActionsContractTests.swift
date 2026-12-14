@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 import Testing
 @testable import LibreChatProtocol
 
@@ -105,4 +106,47 @@ struct AgentActionsContractTests {
             #expect(validation.message == message, "\(input)")
         }
     }
+
+    @Test func savingSendsCredentialsOnlyOnceConfirmedAsTheWebDoes() throws {
+        let stored = AgentAction(
+            id: "act1",
+            agentID: "agent_1",
+            metadata: [
+                "domain": .string("https://old.dev"),
+                "api_key": .string("old"),
+                "auth": .object(["type": .string("service_http")]),
+                "privacy_policy_url": .string("https://old.dev/privacy"),
+            ],
+            endpointCount: 1
+        )
+        let operations = [LibreChatAgentActions.ActionOperation(name: "b", method: "post", path: "/b", domain: "HTTPS://API.Example.com:8443/v1")]
+
+        let untouched = try LibreChatAgentActions.saveMetadata(existing: stored, rawSpec: "spec", operations: operations, auth: AgentActionAuthForm(action: stored))
+        #expect(untouched == [
+            "domain": .string("https://api.example.com"),
+            "raw_spec": .string("spec"),
+            "privacy_policy_url": .string("https://old.dev/privacy"),
+        ])
+
+        var auth = AgentActionAuthForm()
+        auth.type = .serviceHTTP
+        auth.apiKey = "new"
+        auth.authorizationType = .custom
+        auth.customAuthHeader = "X-Key"
+        auth.savedAuthFields = true
+        let confirmed = try LibreChatAgentActions.saveMetadata(existing: nil, rawSpec: "spec", operations: operations, auth: auth)
+        #expect(confirmed["api_key"] == .string("new"))
+        #expect(confirmed["auth"] == .object([
+            "type": .string("service_http"),
+            "authorization_type": .string("custom"),
+            "custom_auth_header": .string("X-Key"),
+        ]))
+    }
+
+    @Test func anActionSaveKeepsUnsavedToolChoicesAndTakesTheServersActions() {
+        let edited = AgentToolSelection(tools: ["web_search", "get_a_action_old---dev", "search_action_x_mcp_srv"])
+        let rebased = edited.rebasingActions(onto: ["calculator", "get_a_action_new---dev"])
+        #expect(rebased.tools == ["web_search", "search_action_x_mcp_srv", "get_a_action_new---dev"])
+    }
 }
+
