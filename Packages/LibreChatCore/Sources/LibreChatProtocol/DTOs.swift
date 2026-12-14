@@ -27,11 +27,12 @@ public struct LibreChatUserDTO: Codable, Equatable, Sendable {
     public var avatar: String?
     public var twoFactorEnabled: Bool?
     public var personalization: LibreChatPersonalizationDTO?
+    public var provider: String?
 
     private enum CodingKeys: String, CodingKey {
         case id
         case mongoID = "_id"
-        case name, username, email, role, avatar, twoFactorEnabled, personalization
+        case name, username, email, role, avatar, twoFactorEnabled, personalization, provider
     }
 
     public func domainModel() throws -> UserAccount {
@@ -46,7 +47,8 @@ public struct LibreChatUserDTO: Codable, Equatable, Sendable {
             role: role,
             avatarURL: avatar.flatMap(URL.init(string:)),
             twoFactorEnabled: twoFactorEnabled,
-            memoriesEnabled: personalization?.memories
+            memoriesEnabled: personalization?.memories,
+            provider: provider
         )
     }
 }
@@ -1116,6 +1118,10 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     /// Post-login only. The server may elevate this to true for administrators
     /// even when self-service deletion is globally disabled.
     public var allowAccountDeletion: Bool?
+    /// Post-login only.
+    public var allowNameChange: Bool?
+    /// Post-login only.
+    public var allowEmailChange: Bool?
 }
 
 public struct MobileAuthenticationConfigDTO: Codable, Equatable, Sendable {

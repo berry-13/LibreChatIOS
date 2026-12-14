@@ -178,6 +178,7 @@
 		449FF5E7276BC378711FBE85 /* LibreChatRepository+Capabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A40B4E09000DCD03413699E /* LibreChatRepository+Capabilities.swift */; };
 		A1000100000000000000001B /* MobileAuthenticationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001C /* MobileAuthenticationCoordinator.swift */; };
 		A1000100000000000000001C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001D /* SettingsView.swift */; };
+		706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */; };
 		A1000100000000000000001D /* AppLockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001E /* AppLockCoordinator.swift */; };
 		A1000100000000000000001E /* UploadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001F /* UploadManager.swift */; };
 		A1000100000000000000001F /* DesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = F10001000000000000000003 /* DesignKit */; };
@@ -486,6 +487,7 @@
 		9A40B4E09000DCD03413699E /* LibreChatRepository+Capabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Capabilities.swift"; sourceTree = "<group>"; };
 		B2000100000000000000001C /* MobileAuthenticationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAuthenticationCoordinator.swift; sourceTree = "<group>"; };
 		B2000100000000000000001D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountChangeViews.swift; sourceTree = "<group>"; };
 		B2000100000000000000001E /* AppLockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockCoordinator.swift; sourceTree = "<group>"; };
 		B2000100000000000000001F /* UploadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadManager.swift; sourceTree = "<group>"; };
 		B20001000000000000000020 /* ArchitectureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchitectureTests.swift; sourceTree = "<group>"; };
@@ -1069,6 +1071,7 @@
 			isa = PBXGroup;
 			children = (
 				B2000100000000000000001D /* SettingsView.swift */,
+				ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */,
 				B20001000000000000000061 /* PromptManagementView.swift */,
 				B20001000000000000000062 /* SkillsManagementView.swift */,
 				B20001000000000000000047 /* MemoryCenterModel.swift */,
@@ -1499,6 +1502,7 @@
 				A10001000000000000000042 /* FollowUpQueueDrainCoordinator.swift in Sources */,
 				A1000100000000000000001B /* MobileAuthenticationCoordinator.swift in Sources */,
 				A1000100000000000000001C /* SettingsView.swift in Sources */,
+				706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */,
 				A10001000000000000000061 /* PromptManagementView.swift in Sources */,
 				A10001000000000000000062 /* SkillsManagementView.swift in Sources */,
 				A10001000000000000000047 /* MemoryCenterModel.swift in Sources */,

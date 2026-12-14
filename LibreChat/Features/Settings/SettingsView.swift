@@ -495,6 +495,7 @@ private struct AccountProfileView: View {
     @State private var isRefreshing = false
     @State private var isUploadingAvatar = false
     @State private var isShowingDeletion = false
+    @State private var isChangingEmail = false
     @State private var errorMessage: String?
     @State private var announcementState = AccessibilityAnnouncementState()
 
@@ -504,9 +505,20 @@ private struct AccountProfileView: View {
 
             if let user = appModel.user {
                 Section("Account details") {
-                    profileValue("Name", user.name)
+                    if appModel.canChangeDisplayName {
+                        NavigationLink {
+                            DisplayNameEditor(appModel: appModel, currentName: user.name ?? "")
+                        } label: {
+                            LabeledContent("Name", value: user.name ?? "Not set")
+                        }
+                    } else {
+                        profileValue("Name", user.name)
+                    }
                     profileValue("Username", user.username)
                     profileValue("Email", user.email)
+                    if appModel.canChangeEmail {
+                        Button("Change email address") { isChangingEmail = true }
+                    }
                     profileValue("Role", user.role)
                 }
 
@@ -568,6 +580,9 @@ private struct AccountProfileView: View {
             if let announcement = announcementState.announcement(for: value) {
                 UIAccessibility.post(notification: .announcement, argument: announcement)
             }
+        }
+        .sheet(isPresented: $isChangingEmail) {
+            EmailChangeSheet(appModel: appModel, currentEmail: appModel.user?.email ?? "")
         }
         .sheet(isPresented: $isShowingDeletion) {
             AccountDeletionView(appModel: appModel)

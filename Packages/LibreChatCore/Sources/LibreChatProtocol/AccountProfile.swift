@@ -52,6 +52,31 @@ private struct AccountDeletionProofDTO: Encodable, Sendable {
 public enum LibreChatAccountProfileAPI {
     public static let maximumAvatarBytes = 2 * 1_048_576
 
+    /// `PATCH /api/user/name`. The name must pass LibreChat's
+    /// `displayNameSchema`, or the server answers 400 without a message.
+    public static func updateName(_ name: String) throws -> APIRequest<DisplayNameResponseDTO> {
+        guard let name = DisplayName.normalized(name) else {
+            throw LibreChatProtocolError.encoding(DisplayName.requirement)
+        }
+        return try APIRequest(
+            method: .patch,
+            path: "api/user/name",
+            body: ["name": name],
+            retryPolicy: .never
+        )
+    }
+
+    /// `POST /api/user/email/change`. The change completes only when the
+    /// user opens the verification link sent to the new address.
+    public static func requestEmailChange(newEmail: String, currentPassword: String) throws -> APIRequest<EmptyResponse> {
+        try APIRequest(
+            method: .post,
+            path: "api/user/email/change",
+            body: ["newEmail": newEmail.trimmingCharacters(in: .whitespacesAndNewlines), "currentPassword": currentPassword],
+            retryPolicy: .never
+        )
+    }
+
     public static func profile() -> APIRequest<LibreChatUserDTO> {
         APIRequest(
             path: "api/user",
@@ -137,4 +162,8 @@ private extension Data {
     mutating func appendUTF8(_ value: String) {
         append(Data(value.utf8))
     }
+}
+
+public struct DisplayNameResponseDTO: Decodable, Sendable {
+    public let name: String
 }

@@ -5,6 +5,18 @@ import LibreChatProtocol
 extension LibreChatRepository {
     // MARK: - Account profile
 
+    func updateDisplayName(_ name: String) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(LibreChatAccountProfileAPI.updateName(name))
+    }
+
+    func requestEmailChange(newEmail: String, currentPassword: String) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(
+            LibreChatAccountProfileAPI.requestEmailChange(newEmail: newEmail, currentPassword: currentPassword)
+        )
+    }
+
     func accountProfile() async throws -> UserAccount {
         let requestedProfileID = profile.id
         let requestedAccountID = try activeAccountID()
