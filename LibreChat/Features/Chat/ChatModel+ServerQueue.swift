@@ -142,7 +142,7 @@ extension ChatModel {
             do {
                 let updated = try await repository.cancelQueuedTurn(id: receipt.queuedTurnID)
                 applyQueuedTurnReceipts([updated])
-                if updated.status != .cancelled {
+                if updated.status == .claimed || updated.status == .admitted {
                     errorMessage = "This message was already sent and can no longer be cancelled."
                 }
             } catch {
