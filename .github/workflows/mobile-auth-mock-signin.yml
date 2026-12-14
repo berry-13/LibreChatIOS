@@ -199,7 +199,7 @@ jobs:
           xcrun simctl keychain "$UDID" add-root-cert "$MOCK_DIR/ca.pem"
           # Safari's first start on a runner can stall for a minute on Apple
           # service lookups; start it now so the sign-in sheet is not cold.
-          xcrun simctl openurl "$UDID" "$ISSUER/.well-known/openid-configuration"
+          xcrun simctl openurl "$UDID" "$ISSUER/.well-known/openid-configuration" || echo "::warning::Safari warm-up failed"
 
       - name: Build for testing
         run: |
