@@ -118,6 +118,7 @@ struct ChatView: View {
     /// height to the space actually visible above the composer.
     @State var chatViewportHeight: CGFloat = 0
     @State private var isShowingShare = false
+    @State var chatFilesSelection: ChatFilesSelection?
     @State var citationSelection: CitationSheetSelection?
     @State var artifactSelection: ArtifactWorkspaceSelection?
     @State var generatedFileSelection: GeneratedFileSheetSelection?
@@ -653,6 +654,14 @@ struct ChatView: View {
                 supportsFileSnapshots: canSnapshotSharedFiles(),
                 onUnauthorized: onUnauthorized,
                 onForked: onConversationForked
+            )
+        }
+        .sheet(item: $chatFilesSelection) { selection in
+            ChatFilesSheet(
+                conversationID: model.conversation.id,
+                rows: selection.rows,
+                repository: repository,
+                onUnauthorized: onUnauthorized
             )
         }
         .sheet(item: $citationSelection) { selection in
