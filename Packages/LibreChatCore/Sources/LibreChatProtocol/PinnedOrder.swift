@@ -36,6 +36,22 @@ public enum LibreChatPinnedOrderAPI {
         "convo:\(conversationID.rawValue)"
     }
 
+    /// The order to store after reordering some displayed keys. Keys the
+    /// screen does not show (chats in project folders, chats past the loaded
+    /// pages) keep their stored positions; displayed keys the order lacks
+    /// are added in display order first, then the reordered keys take the
+    /// slots their old arrangement held.
+    public static func merging(_ reordered: [String], into stored: [String], displayed: [String]) -> [String] {
+        var base = stored
+        var known = Set(stored)
+        for key in displayed where known.insert(key).inserted {
+            base.append(key)
+        }
+        let moving = Set(reordered)
+        var next = reordered.makeIterator()
+        return base.map { key in moving.contains(key) ? (next.next() ?? key) : key }
+    }
+
     /// Stored keys order the items they still name; the rest follow in
     /// their natural order, so a stale order never hides an item.
     public static func ordered<Item>(_ items: [Item], by stored: [String], key: (Item) -> String) -> [Item] {

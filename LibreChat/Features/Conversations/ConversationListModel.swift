@@ -98,6 +98,7 @@ final class ConversationListModel {
     /// The server's combined pinned-section order (`pinnedOrder` keys).
     private(set) var pinnedOrder: [String] = []
     private var pinnedOrderWrite: Task<[String], Error>?
+    private var pinnedOrderRevision = 0
     private(set) var presetLibrary: PresetLibrarySnapshot?
     private(set) var isLoadingPresets = false
     private(set) var presetError: String?
@@ -765,8 +766,12 @@ final class ConversationListModel {
 
     private func loadPinnedOrder() async {
         guard pinnedOrderWrite == nil else { return }
+        let revision = pinnedOrderRevision
         do {
-            pinnedOrder = try await repository.pinnedOrder()
+            let loaded = try await repository.pinnedOrder()
+            // A reorder that started meanwhile owns the order now.
+            guard revision == pinnedOrderRevision else { return }
+            pinnedOrder = loaded
         } catch is CancellationError {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
@@ -786,8 +791,13 @@ final class ConversationListModel {
         var moved = visible
         moved.move(fromOffsets: source, toOffset: destination)
         let previous = pinnedOrder
-        let keys = orderedFavorites.map(LibreChatPinnedOrderAPI.key(for:))
-            + moved.map { LibreChatPinnedOrderAPI.key(for: $0.id) }
+        let keys = LibreChatPinnedOrderAPI.merging(
+            moved.map { LibreChatPinnedOrderAPI.key(for: $0.id) },
+            into: pinnedOrder,
+            displayed: orderedFavorites.map(LibreChatPinnedOrderAPI.key(for:))
+                + visible.map { LibreChatPinnedOrderAPI.key(for: $0.id) }
+        )
+        pinnedOrderRevision &+= 1
         pinnedOrder = keys
         let repository = self.repository
         let write = Task { try await repository.replacePinnedOrder(keys) }
