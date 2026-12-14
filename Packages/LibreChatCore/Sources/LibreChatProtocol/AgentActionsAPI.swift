@@ -10,34 +10,25 @@ public enum LibreChatAgentActionsAPI {
         APIRequest(path: "api/agents/actions", pathComponents: ["api", "agents", "actions"])
     }
 
-    private struct SaveBody: Encodable, Sendable {
-        let action_id: String?
-        let metadata: JSONValue
-        let functions: [OpenAPIValue]
-
-        func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encodeIfPresent(action_id, forKey: .action_id)
-            try container.encode(metadata, forKey: .metadata)
-            try container.encode(functions, forKey: .functions)
-        }
-
-        enum CodingKeys: String, CodingKey {
-            case action_id, metadata, functions
-        }
-    }
-
     /// Creates the action, or updates it when `actionID` is set. Answers `[agent, action]`.
     public static func save(
         agentID: AgentID,
         actionID: String?,
         metadata: [String: JSONValue],
         functions: [OpenAPIValue]
-    ) throws -> APIRequest<JSONValue> {
-        try APIRequest(
+    ) -> APIRequest<JSONValue> {
+        // Serialized by hand so the functions keep the web's key order.
+        var body: [(String, OpenAPIValue)] = []
+        if let actionID { body.append(("action_id", .string(actionID))) }
+        body.append(("metadata", OpenAPIValue(.object(metadata))))
+        body.append(("functions", .array(functions)))
+        return APIRequest(
+            method: .post,
             path: "api/agents/actions/\(agentID.rawValue)",
             pathComponents: ["api", "agents", "actions", agentID.rawValue],
-            body: SaveBody(action_id: actionID, metadata: .object(metadata), functions: functions)
+            headers: ["Content-Type": "application/json"],
+            body: Data(OpenAPIValue.object(OpenAPIObject(body)).jsonText.utf8),
+            retryPolicy: .never
         )
     }
 
