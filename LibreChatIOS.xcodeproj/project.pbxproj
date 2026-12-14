@@ -212,6 +212,7 @@
 		0C7D5EDD6BED2137ED63CCB6 /* ChatBulkActionRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */; };
 		E8774FA8A74C8FA9B9AD705A /* PasskeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B039589473F68B81EBE0225 /* PasskeysView.swift */; };
 		1028DB2CA2BFA0C568A01988 /* CodeEnvironmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */; };
+		87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */; };
 		706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */; };
 		546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */; };
 		A1000100000000000000001D /* AppLockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001E /* AppLockCoordinator.swift */; };
@@ -572,6 +573,7 @@
 		240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBulkActionRows.swift; sourceTree = "<group>"; };
 		7B039589473F68B81EBE0225 /* PasskeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeysView.swift; sourceTree = "<group>"; };
 		29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeEnvironmentsView.swift; sourceTree = "<group>"; };
+		E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullRequestAccountSection.swift; sourceTree = "<group>"; };
 		ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountChangeViews.swift; sourceTree = "<group>"; };
 		48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationImportRow.swift; sourceTree = "<group>"; };
 		B2000100000000000000001E /* AppLockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockCoordinator.swift; sourceTree = "<group>"; };
@@ -1220,6 +1222,7 @@
 				240D2E7CBAF9C8C984E54DAD /* ChatBulkActionRows.swift */,
 				7B039589473F68B81EBE0225 /* PasskeysView.swift */,
 				29E863F1F76F17D2A739F92A /* CodeEnvironmentsView.swift */,
+				E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */,
 				ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */,
 				48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */,
 				B20001000000000000000061 /* PromptManagementView.swift */,
@@ -1706,6 +1709,7 @@
 				0C7D5EDD6BED2137ED63CCB6 /* ChatBulkActionRows.swift in Sources */,
 				E8774FA8A74C8FA9B9AD705A /* PasskeysView.swift in Sources */,
 				1028DB2CA2BFA0C568A01988 /* CodeEnvironmentsView.swift in Sources */,
+				87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */,
 				706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */,
 				546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */,
 				A10001000000000000000061 /* PromptManagementView.swift in Sources */,

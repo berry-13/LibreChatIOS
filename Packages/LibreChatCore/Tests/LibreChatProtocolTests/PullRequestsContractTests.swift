@@ -27,4 +27,15 @@ struct PullRequestsContractTests {
         // Nothing can change on a merged pull request with settled checks.
         #expect(ConversationPullRequest.refreshInterval(for: pr) == nil)
     }
+
+    @Test func connectedAccountRowFollowsTheWeb() throws {
+        let unused = try JSONDecoder().decode(
+            PullRequestConnection.self,
+            from: Data(#"{"configured": false, "provider": "github", "connected": true}"#.utf8)
+        )
+        // A grant whose app was turned off stays removable.
+        #expect(unused.isUnused && PullRequestConnection.showsRow(status: unused, advertised: nil))
+        #expect(!PullRequestConnection.showsRow(status: PullRequestConnection(configured: false, connected: false), advertised: .github))
+        #expect(PullRequestConnection.showsRow(status: nil, advertised: .gitlab))
+    }
 }
