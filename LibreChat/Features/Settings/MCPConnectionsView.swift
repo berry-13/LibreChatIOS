@@ -16,8 +16,8 @@ final class MCPConnectionsModel {
         case failed(String)
     }
 
-    private let repository: any MCPRepository
-    private let isOffline: @MainActor () -> Bool
+    let repository: any MCPRepository
+    let isOffline: @MainActor () -> Bool
     private let onUnauthorized: @MainActor () async -> Void
 
     private(set) var state: State = .idle
@@ -46,6 +46,21 @@ final class MCPConnectionsModel {
     func loadIfNeeded() async {
         guard state == .idle else { return }
         await reload()
+    }
+
+    func connection(named name: MCPServerName) -> MCPConnection? {
+        catalog?.connections.first { $0.name == name }
+    }
+
+    /// The message to show for a failed action, or nil once an expired
+    /// session has been handed to the app.
+    func message(for error: Error) async -> String? {
+        if error.isUnauthorized {
+            state = .unauthorized
+            await onUnauthorized()
+            return nil
+        }
+        return error.userFacingMessage
     }
 
     func reload() async {
@@ -157,7 +172,7 @@ struct MCPConnectionsView: View {
             Section {
                 ForEach(model.visibleConnections) { connection in
                     NavigationLink {
-                        MCPConnectionDetailView(connection: connection)
+                        MCPConnectionDetailView(model: model, fallback: connection)
                     } label: {
                         MCPConnectionRow(connection: connection)
                     }
@@ -165,7 +180,7 @@ struct MCPConnectionsView: View {
             } header: {
                 Text("Available to this account")
             } footer: {
-                Text("LibreChat owns connection setup, credentials, and tool execution. This app shows only the server-reported state.")
+                Text("LibreChat owns connection setup, credentials, and tool execution.")
             }
         }
     }
@@ -260,7 +275,29 @@ struct MCPConnectionIcon: View {
 }
 
 private struct MCPConnectionDetailView: View {
-    let connection: MCPConnection
+    let model: MCPConnectionsModel
+    let fallback: MCPConnection
+
+    @State private var isWorking = false
+    @State private var notice: String?
+    @State private var authorization: AuthorizationRequest?
+    @State private var isEditingVariables = false
+    @State private var isConfirmingRevoke = false
+
+    private struct AuthorizationRequest: Identifiable {
+        let id = UUID()
+        let url: URL
+        let origin: URL
+        let cookies: [StoredCookie]
+    }
+
+    private var connection: MCPConnection {
+        model.connection(named: fallback.name) ?? fallback
+    }
+
+    private var canRevoke: Bool {
+        connection.requiresOAuth || !connection.customVariables.isEmpty
+    }
 
     var body: some View {
         List {
@@ -295,6 +332,38 @@ private struct MCPConnectionDetailView: View {
                 }
             }
 
+            Section {
+                Button {
+                    Task { await connect() }
+                } label: {
+                    HStack {
+                        Label(
+                            connection.connectionState == .connected ? "Reconnect" : "Connect",
+                            systemImage: "bolt.horizontal.circle"
+                        )
+                        if isWorking {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .accessibilityIdentifier("mcp-connect")
+                if !connection.customVariables.isEmpty {
+                    Button("Variables", systemImage: "key") { isEditingVariables = true }
+                        .accessibilityIdentifier("mcp-variables")
+                }
+                if canRevoke {
+                    Button("Revoke access", systemImage: "xmark.shield", role: .destructive) {
+                        isConfirmingRevoke = true
+                    }
+                }
+            } footer: {
+                if let notice {
+                    Text(notice)
+                }
+            }
+            .disabled(isWorking || model.isOffline())
+
             Section("Configuration") {
                 LabeledContent("Transport", value: connection.transport.displayName)
                 LabeledContent("Managed by", value: connection.source.displayName)
@@ -303,29 +372,184 @@ private struct MCPConnectionDetailView: View {
                     value: connection.isAgentOnly ? "Agents only" : "Chat and agents"
                 )
             }
-
-            if connection.requiresOAuth,
-               connection.authorizationState != .authorized,
-               connection.authorizationState != .notRequired {
-                Section("Sign-in") {
-                    Label(
-                        "Finish setup in this server's LibreChat web app.",
-                        systemImage: "safari"
-                    )
-                    Text("Native connector authorization stays disabled until this deployment exposes a mobile-safe authorization flow.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                Text("Connection URLs, secrets, authentication values, and tool payloads stay on the LibreChat server and are not shown or cached here.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
         .navigationTitle(connection.title)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("mcp-connection-detail")
+        .sheet(item: $authorization) { request in
+            MCPAuthorizationSheet(
+                serverTitle: connection.title,
+                authorizationURL: request.url,
+                origin: request.origin,
+                cookies: request.cookies
+            ) { result in
+                Task { await finishAuthorization(result) }
+            }
+        }
+        .sheet(isPresented: $isEditingVariables) {
+            MCPVariablesSheet(connection: connection, model: model) {
+                Task { await connect() }
+            }
+        }
+        .confirmationDialog(
+            "Revoke access to \(connection.title)?",
+            isPresented: $isConfirmingRevoke,
+            titleVisibility: .visible
+        ) {
+            Button("Revoke", role: .destructive) { Task { await revoke() } }
+        } message: {
+            Text("Your saved variables and sign-in for this server are removed. You can connect again later.")
+        }
+    }
+
+    private func connect() async {
+        isWorking = true
+        defer { isWorking = false }
+        notice = nil
+        do {
+            await present(try await model.repository.connectMCP(connection.name), afterAuthorization: false)
+        } catch {
+            notice = await model.message(for: error)
+        }
+    }
+
+    private func present(_ outcome: MCPConnectOutcome, afterAuthorization: Bool) async {
+        switch outcome {
+        case .connected:
+            notice = "Connected."
+        case .deferred:
+            notice = "This server connects the next time a chat uses it."
+        case let .authorize(url):
+            guard !afterAuthorization,
+                  let source = model.repository as? any MCPAuthorizationCookieSource else {
+                notice = "Sign-in did not finish. Try connecting again."
+                break
+            }
+            authorization = AuthorizationRequest(
+                url: url,
+                origin: await source.mcpAuthorizationOrigin,
+                cookies: await source.mcpAuthorizationCookies()
+            )
+            return
+        case let .failed(message):
+            notice = message
+        }
+        await model.reload()
+    }
+
+    private func finishAuthorization(_ result: MCPAuthorizationResult?) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            switch result {
+            case nil:
+                try await model.repository.cancelMCPAuthorization(connection.name)
+                notice = "Sign-in was cancelled."
+                await model.reload()
+            case let .failed(message):
+                notice = message
+                await model.reload()
+            case .succeeded:
+                // As on the web, a finished sign-in is followed by a reinitialize
+                // that picks up the new tokens.
+                await present(try await model.repository.connectMCP(connection.name), afterAuthorization: true)
+            }
+        } catch {
+            notice = await model.message(for: error)
+        }
+    }
+
+    private func revoke() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await model.repository.revokeMCP(connection.name)
+            notice = "Access revoked."
+            await model.reload()
+        } catch {
+            notice = await model.message(for: error)
+        }
+    }
+}
+
+/// The web's custom-variables dialog: each field shows whether a value is
+/// stored; a blank field keeps it.
+private struct MCPVariablesSheet: View {
+    let connection: MCPConnection
+    let model: MCPConnectionsModel
+    let onSaved: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String: String] = [:]
+    @State private var flags: [String: Bool] = [:]
+    @State private var isSaving = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                ForEach(connection.customVariables) { variable in
+                    Section {
+                        let binding = Binding(
+                            get: { values[variable.key, default: ""] },
+                            set: { values[variable.key] = $0 }
+                        )
+                        let prompt = flags[variable.key] == true ? "Saved, enter to replace" : "Not set"
+                        Group {
+                            if variable.isSensitive {
+                                SecureField(variable.title, text: binding, prompt: Text(prompt))
+                            } else {
+                                TextField(variable.title, text: binding, prompt: Text(prompt))
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    } header: {
+                        Text(variable.title)
+                    } footer: {
+                        if !variable.description.isEmpty {
+                            Text(variable.description)
+                        }
+                    }
+                }
+                if let error {
+                    Text(error).foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Variables")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(isSaving || values.values.allSatisfy(\.isEmpty))
+                }
+            }
+            .task {
+                do {
+                    flags = try await model.repository.mcpVariableFlags(connection.name)
+                } catch {
+                    if await model.message(for: error) == nil { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await model.repository.saveMCPVariables(connection.name, values: values)
+            dismiss()
+            onSaved()
+        } catch {
+            guard let message = await model.message(for: error) else {
+                dismiss()
+                return
+            }
+            self.error = message
+        }
     }
 }

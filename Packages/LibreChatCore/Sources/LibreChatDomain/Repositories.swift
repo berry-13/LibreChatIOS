@@ -144,6 +144,22 @@ public protocol BasicAgentCreationRepository: Sendable {
 /// authorization remain server-owned and are deliberately not cached here.
 public protocol MCPRepository: Sendable {
     func mcpConnections() async throws -> MCPConnectionCatalog
+    func connectMCP(_ name: MCPServerName) async throws -> MCPConnectOutcome
+    func cancelMCPAuthorization(_ name: MCPServerName) async throws
+    /// Which custom variables already hold a value, by key.
+    func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool]
+    /// Empty values keep what is stored, as on the web.
+    func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws
+    /// Clears the user's stored variables and OAuth tokens for the server.
+    func revokeMCP(_ name: MCPServerName) async throws
+}
+
+public extension MCPRepository {
+    func connectMCP(_ name: MCPServerName) async throws -> MCPConnectOutcome { .failed("Connecting is unavailable.") }
+    func cancelMCPAuthorization(_ name: MCPServerName) async throws {}
+    func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool] { [:] }
+    func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws {}
+    func revokeMCP(_ name: MCPServerName) async throws {}
 }
 
 /// Server-authoritative personal memory access. Memory values are deliberately
