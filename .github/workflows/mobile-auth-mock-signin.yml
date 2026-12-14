@@ -1,0 +1,272 @@
+name: Mobile Auth Mock Sign-In
+
+# Manual only: a full native OpenID sign-in with no real account. A local
+# LibreChat server (berry-13/LibreChat, feat/mobile-auth) and a mock OpenID
+# provider run on the macOS runner next to the iOS simulator; the UI test taps
+# the OpenID button, signs in at the mock provider and checks the app lands
+# signed in with a working API call. Nothing here touches a deployed server or
+# a real identity provider; every secret is generated inside the job.
+on:
+  workflow_dispatch:
+    inputs:
+      server-ref:
+        description: "berry-13/LibreChat ref with the mobile auth routes"
+        type: string
+        default: "feat/mobile-auth"
+
+concurrency:
+  group: mobile-auth-mock-signin
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DESTINATION: 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
+  SERVER: http://localhost:3080
+  ISSUER: https://localhost:9443
+
+jobs:
+  signin:
+    name: Mock OpenID sign-in (iPhone 17 Pro, iOS 26.5)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v5
+
+      - name: Checkout LibreChat server
+        uses: actions/checkout@v5
+        with:
+          repository: berry-13/LibreChat
+          ref: ${{ inputs.server-ref || 'feat/mobile-auth' }}
+          path: server
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            .github/mock-oidc/package-lock.json
+
+      - name: Install and build the server packages
+        working-directory: server
+        run: |
+          set -euo pipefail
+          git log -1 --format='LibreChat server at %H' | tee -a "$GITHUB_STEP_SUMMARY"
+          npm ci --no-audit --no-fund
+          npm run build:data-provider
+          npm run build:data-schemas
+          npm run build:api
+
+      - name: Install the mock provider
+        working-directory: .github/mock-oidc
+        run: npm ci --no-audit --no-fund
+
+      # Throwaway secrets and a throwaway CA. LibreChat requires an HTTPS
+      # issuer, so the mock serves TLS for localhost; Node and the simulator
+      # both trust the CA below.
+      - name: Generate secrets and TLS material
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/mock"
+          mkdir -p "$D"
+          cat > "$D/ca.cnf" <<'CNF'
+          [req]
+          distinguished_name=dn
+          x509_extensions=v3
+          prompt=no
+          [dn]
+          CN=Mock CI Root CA
+          [v3]
+          basicConstraints=critical,CA:TRUE
+          keyUsage=critical,keyCertSign,cRLSign
+          subjectKeyIdentifier=hash
+          CNF
+          cat > "$D/leaf.cnf" <<'CNF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=critical,digitalSignature,keyEncipherment
+          extendedKeyUsage=serverAuth
+          subjectAltName=DNS:localhost,IP:127.0.0.1
+          CNF
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$D/ca.key" -out "$D/ca.pem" -days 2 -config "$D/ca.cnf"
+          openssl req -newkey rsa:2048 -nodes -keyout "$D/tls.key" -out "$D/tls.csr" -subj "/CN=localhost"
+          openssl x509 -req -in "$D/tls.csr" -CA "$D/ca.pem" -CAkey "$D/ca.key" -CAcreateserial \
+            -out "$D/tls.pem" -days 2 -extfile "$D/leaf.cnf"
+          {
+            echo "MOCK_OIDC_ISSUER=$ISSUER"
+            echo "MOCK_OIDC_PORT=9443"
+            echo "MOCK_OIDC_CLIENT_ID=librechat-mock"
+            echo "MOCK_OIDC_CLIENT_SECRET=$(openssl rand -hex 24)"
+            echo "MOCK_OIDC_COOKIE_KEY=$(openssl rand -hex 24)"
+            echo "MOCK_OIDC_REDIRECT_URI=$SERVER/oauth/openid/callback"
+            echo "MOCK_OIDC_TLS_KEY=$D/tls.key"
+            echo "MOCK_OIDC_TLS_CERT=$D/tls.pem"
+            echo "MOCK_MONGO_PORT=27018"
+          } > "$D/mock.env"
+          {
+            echo "NODE_ENV=production"
+            echo "HOST=localhost"
+            echo "PORT=3080"
+            echo "DOMAIN_CLIENT=$SERVER"
+            echo "DOMAIN_SERVER=$SERVER"
+            echo "MONGO_URI=mongodb://127.0.0.1:27018/LibreChat"
+            echo "CREDS_KEY=$(openssl rand -hex 32)"
+            echo "CREDS_IV=$(openssl rand -hex 16)"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
+            echo "ALLOW_SOCIAL_LOGIN=true"
+            echo "ALLOW_SOCIAL_REGISTRATION=false"
+            echo "MOBILE_AUTH_ENABLED=true"
+            echo "OPENID_ISSUER=$ISSUER"
+            echo "OPENID_CLIENT_ID=librechat-mock"
+            echo "OPENID_CLIENT_SECRET=$(grep '^MOCK_OIDC_CLIENT_SECRET=' "$D/mock.env" | cut -d= -f2)"
+            echo "OPENID_SESSION_SECRET=$(openssl rand -hex 32)"
+            echo 'OPENID_SCOPE="openid profile email"'
+            echo "OPENID_CALLBACK_URL=/oauth/openid/callback"
+            echo "NODE_EXTRA_CA_CERTS=$D/ca.pem"
+          } > "$D/server.env"
+          echo "MOCK_DIR=$D" >> "$GITHUB_ENV"
+
+      - name: Start MongoDB with the seeded user
+        run: |
+          set -euo pipefail
+          set -a; . "$MOCK_DIR/mock.env"; set +a
+          NODE_PATH="$PWD/server/node_modules" nohup node .github/mock-oidc/local-mongo.cjs \
+            > "$MOCK_DIR/mongo.log" 2>&1 &
+          for _ in $(seq 240); do
+            grep -q 'seeded user' "$MOCK_DIR/mongo.log" && break
+            grep -q 'failed' "$MOCK_DIR/mongo.log" && break
+            sleep 1
+          done
+          cat "$MOCK_DIR/mongo.log"
+          grep -q 'seeded user' "$MOCK_DIR/mongo.log"
+
+      - name: Start the mock OpenID provider
+        run: |
+          set -euo pipefail
+          set -a; . "$MOCK_DIR/mock.env"; set +a
+          nohup node .github/mock-oidc/server.mjs > "$MOCK_DIR/idp.log" 2>&1 &
+          curl -fsS --cacert "$MOCK_DIR/ca.pem" --retry 20 --retry-delay 1 --retry-connrefused \
+            "$ISSUER/.well-known/openid-configuration" | jq '{issuer, authorization_endpoint}'
+
+      # The server only reads client/dist/index.html at startup; the app never
+      # loads the web client, so a stub avoids building it.
+      - name: Start the LibreChat server
+        working-directory: server
+        run: |
+          set -euo pipefail
+          mkdir -p client/dist
+          echo '<!doctype html><html><head><base href="/"></head><body></body></html>' > client/dist/index.html
+          set -a; . "$MOCK_DIR/server.env"; set +a
+          DEBUG_LOGGING=true nohup node api/server/index.js > "$MOCK_DIR/server.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 2 --retry-connrefused "$SERVER/api/auth/mobile/config" \
+            | tee "$MOCK_DIR/mobile-config.json"
+
+      # The server must advertise OpenID, send the app's exact request shape
+      # to the mock provider and reject anything weaker.
+      - name: Check mobile auth preflight
+        run: |
+          set -euo pipefail
+          AUTH="$SERVER/api/auth/mobile/authorize"
+          CHALLENGE=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+          BASE="redirect_uri=librechat%3A%2F%2Fauth%2Fcallback&response_type=code&state=ci-mock-state-0123456789abcdef&provider=openID"
+          jq -e '.providers | index("openID")' "$MOCK_DIR/mobile-config.json"
+          got=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$AUTH?$BASE&code_challenge=$CHALLENGE&code_challenge_method=S256")
+          echo "app shape: ${got%%\?*}"
+          [[ "$got" == "302 $ISSUER/"* ]] || { echo "::error::expected a 302 to the mock provider"; exit 1; }
+          got=$(curl -s -o /dev/null -w '%{http_code}' "$AUTH?$BASE")
+          [[ "$got" == 400 ]] || { echo "::error::authorize without PKCE returned $got"; exit 1; }
+
+      - name: Select Xcode 26.6
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
+      # Boot the simulator the test will use and trust the mock CA in it, so
+      # the sign-in sheet accepts the provider's certificate.
+      - name: Trust the mock CA in the simulator
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries[] | select(.key | endswith("iOS-26-5")) | .value[]
+            | select(.name == "iPhone 17 Pro") | .udid' | head -n 1)
+          [ -n "$UDID" ] || { echo "::error::iPhone 17 Pro (iOS 26.5) simulator not found"; exit 1; }
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl keychain "$UDID" add-root-cert "$MOCK_DIR/ca.pem"
+          # Safari's first start on a runner can stall for a minute on Apple
+          # service lookups; start it now so the sign-in sheet is not cold.
+          xcrun simctl openurl "$UDID" "$ISSUER/.well-known/openid-configuration" || echo "::warning::Safari warm-up failed"
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Sign in through the mock provider
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -destination "$DESTINATION" \
+            -only-testing:LibreChatUITests/MobileAuthMockIdPUITests \
+            -parallel-testing-enabled NO \
+            -resultBundlePath MobileAuthMock.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          [ -d MobileAuthMock.xcresult ] || exit 0
+          mkdir -p raw mock-artifacts
+          xcrun xcresulttool export attachments --path MobileAuthMock.xcresult --output-path raw
+          jq -r '.[] | .attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
+            | while IFS=$'\t' read -r file name; do
+                safe=$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')
+                cp "raw/$file" "mock-artifacts/$safe"
+              done
+          ls -la mock-artifacts
+
+      - name: Collect server and provider logs
+        if: always()
+        run: |
+          mkdir -p mock-artifacts/logs
+          xcrun simctl spawn booted log show --last 20m --style compact \
+            --predicate 'process == "LibreChat" OR process == "SafariViewService"' \
+            > mock-artifacts/logs/simulator-app.log 2>&1 || true
+          for f in server.log idp.log mongo.log mobile-config.json; do
+            cp "$MOCK_DIR/$f" mock-artifacts/logs/ 2>/dev/null || true
+          done
+          {
+            echo "## Server log, mobile auth lines"
+            echo '```'
+            grep -i 'mobileAuth\|openid' mock-artifacts/logs/server.log 2>/dev/null | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-auth-mock-screenshots
+          path: mock-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-auth-mock-xcresult
+          path: MobileAuthMock.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
