@@ -1,0 +1,9 @@
+{
+  "name": "mock-oidc",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway OpenID provider for the mobile sign-in workflow. Never deployed.",
+  "dependencies": {
+    "oidc-provider": "9.16.1"
+  }
+}
