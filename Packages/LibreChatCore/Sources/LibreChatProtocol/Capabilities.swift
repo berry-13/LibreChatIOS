@@ -60,6 +60,7 @@ public struct CapabilityDetector: Sendable {
         if authenticated {
             capabilities.supportsNameChange = startup.allowNameChange ?? true
             capabilities.supportsEmailChange = startup.allowEmailChange == true && startup.emailEnabled == true
+            capabilities.supportsPlayground = startup.interface?.objectValue?["playground"]?.boolValue == true
         }
 
         var warnings: [CompatibilityWarning] = []

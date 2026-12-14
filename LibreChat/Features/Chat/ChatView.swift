@@ -118,6 +118,9 @@ struct ChatView: View {
     /// height to the space actually visible above the composer.
     @State var chatViewportHeight: CGFloat = 0
     @State private var isShowingShare = false
+    @State var isPlaygroundActive = false
+    @State var playgroundCovered: Set<String> = []
+    @State var playgroundInsertSelection: PlaygroundInsertSelection?
     @State var chatFilesSelection: ChatFilesSelection?
     @State var fileCatalogPresentation: FileCatalogPickerPresentation?
     @State var citationSelection: CitationSheetSelection?
@@ -169,6 +172,7 @@ struct ChatView: View {
     let canUseReadAloud: @MainActor () -> Bool
     let canUseBookmarks: @MainActor () -> Bool
     let canUseProjects: @MainActor () -> Bool
+    let canUsePlayground: @MainActor () -> Bool
     let isOffline: @MainActor () -> Bool
     let promptUserName: String?
     private let temporaryChatPolicy: TemporaryChatPolicy?
@@ -211,6 +215,7 @@ struct ChatView: View {
         canUseReadAloud: @escaping @MainActor () -> Bool,
         canUseBookmarks: @escaping @MainActor () -> Bool = { false },
         canUseProjects: @escaping @MainActor () -> Bool = { false },
+        canUsePlayground: @escaping @MainActor () -> Bool = { false },
         isOffline: @escaping @MainActor () -> Bool,
         promptUserName: String?,
         temporaryChatPolicy: TemporaryChatPolicy? = nil,
@@ -237,6 +242,7 @@ struct ChatView: View {
         self.canUseReadAloud = canUseReadAloud
         self.canUseBookmarks = canUseBookmarks
         self.canUseProjects = canUseProjects
+        self.canUsePlayground = canUsePlayground
         self.isOffline = isOffline
         self.promptUserName = promptUserName
         self.onUnauthorized = onUnauthorized
@@ -622,7 +628,9 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isPlaygroundActive { playgroundBar } else { composer }
+        }
         .modifier(ChatRenameAndDeletePresentations(
             conversationToRename: $conversationToRename,
             renameTitle: $renameTitle,
@@ -670,6 +678,17 @@ struct ChatView: View {
                 Task { await model.attachExisting(file) }
             }
         }
+        .sheet(item: $playgroundInsertSelection) { selection in
+            PlaygroundInsertSheet(
+                conversationID: model.conversation.id,
+                parentMessageID: selection.parentMessageID,
+                selection: playgroundSelection,
+                repository: repository,
+                onUnauthorized: onUnauthorized,
+                onSaved: { await playgroundInsertSaved() }
+            )
+        }
+        .onChange(of: model.conversation.id) { isPlaygroundActive = false }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)
         }

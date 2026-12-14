@@ -27,6 +27,8 @@ struct MessageRow: View, Equatable {
     let onReadAloud: () -> Void
     let onChooseReadAloudVoice: () -> Void
     let allowsArtifactEditing: Bool
+    /// Playground mode: write a message into the history after this one.
+    let onPlaygroundInsert: (() -> Void)?
 
     init(
         message: ChatMessage,
@@ -48,7 +50,8 @@ struct MessageRow: View, Equatable {
         readAloudAction: ReadAloudActionPresentation? = nil,
         onReadAloud: @escaping () -> Void = {},
         onChooseReadAloudVoice: @escaping () -> Void = {},
-        allowsArtifactEditing: Bool = true
+        allowsArtifactEditing: Bool = true,
+        onPlaygroundInsert: (() -> Void)? = nil
     ) {
         self.message = message
         self.isStreaming = isStreaming
@@ -70,6 +73,7 @@ struct MessageRow: View, Equatable {
         self.onReadAloud = onReadAloud
         self.onChooseReadAloudVoice = onChooseReadAloudVoice
         self.allowsArtifactEditing = allowsArtifactEditing
+        self.onPlaygroundInsert = onPlaygroundInsert
     }
 
     private var sourceCollection: CitationSourceCollection {
@@ -98,7 +102,8 @@ struct MessageRow: View, Equatable {
                conversationForkSelection == nil,
                positiveFeedbackSelection == nil,
                negativeFeedbackSelection == nil,
-               readAloudAction == nil {
+               readAloudAction == nil,
+               onPlaygroundInsert == nil {
                 messageBody
             } else {
                 messageBody
@@ -208,6 +213,13 @@ struct MessageRow: View, Equatable {
 
     @ViewBuilder
     private var messageActions: some View {
+        if let onPlaygroundInsert {
+            Button(action: onPlaygroundInsert) {
+                Label("Add message below", systemImage: "text.badge.plus")
+            }
+            .accessibilityHint("Writes a user or assistant message into the history after this one.")
+            .accessibilityIdentifier("playground-insert-\(message.id.rawValue)")
+        }
         if !message.plainText.isEmpty {
             Button {
                 UIPasteboard.general.string = message.plainText

@@ -140,6 +140,12 @@ extension AppModel {
             .temporaryChatPolicy?.forcesTemporaryRetention == true
     }
 
+    /// Playground mode: inserting user or assistant turns into a chat's history.
+    var canUsePlayground: Bool {
+        guard phase == .signedIn, !isOffline else { return false }
+        return (compatibility?.capabilities ?? selectedServer?.capabilities)?.supportsPlayground == true
+    }
+
     var temporaryChatPolicy: TemporaryChatPolicy? {
         guard !isOffline else { return nil }
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
