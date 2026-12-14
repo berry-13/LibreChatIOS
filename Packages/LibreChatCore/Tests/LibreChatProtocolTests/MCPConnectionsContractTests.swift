@@ -4,6 +4,37 @@ import Testing
 @testable import LibreChatProtocol
 
 struct MCPConnectionsContractTests {
+    @Test func aReinitializeResponseBecomesTheNextStepTheWebTakes() throws {
+        func outcome(_ json: String) throws -> MCPConnectOutcome {
+            let dto = try JSONDecoder().decode(LibreChatMCPReinitializeResponseDTO.self, from: Data(json.utf8))
+            return LibreChatMCPMapper.connectOutcome(dto, serverName: "docs")
+        }
+        #expect(try outcome(#"{"success":true,"oauthRequired":true,"oauthUrl":"https://idp.example/authorize?x=1","flowId":"f"}"#)
+            == .authorize(URL(string: "https://idp.example/authorize?x=1")!))
+        #expect(try outcome(#"{"success":true}"#) == .connected)
+        #expect(try outcome(#"{"success":true,"connectionDeferred":true}"#) == .deferred)
+        #expect(try outcome(#"{"success":true,"oauthRequired":true,"oauthUrl":"javascript:alert(1)"}"#)
+            == .failed("MCP server 'docs' needs authentication. Reconnect to continue; if that fails, revoke its access and try again."))
+        #expect(try outcome(#"{"success":false,"failureReason":"missing_custom_user_vars","missingUserVars":["API_KEY"]}"#)
+            == .failed("MCP server 'docs' requires variables [API_KEY] which are not set."))
+    }
+
+    @Test func savingVariablesSendsOnlyFilledUserKeysAndRevokeSendsNone() throws {
+        let save = try LibreChatMCPAPI.updateVariables(
+            MCPServerName(rawValue: "docs"),
+            values: ["API_KEY": "k", "USER": "", "LIBRECHAT_USER_ID": "x"]
+        )
+        let body = try JSONSerialization.jsonObject(with: try #require(save.body)) as? [String: Any]
+        #expect(body?["pluginKey"] as? String == "mcp_docs")
+        #expect(body?["action"] as? String == "install")
+        #expect(body?["auth"] as? [String: String] == ["API_KEY": "k"])
+
+        let revoke = try LibreChatMCPAPI.updateVariables(MCPServerName(rawValue: "docs"), values: nil)
+        let revokeBody = try JSONSerialization.jsonObject(with: try #require(revoke.body)) as? [String: Any]
+        #expect(revokeBody?["action"] as? String == "uninstall")
+        #expect((revokeBody?["auth"] as? [String: String])?.isEmpty == true)
+    }
+
     @Test func listAndStatusMapOnlySafePresentationMetadata() throws {
         let servers = try JSONDecoder().decode(
             LibreChatMCPServersDTO.self,

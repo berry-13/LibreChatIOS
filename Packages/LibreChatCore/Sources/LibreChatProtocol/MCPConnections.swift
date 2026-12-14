@@ -9,6 +9,7 @@ public struct LibreChatMCPServerDTO: Decodable, Equatable, Sendable {
     public var consumeOnly: Bool?
     public var requiresOAuth: Bool?
     public var inspectionFailed: Bool?
+    public var customUserVars: [String: LibreChatMCPCustomUserVarDTO]?
 
     public init(
         title: String? = nil,
@@ -98,7 +99,8 @@ public enum LibreChatMCPMapper {
                 requiresOAuth: status?.requiresOAuth ?? server.requiresOAuth == true,
                 connectionState: connectionState(status?.connectionState),
                 authorizationState: authorizationState(status?.authorizationState),
-                inspectionFailed: server.inspectionFailed == true
+                inspectionFailed: server.inspectionFailed == true,
+                customVariables: customVariables(server.customUserVars)
             )
         }.sorted {
             let lhs = $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
@@ -107,6 +109,46 @@ public enum LibreChatMCPMapper {
         }
 
         return MCPConnectionCatalog(connections: connections, fetchedAt: fetchedAt)
+    }
+
+    /// Keys the server reserves (`LIBRECHAT_*`) are never user-editable.
+    static func customVariables(_ vars: [String: LibreChatMCPCustomUserVarDTO]?) -> [MCPCustomVariable] {
+        (vars ?? [:]).compactMap { key, value -> MCPCustomVariable? in
+            guard !key.isEmpty, !key.hasPrefix("LIBRECHAT_") else { return nil }
+            return MCPCustomVariable(
+                key: key,
+                title: normalized(value.title, limit: 200) ?? key,
+                description: normalized(value.description, limit: 4_000) ?? "",
+                isSensitive: value.sensitive != false
+            )
+        }
+        .sorted { $0.key < $1.key }
+    }
+
+    /// The web's reading of a reinitialize response (`useMCPServerManager`).
+    public static func connectOutcome(_ response: LibreChatMCPReinitializeResponseDTO, serverName: String) -> MCPConnectOutcome {
+        let url = response.oauthUrl.flatMap(URL.init(string:)).flatMap { url in
+            ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? url : nil
+        }
+        if response.success != true || (response.oauthRequired == true && url == nil) {
+            return .failed(failureMessage(response, serverName: serverName))
+        }
+        if response.oauthRequired == true, let url { return .authorize(url) }
+        if response.connectionDeferred == true { return .deferred }
+        return .connected
+    }
+
+    static func failureMessage(_ response: LibreChatMCPReinitializeResponseDTO, serverName: String) -> String {
+        switch response.failureReason {
+        case "unreachable":
+            "Connection attempt to the MCP server failed. Make sure the URL, the server type, and any authentication configuration are correct, and that the URL is reachable."
+        case "missing_custom_user_vars":
+            "MCP server '\(serverName)' requires variables [\((response.missingUserVars ?? []).joined(separator: ", "))] which are not set."
+        case "oauth_required":
+            "MCP server '\(serverName)' needs authentication. Reconnect to continue; if that fails, revoke its access and try again."
+        default:
+            "Failed to initialize MCP server."
+        }
     }
 
     private static func normalized(_ value: String?, limit: Int) -> String? {
@@ -159,7 +201,79 @@ public enum LibreChatMCPMapper {
     }
 }
 
+public struct LibreChatMCPCustomUserVarDTO: Decodable, Equatable, Sendable {
+    public var title: String?
+    public var description: String?
+    public var sensitive: Bool?
+}
+
+public struct LibreChatMCPReinitializeResponseDTO: Decodable, Equatable, Sendable {
+    public var success: Bool?
+    public var message: String?
+    public var oauthRequired: Bool?
+    public var oauthUrl: String?
+    public var flowId: String?
+    public var failureReason: String?
+    public var missingUserVars: [String]?
+    public var connectionDeferred: Bool?
+}
+
+public struct LibreChatMCPAuthValuesDTO: Decodable, Equatable, Sendable {
+    public var authValueFlags: [String: Bool]?
+}
+
+struct LibreChatUserPluginsUpdateDTO: Encodable, Sendable {
+    var pluginKey: String
+    var action: String
+    var auth: [String: String]
+}
+
 public enum LibreChatMCPAPI {
+    static let pluginPrefix = "mcp_"
+
+    public static func reinitialize(_ name: MCPServerName) -> APIRequest<LibreChatMCPReinitializeResponseDTO> {
+        APIRequest(
+            method: .post,
+            path: "api/mcp/\(name.rawValue)/reinitialize",
+            pathComponents: ["api", "mcp", name.rawValue, "reinitialize"],
+            retryPolicy: .never
+        )
+    }
+
+    public static func cancelOAuth(_ name: MCPServerName) -> APIRequest<EmptyResponse> {
+        APIRequest(
+            method: .post,
+            path: "api/mcp/oauth/cancel/\(name.rawValue)",
+            pathComponents: ["api", "mcp", "oauth", "cancel", name.rawValue],
+            retryPolicy: .never
+        )
+    }
+
+    public static func authValues(_ name: MCPServerName) -> APIRequest<LibreChatMCPAuthValuesDTO> {
+        APIRequest(
+            path: "api/mcp/\(name.rawValue)/auth-values",
+            pathComponents: ["api", "mcp", name.rawValue, "auth-values"]
+        )
+    }
+
+    /// `install` stores the non-empty values; `uninstall` with no values is the
+    /// web's revoke, which also drops the server's OAuth tokens.
+    public static func updateVariables(
+        _ name: MCPServerName,
+        values: [String: String]?
+    ) throws -> APIRequest<EmptyResponse> {
+        let auth = (values ?? [:]).filter { key, value in !key.hasPrefix("LIBRECHAT_") && !value.isEmpty }
+        return try APIRequest(
+            path: "api/user/plugins",
+            pathComponents: ["api", "user", "plugins"],
+            body: LibreChatUserPluginsUpdateDTO(
+                pluginKey: pluginPrefix + name.rawValue,
+                action: values == nil ? "uninstall" : "install",
+                auth: auth
+            )
+        )
+    }
+
     public static func servers() -> APIRequest<LibreChatMCPServersDTO> {
         APIRequest(
             method: .get,

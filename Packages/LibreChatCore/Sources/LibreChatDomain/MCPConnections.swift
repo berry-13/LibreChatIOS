@@ -123,6 +123,8 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
     public var connectionState: MCPConnectionState
     public var authorizationState: MCPAuthorizationState
     public var inspectionFailed: Bool
+    /// Values each user supplies for this server (API keys, usernames).
+    public var customVariables: [MCPCustomVariable] = []
 
     public init(
         name: MCPServerName,
@@ -134,8 +136,10 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
         requiresOAuth: Bool = false,
         connectionState: MCPConnectionState = .unknown(nil),
         authorizationState: MCPAuthorizationState = .unknown(nil),
-        inspectionFailed: Bool = false
+        inspectionFailed: Bool = false,
+        customVariables: [MCPCustomVariable] = []
     ) {
+        self.customVariables = customVariables
         self.name = name
         self.title = title
         self.description = description
@@ -157,4 +161,31 @@ public struct MCPConnectionCatalog: Codable, Equatable, Sendable {
         self.connections = connections
         self.fetchedAt = fetchedAt
     }
+}
+
+/// One of a server's `customUserVars`; the value itself never leaves the server.
+public struct MCPCustomVariable: Codable, Equatable, Sendable, Identifiable {
+    public var key: String
+    public var title: String
+    public var description: String
+    /// Masked unless the server marks it `sensitive: false`.
+    public var isSensitive: Bool
+
+    public var id: String { key }
+
+    public init(key: String, title: String, description: String = "", isSensitive: Bool = true) {
+        self.key = key
+        self.title = title
+        self.description = description
+        self.isSensitive = isSensitive
+    }
+}
+
+/// What a connect (reinitialize) attempt asks of the user next.
+public enum MCPConnectOutcome: Equatable, Sendable {
+    case connected
+    /// The server connects on the next chat turn that uses it.
+    case deferred
+    case authorize(URL)
+    case failed(String)
 }
