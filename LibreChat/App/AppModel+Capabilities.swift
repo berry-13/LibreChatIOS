@@ -153,6 +153,14 @@ extension AppModel {
         return (capabilities?.supportsCompaction == true, capabilities?.supportsQueuedCompaction == true)
     }
 
+    /// MCP Apps render only when the deployment turned them on.
+    var mcpAppsPolicy: MCPAppsPolicy? {
+        guard phase == .signedIn, !isOffline,
+              let policy = (compatibility?.capabilities ?? selectedServer?.capabilities)?.mcpApps,
+              policy.enabled else { return nil }
+        return policy
+    }
+
     var temporaryChatPolicy: TemporaryChatPolicy? {
         guard !isOffline else { return nil }
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities

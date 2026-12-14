@@ -548,6 +548,8 @@ public enum MessageContent: Codable, Equatable, Hashable, Sendable {
     case activity(MessageActivityContent)
     case error(MessageErrorContent)
     case toolReference(String)
+    /// An MCP App a tool call attached (`ui_resources`).
+    case mcpApp(MCPAppResource)
     case unsupported(kind: String)
 
     public var textualValue: String? {

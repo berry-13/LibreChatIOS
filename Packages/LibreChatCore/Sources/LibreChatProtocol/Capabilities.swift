@@ -61,6 +61,7 @@ public struct CapabilityDetector: Sendable {
             capabilities.supportsNameChange = startup.allowNameChange ?? true
             capabilities.supportsEmailChange = startup.allowEmailChange == true && startup.emailEnabled == true
             capabilities.supportsPlayground = startup.interface?.objectValue?["playground"]?.boolValue == true
+            capabilities.mcpApps = LibreChatMCPApps.policy(from: startup.mcpApps)
             capabilities.supportsCompaction = startup.compactionEnabled == true
             capabilities.supportsQueuedCompaction = startup.compactionEnabled == true
                 && startup.queuedCompactionEnabled == true

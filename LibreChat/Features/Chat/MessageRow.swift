@@ -587,6 +587,8 @@ struct MessageContentView: View {
         case let .toolReference(reference):
             Label(reference, systemImage: "wrench.and.screwdriver")
                 .font(.callout)
+        case let .mcpApp(resource):
+            MCPAppCard(resource: resource)
         case let .unsupported(kind):
             Label("Unsupported content: \(kind)", systemImage: "questionmark.square.dashed")
                 .font(.caption)

@@ -10,13 +10,30 @@ extension ChatModel {
             errorMessage = generationDisabledReason
             return
         }
+        startSend(text: text, fromComposer: true)
+    }
 
-        let originalDraft = draft
-        let originalManualSkills = selectedSkillNames
-        let reasoning = pendingReasoning.flatMap { pick in
+    /// An MCP App's `ui/message`: a new turn carrying only the App's text.
+    /// As on the web, the composer's draft, files, skill picks and thinking
+    /// level stay where they are.
+    @discardableResult
+    func sendAppMessage(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canStartTurn, !text.isEmpty else { return false }
+        startSend(text: text, fromComposer: false)
+        return true
+    }
+
+    private func startSend(text: String, fromComposer: Bool) {
+        // App submissions never took the composer's state, so a failure
+        // must not write an old snapshot of it back.
+        let originalDraft: String? = fromComposer ? draft : nil
+        let originalManualSkills: [String]? = fromComposer ? selectedSkillNames : nil
+        let requestManualSkills = originalManualSkills ?? []
+        let reasoning = fromComposer ? pendingReasoning.flatMap { pick in
             thinkingSettingTarget == thinkingTarget && thinkingSetting?.supports(pick) == true ? pick : nil
-        }
-        let completedUploads = uploads.filter { $0.state == .completed }
+        } : nil
+        let completedUploads = fromComposer ? uploads.filter { $0.state == .completed } : []
         let attachments = completedUploads.compactMap(\.remoteFile)
         guard completedUploads.count == attachments.count else {
             errorMessage = "One attachment is not ready to send."
@@ -56,7 +73,7 @@ extension ChatModel {
             model: conversation.model,
             endpoint: conversation.target?.endpoint,
             createdAt: Date(),
-            manualSkills: originalManualSkills.isEmpty ? nil : originalManualSkills,
+            manualSkills: requestManualSkills.isEmpty ? nil : requestManualSkills,
             reasoningOverride: reasoning
         ))
         messages.append(ChatMessage(
@@ -74,10 +91,12 @@ extension ChatModel {
 
         optimisticUserID = localUserID
         optimisticAssistantID = localAssistantID
-        draft = ""
-        selectedSkillNames = []
-        pendingReasoning = nil
-        draftChanged()
+        if fromComposer {
+            draft = ""
+            selectedSkillNames = []
+            pendingReasoning = nil
+            draftChanged()
+        }
         errorMessage = nil
         generationSnapshot = nil
         isStreaming = true
@@ -92,6 +111,7 @@ extension ChatModel {
                 text: text,
                 originalDraft: originalDraft,
                 originalManualSkills: originalManualSkills,
+                requestManualSkills: requestManualSkills,
                 parentMessageID: parentID,
                 attachments: attachments,
                 uploadIDs: completedUploads.map(\.id),
@@ -116,8 +136,9 @@ extension ChatModel {
 
     private func performSend(
         text: String,
-        originalDraft: String,
-        originalManualSkills: [String],
+        originalDraft: String?,
+        originalManualSkills: [String]?,
+        requestManualSkills: [String],
         parentMessageID: MessageID?,
         attachments: [UploadedFile],
         uploadIDs: [UUID],
@@ -133,7 +154,7 @@ extension ChatModel {
                 parentMessageID: parentMessageID,
                 text: text,
                 attachments: attachments,
-                manualSkills: originalManualSkills,
+                manualSkills: requestManualSkills,
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoningOverride: reasoning
             ))
@@ -141,7 +162,7 @@ extension ChatModel {
             case let .streaming(handle):
                 guard handle.profileID == profileID, handle.accountID == accountID else {
                     rollbackOptimisticMessages(restoring: originalDraft)
-                    selectedSkillNames = originalManualSkills
+                    if let originalManualSkills { selectedSkillNames = originalManualSkills }
                     errorMessage = "LibreChat returned generation ownership for another server account."
                     finishOperation(operationID)
                     return
@@ -150,7 +171,7 @@ extension ChatModel {
                 if handle.conversationID != conversation.id {
                     guard promoteLocalConversation(to: handle.conversationID) else {
                         rollbackOptimisticMessages(restoring: originalDraft)
-                        selectedSkillNames = originalManualSkills
+                        if let originalManualSkills { selectedSkillNames = originalManualSkills }
                         errorMessage = "LibreChat returned a response for a different conversation."
                         finishOperation(operationID)
                         return
@@ -169,7 +190,7 @@ extension ChatModel {
                 }
                 await consumeSnapshots(handle: handle, operationID: operationID)
             case let .handoff(handle):
-                selectedSkillNames = originalManualSkills
+                if let originalManualSkills { selectedSkillNames = originalManualSkills }
                 await adoptWinnerHandoff(
                     handle,
                     originalDraft: originalDraft,
@@ -204,11 +225,11 @@ extension ChatModel {
         } catch is CancellationError {
             if activeGeneration == nil {
                 rollbackOptimisticMessages(restoring: originalDraft)
-                selectedSkillNames = originalManualSkills
+                if let originalManualSkills { selectedSkillNames = originalManualSkills }
             }
         } catch {
             rollbackOptimisticMessages(restoring: originalDraft)
-            selectedSkillNames = originalManualSkills
+            if let originalManualSkills { selectedSkillNames = originalManualSkills }
             errorMessage = error.userFacingMessage
             if error.isUnauthorized { await onUnauthorized() }
             finishOperation(operationID)
@@ -221,7 +242,7 @@ extension ChatModel {
     /// treats the winner as evidence that the original message was accepted.
     private func adoptWinnerHandoff(
         _ handle: GenerationHandle,
-        originalDraft: String,
+        originalDraft: String?,
         operationID: UUID
     ) async {
         guard activeOperationID == operationID,
@@ -243,7 +264,9 @@ extension ChatModel {
                   activeOperationID == operationID,
                   conversation.id == handle.conversationID else { return }
         }
-        await repository.saveDraft(originalDraft, conversationID: conversation.id)
+        if let originalDraft {
+            await repository.saveDraft(originalDraft, conversationID: conversation.id)
+        }
 
         activeGeneration = handle
         // Keep a nonterminal local checkpoint visible while the first status
@@ -301,8 +324,8 @@ extension ChatModel {
     /// the draft (which could duplicate it).
     private func finishTerminalStart(
         conversationID: ConversationID,
-        originalDraft: String,
-        originalManualSkills: [String],
+        originalDraft: String?,
+        originalManualSkills: [String]?,
         uploadIDs: [UUID],
         operationID: UUID,
         failure: GenerationFailure? = nil
@@ -311,7 +334,7 @@ extension ChatModel {
         if conversationID != conversation.id {
             guard promoteLocalConversation(to: conversationID) else {
                 rollbackOptimisticMessages(restoring: originalDraft)
-                selectedSkillNames = originalManualSkills
+                if let originalManualSkills { selectedSkillNames = originalManualSkills }
                 errorMessage = "LibreChat returned a terminal result for a different conversation."
                 finishOperation(operationID)
                 return
@@ -336,7 +359,7 @@ extension ChatModel {
         finishOperation(operationID)
     }
 
-    private func rollbackOptimisticMessages(restoring originalDraft: String) {
+    private func rollbackOptimisticMessages(restoring originalDraft: String?) {
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
         // An unsent turn gives its thinking pick back with its draft.
         if pendingReasoning == nil, let optimisticUserID {
@@ -349,11 +372,13 @@ extension ChatModel {
         preferredBranchFocusID = nil
         preferredBranchFallbackID = nil
         historyState = .authoritative
-        draft = originalDraft
-        draftChanged()
+        if let originalDraft {
+            draft = originalDraft
+            draftChanged()
+        }
     }
 
-    private func removeLosingOptimisticMessages(restoring originalDraft: String) {
+    private func removeLosingOptimisticMessages(restoring originalDraft: String?) {
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
         // An unsent turn gives its thinking pick back with its draft.
         if pendingReasoning == nil, let optimisticUserID {
@@ -369,6 +394,7 @@ extension ChatModel {
         optimisticAssistantID = nil
         // Cancel the debounced empty-draft save from `send()` before writing
         // the restored draft under the winner's (possibly promoted) identity.
+        guard let originalDraft else { return }
         draftTask?.cancel()
         draftTask = nil
         draft = originalDraft
