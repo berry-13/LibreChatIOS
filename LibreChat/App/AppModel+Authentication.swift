@@ -326,19 +326,16 @@ extension AppModel {
         // Finalization may already have stored a session whose adoption
         // failed; abandoning enrollment must not let a relaunch restore it.
         let authSession = activeRuntime?.protocolRuntime.authSession
-        defer {
-            if let authSession {
-                Task { try? await authSession.clearAuthentication(clearCookies: true) }
-            }
-        }
         do {
             try await enrollmentStep(spendsCredential: false) { authSession, challenge in
                 try await authSession.cancelRequiredTwoFactorSetup(temporaryToken: challenge.temporaryToken)
             }
         } catch where pendingTwoFactorEnrollment == nil {
+            try? await authSession?.clearAuthentication(clearCookies: true)
             notice = nil
             return
         }
+        try? await authSession?.clearAuthentication(clearCookies: true)
         authenticationState = .signedOut(selectedServer?.id)
     }
 
