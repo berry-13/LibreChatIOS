@@ -27,7 +27,7 @@ public struct CapabilityDetector: Sendable {
         let temporaryChatPolicy = authenticated
             ? temporaryChatPolicy(from: startup.interface)
             : nil
-        let capabilities = ServerCapabilities(
+        var capabilities = ServerCapabilities(
             generation: generation,
             authenticatedPolicyVerified: authenticated,
             supportsAgents: supportsAgents,
@@ -54,6 +54,11 @@ public struct CapabilityDetector: Sendable {
             detectedAt: now,
             buildIdentifier: buildIdentifier(from: startup.buildInfo)
         )
+
+        if authenticated {
+            capabilities.supportsNameChange = startup.allowNameChange ?? true
+            capabilities.supportsEmailChange = startup.allowEmailChange == true && startup.emailEnabled == true
+        }
 
         var warnings: [CompatibilityWarning] = []
         switch generation {

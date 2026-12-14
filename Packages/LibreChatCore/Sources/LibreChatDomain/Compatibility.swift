@@ -96,6 +96,10 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsSharedLinkFileSnapshots: Bool?
     /// Nil means authenticated account-deletion policy was not verified.
     public var supportsAccountDeletion: Bool?
+    /// Nil until authenticated policy is known. LibreChat defaults it on.
+    public var supportsNameChange: Bool?
+    /// Nil until authenticated policy is known. Also requires email delivery.
+    public var supportsEmailChange: Bool?
     public var supportsTwoFactorAuth: Bool
     public var supportsMobileAuthentication: Bool
     public var authenticationMethods: Set<AuthenticationMethod>
@@ -191,6 +195,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.supportsPublicSharedLinks = nil
         result.supportsSharedLinkFileSnapshots = nil
         result.supportsAccountDeletion = nil
+        result.supportsNameChange = nil
+        result.supportsEmailChange = nil
         result.detectedAt = date
         return result
     }

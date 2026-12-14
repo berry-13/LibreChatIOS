@@ -10,6 +10,8 @@ public struct UserAccount: Codable, Equatable, Identifiable, Sendable {
     public var avatarURL: URL?
     public var twoFactorEnabled: Bool?
     public var memoriesEnabled: Bool?
+    /// The sign-in provider, such as `local` for email and password.
+    public var provider: String?
 
     public init(
         id: AccountID,
@@ -19,7 +21,8 @@ public struct UserAccount: Codable, Equatable, Identifiable, Sendable {
         role: String? = nil,
         avatarURL: URL? = nil,
         twoFactorEnabled: Bool? = nil,
-        memoriesEnabled: Bool? = nil
+        memoriesEnabled: Bool? = nil,
+        provider: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -29,6 +32,7 @@ public struct UserAccount: Codable, Equatable, Identifiable, Sendable {
         self.avatarURL = avatarURL
         self.twoFactorEnabled = twoFactorEnabled
         self.memoriesEnabled = memoriesEnabled
+        self.provider = provider
     }
 
     public var displayName: String {
@@ -973,5 +977,33 @@ public struct ContextUsage: Codable, Equatable, Hashable, Sendable {
         self.remainingTokens = remainingTokens
         self.toolCount = toolCount
         self.messageCount = messageCount
+    }
+}
+
+/// LibreChat's `displayNameSchema`: 1 to 80 characters of letters, marks,
+/// digits, spaces, periods, apostrophes and hyphens, after trimming.
+public enum DisplayName {
+    public static let maximumLength = 80
+    public static let requirement =
+        "Use up to 80 letters, numbers, spaces, periods, apostrophes or hyphens."
+
+    public static func normalized(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...maximumLength).contains(trimmed.count),
+              trimmed.unicodeScalars.allSatisfy(isAllowed) else { return nil }
+        return trimmed
+    }
+
+    private static func isAllowed(_ scalar: Unicode.Scalar) -> Bool {
+        let properties = scalar.properties
+        switch properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+             .nonspacingMark, .spacingMark, .enclosingMark,
+             .decimalNumber, .letterNumber, .otherNumber,
+             .spaceSeparator:
+            return true
+        default:
+            return [".", "'", "\u{2019}", "\u{02BC}", "-"].contains(scalar)
+        }
     }
 }

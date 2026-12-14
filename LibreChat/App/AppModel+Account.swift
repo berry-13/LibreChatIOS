@@ -38,6 +38,34 @@ extension AppModel {
         updateTwoFactorStatus(false)
     }
 
+    /// Renames the account, then rereads the profile so every surface shows
+    /// the name the server stored.
+    func updateDisplayName(_ name: String) async throws {
+        guard let runtime = activeRuntime, !isOffline else { throw LibreChatProtocolError.unauthorized }
+        try await runtime.repository.updateDisplayName(name)
+        _ = try await refreshAccountProfile()
+    }
+
+    func requestEmailChange(newEmail: String, currentPassword: String) async throws {
+        guard let runtime = activeRuntime, !isOffline else { throw LibreChatProtocolError.unauthorized }
+        try await runtime.repository.requestEmailChange(newEmail: newEmail, currentPassword: currentPassword)
+    }
+
+    var canChangeDisplayName: Bool {
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return !isOffline && capabilities?.authenticatedPolicyVerified == true
+            && capabilities?.supportsNameChange == true
+    }
+
+    /// The web offers email changes to local accounts only, when the server
+    /// allows them and can send the verification email.
+    var canChangeEmail: Bool {
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return !isOffline && capabilities?.authenticatedPolicyVerified == true
+            && capabilities?.supportsEmailChange == true
+            && user?.provider == "local"
+    }
+
     func refreshAccountProfile() async throws -> UserAccount {
         guard phase == .signedIn,
               !isOffline,
