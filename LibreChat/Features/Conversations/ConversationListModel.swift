@@ -490,6 +490,8 @@ final class ConversationListModel {
         guard activeOperationID == nil, !isOffline(), !isAcknowledging(conversation.id) else { return }
         activeOperationID = conversation.id
         defer { activeOperationID = nil }
+        // A listing read before this change must not reinstall the read row.
+        listingRevision &+= 1
         do {
             let updated = try await repository.markConversationUnread(conversation)
             if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
