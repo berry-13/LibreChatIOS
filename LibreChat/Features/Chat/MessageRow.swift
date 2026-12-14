@@ -372,6 +372,9 @@ extension MessageRow {
             && lhs.negativeFeedbackSelection == rhs.negativeFeedbackSelection
             && lhs.readAloudAction == rhs.readAloudAction
             && lhs.allowsArtifactEditing == rhs.allowsArtifactEditing
+            // Closures are not comparable; whether the action exists is what
+            // the context menu depends on.
+            && (lhs.onPlaygroundInsert == nil) == (rhs.onPlaygroundInsert == nil)
     }
 }
 

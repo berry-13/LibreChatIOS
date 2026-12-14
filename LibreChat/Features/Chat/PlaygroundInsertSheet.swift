@@ -26,6 +26,10 @@ struct PlaygroundInsertSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isConfirmingDiscard = false
+    /// An insert whose outcome is unknown (the reply was lost). It is resent
+    /// unchanged, so the server's receipt for its request id answers with the
+    /// saved message instead of writing a second one.
+    @State private var uncertainInsert: PlaygroundInsertDTO?
 
     var body: some View {
         NavigationStack {
@@ -37,11 +41,13 @@ struct PlaygroundInsertSheet: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .disabled(uncertainInsert != nil)
 
                 Section {
                     TextEditor(text: $text)
                         .frame(minHeight: 160)
                         .accessibilityLabel("Message")
+                        .disabled(uncertainInsert != nil)
                 } footer: {
                     Text("Saved as written; no response is generated.")
                 }
@@ -87,36 +93,49 @@ struct PlaygroundInsertSheet: View {
         isSaving = true
         defer { isSaving = false }
         errorMessage = nil
+        var insert = uncertainInsert
         do {
-            // The insert names the revision it was written against, read now
-            // so a change made elsewhere since is refused, not overwritten.
-            let state = try await repository.playgroundState(conversationID: conversationID)
-            if let reason = state.reason {
-                errorMessage = PlaygroundRefusal.message(for: reason)
-                return
-            }
-            if state.covered.contains(parentMessageID.rawValue) {
-                errorMessage = PlaygroundRefusal.message(for: "compaction_history_locked")
-                return
-            }
-            _ = try await repository.insertPlaygroundMessage(
-                PlaygroundInsertDTO(
+            if insert == nil {
+                // The insert names the revision it was written against, read
+                // now so a change made elsewhere since is refused, not
+                // overwritten.
+                let state = try await repository.playgroundState(conversationID: conversationID)
+                if let reason = state.reason {
+                    errorMessage = PlaygroundRefusal.message(for: reason)
+                    return
+                }
+                if state.covered.contains(parentMessageID.rawValue) {
+                    errorMessage = PlaygroundRefusal.message(for: "compaction_history_locked")
+                    return
+                }
+                insert = PlaygroundInsertDTO(
                     revision: state.revision,
                     role: role,
                     text: trimmed,
                     selection: selection,
                     parentMessageID: parentMessageID
-                ),
-                conversationID: conversationID
-            )
+                )
+            }
+            guard let insert else { return }
+            uncertainInsert = insert
+            _ = try await repository.insertPlaygroundMessage(insert, conversationID: conversationID)
+            uncertainInsert = nil
             await onSaved()
             dismiss()
         } catch LibreChatProtocolError.unauthorized {
+            uncertainInsert = nil
             await onUnauthorized()
         } catch let LibreChatProtocolError.generationConflict(details) {
+            uncertainInsert = nil
             errorMessage = PlaygroundRefusal.message(for: details.code)
-        } catch {
+        } catch LibreChatProtocolError.httpStatus {
+            // The server answered, so nothing was written.
+            uncertainInsert = nil
             errorMessage = PlaygroundRefusal.message(for: nil)
+        } catch {
+            errorMessage = uncertainInsert == nil
+                ? PlaygroundRefusal.message(for: nil)
+                : "The message may have been saved. Save again to check; it will not be added twice."
         }
     }
 }

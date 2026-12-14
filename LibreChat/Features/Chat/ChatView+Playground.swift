@@ -78,7 +78,14 @@ extension ChatView {
 
     /// Reloads the history the insert re-parented, and the summary coverage.
     func playgroundInsertSaved() async {
+        // The insert re-parents the chosen message's replies under the new
+        // one, which drops the old parent-to-reply selection. Refocus the
+        // branch that was on screen so the next send extends it.
+        let visibleTail = model.selectedBranchTail?.id
         await model.reload()
+        if let visibleTail, let focused = model.messageTree.selections(focusing: visibleTail) {
+            model.branchSelection.merge(focused) { _, focused in focused }
+        }
         if let state = try? await repository.playgroundState(conversationID: model.conversation.id) {
             playgroundCovered = Set(state.covered)
         }
