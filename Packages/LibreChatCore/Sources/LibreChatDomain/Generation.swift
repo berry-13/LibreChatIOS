@@ -273,6 +273,8 @@ public struct GenerationSnapshot: Codable, Equatable, Hashable, Sendable {
     public var lastEventID: String?
     public var stopRequestedAt: Date?
     public var updatedAt: Date
+    /// The turn's live context meter state; rebuilt from replayed events, never stored.
+    public var liveUsage = LiveContextUsage()
 
     public init(
         handle: GenerationHandle,

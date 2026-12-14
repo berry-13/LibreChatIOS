@@ -38,6 +38,15 @@ struct ContextUsageMeter: View {
             maxContextTokens: limit
         )
         inputs.isSubmitting = model.isStreaming
+        if model.isStreaming, let generation = model.generationSnapshot {
+            let live = generation.liveUsage
+            let responseID = generation.response?.id.rawValue
+            inputs.liveSnapshot = live.snapshot
+            inputs.activeResponseID = responseID
+            inputs.turnInProgress = responseID != nil && responseID == inputs.tailID
+            inputs.pendingUsage = live.pendingUsage
+            inputs.liveTokens = live.liveTokens
+        }
         let view = TokenUsageView(inputs)
         return view.usedTokens > 0 ? view : nil
     }
