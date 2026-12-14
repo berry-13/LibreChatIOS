@@ -184,21 +184,27 @@ public enum BalanceRefillSchedule {
         return eligibility(after: last, value: value, unit: unit)
     }
 
-    /// Rolling periods add the interval in the viewer's calendar, as the
-    /// web's `Date` setters do.
+    /// Rolling periods add the interval in the viewer's calendar the way
+    /// the server's `Date` setters do: a day past the end of the target
+    /// month overflows into the next one (January 31 plus a month is March 3
+    /// in a common year) instead of clamping.
     static func eligibility(after last: Date, value: Double, unit: BalanceRefillUnit) -> Date? {
         let amount = Int(value)
-        let component: Calendar.Component
-        var multiplier = 1
+        let calendar = Calendar.current
+        var parts = calendar.dateComponents(
+            [.era, .year, .month, .day, .hour, .minute, .second, .nanosecond],
+            from: last
+        )
         switch unit {
-        case .seconds: component = .second
-        case .minutes: component = .minute
-        case .hours: component = .hour
-        case .days: component = .day
-        case .weeks: component = .day; multiplier = 7
-        case .months: component = .month
+        case .seconds: parts.second = (parts.second ?? 0) + amount
+        case .minutes: parts.minute = (parts.minute ?? 0) + amount
+        case .hours: parts.hour = (parts.hour ?? 0) + amount
+        case .days: parts.day = (parts.day ?? 0) + amount
+        case .weeks: parts.day = (parts.day ?? 0) + amount * 7
+        case .months: parts.month = (parts.month ?? 0) + amount
         }
-        return Calendar.current.date(byAdding: component, value: amount * multiplier, to: last)
+        // Calendar resolves out-of-range fields leniently, carrying the excess.
+        return calendar.date(from: parts)
     }
 
     static func anchoredBoundary(after: Date, anchor: Anchor, value: Double, unit: BalanceRefillUnit) -> Date? {

@@ -38,6 +38,14 @@ struct BalanceContractTests {
         #expect(banner == ServerBanner(bannerId: "b1", message: "Maintenance <b>tonight</b>", persistable: false))
     }
 
+    @Test func rollingMonthlyRefillOverflowsLikeTheServer() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let last = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 31, hour: 12)))
+        let next = BalanceRefillSchedule.eligibility(after: last, value: 1, unit: .months)
+        #expect(next == calendar.date(from: DateComponents(year: 2027, month: 3, day: 3, hour: 12)))
+    }
+
     @Test func drainedBalanceReadsAsFullyUsed() {
         let summary = BalanceSummary(balance: UserBalance(tokenCredits: 0), startBalance: 20_000)
         #expect(summary.usedPercent == 100)

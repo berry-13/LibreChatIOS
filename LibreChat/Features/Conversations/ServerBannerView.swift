@@ -8,6 +8,7 @@ struct ServerBannerInset: View {
     let appModel: AppModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var banner: ServerBanner?
     @State private var dismissedIDs: Set<String> = []
 
@@ -22,7 +23,12 @@ struct ServerBannerInset: View {
         .animation(reduceMotion ? nil : .smooth, value: dismissedIDs)
         .task(id: accountKey) {
             dismissedIDs = Set(UserDefaults.standard.stringArray(forKey: storageKey) ?? [])
-            banner = try? await appModel.repository?.banner()
+            await reload()
+        }
+        // An announcement published or withdrawn while the app was in the
+        // background shows up when it returns.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await reload() } }
         }
     }
 
@@ -32,6 +38,15 @@ struct ServerBannerInset: View {
 
     private var storageKey: String {
         "dismissedBanners.\(appModel.selectedServer?.id.rawValue ?? "shared")"
+    }
+
+    private func reload() async {
+        guard let repository = appModel.repository else { return }
+        do {
+            banner = try await repository.banner()
+        } catch {
+            // Keep the last announcement through a transient failure.
+        }
     }
 
     private func dismiss(_ banner: ServerBanner) {
@@ -44,16 +59,29 @@ private struct ServerBannerView: View {
     let banner: ServerBanner
     let dismiss: (() -> Void)?
 
+    @ScaledMetric(relativeTo: .footnote) private var maximumHeight: CGFloat = 160
+
+    private var message: some View {
+        Text(BannerMarkup.attributedString(fromHTML: banner.message))
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "megaphone")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(BannerMarkup.attributedString(fromHTML: banner.message))
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            // Like the web banner's 40% cap: a long announcement scrolls
+            // instead of covering the app, even when it cannot be dismissed.
+            ViewThatFits(in: .vertical) {
+                message
+                ScrollView { message }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: maximumHeight)
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
