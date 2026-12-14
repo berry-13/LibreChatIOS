@@ -1,5 +1,5 @@
 import Foundation
-import LibreChatDomain
+@testable import LibreChatDomain
 import Testing
 @testable import LibreChatProtocol
 
