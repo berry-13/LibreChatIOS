@@ -164,7 +164,8 @@ extension LibreChatRepository {
     }
 
     func executeSteeringRequest<Response: Decodable & Sendable>(
-        _ request: APIRequest<Response>
+        _ request: APIRequest<Response>,
+        validatesStatus: Bool = true
     ) async throws -> HTTPResponse {
         try await runtime.restClient.rawResponse(
             method: request.method,
@@ -174,7 +175,8 @@ extension LibreChatRepository {
             headers: request.headers,
             body: request.body,
             authorized: request.authorization == .bearer,
-            retryPolicy: request.retryPolicy
+            retryPolicy: request.retryPolicy,
+            validatesStatus: validatesStatus
         )
     }
 

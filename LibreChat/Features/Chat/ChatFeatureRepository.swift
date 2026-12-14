@@ -8,7 +8,7 @@ import LibreChatProtocol
 /// Keeping this protocol at the feature boundary lets generation, history,
 /// drafts, and pending interactions be exercised without constructing the
 /// concrete LibreChat transport/cache actor.
-protocol ChatFeatureRepository: ChatRepository, ConversationRepository, ConversationForkRepository, GenerationSteeringRepository, MessageEditingRepository, MessageFeedbackRepository, ArtifactRepository, GeneratedFileRepository, ChatFollowUpRepository, SpeechTranscriptionRepository, SpeechSynthesisRepository, SkillRepository {
+protocol ChatFeatureRepository: ChatRepository, ConversationRepository, ConversationForkRepository, GenerationSteeringRepository, MessageEditingRepository, MessageFeedbackRepository, ArtifactRepository, GeneratedFileRepository, ChatFollowUpRepository, SpeechTranscriptionRepository, SpeechSynthesisRepository, SkillRepository, QueuedTurnRepository {
     func respond(
         to interaction: PendingInteraction,
         handle: GenerationHandle,
@@ -127,3 +127,31 @@ extension ChatFeatureRepository {
 }
 
 extension LibreChatRepository: ChatFeatureRepository {}
+
+/// Server-owned queued turns. A repository without them reports them
+/// unsupported, so follow-ups stay in the local queue.
+protocol QueuedTurnRepository {
+    func enqueueQueuedTurn(_ request: QueuedTurnRequest) async throws -> QueuedTurnReceipt
+    func queuedTurns(conversationID: ConversationID, knownRequestIDs: [String]) async throws -> [QueuedTurnReceipt]
+    func cancelQueuedTurn(id: String) async throws -> QueuedTurnReceipt
+    /// The run the server started for an admitted turn, nil once it is gone.
+    func queuedTurnGeneration(conversationID: ConversationID, generationCreatedAt: Int64) async throws -> GenerationSnapshot?
+}
+
+extension QueuedTurnRepository {
+    func enqueueQueuedTurn(_ request: QueuedTurnRequest) async throws -> QueuedTurnReceipt {
+        throw QueuedTurnFailure.unsupported
+    }
+
+    func queuedTurns(conversationID: ConversationID, knownRequestIDs: [String]) async throws -> [QueuedTurnReceipt] {
+        throw QueuedTurnFailure.unsupported
+    }
+
+    func cancelQueuedTurn(id: String) async throws -> QueuedTurnReceipt {
+        throw QueuedTurnFailure.unsupported
+    }
+
+    func queuedTurnGeneration(conversationID: ConversationID, generationCreatedAt: Int64) async throws -> GenerationSnapshot? {
+        nil
+    }
+}

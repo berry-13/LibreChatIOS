@@ -961,7 +961,11 @@ struct ChatView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase != .active else { return }
+            guard phase != .active else {
+                Task { await model.refreshServerQueuedTurns() }
+                return
+            }
+            model.suspendServerQueue()
             Task {
                 await readAloudModel.applicationBecameInactive()
                 await model.checkpointDraft()
@@ -978,7 +982,10 @@ struct ChatView: View {
             guard let reply else { return }
             Task { await conversationListModel.markSeen(model.conversation.id, reply: reply) }
         }
-        .onAppear { conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id) }
+        .onAppear {
+            conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id)
+            Task { await model.refreshServerQueuedTurns() }
+        }
         .task(id: generationRecoverySignal?.sequence) {
             guard let generationRecoverySignal else { return }
             await model.loadIfNeeded()
@@ -988,6 +995,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
+            model.suspendServerQueue()
             Task {
                 await model.stopGeneratedFilePreviewPolling()
                 await readAloudModel.stop()

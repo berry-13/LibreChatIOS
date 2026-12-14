@@ -1131,7 +1131,8 @@ public actor RESTClient {
         headers: [String: String] = [:],
         body: Data? = nil,
         authorized: Bool,
-        retryPolicy: RequestRetryPolicy = .never
+        retryPolicy: RequestRetryPolicy = .never,
+        validatesStatus: Bool = true
     ) async throws -> HTTPResponse {
         let maximumAttempts: Int = switch retryPolicy {
         case .never: 1
@@ -1203,7 +1204,14 @@ public actor RESTClient {
                     authorizationRecoveryPending = true
                     continue
                 }
-                try Self.validate(response)
+                // Callers that classify error bodies themselves (queued turns read
+                // the server's error code) take any status.
+                if validatesStatus {
+                    try Self.validate(response)
+                } else if response.statusCode == 401 || Self.isBrowserLoginRedirect(response.finalURL) {
+                    // An expired session stays unauthorized for every caller.
+                    throw LibreChatProtocolError.unauthorized
+                }
                 if authorizationRecoveryPending {
                     observability.record(.authorizationRecoveryCompleted(
                         route: route,
