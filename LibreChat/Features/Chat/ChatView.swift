@@ -121,6 +121,7 @@ struct ChatView: View {
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
     @State var playgroundInsertSelection: PlaygroundInsertSelection?
+    @State var isShowingSession = false
     @State var chatFilesSelection: ChatFilesSelection?
     @State var fileCatalogPresentation: FileCatalogPickerPresentation?
     @State var citationSelection: CitationSheetSelection?
@@ -689,6 +690,13 @@ struct ChatView: View {
             )
         }
         .onChange(of: model.conversation.id) { isPlaygroundActive = false }
+        .sheet(isPresented: $isShowingSession) {
+            SessionActivitySheet(
+                conversationID: model.conversation.id,
+                repository: repository,
+                onUnauthorized: onUnauthorized
+            )
+        }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)
         }

@@ -41,6 +41,12 @@ extension ChatView {
         .disabled(isOffline() || model.conversation.id.isLocalDraft)
 
         playgroundMenuItem
+        Button {
+            isShowingSession = true
+        } label: {
+            Label("Session", systemImage: "square.stack.3d.up")
+        }
+        .disabled(isOffline() || model.conversation.id.isLocalDraft)
 
         if canUseProjects() { organizer.moveToProjectSection }
         organizer.bookmarksSection

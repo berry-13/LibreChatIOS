@@ -445,4 +445,38 @@ extension LibreChatRepository {
         )
         return MessageID(rawValue: result.messageId)
     }
+
+    func subagentThreads(conversationID: ConversationID) async throws -> ParentSubagentIndexDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatSessionActivityAPI.subagents(conversationID: conversationID))
+    }
+
+    /// One page of a subagent thread's messages, oldest first.
+    func subagentThreadMessages(
+        conversationID: ConversationID,
+        threadID: String,
+        cursor: String?
+    ) async throws -> (messages: [ChatMessage], earlier: String?) {
+        _ = try activeAccountID()
+        let page = try await runtime.restClient.send(
+            LibreChatSessionActivityAPI.threadMessages(conversationID: conversationID, threadID: threadID, cursor: cursor)
+        )
+        let thread = ConversationID(rawValue: threadID)
+        return (page.messages.compactMap { try? $0.domainModel(defaultConversationID: thread) }, page.earlier)
+    }
+
+    func backgroundTasks(conversationID: ConversationID) async throws -> BackgroundTaskIndexDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatSessionActivityAPI.backgroundTasks(conversationID: conversationID))
+    }
+
+    func cancelBackgroundTasks(
+        conversationID: ConversationID,
+        taskIDs: [String]?
+    ) async throws -> BackgroundTaskCancelResponseDTO {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(
+            LibreChatSessionActivityAPI.cancelBackgroundTasks(conversationID: conversationID, taskIDs: taskIDs)
+        )
+    }
 }
