@@ -652,6 +652,7 @@ private struct AgentDetailView: View {
     @State private var isSharing = false
     @State private var canShareRemote = false
     @State private var isSharingRemote = false
+    @State private var isEditingTools = false
 
     init(
         summary: ChatAgentSummary,
@@ -760,6 +761,11 @@ private struct AgentDetailView: View {
                             Button("Edit details", systemImage: "pencil") {
                                 Task { await prepareMetadataEdit() }
                             }
+                            Button("Tools", systemImage: "wrench.and.screwdriver") {
+                                managementError = nil
+                                duplicateNotice = nil
+                                isEditingTools = true
+                            }
                             Button("Version history", systemImage: "clock.arrow.circlepath") {
                                 managementError = nil
                                 duplicateNotice = nil
@@ -824,6 +830,14 @@ private struct AgentDetailView: View {
             if let resourceID = model.detail?.resourceID {
                 canShareRemote = await repository.canShareResource(.remoteAgent, id: resourceID.rawValue)
             }
+        }
+        .sheet(isPresented: $isEditingTools) {
+            AgentToolsEditorView(
+                agentID: summary.id,
+                agentName: model.detail?.name ?? summary.name,
+                repository: repository,
+                onUnauthorized: appModel.expireSessionCallback()
+            )
         }
         .sheet(isPresented: $isSharingRemote) {
             if let resourceID = model.detail?.resourceID {

@@ -183,6 +183,7 @@
 		17239BCA557F50F2D211C777 /* LibreChatRepository+Speech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A49A4ADACD2B0F6FAF24238 /* LibreChatRepository+Speech.swift */; };
 		B3CEB40A32D6F86439242A25 /* LibreChatRepository+Projects.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A841F2E7F300C69CE2696E3 /* LibreChatRepository+Projects.swift */; };
 		1AD3D43DD833DB0385396E9B /* LibreChatRepository+ResourceSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A87F1232B57174AFC6A9EAF /* LibreChatRepository+ResourceSharing.swift */; };
+		6B4F24CC9EC4C90DDCD304D7 /* LibreChatRepository+AgentTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94DDDE7452515E2D028AC456 /* LibreChatRepository+AgentTools.swift */; };
 		83EFBABB07AACD46DB59CC07 /* LibreChatRepository+MCPApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FC9E8041D4C42FCD17C33F /* LibreChatRepository+MCPApps.swift */; };
 		5D4B254BEB30099D28297863 /* LibreChatRepository+Files.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86CE2F02EFE641394B33CBAF /* LibreChatRepository+Files.swift */; };
 		2771A8FE21215140924DD25F /* LibreChatRepository+SkillAuthoring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2DF7BCD6D619A52BFB5BA8 /* LibreChatRepository+SkillAuthoring.swift */; };
@@ -290,6 +291,7 @@
 		A10001000000000000000043 /* FollowUpQueueDrainCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000043 /* FollowUpQueueDrainCoordinatorTests.swift */; };
 		A10001000000000000000044 /* AgentDirectoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000044 /* AgentDirectoryModel.swift */; };
 		A10001000000000000000045 /* AgentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000045 /* AgentsView.swift */; };
+		B89EAE7CFFD25FE5B3665615 /* AgentToolsEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */; };
 		A10001000000000000000046 /* AgentDirectoryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000046 /* AgentDirectoryModelTests.swift */; };
 		A10001000000000000000047 /* MemoryCenterModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000047 /* MemoryCenterModel.swift */; };
 		A10001000000000000000048 /* MemoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000048 /* MemoriesView.swift */; };
@@ -525,6 +527,7 @@
 		9A49A4ADACD2B0F6FAF24238 /* LibreChatRepository+Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Speech.swift"; sourceTree = "<group>"; };
 		7A841F2E7F300C69CE2696E3 /* LibreChatRepository+Projects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Projects.swift"; sourceTree = "<group>"; };
 		6A87F1232B57174AFC6A9EAF /* LibreChatRepository+ResourceSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+ResourceSharing.swift"; sourceTree = "<group>"; };
+		94DDDE7452515E2D028AC456 /* LibreChatRepository+AgentTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+AgentTools.swift"; sourceTree = "<group>"; };
 		06FC9E8041D4C42FCD17C33F /* LibreChatRepository+MCPApps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+MCPApps.swift"; sourceTree = "<group>"; };
 		86CE2F02EFE641394B33CBAF /* LibreChatRepository+Files.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+Files.swift"; sourceTree = "<group>"; };
 		1C2DF7BCD6D619A52BFB5BA8 /* LibreChatRepository+SkillAuthoring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatRepository+SkillAuthoring.swift"; sourceTree = "<group>"; };
@@ -630,6 +633,7 @@
 		B20001000000000000000043 /* FollowUpQueueDrainCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowUpQueueDrainCoordinatorTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000044 /* AgentDirectoryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDirectoryModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000045 /* AgentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsView.swift; sourceTree = "<group>"; };
+		BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolsEditorView.swift; sourceTree = "<group>"; };
 		B20001000000000000000046 /* AgentDirectoryModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDirectoryModelTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000047 /* MemoryCenterModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCenterModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000048 /* MemoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoriesView.swift; sourceTree = "<group>"; };
@@ -1115,6 +1119,7 @@
 				9A49A4ADACD2B0F6FAF24238 /* LibreChatRepository+Speech.swift */,
 				7A841F2E7F300C69CE2696E3 /* LibreChatRepository+Projects.swift */,
 				6A87F1232B57174AFC6A9EAF /* LibreChatRepository+ResourceSharing.swift */,
+				94DDDE7452515E2D028AC456 /* LibreChatRepository+AgentTools.swift */,
 				06FC9E8041D4C42FCD17C33F /* LibreChatRepository+MCPApps.swift */,
 				86CE2F02EFE641394B33CBAF /* LibreChatRepository+Files.swift */,
 				1C2DF7BCD6D619A52BFB5BA8 /* LibreChatRepository+SkillAuthoring.swift */,
@@ -1248,6 +1253,7 @@
 			children = (
 				B20001000000000000000044 /* AgentDirectoryModel.swift */,
 				B20001000000000000000045 /* AgentsView.swift */,
+				BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */,
 			);
 			path = Agents;
 			sourceTree = "<group>";
@@ -1613,6 +1619,7 @@
 				17239BCA557F50F2D211C777 /* LibreChatRepository+Speech.swift in Sources */,
 				B3CEB40A32D6F86439242A25 /* LibreChatRepository+Projects.swift in Sources */,
 				1AD3D43DD833DB0385396E9B /* LibreChatRepository+ResourceSharing.swift in Sources */,
+				6B4F24CC9EC4C90DDCD304D7 /* LibreChatRepository+AgentTools.swift in Sources */,
 				83EFBABB07AACD46DB59CC07 /* LibreChatRepository+MCPApps.swift in Sources */,
 				5D4B254BEB30099D28297863 /* LibreChatRepository+Files.swift in Sources */,
 				2771A8FE21215140924DD25F /* LibreChatRepository+SkillAuthoring.swift in Sources */,
@@ -1662,6 +1669,7 @@
 				A10001000000000000000023 /* SearchModel.swift in Sources */,
 				A10001000000000000000044 /* AgentDirectoryModel.swift in Sources */,
 				A10001000000000000000045 /* AgentsView.swift in Sources */,
+				B89EAE7CFFD25FE5B3665615 /* AgentToolsEditorView.swift in Sources */,
 				A10001000000000000000024 /* ProjectListModel.swift in Sources */,
 				A10001000000000000000025 /* ProjectDetailModel.swift in Sources */,
 				A10001000000000000000026 /* ProjectsView.swift in Sources */,
