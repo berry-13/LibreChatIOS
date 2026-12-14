@@ -38,6 +38,14 @@ struct SettingsView: View {
                         .accessibilityHint(
                             "Two-factor authentication controls for this account."
                         )
+                        if let balance = appModel.balanceConfiguration, !appModel.isOffline {
+                            NavigationLink {
+                                BalanceSettingsPage(appModel: appModel, configuration: balance)
+                            } label: {
+                                Label("Balance", systemImage: "gauge.with.dots.needle.33percent")
+                            }
+                            .accessibilityHint("Credits remaining and the next refill.")
+                        }
                     }
                 }
 

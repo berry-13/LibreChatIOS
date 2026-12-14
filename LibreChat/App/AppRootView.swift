@@ -78,13 +78,18 @@ struct AppRootView: View {
                 .interactiveDismissDisabled()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed {
-                CacheRepairNoticeView(message: repairNotice) {
-                    withAnimation(.easeIn(duration: 0.16)) {
-                        isCacheNoticeDismissed = true
+            VStack(spacing: 0) {
+                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed {
+                    CacheRepairNoticeView(message: repairNotice) {
+                        withAnimation(.easeIn(duration: 0.16)) {
+                            isCacheNoticeDismissed = true
+                        }
                     }
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .transition(.move(edge: .top).combined(with: .opacity))
+                if model.phase == .signedIn, !model.isOffline {
+                    ServerBannerInset(appModel: model)
+                }
             }
         }
         .animation(reduceMotion ? nil : .smooth, value: model.phase)

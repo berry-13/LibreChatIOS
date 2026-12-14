@@ -1123,6 +1123,7 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     /// Post-login only.
     public var allowEmailChange: Bool?
     public var passkeyLoginEnabled: Bool?
+    public var balance: JSONValue?
 }
 
 public struct MobileAuthenticationConfigDTO: Codable, Equatable, Sendable {
