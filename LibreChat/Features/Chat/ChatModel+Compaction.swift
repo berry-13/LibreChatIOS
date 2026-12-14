@@ -42,6 +42,15 @@ extension ChatModel {
         } else {
             nil
         }
+        // Owned before the first suspension, as a send is, so nothing else
+        // can start on this chat while admission is in flight.
+        let operationID = UUID()
+        activeOperationID = operationID
+        isStreaming = true
+        isStopping = false
+        stopRequested = false
+        errorMessage = nil
+        historyState = .notCurrent
         do {
             let outcome = try await repository.send(ChatRequest(
                 profileID: profileID,
@@ -55,22 +64,34 @@ extension ChatModel {
                 action: .compact(leafMessageID: leaf.id)
             ))
             try Task.checkCancellation()
+            guard activeOperationID == operationID else { return }
             switch outcome {
             case let .streaming(handle):
                 guard owns(handle), handle.clientRequestID == clientRequestID else {
+                    finishOperation(operationID)
                     await reload()
                     return
                 }
-                acceptStreamingCompaction(handle: handle, leaf: leaf)
+                acceptStreamingCompaction(handle: handle, leaf: leaf, operationID: operationID)
+            case let .handoff(handle):
+                guard owns(handle) else {
+                    finishOperation(operationID)
+                    await reload()
+                    return
+                }
+                await attachCompactionWinner(handle, operationID: operationID)
             case let .failed(_, failure):
+                finishOperation(operationID)
                 await reload()
                 errorMessage = failure.message
-            case .settled, .aborted, .handoff:
+            case .settled, .aborted:
+                finishOperation(operationID)
                 await reload()
             }
         } catch is CancellationError {
-            return
+            finishOperation(operationID)
         } catch {
+            finishOperation(operationID)
             if error.isUnauthorized {
                 await onUnauthorized()
             } else {
@@ -81,9 +102,8 @@ extension ChatModel {
         }
     }
 
-    private func acceptStreamingCompaction(handle: GenerationHandle, leaf: ChatMessage) {
+    private func acceptStreamingCompaction(handle: GenerationHandle, leaf: ChatMessage, operationID: UUID) {
         let localAssistantID = MessageID(rawValue: "local-assistant-\(UUID().uuidString)")
-        let generationOperationID = UUID()
         messages.append(ChatMessage(
             id: localAssistantID,
             conversationID: conversation.id,
@@ -100,18 +120,45 @@ extension ChatModel {
         optimisticUserID = nil
         optimisticAssistantID = localAssistantID
         activeGeneration = handle
-        activeOperationID = generationOperationID
         generationSnapshot = GenerationSnapshot(handle: handle, state: .starting)
-        isStreaming = true
-        isStopping = false
-        stopRequested = false
         historyState = .notCurrent
         errorMessage = nil
         reconcileBranchSelection()
 
         sendTask = Task { [weak self] in
             guard let self else { return }
-            await self.consumeSnapshots(handle: handle, operationID: generationOperationID)
+            if self.stopRequested { self.requestStop(handle, operationID: operationID) }
+            await self.consumeSnapshots(handle: handle, operationID: operationID)
+        }
+    }
+
+    /// Another client's response won admission. Follow it, as a send that
+    /// lost admission does, instead of leaving the chat looking idle.
+    private func attachCompactionWinner(_ handle: GenerationHandle, operationID: UUID) async {
+        activeGeneration = handle
+        generationSnapshot = GenerationSnapshot(handle: handle, state: .reconciling)
+        stopRequested = false
+        do {
+            let reconciled = try await repository.reconcile(handle)
+            guard activeOperationID == operationID, activeGeneration == handle else { return }
+            apply(reconciled)
+            errorMessage = "A newer response is already in progress, so the chat was not compacted."
+            guard !reconciled.state.isTerminal else {
+                await reloadAfterGeneration()
+                finishOperation(operationID)
+                return
+            }
+            try await repository.resume(handle)
+            guard activeOperationID == operationID, activeGeneration == handle else { return }
+            await consumeSnapshots(handle: handle, operationID: operationID)
+        } catch is CancellationError {
+            // A profile switch or explicit teardown owns the subsequent UI.
+        } catch {
+            guard activeOperationID == operationID, activeGeneration == handle else { return }
+            finishOperation(operationID)
+            historyState = .notCurrent
+            errorMessage = error.isUnauthorized ? nil : error.userFacingMessage
+            if error.isUnauthorized { await onUnauthorized() }
         }
     }
 }

@@ -334,7 +334,9 @@ extension LibreChatRepository {
             conversationID: recoveryConversationID,
             messageID: MessageID(rawValue: messageID),
             allowsActiveDeterministicRecovery: fullConversation.id.isLocalDraft,
-            allowsSettledHistoryRecovery: !isResponseRegenerate
+            // A compaction's message id is the leaf, which existed before the
+            // request, so finding it in history proves nothing was summarized.
+            allowsSettledHistoryRecovery: !isResponseRegenerate && !isCompaction
         )
 
         guard receipt.generationProtocolVersion == Self.generationProtocolVersion else {
