@@ -314,6 +314,9 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     public var lastSeenAt: Date?
     /// The conversation's own context limit (`maxContextTokens`), when set.
     public var maxContextTokens: Double?
+    /// The web's `isCodeConversation`: it ran against an attached code
+    /// workspace, so it can have a pull request.
+    public var isCodeConversation: Bool?
 
     public init(
         id: ConversationID,
@@ -330,7 +333,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         lastResponseAt: Date? = nil,
         lastResponseMessageID: MessageID? = nil,
         lastSeenAt: Date? = nil,
-        maxContextTokens: Double? = nil
+        maxContextTokens: Double? = nil,
+        isCodeConversation: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -347,6 +351,7 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         self.lastResponseMessageID = lastResponseMessageID
         self.lastSeenAt = lastSeenAt
         self.maxContextTokens = maxContextTokens
+        self.isCodeConversation = isCodeConversation
     }
 
     /// The web's `isConversationUnseen`: a reply newer than the last

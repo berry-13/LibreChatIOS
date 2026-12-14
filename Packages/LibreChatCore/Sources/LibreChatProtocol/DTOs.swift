@@ -88,6 +88,10 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     public var lastResponseMessageID: String?
     public var lastSeenAt: String?
     public var maxContextTokens: JSONValue?
+    /// The conversation's code-environment decision, read only to tell a code
+    /// conversation (one that can have a pull request) from any other.
+    public var codeEnvironmentMode: String?
+    public var codeWorkspaces: [JSONValue]?
 
     private enum CodingKeys: String, CodingKey {
         case conversationID = "conversationId"
@@ -100,6 +104,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
         case chatProjectID = "chatProjectId"
         case spec, promptPrefix, updatedAt, isArchived, pinned, isPinned, tags
         case isTemporary, expiredAt, maxContextTokens
+        case codeEnvironmentMode, codeWorkspaces
     }
 
     public func domainModel() throws -> Conversation {
@@ -133,7 +138,8 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             lastResponseAt: lastResponseAt.flatMap(Self.date),
             lastResponseMessageID: lastResponseMessageID?.nonEmpty.map { MessageID(rawValue: $0) },
             lastSeenAt: lastSeenAt.flatMap(Self.date),
-            maxContextTokens: LibreChatContextLimits.positiveNumber(maxContextTokens)
+            maxContextTokens: LibreChatContextLimits.positiveNumber(maxContextTokens),
+            isCodeConversation: codeEnvironmentMode == "attached" || !(codeWorkspaces ?? []).isEmpty
         )
     }
 
@@ -1160,6 +1166,12 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     public var balance: JSONValue?
     /// Post-login only: the MCP Apps policy.
     public var mcpApps: JSONValue?
+    /// Pull requests are looked up for code conversations.
+    public var pullRequestsEnabled: Bool?
+    /// The batch lookup route's version, present once the server has it.
+    public var pullRequestsBatchVersion: Int?
+    /// The provider users can connect their own account to.
+    public var pullRequestsConnect: String?
 }
 
 public struct MobileAuthenticationConfigDTO: Codable, Equatable, Sendable {
