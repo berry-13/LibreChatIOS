@@ -140,7 +140,10 @@ extension ChatModel {
     private func attachCompactionWinner(_ handle: GenerationHandle, operationID: UUID) async {
         activeGeneration = handle
         generationSnapshot = GenerationSnapshot(handle: handle, state: .reconciling)
+        // A Stop tapped during admission was never sent to this winner, so the
+        // composer must offer Stop again rather than stay on "Stopping".
         stopRequested = false
+        isStopping = false
         do {
             let reconciled = try await repository.reconcile(handle)
             guard activeOperationID == operationID, activeGeneration == handle else { return }
