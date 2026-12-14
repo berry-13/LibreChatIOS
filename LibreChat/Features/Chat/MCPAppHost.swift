@@ -70,10 +70,10 @@ final class MCPAppHost: NSObject {
     /// Cancelling one request pauses the rest until the App is reopened.
     private(set) var actionsPaused = false
 
-    @ObservationIgnored let webView: WKWebView
-    @ObservationIgnored private let resource: MCPAppResource
-    @ObservationIgnored private let environment: MCPAppEnvironment
-    @ObservationIgnored private let openURL: @MainActor (URL) -> Void
+    let webView: WKWebView
+    private let resource: MCPAppResource
+    private let environment: MCPAppEnvironment
+    private let openURL: @MainActor (URL) -> Void
     @ObservationIgnored private var hostOrigin: URL?
     @ObservationIgnored private var resolved: LibreChatMCPApps.ResolvedDocument?
     @ObservationIgnored private var effectiveCSP: MCPAppCSP?

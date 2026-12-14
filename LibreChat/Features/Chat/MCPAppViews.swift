@@ -48,7 +48,7 @@ struct MCPAppCard: View {
                             .accessibilityLabel("Open app: \(toolName)")
                     }
                     .padding(12)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 12))
                     if atCapacity {
                         Text("Close another app before opening this one.")
                             .font(.caption)
@@ -115,7 +115,7 @@ private struct MCPAppFrameView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: host?.height ?? Self.defaultHeight)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 12))
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("MCP App: \(resource.toolName ?? "")")
