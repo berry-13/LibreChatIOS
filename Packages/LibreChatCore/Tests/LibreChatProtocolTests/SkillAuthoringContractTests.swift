@@ -33,7 +33,8 @@ struct SkillAuthoringContractTests {
         let request = try LibreChatSkillAuthoringAPI.update(id: SkillID(rawValue: "s1"), expectedVersion: 3, payload: payload)
         #expect(request.method == .patch)
         #expect(request.pathComponents == ["api", "skills", "s1"])
-        let body = try #require(JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: Any])
+        let requestBody = try #require(request.body)
+        let body = try #require(JSONSerialization.jsonObject(with: requestBody) as? [String: Any])
         #expect(body["expectedVersion"] as? Int == 3)
     }
 
