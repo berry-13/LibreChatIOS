@@ -282,6 +282,10 @@ private struct PromptManagementDetailView: View {
     @State private var promotingVersionID: PromptVersionID?
     @State private var ambiguousPromotionVersionID: PromptVersionID?
     @State private var announcementState = AccessibilityAnnouncementState()
+    @State private var canShare = false
+    @State private var isSharing = false
+
+    private var sharingRepository: LibreChatRepository? { repository as? LibreChatRepository }
 
     var body: some View {
         Group {
@@ -351,10 +355,27 @@ private struct PromptManagementDetailView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Edit details", systemImage: "pencil") { isEditingMetadata = true }
                     Button("New version", systemImage: "plus") { isAddingVersion = true }
+                    if canShare {
+                        Button("Share", systemImage: "person.2") { isSharing = true }
+                    }
                 }
             }
         }
-        .task { await load() }
+        .task {
+            await load()
+            canShare = await sharingRepository?.canShareResource(.promptGroup, id: groupID.rawValue) ?? false
+        }
+        .sheet(isPresented: $isSharing) {
+            if let sharingRepository, let detail {
+                ResourceShareView(
+                    resourceType: .promptGroup,
+                    resourceID: groupID.rawValue,
+                    resourceName: detail.group.name,
+                    repository: sharingRepository,
+                    onUnauthorized: onUnauthorized
+                )
+            }
+        }
         .sheet(isPresented: $isEditingMetadata) {
             if let group = detail?.group {
                 PromptMetadataEditView(repository: repository, group: group) { input in

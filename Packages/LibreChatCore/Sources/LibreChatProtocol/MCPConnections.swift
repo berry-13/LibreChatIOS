@@ -112,7 +112,8 @@ public enum LibreChatMCPMapper {
                 inspectionFailed: server.inspectionFailed == true,
                 customVariables: customVariables(server.customUserVars),
                 canEdit: bits & 2 != 0,
-                canDelete: bits & 4 != 0
+                canDelete: bits & 4 != 0,
+                resourceID: server.dbId
             )
         }.sorted {
             let lhs = $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)

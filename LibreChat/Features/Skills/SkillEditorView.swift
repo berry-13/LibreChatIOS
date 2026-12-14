@@ -22,6 +22,8 @@ struct SkillEditorView: View {
     @State private var isConfirmingDiscard = false
     @State private var files: [LibreChatSkillFileDTO] = []
     @State private var isAddingFile = false
+    @State private var canShare = false
+    @State private var isSharing = false
 
     var body: some View {
         Form {
@@ -104,6 +106,14 @@ struct SkillEditorView: View {
                     .disabled(isSaving)
                 }
             }
+            // Sharing manages access, not content, so it stays available
+            // for synced skills whose fields are read-only.
+            if canShare, skill != nil {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button("Share", systemImage: "person.2") { isSharing = true }
+                        .disabled(isSaving)
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 if isSaving {
                     ProgressView()
@@ -111,6 +121,22 @@ struct SkillEditorView: View {
                     Button(skillID == nil ? "Create" : "Save") { Task { await save() } }
                         .disabled(!hasChanges || isLoading || failedToLoad)
                 }
+            }
+        }
+        .sheet(isPresented: $isSharing) {
+            if let skillID {
+                ResourceShareView(
+                    resourceType: .skill,
+                    resourceID: skillID.rawValue,
+                    resourceName: skill?.displayTitle ?? skill?.name ?? "Skill",
+                    repository: repository,
+                    onUnauthorized: onUnauthorized
+                )
+            }
+        }
+        .task(id: skillID) {
+            if let skillID {
+                canShare = await repository.canShareResource(.skill, id: skillID.rawValue)
             }
         }
         .confirmationDialog("Delete this skill?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {

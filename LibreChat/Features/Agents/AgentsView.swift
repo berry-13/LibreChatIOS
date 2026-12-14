@@ -650,6 +650,8 @@ private struct AgentDetailView: View {
     @State private var duplicateNotice: String?
     @State private var wasDeleted = false
     @State private var isSharing = false
+    @State private var canShareRemote = false
+    @State private var isSharingRemote = false
 
     init(
         summary: ChatAgentSummary,
@@ -778,6 +780,9 @@ private struct AgentDetailView: View {
                         if managementAvailability.canShare, model.detail?.resourceID != nil {
                             Button("Share", systemImage: "person.2") { isSharing = true }
                         }
+                        if canShareRemote, model.detail?.resourceID != nil {
+                            Button("Remote access", systemImage: "network") { isSharingRemote = true }
+                        }
                         if managementAvailability.canDelete {
                             Divider()
                             Button("Delete agent", systemImage: "trash", role: .destructive) {
@@ -816,6 +821,20 @@ private struct AgentDetailView: View {
             await model.loadIfNeeded()
             // Sharing needs only the resource's SHARE bit, not the management role.
             await model.loadResourcePermissions()
+            if let resourceID = model.detail?.resourceID {
+                canShareRemote = await repository.canShareResource(.remoteAgent, id: resourceID.rawValue)
+            }
+        }
+        .sheet(isPresented: $isSharingRemote) {
+            if let resourceID = model.detail?.resourceID {
+                ResourceShareView(
+                    resourceType: .remoteAgent,
+                    resourceID: resourceID.rawValue,
+                    resourceName: model.detail?.name ?? summary.name,
+                    repository: repository,
+                    onUnauthorized: appModel.expireSessionCallback()
+                )
+            }
         }
         .sheet(isPresented: $isSharing) {
             if let resourceID = model.detail?.resourceID {
@@ -888,7 +907,7 @@ private struct AgentDetailView: View {
     }
 
     private var showsManagementMenu: Bool {
-        managementAvailability.showsMenu
+        managementAvailability.showsMenu || canShareRemote
     }
 
     private var canManage: Bool {

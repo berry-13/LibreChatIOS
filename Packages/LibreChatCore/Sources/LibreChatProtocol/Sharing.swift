@@ -7,6 +7,8 @@ public enum ShareableResourceType: String, Sendable {
     case promptGroup
     case mcpServer
     case skill
+    /// Access to an agent through the Agents API ("Remote access").
+    case remoteAgent
 
     /// The role permission family whose `SHARE*` bits scope sharing.
     var permissionType: String {
@@ -15,6 +17,7 @@ public enum ShareableResourceType: String, Sendable {
         case .promptGroup: "PROMPTS"
         case .mcpServer: "MCP_SERVERS"
         case .skill: "SKILLS"
+        case .remoteAgent: "REMOTE_AGENTS"
         }
     }
 
@@ -141,6 +144,17 @@ public enum LibreChatSharingAPI {
         APIRequest(
             path: "api/permissions/\(type.rawValue)/\(id)",
             pathComponents: ["api", "permissions", type.rawValue, id]
+        )
+    }
+
+    /// `{ permissionBits }` (VIEW 1, EDIT 2, DELETE 4, SHARE 8).
+    public static func effectivePermissions(
+        _ type: ShareableResourceType,
+        id: String
+    ) -> APIRequest<LibreChatAgentEffectivePermissionsDTO> {
+        APIRequest(
+            path: "api/permissions/\(type.rawValue)/\(id)/effective",
+            pathComponents: ["api", "permissions", type.rawValue, id, "effective"]
         )
     }
 
