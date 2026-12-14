@@ -45,6 +45,17 @@ struct AgentsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !model.categories.isEmpty, model.state != .offline, model.state != .unauthorized {
+                    AgentCategoryBar(
+                        categories: model.categories,
+                        selection: model.filter.category
+                    ) { value in
+                        Task { await model.selectCategory(value) }
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
                 switch model.state {
                 case .idle where model.agents.isEmpty,
                      .loading where model.agents.isEmpty:
@@ -76,13 +87,9 @@ struct AgentsView: View {
                 default:
                     if model.agents.isEmpty {
                         ContentUnavailableView(
-                            model.normalizedQuery.isEmpty ? "No agents available" : "No matching agents",
+                            emptyTitle,
                             systemImage: "person.crop.circle",
-                            description: Text(
-                                model.normalizedQuery.isEmpty
-                                    ? "This account does not currently have access to a saved agent."
-                                    : "Try another name or description."
-                            )
+                            description: Text(emptyDescription)
                         )
                         .listRowSeparator(.hidden)
                     } else {
@@ -125,6 +132,23 @@ struct AgentsView: View {
             .onChange(of: model.query) { _, _ in model.queryChanged() }
             .refreshable { await model.reload() }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Sort and filter", systemImage: "line.3.horizontal.decrease.circle") {
+                        Picker("Sort by", selection: Binding(
+                            get: { model.filter.sort },
+                            set: { sort in Task { await model.selectSort(sort) } }
+                        )) {
+                            ForEach(AgentSortOption.allCases, id: \.self) { option in
+                                Text(option.label).tag(option)
+                            }
+                        }
+                        Toggle("Only agents I created", isOn: Binding(
+                            get: { model.filter.mineOnly },
+                            set: { mine in Task { await model.setMineOnly(mine) } }
+                        ))
+                    }
+                    .accessibilityIdentifier("agents-sort-filter")
+                }
                 if appModel.canCreateAgents {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("New agent", systemImage: "plus") {
@@ -151,6 +175,27 @@ struct AgentsView: View {
             }
         }
         .accessibilityIdentifier("agents-library")
+    }
+
+    private var selectedCategoryLabel: String? {
+        model.categories.first { $0.value == model.filter.category }?.label
+    }
+
+    private var emptyTitle: String {
+        if !model.normalizedQuery.isEmpty { return "No matching agents" }
+        if model.filter.mineOnly { return "You haven't created any agents yet" }
+        return "No agents available"
+    }
+
+    private var emptyDescription: String {
+        if !model.normalizedQuery.isEmpty { return "Try another name or description." }
+        let category = model.filter.category
+        if category != AgentCategory.all, let label = selectedCategoryLabel {
+            return "No agents found in the \(label) category."
+        }
+        return model.filter.mineOnly
+            ? "Agents you create appear here."
+            : "This account does not currently have access to a saved agent."
     }
 
     private func prepareCreation() async {
@@ -1414,5 +1459,41 @@ private struct AgentMetadataDraft {
             description: normalizedDescription,
             category: normalizedCategory
         )
+    }
+}
+
+/// The marketplace's category tabs as a horizontally scrolling row of chips.
+private struct AgentCategoryBar: View {
+    let categories: [AgentCategory]
+    let selection: String
+    let select: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(categories) { category in
+                    let isSelected = category.value == selection
+                    Button {
+                        select(category.value)
+                    } label: {
+                        Text(category.label)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule().fill(isSelected ? Color.accentColor.opacity(0.18) : Color(.secondarySystemFill))
+                            )
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Agent categories")
+        .accessibilityIdentifier("agent-categories")
     }
 }

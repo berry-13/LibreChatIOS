@@ -9,10 +9,27 @@ extension LibreChatRepository {
         cursor: String? = nil,
         limit: Int = 25
     ) async throws -> ChatAgentPage {
+        try await agentPage(LibreChatAgentsAPI.list(search: search, cursor: cursor, limit: limit))
+    }
+
+    func agents(
+        search: String?,
+        cursor: String?,
+        limit: Int,
+        filter: AgentDirectoryFilter
+    ) async throws -> ChatAgentPage {
+        try await agentPage(LibreChatAgentsAPI.list(search: search, cursor: cursor, limit: limit, filter: filter))
+    }
+
+    func agentCategories() async throws -> [AgentCategory] {
         _ = try activeAccountID()
-        let response = try await runtime.restClient.send(
-            LibreChatAgentsAPI.list(search: search, cursor: cursor, limit: limit)
-        )
+        let response = try await runtime.restClient.send(LibreChatAgentMarketplaceAPI.categories())
+        return LibreChatAgentMarketplaceAPI.categories(from: response)
+    }
+
+    private func agentPage(_ request: APIRequest<AgentListResponseDTO>) async throws -> ChatAgentPage {
+        _ = try activeAccountID()
+        let response = try await runtime.restClient.send(request)
         let nextCursor: String?
         if response.hasMore {
             guard let value = response.after?.trimmingCharacters(in: .whitespacesAndNewlines),

@@ -85,6 +85,18 @@ public protocol AccountProfileRepository: Sendable {
 public protocol AgentRepository: Sendable {
     func agents(search: String?, cursor: String?, limit: Int) async throws -> ChatAgentPage
     func agent(id: AgentID) async throws -> ChatAgentDetail
+    /// Marketplace listing: the same route narrowed by category, sort and author.
+    func agents(search: String?, cursor: String?, limit: Int, filter: AgentDirectoryFilter) async throws -> ChatAgentPage
+    /// The marketplace tabs; empty when the server has none to offer.
+    func agentCategories() async throws -> [AgentCategory]
+}
+
+public extension AgentRepository {
+    func agents(search: String?, cursor: String?, limit: Int, filter: AgentDirectoryFilter) async throws -> ChatAgentPage {
+        try await agents(search: search, cursor: cursor, limit: limit)
+    }
+
+    func agentCategories() async throws -> [AgentCategory] { [] }
 }
 
 /// Live-only, ACL- and target-scoped manual Skill invocation. Implementations
