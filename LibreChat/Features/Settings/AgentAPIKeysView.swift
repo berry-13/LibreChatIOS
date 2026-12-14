@@ -11,6 +11,9 @@ struct AgentAPIKeysView: View {
     @State private var errorMessage: String?
     @State private var isCreating = false
     @State private var pendingDeletion: AgentAPIKey?
+    /// Bumped by every confirmed create or delete, so a list fetched before
+    /// the mutation cannot bring a deleted key back or drop a new one.
+    @State private var revision = 0
 
     var body: some View {
         List {
@@ -52,6 +55,7 @@ struct AgentAPIKeysView: View {
         .task { await load() }
         .sheet(isPresented: $isCreating) {
             CreateAgentAPIKeySheet(repository: repository) { result in
+                revision += 1
                 keys = [result.key] + (keys ?? [])
             }
         }
@@ -68,8 +72,11 @@ struct AgentAPIKeysView: View {
     }
 
     private func load() async {
+        let startedAt = revision
         do {
-            keys = try await repository.agentAPIKeys()
+            let fetched = try await repository.agentAPIKeys()
+            guard revision == startedAt else { return }
+            keys = fetched
             errorMessage = nil
         } catch is CancellationError {
             return
@@ -81,6 +88,7 @@ struct AgentAPIKeysView: View {
     private func delete(_ key: AgentAPIKey) async {
         do {
             try await repository.deleteAgentAPIKey(id: key.id)
+            revision += 1
             keys?.removeAll { $0.id == key.id }
             errorMessage = nil
         } catch {
@@ -179,7 +187,7 @@ private struct CreateAgentAPIKeySheet: View {
             .navigationTitle("New API key")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSaving) }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
                         ProgressView()
