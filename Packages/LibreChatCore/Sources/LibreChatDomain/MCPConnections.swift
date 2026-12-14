@@ -130,6 +130,8 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
     public var canEdit: Bool = false
     /// The DELETE bit on a database-stored server; same role gate.
     public var canDelete: Bool = false
+    /// The database id sharing is keyed on; nil for configuration servers.
+    public var resourceID: String?
 
     public init(
         name: MCPServerName,
@@ -144,8 +146,10 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
         inspectionFailed: Bool = false,
         customVariables: [MCPCustomVariable] = [],
         canEdit: Bool = false,
-        canDelete: Bool = false
+        canDelete: Bool = false,
+        resourceID: String? = nil
     ) {
+        self.resourceID = resourceID
         self.customVariables = customVariables
         self.canEdit = canEdit
         self.canDelete = canDelete

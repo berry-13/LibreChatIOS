@@ -75,6 +75,11 @@ final class MCPConnectionsModel {
         catalog?.connections.first { $0.name == name }
     }
 
+    func handleUnauthorized() async {
+        state = .unauthorized
+        await onUnauthorized()
+    }
+
     /// The message to show for a failed action, or nil once an expired
     /// session has been handed to the app.
     func message(for error: Error) async -> String? {
@@ -322,6 +327,8 @@ private struct MCPConnectionDetailView: View {
     @State private var isConfirmingRevoke = false
     @State private var isEditingServer = false
     @State private var isConfirmingDelete = false
+    @State private var canShare = false
+    @State private var isSharing = false
     @Environment(\.dismiss) private var dismiss
 
     private struct AuthorizationRequest: Identifiable {
@@ -410,6 +417,10 @@ private struct MCPConnectionDetailView: View {
                         .disabled(model.isOffline())
                         .accessibilityIdentifier("mcp-edit-server")
                 }
+                if canShare {
+                    Button("Share", systemImage: "person.2") { isSharing = true }
+                        .disabled(model.isOffline())
+                }
                 if model.canDelete(connection) {
                     Button("Delete MCP Server", systemImage: "trash", role: .destructive) {
                         isConfirmingDelete = true
@@ -445,6 +456,22 @@ private struct MCPConnectionDetailView: View {
             Button("Delete", role: .destructive) { Task { await deleteServer() } }
         } message: {
             Text("Are you sure you want to delete this MCP server?")
+        }
+        .task(id: connection.resourceID) {
+            guard let id = connection.resourceID,
+                  let repository = model.repository as? LibreChatRepository else { return }
+            canShare = await repository.canShareResource(.mcpServer, id: id)
+        }
+        .sheet(isPresented: $isSharing) {
+            if let id = connection.resourceID, let repository = model.repository as? LibreChatRepository {
+                ResourceShareView(
+                    resourceType: .mcpServer,
+                    resourceID: id,
+                    resourceName: connection.title,
+                    repository: repository,
+                    onUnauthorized: { await model.handleUnauthorized() }
+                )
+            }
         }
         .sheet(isPresented: $isEditingServer) {
             MCPServerFormSheet(model: model, serverName: connection.name)
