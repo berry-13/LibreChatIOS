@@ -137,3 +137,18 @@ public struct AgentToolSelection: Equatable, Sendable {
         if enabled { add(capability.rawValue) } else { remove(capability.rawValue) }
     }
 }
+
+/// A marketplace item the user starred (`/api/user/settings/favorites/tools`).
+public struct ToolFavorite: Codable, Equatable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case builtin, tool, mcp, skill
+    }
+
+    public var kind: Kind
+    public var itemID: String
+
+    public init(kind: Kind, itemID: String) {
+        self.kind = kind
+        self.itemID = itemID
+    }
+}

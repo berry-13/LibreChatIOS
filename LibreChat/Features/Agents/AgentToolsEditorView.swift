@@ -13,6 +13,10 @@ struct AgentToolsEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var catalog: [AgentToolPlugin] = []
     @State private var capabilities: [AgentCapability] = []
+    @State private var favorites: Set<ToolFavorite> = []
+    @State private var favoriteError: String?
+    /// One request per star at a time, so a fast second tap cannot race it.
+    @State private var pendingFavorites: Set<ToolFavorite> = []
     @State private var original: AgentToolSelection?
     @State private var selection = AgentToolSelection(tools: [])
     @State private var loadError: String?
@@ -23,13 +27,20 @@ struct AgentToolsEditorView: View {
 
     private var added: [AgentToolPlugin] { catalog.filter { selection.contains($0.key) } }
 
-    private var available: [AgentToolPlugin] {
+    private var unadded: [AgentToolPlugin] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return catalog.filter { plugin in
             !selection.contains(plugin.key) && (query.isEmpty
                 || plugin.name.localizedCaseInsensitiveContains(query)
                 || plugin.detail?.localizedCaseInsensitiveContains(query) == true)
         }
+    }
+
+    private var favoriteAvailable: [AgentToolPlugin] { unadded.filter { isFavorite(.tool, $0.key) } }
+    private var available: [AgentToolPlugin] { unadded.filter { !isFavorite(.tool, $0.key) } }
+
+    private func isFavorite(_ kind: ToolFavorite.Kind, _ id: String) -> Bool {
+        favorites.contains(ToolFavorite(kind: kind, itemID: id))
     }
 
     private var hasChanges: Bool { original.map { $0 != selection } ?? false }
@@ -78,6 +89,12 @@ struct AgentToolsEditorView: View {
             }
         } else {
             List {
+                if let favoriteError {
+                    Section {
+                        Label(favoriteError, systemImage: "star.slash")
+                            .foregroundStyle(.red)
+                    }
+                }
                 if let saveError {
                     Section {
                         Label(saveError, systemImage: "exclamationmark.triangle")
@@ -104,8 +121,15 @@ struct AgentToolsEditorView: View {
                 } footer: {
                     Text("MCP servers and actions on this agent are kept as they are.")
                 }
+                if !favoriteAvailable.isEmpty {
+                    Section("Favorites") {
+                        ForEach(favoriteAvailable) { plugin in
+                            row(plugin, isAdded: false)
+                        }
+                    }
+                }
                 Section("Available") {
-                    if available.isEmpty {
+                    if available.isEmpty, favoriteAvailable.isEmpty {
                         Text(searchText.isEmpty ? "Every tool is already added." : "No tools match your search.")
                             .foregroundStyle(.secondary)
                     }
@@ -122,22 +146,55 @@ struct AgentToolsEditorView: View {
     private func capabilityRow(_ capability: AgentCapability) -> some View {
         let isOn = selection.isEnabled(capability)
         let locked = isOn && !selection.canDisable(capability)
-        return Toggle(isOn: Binding(
-            get: { selection.isEnabled(capability) },
-            set: { selection.set(capability, enabled: $0) }
-        )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(capability.title)
-                Text(locked ? "Remove this agent's files on the web to turn it off." : capability.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        return HStack(spacing: 8) {
+            favoriteButton(.builtin, capability.rawValue, name: capability.title)
+            Toggle(isOn: Binding(
+                get: { selection.isEnabled(capability) },
+                set: { selection.set(capability, enabled: $0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(capability.title)
+                    Text(locked ? "Remove this agent's files on the web to turn it off." : capability.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .disabled(locked)
         }
-        .disabled(locked)
+    }
+
+    private func favoriteButton(_ kind: ToolFavorite.Kind, _ id: String, name: String) -> some View {
+        let starred = isFavorite(kind, id)
+        return Button {
+            Task { await toggleFavorite(ToolFavorite(kind: kind, itemID: id)) }
+        } label: {
+            Image(systemName: starred ? "star.fill" : "star")
+                .foregroundStyle(starred ? Color.yellow : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .disabled(pendingFavorites.contains(ToolFavorite(kind: kind, itemID: id)))
+        .accessibilityLabel(starred ? "Remove \(name) from favorites" : "Add \(name) to favorites")
+    }
+
+    private func toggleFavorite(_ favorite: ToolFavorite) async {
+        guard pendingFavorites.insert(favorite).inserted else { return }
+        defer { pendingFavorites.remove(favorite) }
+        let isOn = !favorites.contains(favorite)
+        favoriteError = nil
+        // Optimistic, as the web's star; a refused change is put back.
+        if isOn { favorites.insert(favorite) } else { favorites.remove(favorite) }
+        do {
+            try await repository.setToolFavorite(favorite, isFavorite: isOn)
+        } catch {
+            if isOn { favorites.remove(favorite) } else { favorites.insert(favorite) }
+            if error.isUnauthorized { await onUnauthorized() }
+            favoriteError = error.userFacingMessage
+        }
     }
 
     private func row(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
         HStack(spacing: 12) {
+            favoriteButton(.tool, plugin.key, name: plugin.name)
             AsyncImage(url: plugin.iconURL) { image in
                 image.resizable().scaledToFit()
             } placeholder: {
@@ -199,6 +256,8 @@ struct AgentToolsEditorView: View {
             let (plugins, tools, allowed) = try await (catalogTask, toolsTask, capabilitiesTask)
             catalog = plugins
             capabilities = allowed
+            // Favorites only order the list; the editor works without them.
+            favorites = (try? await repository.toolFavorites()) ?? []
             original = tools
             selection = tools
         } catch {

@@ -28,6 +28,21 @@ public enum LibreChatAgentToolsAPI {
         )
     }
 
+    public static func toolFavorites() -> APIRequest<JSONValue> {
+        APIRequest(
+            path: "api/user/settings/favorites/tools",
+            pathComponents: ["api", "user", "settings", "favorites", "tools"]
+        )
+    }
+
+    public static func setToolFavorite(_ favorite: ToolFavorite, isFavorite: Bool) -> APIRequest<JSONValue> {
+        APIRequest(
+            method: isFavorite ? .put : .delete,
+            path: "api/user/settings/favorites/tools/\(favorite.kind.rawValue)/\(favorite.itemID)",
+            pathComponents: ["api", "user", "settings", "favorites", "tools", favorite.kind.rawValue, favorite.itemID]
+        )
+    }
+
     /// The deployment's endpoint config; `agents.capabilities` lists the
     /// built-ins agents may use.
     public static func endpoints() -> APIRequest<JSONValue> {
@@ -108,6 +123,15 @@ public enum LibreChatAgentTools {
             guard let permission = capability.rolePermission else { return true }
             return permissions[permission]?.objectValue?["USE"]?.boolValue == true
         }
+    }
+
+    public static func toolFavorites(from value: JSONValue) -> Set<ToolFavorite> {
+        Set((value.arrayValue ?? []).compactMap { entry in
+            guard let object = entry.objectValue,
+                  let kind = object["itemType"]?.stringValue.flatMap(ToolFavorite.Kind.init(rawValue:)),
+                  let id = object["itemId"]?.stringValue, !id.isEmpty else { return nil }
+            return ToolFavorite(kind: kind, itemID: id)
+        })
     }
 
     /// The `tools` of an expanded agent.

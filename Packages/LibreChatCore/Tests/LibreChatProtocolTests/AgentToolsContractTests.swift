@@ -79,4 +79,21 @@ struct AgentToolsContractTests {
         #expect(try JSONDecoder().decode(JSONValue.self, from: data)
             == .object(["tools": .array([.string("file_search")]), "artifacts": .string("default")]))
     }
+
+    @Test func toolFavoritesRoundTripTheWebsItemKeys() {
+        let favorites = LibreChatAgentTools.toolFavorites(from: .array([
+            .object(["itemType": .string("tool"), "itemId": .string("wolfram")]),
+            .object(["itemType": .string("builtin"), "itemId": .string("web_search")]),
+            .object(["itemType": .string("action"), "itemId": .string("a1")]),
+        ]))
+        #expect(favorites == [
+            ToolFavorite(kind: .tool, itemID: "wolfram"),
+            ToolFavorite(kind: .builtin, itemID: "web_search"),
+        ])
+        let add = LibreChatAgentToolsAPI.setToolFavorite(ToolFavorite(kind: .tool, itemID: "wolfram"), isFavorite: true)
+        #expect(add.method == .put)
+        #expect(add.path == "api/user/settings/favorites/tools/tool/wolfram")
+        #expect(LibreChatAgentToolsAPI.setToolFavorite(ToolFavorite(kind: .builtin, itemID: "web_search"), isFavorite: false)
+            .method == .delete)
+    }
 }
