@@ -138,10 +138,13 @@ jobs:
           set -a; . "$MOCK_DIR/mock.env"; set +a
           NODE_PATH="$PWD/server/node_modules" nohup node .github/mock-oidc/local-mongo.cjs \
             > "$MOCK_DIR/mongo.log" 2>&1 &
-          timeout 240 sh -c "until grep -q 'seeded user' '$MOCK_DIR/mongo.log'; do
-            grep -q 'failed' '$MOCK_DIR/mongo.log' && exit 1; sleep 1; done" \
-            || { cat "$MOCK_DIR/mongo.log"; exit 1; }
+          for _ in $(seq 240); do
+            grep -q 'seeded user' "$MOCK_DIR/mongo.log" && break
+            grep -q 'failed' "$MOCK_DIR/mongo.log" && break
+            sleep 1
+          done
           cat "$MOCK_DIR/mongo.log"
+          grep -q 'seeded user' "$MOCK_DIR/mongo.log"
 
       - name: Start the mock OpenID provider
         run: |
