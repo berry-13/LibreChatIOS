@@ -1022,10 +1022,13 @@ public struct RunStep: Codable, Equatable, Hashable, Identifiable, Sendable {
 public struct TokenUsage: Codable, Equatable, Hashable, Sendable {
     public var inputTokens: Int?
     public var outputTokens: Int?
+    /// The per-call event behind an `on_token_usage` update.
+    public var event: TokenUsageEvent?
 
-    public init(inputTokens: Int? = nil, outputTokens: Int? = nil) {
+    public init(inputTokens: Int? = nil, outputTokens: Int? = nil, event: TokenUsageEvent? = nil) {
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
+        self.event = event
     }
 }
 
@@ -1036,6 +1039,11 @@ public struct ContextUsage: Codable, Equatable, Hashable, Sendable {
     public var remainingTokens: Int?
     public var toolCount: Int?
     public var messageCount: Int?
+    /// The full live snapshot, with the run it precedes.
+    public var snapshot: ContextSnapshot?
+    public var runID: String?
+    public var calibrationRatio: Double?
+    public var resumedOutputTokens: Double?
 
     public init(
         maximumTokens: Int? = nil,

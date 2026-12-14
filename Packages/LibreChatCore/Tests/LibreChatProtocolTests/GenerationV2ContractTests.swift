@@ -161,8 +161,12 @@ struct GenerationV2ContractTests {
             embedded: false
         ))) == true)
         #expect(reducer.snapshot.title == "Native protocol research")
-        #expect(reducer.snapshot.usage == TokenUsage(inputTokens: 120, outputTokens: 45))
-        #expect(reducer.snapshot.contextUsage == ContextUsage(
+        var usage = reducer.snapshot.usage
+        usage?.event = nil
+        #expect(usage == TokenUsage(inputTokens: 120, outputTokens: 45))
+        var context = reducer.snapshot.contextUsage
+        context?.snapshot = nil
+        #expect(context == ContextUsage(
             maximumTokens: 200000,
             messageTokens: 9000,
             instructionTokens: 1500,
@@ -170,6 +174,31 @@ struct GenerationV2ContractTests {
             toolCount: 3,
             messageCount: 4
         ))
+    }
+
+    /// The web's stream usage handlers: a live snapshot reconciled to the
+    /// call's real prompt, usage folded once per call, streamed output estimated.
+    @Test func liveContextUsageFollowsTheWebHandlers() {
+        var reducer = GenerationReducer(handle: LibreChatFixtures.handle)
+        let fixtures = [
+            #"{"event":"on_context_usage","data":{"runId":"r1","contextBudget":1000,"breakdown":{"maxContextTokens":1000,"instructionTokens":100,"messageTokens":400,"toolMessageTokens":200,"toolMessageTokenCounts":{"search":200}}}}"#,
+            #"{"event":"on_message_delta","data":{"id":"m","delta":{"content":[{"type":"text","text":"abcdefgh"}]}}}"#,
+            #"{"event":"on_token_usage","data":{"runId":"r1","seq":1,"provider":"anthropic","input_tokens":350,"output_tokens":20,"input_token_details":{"cache_read":50},"cost":0.01}}"#,
+            #"{"event":"on_token_usage","data":{"runId":"r1","seq":1,"provider":"anthropic","input_tokens":350,"output_tokens":20,"input_token_details":{"cache_read":50},"cost":0.01}}"#,
+            #"{"event":"on_token_usage","data":{"runId":"r1","seq":2,"usage_type":"summarization","input_tokens":30,"output_tokens":5}}"#,
+        ]
+        for (index, fixture) in fixtures.enumerated() {
+            apply(fixture, id: "live-\(index)", to: &reducer)
+        }
+        let live = reducer.snapshot.liveUsage
+        #expect(live.eventCount == 2)
+        #expect([live.pending.input, live.pending.output, live.pending.cacheRead] == [330, 25, 50] as [Int])
+        #expect(!live.pending.costKnown)
+        #expect(live.liveTokens == 20)
+        #expect(live.snapshot?.breakdown.messageTokens == 250)
+        #expect(live.snapshot?.breakdown.toolMessageTokens == 125)
+        #expect(live.snapshot?.breakdown.toolMessageTokenCounts == ["search": 125])
+        #expect(live.snapshot?.remainingContextTokens == 650)
     }
 
     @Test func toolApprovalPreservesActionIDAllToolCallIDsAndAllowedDecisions() {

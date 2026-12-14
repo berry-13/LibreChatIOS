@@ -9,6 +9,19 @@ public struct GenerationReducer: Sendable {
         self.snapshot = snapshot ?? GenerationSnapshot(handle: handle)
     }
 
+    /// A new pre-invoke snapshot, anchored to the turn's user message.
+    private mutating func applyLiveContext(_ usage: ContextUsage) {
+        guard let value = usage.snapshot else { return }
+        snapshot.liveUsage.applyContext(
+            value,
+            runID: usage.runID,
+            calibrationRatio: usage.calibrationRatio,
+            resumedOutputTokens: usage.resumedOutputTokens,
+            anchorMessageID: snapshot.response?.parentMessageID?.rawValue,
+            responseMessageID: snapshot.response?.id.rawValue
+        )
+    }
+
     @discardableResult
     public mutating func apply(_ envelope: SequencedGenerationEvent, at date: Date = Date()) -> GenerationSnapshot {
         if let id = envelope.id {
@@ -24,10 +37,12 @@ public struct GenerationReducer: Sendable {
         case let .textDelta(delta):
             ensureResponse()
             append(delta, kind: .text)
+            snapshot.liveUsage.applyStreamed(characters: delta.utf16.count)
             snapshot.state = .streaming
 
         case let .reasoningDelta(delta):
             snapshot.reasoning += delta
+            snapshot.liveUsage.applyStreamed(characters: delta.utf16.count)
             snapshot.state = .streaming
 
         case let .replaceContent(content):
@@ -79,9 +94,11 @@ public struct GenerationReducer: Sendable {
 
         case let .usage(usage):
             snapshot.usage = usage
+            if let event = usage.event { snapshot.liveUsage.applyUsage(event) }
 
         case let .contextUsage(usage):
             snapshot.contextUsage = usage
+            applyLiveContext(usage)
 
         case let .steer(steer):
             upsert(steer, in: &snapshot.appliedSteers)
@@ -109,6 +126,7 @@ public struct GenerationReducer: Sendable {
             snapshot.pendingInteraction = sync.pendingInteraction
             snapshot.usage = sync.usage
             snapshot.contextUsage = sync.contextUsage
+            if let contextUsage = sync.contextUsage { applyLiveContext(contextUsage) }
             snapshot.appliedSteers = sync.appliedSteers
             snapshot.pendingSteers = sync.pendingSteers.filter { pending in
                 !sync.appliedSteers.contains(where: { Self.identitiesOverlap(pending, $0) })

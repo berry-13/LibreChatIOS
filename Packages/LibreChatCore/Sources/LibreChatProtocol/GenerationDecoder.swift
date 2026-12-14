@@ -186,7 +186,8 @@ public struct LibreChatGenerationDecoder: Sendable {
         let usageValue = object["usage"]
             ?? eventData["usage"]
             ?? (eventName == "on_token_usage" ? .object(eventData) : nil)
-        if let usage = usage(from: usageValue) {
+        if var usage = usage(from: usageValue) {
+            if eventName == "on_token_usage" { usage.event = tokenUsageEvent(from: eventData) }
             append(.usage(usage))
         }
 
@@ -442,7 +443,7 @@ public struct LibreChatGenerationDecoder: Sendable {
 
     private func contextUsage(from object: [String: JSONValue]) -> ContextUsage? {
         let breakdown = object["breakdown"]?.objectValue ?? object
-        let usage = ContextUsage(
+        var usage = ContextUsage(
             maximumTokens: breakdown["maxContextTokens"]?.intValue,
             messageTokens: breakdown["messageTokens"]?.intValue,
             instructionTokens: breakdown["instructionTokens"]?.intValue,
@@ -454,6 +455,12 @@ public struct LibreChatGenerationDecoder: Sendable {
         guard usage.maximumTokens != nil
                 || usage.messageTokens != nil
                 || usage.remainingTokens != nil else { return nil }
+        if object["breakdown"]?.objectValue != nil {
+            usage.snapshot = LibreChatTokenUsage.snapshot(from: .object(object))
+            usage.runID = object["runId"]?.stringValue
+            usage.calibrationRatio = LibreChatTokenUsage.number(object["calibrationRatio"])
+            usage.resumedOutputTokens = LibreChatTokenUsage.number(object["resumedOutputTokens"])
+        }
         return usage
     }
 
@@ -751,6 +758,26 @@ public struct LibreChatGenerationDecoder: Sendable {
             }
         }
         return (labels, values)
+    }
+
+    /// One call's usage as the web's `TTokenUsageEvent` reads it.
+    private func tokenUsageEvent(from object: [String: JSONValue]) -> TokenUsageEvent {
+        let number = LibreChatTokenUsage.number
+        let details = object["input_token_details"]?.objectValue
+        return TokenUsageEvent(
+            inputTokens: number(object["input_tokens"]),
+            outputTokens: number(object["output_tokens"]),
+            totalTokens: number(object["total_tokens"]),
+            cacheCreation: number(details?["cache_creation"]),
+            cacheRead: number(details?["cache_read"]),
+            model: object["model"]?.stringValue,
+            provider: object["provider"]?.stringValue,
+            usageType: object["usage_type"]?.stringValue,
+            runID: object["runId"]?.stringValue,
+            sequence: number(object["seq"]),
+            cost: number(object["cost"]),
+            fingerprint: OpenAPIValue(.object(object)).jsonText
+        )
     }
 
     private func usage(from value: JSONValue?) -> TokenUsage? {
