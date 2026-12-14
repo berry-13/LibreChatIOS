@@ -25,6 +25,22 @@ public struct TraceUsage: Codable, Hashable, Sendable {
     public var reasoning: Double?
     public var cacheRead: Double?
     public var cacheWrite: Double?
+
+    public init(
+        input: Double? = nil,
+        output: Double? = nil,
+        total: Double? = nil,
+        reasoning: Double? = nil,
+        cacheRead: Double? = nil,
+        cacheWrite: Double? = nil
+    ) {
+        self.input = input
+        self.output = output
+        self.total = total
+        self.reasoning = reasoning
+        self.cacheRead = cacheRead
+        self.cacheWrite = cacheWrite
+    }
 }
 
 public struct TraceRecord: Codable, Hashable, Sendable, Identifiable {
