@@ -13,6 +13,9 @@ struct FileTrashView: View {
     @State private var files: [TrashedFileDTO]?
     @State private var nextCursor: String?
     @State private var isLoadingMore = false
+    /// Bumped by every reload so a later page requested before it cannot be
+    /// appended to the refreshed first page.
+    @State private var listRevision = 0
     @State private var busyIDs: Set<String> = []
     @State private var pendingPurge: TrashedFileDTO?
     @State private var errorMessage: String?
@@ -37,7 +40,9 @@ struct FileTrashView: View {
                         ProgressView()
                         Spacer()
                     }
-                    .task { await loadMore() }
+                    // Keyed to the list and cursor: a short page leaves this row on
+                    // screen, and the next page must still be requested.
+                    .task(id: "\(listRevision)|\(nextCursor ?? "")") { await loadMore() }
                 }
             } else if errorMessage == nil {
                 SkeletonListView(count: 5, horizontalPadding: 0, accessibilityLabel: "Loading Trash…")
@@ -89,8 +94,12 @@ struct FileTrashView: View {
             errorMessage = "Reconnect to see Trash."
             return
         }
+        listRevision += 1
+        let revision = listRevision
+        isLoadingMore = false
         do {
             let page = try await repository.trashedFiles(cursor: nil)
+            guard revision == listRevision else { return }
             files = page.files
             nextCursor = page.nextCursor
             errorMessage = nil
@@ -101,14 +110,17 @@ struct FileTrashView: View {
 
     private func loadMore() async {
         guard let repository, let cursor = nextCursor, !isLoadingMore else { return }
+        let revision = listRevision
         isLoadingMore = true
-        defer { isLoadingMore = false }
+        defer { if revision == listRevision { isLoadingMore = false } }
         do {
             let page = try await repository.trashedFiles(cursor: cursor)
+            guard revision == listRevision, cursor == nextCursor else { return }
             let known = Set((files ?? []).map(\.id))
             files = (files ?? []) + page.files.filter { !known.contains($0.id) }
             nextCursor = page.nextCursor
         } catch {
+            guard revision == listRevision else { return }
             nextCursor = nil
             await handle(error)
         }

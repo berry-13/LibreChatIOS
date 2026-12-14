@@ -912,25 +912,14 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         XCTAssertTrue(downloaded.localURL.path.contains("DownloadedFiles/profile/\(accountNamespace)/"))
     }
 
-    func testOwnerFileDeletionUsesExactBodyAndRequiresRawCatalogAbsence() async throws {
+    func testOwnerFileDeletionMovesToTrashAndRequiresRawCatalogAbsence() async throws {
         let counter = ConversationManagementRequestCounter()
         ConversationManagementURLProtocolStub.handler = { request in
             counter.record(request)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
             switch (request.httpMethod, request.url?.path) {
-            case ("DELETE", "/api/files"):
-                let body = try Self.bodyObject(for: request)
-                let files = try XCTUnwrap(body["files"] as? [[String: Any]])
-                XCTAssertEqual(files.count, 1)
-                XCTAssertEqual(Set(try XCTUnwrap(files.first).keys), Set([
-                    "file_id", "filepath", "source", "embedded", "temp_file_id"
-                ]))
-                XCTAssertEqual(files.first?["file_id"] as? String, "file-1")
-                XCTAssertEqual(files.first?["filepath"] as? String, "/private/file-1")
-                XCTAssertEqual(files.first?["source"] as? String, "s3")
-                XCTAssertEqual(files.first?["embedded"] as? Bool, true)
-                XCTAssertEqual(files.first?["temp_file_id"] as? String, "temp-1")
-                return (Self.response(for: request, status: 200), Data(#"{"message":"Files deleted successfully"}"#.utf8))
+            case ("POST", "/api/files/trash/file-1"):
+                return (Self.response(for: request, status: 204), Data())
             case ("GET", "/api/files"):
                 return (Self.response(for: request, status: 200), Data("[]".utf8))
             default:
@@ -945,15 +934,15 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         XCTAssertEqual(result.disposition, .deleted)
         XCTAssertEqual(result.attempt, .accepted)
         XCTAssertTrue(result.snapshot.items.isEmpty)
-        XCTAssertEqual(counter.count(method: "DELETE", path: "/api/files"), 1)
+        XCTAssertEqual(counter.count(method: "POST", path: "/api/files/trash/file-1"), 1)
         XCTAssertEqual(counter.count(method: "GET", path: "/api/files"), 1)
     }
 
     func testOwnerFileDeletionNeverTrustsSuccessWhenRawCatalogStillCarriesIdentity() async throws {
         ConversationManagementURLProtocolStub.handler = { request in
             switch (request.httpMethod, request.url?.path) {
-            case ("DELETE", "/api/files"):
-                return (Self.response(for: request, status: 200), Data(#"{"message":"Files deleted successfully"}"#.utf8))
+            case ("POST", "/api/files/trash/file-1"):
+                return (Self.response(for: request, status: 204), Data())
             case ("GET", "/api/files"):
                 // Conflicting records are omitted from the renderable
                 // snapshot, but their raw identity still proves retention.
@@ -978,7 +967,7 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         ConversationManagementURLProtocolStub.handler = { request in
             counter.record(request)
             switch (request.httpMethod, request.url?.path) {
-            case ("DELETE", "/api/files"):
+            case ("POST", "/api/files/trash/file-1"):
                 return (Self.response(for: request, status: 500), Data(#"{"message":"unknown"}"#.utf8))
             case ("GET", "/api/files"):
                 return (Self.response(for: request, status: 200), Data("[]".utf8))
@@ -993,7 +982,7 @@ final class ConversationManagementRepositoryTests: XCTestCase {
 
         XCTAssertEqual(result.disposition, .deleted)
         XCTAssertEqual(result.attempt, .deliveryUncertain)
-        XCTAssertEqual(counter.count(method: "DELETE", path: "/api/files"), 1)
+        XCTAssertEqual(counter.count(method: "POST", path: "/api/files/trash/file-1"), 1)
         XCTAssertEqual(counter.count(method: "GET", path: "/api/files"), 1)
     }
 
@@ -1001,7 +990,7 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         let counter = ConversationManagementRequestCounter()
         ConversationManagementURLProtocolStub.handler = { request in
             counter.record(request)
-            XCTAssertEqual(request.httpMethod, "DELETE")
+            XCTAssertEqual(request.httpMethod, "POST")
             return (Self.response(for: request, status: 403), Data(#"{"message":"forbidden"}"#.utf8))
         }
         var repository = try await makeRepository()
@@ -1019,7 +1008,7 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         ConversationManagementURLProtocolStub.handler = { request in
             counter.record(request)
             switch (request.httpMethod, request.url?.path) {
-            case ("DELETE", "/api/files"):
+            case ("POST", "/api/files/trash/file-1"):
                 return (Self.response(for: request, status: 500), Data(#"{"message":"unknown"}"#.utf8))
             case ("GET", "/api/files"):
                 return (Self.response(for: request, status: 503), Data(#"{"code":"SERVER_NOT_READY"}"#.utf8))
@@ -1035,7 +1024,7 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         } catch let error as FileLibraryError {
             XCTAssertEqual(error, .deletionVerificationRequired)
         }
-        XCTAssertEqual(counter.count(method: "DELETE", path: "/api/files"), 2)
+        XCTAssertEqual(counter.count(method: "POST", path: "/api/files/trash/file-1"), 2)
         XCTAssertEqual(counter.count(method: "GET", path: "/api/files"), 2)
     }
 
