@@ -61,13 +61,113 @@ public enum OpenAPIValue: Sendable, Equatable {
         }
     }
 
+    /// `Number.prototype.toString()`: Swift's shortest round-trip digits laid
+    /// out by the ECMAScript rules for plain or exponential notation.
     static func jsNumber(_ value: Double) -> String {
         if value.isNaN { return "NaN" }
         if value.isInfinite { return value < 0 ? "-Infinity" : "Infinity" }
-        if value == value.rounded(), abs(value) < 1e21 {
-            return String(format: "%.0f", value == 0 ? 0 : value)
+        if value == 0 { return "0" }
+        let sign = value < 0 ? "-" : ""
+        // Swift prints e.g. "123.45", "1e-05" or "1.2345e+21".
+        let text = "\(abs(value))"
+        let parts = text.lowercased().split(separator: "e", maxSplits: 1)
+        let mantissa = String(parts[0])
+        let exponent = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+        let pieces = mantissa.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let integerPart = String(pieces[0])
+        let fractionPart = pieces.count > 1 ? String(pieces[1]) : ""
+        var digits = integerPart + fractionPart
+        var point = integerPart.count + exponent
+        let leadingZeros = digits.prefix { $0 == "0" }.count
+        digits.removeFirst(leadingZeros)
+        point -= leadingZeros
+        while digits.hasSuffix("0") { digits.removeLast() }
+        if digits.isEmpty { return "0" }
+        let k = digits.count
+        let n = point
+        if k <= n, n <= 21 {
+            return sign + digits + String(repeating: "0", count: n - k)
         }
-        return "\(value)"
+        if 0 < n, n <= 21 {
+            return sign + String(digits.prefix(n)) + "." + String(digits.dropFirst(n))
+        }
+        if -6 < n, n <= 0 {
+            return sign + "0." + String(repeating: "0", count: -n) + digits
+        }
+        let power = n - 1
+        let head = k == 1 ? digits : String(digits.prefix(1)) + "." + String(digits.dropFirst())
+        return sign + head + "e" + (power < 0 ? "-" : "+") + String(abs(power))
+    }
+
+    /// `JSON.stringify(value)`, keeping object key order.
+    public var jsonText: String {
+        var output = ""
+        write(to: &output)
+        return output
+    }
+
+    private func write(to output: inout String) {
+        switch self {
+        case .null:
+            output += "null"
+        case let .bool(value):
+            output += value ? "true" : "false"
+        case let .number(value):
+            output += value.isFinite ? OpenAPIValue.jsNumber(value) : "null"
+        case let .string(value):
+            OpenAPIValue.writeString(value, to: &output)
+        case let .array(values):
+            output += "["
+            for (offset, value) in values.enumerated() {
+                if offset > 0 { output += "," }
+                value.write(to: &output)
+            }
+            output += "]"
+        case let .object(object):
+            output += "{"
+            for (offset, entry) in object.entries.enumerated() {
+                if offset > 0 { output += "," }
+                OpenAPIValue.writeString(entry.key, to: &output)
+                output += ":"
+                entry.value.write(to: &output)
+            }
+            output += "}"
+        }
+    }
+
+    private static func writeString(_ value: String, to output: inout String) {
+        output += "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\"": output += "\\\""
+            case "\\": output += "\\\\"
+            case "\u{08}": output += "\\b"
+            case "\u{0C}": output += "\\f"
+            case "\n": output += "\\n"
+            case "\r": output += "\\r"
+            case "\t": output += "\\t"
+            default:
+                if scalar.value < 0x20 {
+                    output += String(format: "\\u%04x", scalar.value)
+                } else {
+                    output.unicodeScalars.append(scalar)
+                }
+            }
+        }
+        output += "\""
+    }
+
+    /// The app's unordered JSON value as an ordered one, keys in their given order.
+    public init(_ json: JSONValue) {
+        switch json {
+        case .null: self = .null
+        case let .bool(value): self = .bool(value)
+        case let .number(value): self = .number(value)
+        case let .string(value): self = .string(value)
+        case let .array(values): self = .array(values.map(OpenAPIValue.init))
+        case let .object(object):
+            self = .object(OpenAPIObject(object.keys.sorted().map { ($0, OpenAPIValue(object[$0] ?? .null)) }))
+        }
     }
 
     /// `Object.entries(value)` for the shapes an OpenAPI document can hold.
@@ -144,49 +244,6 @@ public final class OpenAPIObject: Sendable, Equatable {
     static func isArrayIndex(_ key: String) -> Bool {
         guard let value = UInt32(key), value != UInt32.max else { return false }
         return String(value) == key
-    }
-}
-
-extension OpenAPIValue: Encodable {
-    private struct Key: CodingKey {
-        let stringValue: String
-        init(stringValue: String) { self.stringValue = stringValue }
-        var intValue: Int? { nil }
-        init?(intValue: Int) { nil }
-    }
-
-    /// Encodes as `JSON.stringify` would, keeping object key order.
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .null:
-            var container = encoder.singleValueContainer()
-            try container.encodeNil()
-        case let .bool(value):
-            var container = encoder.singleValueContainer()
-            try container.encode(value)
-        case let .number(value):
-            var container = encoder.singleValueContainer()
-            if !value.isFinite {
-                try container.encodeNil()
-            } else if value == value.rounded(), abs(value) < 9_007_199_254_740_992 {
-                try container.encode(Int64(value))
-            } else {
-                try container.encode(value)
-            }
-        case let .string(value):
-            var container = encoder.singleValueContainer()
-            try container.encode(value)
-        case let .array(values):
-            var container = encoder.unkeyedContainer()
-            for value in values {
-                try container.encode(value)
-            }
-        case let .object(object):
-            var container = encoder.container(keyedBy: Key.self)
-            for (key, value) in object.entries {
-                try container.encode(value, forKey: Key(stringValue: key))
-            }
-        }
     }
 }
 

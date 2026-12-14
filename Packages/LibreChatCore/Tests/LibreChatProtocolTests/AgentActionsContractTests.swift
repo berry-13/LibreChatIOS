@@ -60,9 +60,7 @@ struct AgentActionsContractTests {
         let spec = try #require(validation.spec)
 
         let functions = try LibreChatAgentActions.functions(from: spec)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        let tools = String(decoding: try encoder.encode(functions.tools), as: UTF8.self)
+        let tools = OpenAPIValue.array(functions.tools).jsonText
         #expect(tools == #"[{"type":"function","function":{"name":"updateItem","description":"","parameters":{"type":"object","properties":{"ghost":{},"path_id":{"type":"integer","description":"Request location: path (id)."},"session":{"type":"string"},"query_id":{"type":"string","description":"Shadow id Request location: query (id)."},"id":{"type":"string","description":"Body id Request location: body (id)."},"count":{"type":"integer","default":31},"note":{"type":"string","example":"2024-01-02T00:00:00.000Z"}},"required":["ghost","path_id","id","note"],"additionalProperties":false},"strict":true}},{"type":"function","function":{"name":"get_itemsid","description":"Read an item","parameters":{"type":"object","properties":{"id":{"type":"integer"},"session":{"type":"string"}},"required":["id"]}}}]"#)
         #expect(functions.operations.map { [$0.name, $0.method, $0.path, $0.domain] } == [
             ["updateItem", "put", "/items/{id}", "https://api.example.com/v1"],
