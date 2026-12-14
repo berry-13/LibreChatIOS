@@ -55,6 +55,7 @@ public struct CapabilityDetector: Sendable {
             buildIdentifier: buildIdentifier(from: startup.buildInfo)
         )
 
+        capabilities.supportsPasskeys = startup.passkeyLoginEnabled == true
         if authenticated {
             capabilities.supportsNameChange = startup.allowNameChange ?? true
             capabilities.supportsEmailChange = startup.allowEmailChange == true && startup.emailEnabled == true
