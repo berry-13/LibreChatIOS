@@ -24,13 +24,14 @@ public enum LibreChatConversationImportAPI {
         body.append(utf8: "Content-Type: application/json\r\n\r\n")
         body.append(fileData)
         body.append(utf8: "\r\n--\(boundary)--\r\n")
+        // Typed as raw bytes so the multipart body is sent as is, not
+        // encoded as JSON.
+        let multipart: Data? = body
         return APIRequest(
             method: .post,
             path: "api/convos/import",
             headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"],
-            // Typed as raw bytes so the multipart body is sent as is, not
-            // encoded as JSON.
-            body: Optional(body),
+            body: multipart,
             authorization: .bearer,
             // A replay would import the same conversations twice.
             retryPolicy: .never
