@@ -1206,7 +1206,12 @@ public actor RESTClient {
                 }
                 // Callers that classify error bodies themselves (queued turns read
                 // the server's error code) take any status.
-                if validatesStatus { try Self.validate(response) }
+                if validatesStatus {
+                    try Self.validate(response)
+                } else if response.statusCode == 401 || Self.isBrowserLoginRedirect(response.finalURL) {
+                    // An expired session stays unauthorized for every caller.
+                    throw LibreChatProtocolError.unauthorized
+                }
                 if authorizationRecoveryPending {
                     observability.record(.authorizationRecoveryCompleted(
                         route: route,

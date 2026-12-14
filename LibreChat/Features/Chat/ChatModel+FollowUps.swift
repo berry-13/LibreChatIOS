@@ -180,6 +180,10 @@ extension ChatModel {
                     draftTask = nil
                     draft = ""
                     await repository.saveDraft("", conversationID: conversation.id)
+                } else if draft.isEmpty {
+                    // The fallback kept the saved copy until now; anything
+                    // typed since is the composer's own draft and stays.
+                    await repository.saveDraft("", conversationID: conversation.id)
                 }
                 errorMessage = nil
 
