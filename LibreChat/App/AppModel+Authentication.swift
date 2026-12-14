@@ -112,7 +112,18 @@ extension AppModel {
             runtime: runtime,
             selectionEpoch: selectionEpoch
         )
-        let session = try await runtime.protocolRuntime.authSession.refresh()
+        let session: AuthenticatedSession
+        do {
+            session = try await runtime.protocolRuntime.authSession.refresh()
+        } catch let required as TwoFactorEnrollmentRequired {
+            try validateBrowserAuthenticationContext(
+                profileID: profile.id,
+                runtime: runtime,
+                selectionEpoch: selectionEpoch
+            )
+            authenticationState = .awaitingTwoFactor(required.challenge)
+            return
+        }
         try validateBrowserAuthenticationContext(
             profileID: profile.id,
             runtime: runtime,
@@ -256,5 +267,102 @@ extension AppModel {
 
     func cancelTwoFactor() {
         authenticationState = .signedOut(selectedServer?.id)
+    }
+
+    // MARK: Required two-factor enrollment
+
+    func beginRequiredTwoFactorSetup() async throws -> TwoFactorSetup {
+        try await enrollmentStep(spendsCredential: false) { authSession, challenge in
+            try await authSession.beginRequiredTwoFactorSetup(temporaryToken: challenge.temporaryToken)
+        }
+    }
+
+    func confirmRequiredTwoFactorSetup(code: String) async throws -> RequiredTwoFactorConfirmation {
+        try await enrollmentStep(spendsCredential: false) { authSession, challenge in
+            try await authSession.confirmRequiredTwoFactorSetup(
+                temporaryToken: challenge.temporaryToken,
+                code: code
+            )
+        }
+    }
+
+    func acknowledgeRequiredTwoFactorSetup(acknowledgementToken: String) async throws -> String {
+        try await enrollmentStep(spendsCredential: true) { authSession, _ in
+            try await authSession.acknowledgeRequiredTwoFactorSetup(acknowledgementToken: acknowledgementToken)
+        }
+    }
+
+    func finalizeRequiredTwoFactorSetup(finalizationToken: String) async throws {
+        guard let activeRuntime else { throw LibreChatProtocolError.invalidResponse }
+        let selectionEpoch = profileSelectionEpoch
+        let session = try await enrollmentStep(spendsCredential: true) { authSession, _ in
+            try await authSession.finalizeRequiredTwoFactorSetup(finalizationToken: finalizationToken)
+        }
+        isWorking = true
+        defer { isWorking = false }
+        try validateBrowserAuthenticationContext(
+            profileID: selectedServer?.id ?? activeRuntime.profile.id,
+            runtime: activeRuntime,
+            selectionEpoch: selectionEpoch
+        )
+        try await accept(
+            session: session,
+            runtime: activeRuntime,
+            replacingAccount: false,
+            selectionEpoch: selectionEpoch
+        )
+    }
+
+    /// Leaving enrollment signs the pending account out on the server first;
+    /// an expired setup token has nothing left to sign out.
+    func cancelRequiredTwoFactorSetup() async throws {
+        do {
+            try await enrollmentStep(spendsCredential: false) { authSession, challenge in
+                try await authSession.cancelRequiredTwoFactorSetup(temporaryToken: challenge.temporaryToken)
+            }
+        } catch where pendingTwoFactorEnrollment == nil {
+            notice = nil
+            return
+        }
+        authenticationState = .signedOut(selectedServer?.id)
+    }
+
+    /// Runs one enrollment request for the pending challenge. LibreChat
+    /// answers 401 for an expired setup credential and 403 for a retired
+    /// flow; single-use acknowledgement and finalization tokens also answer
+    /// 400 once spent. None of these can make progress, so they return the
+    /// user to sign-in with an explanation instead of a dead retry.
+    private func enrollmentStep<Value: Sendable>(
+        spendsCredential: Bool,
+        _ operation: @Sendable (AuthSession, TwoFactorChallenge) async throws -> Value
+    ) async throws -> Value {
+        guard let activeRuntime, let challenge = pendingTwoFactorEnrollment else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        let selectionEpoch = profileSelectionEpoch
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let value = try await operation(activeRuntime.protocolRuntime.authSession, challenge)
+            guard selectionEpoch == profileSelectionEpoch,
+                  pendingTwoFactorEnrollment == challenge else { throw CancellationError() }
+            return value
+        } catch {
+            if selectionEpoch == profileSelectionEpoch,
+               pendingTwoFactorEnrollment == challenge,
+               Self.endsRequiredEnrollment(error, spendsCredential: spendsCredential) {
+                authenticationState = .signedOut(selectedServer?.id)
+                notice = "Two-factor setup expired. Sign in again to restart it."
+            }
+            throw error
+        }
+    }
+
+    nonisolated static func endsRequiredEnrollment(_ error: any Error, spendsCredential: Bool) -> Bool {
+        switch error as? LibreChatProtocolError {
+        case .unauthorized: true
+        case let .httpStatus(status, _, _): status == 403 || (spendsCredential && status == 400)
+        default: false
+        }
     }
 }

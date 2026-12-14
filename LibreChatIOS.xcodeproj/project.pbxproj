@@ -29,6 +29,7 @@
 		A1000100000000000000000A /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000A /* AppBackground.swift */; };
 		A1000100000000000000000B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000B /* ServerSetupView.swift */; };
 		A1000100000000000000000C /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000C /* LoginView.swift */; };
+		C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */; };
 		A1000100000000000000000D /* ConversationListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000D /* ConversationListView.swift */; };
 		3A657FDE082FF6F650627915 /* PressingScaleButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */; };
 		702256078C4D0232529081C4 /* NewChatFloatingButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B1F329BC1C3D90BCAEBA192 /* NewChatFloatingButton.swift */; };
@@ -336,6 +337,7 @@
 		B2000100000000000000000A /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
 		B2000100000000000000000B /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000C /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoFactorEnrollmentView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000D /* ConversationListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationListView.swift; sourceTree = "<group>"; };
 		64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PressingScaleButtonStyle.swift"; sourceTree = "<group>"; };
 		8B1F329BC1C3D90BCAEBA192 /* NewChatFloatingButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NewChatFloatingButton.swift"; sourceTree = "<group>"; };
@@ -752,6 +754,7 @@
 			isa = PBXGroup;
 			children = (
 				B2000100000000000000000C /* LoginView.swift */,
+				988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */,
 			);
 			path = Auth;
 			sourceTree = "<group>";
@@ -1346,6 +1349,7 @@
 				A1000100000000000000000A /* AppBackground.swift in Sources */,
 				A1000100000000000000000B /* ServerSetupView.swift in Sources */,
 				A1000100000000000000000C /* LoginView.swift in Sources */,
+				C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */,
 				A1000100000000000000000D /* ConversationListView.swift in Sources */,
 				3A657FDE082FF6F650627915 /* PressingScaleButtonStyle.swift in Sources */,
 				702256078C4D0232529081C4 /* NewChatFloatingButton.swift in Sources */,

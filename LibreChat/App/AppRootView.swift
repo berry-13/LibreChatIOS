@@ -39,7 +39,11 @@ struct AppRootView: View {
             case .needsServer:
                 ServerSetupView(model: model)
             case .signedOut:
-                LoginView(model: model)
+                if model.pendingTwoFactorEnrollment != nil {
+                    TwoFactorEnrollmentView(model: model)
+                } else {
+                    LoginView(model: model)
+                }
             case .signedIn:
                 // The lock screen is presented when the app-level lock has
                 // engaged, or — with the lock enabled — whenever THIS scene

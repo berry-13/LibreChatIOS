@@ -118,6 +118,78 @@ struct AuthenticationContractTests {
         }
     }
 
+    @Test func requiredEnrollmentRunsFromSignInToASessionWithoutABearer() async throws {
+        AuthContractStub.reset()
+        defer { AuthContractStub.reset() }
+        // Shapes reduced from LibreChat dev 65c6a93 login.ts and enrollment.ts.
+        AuthContractStub.handler = { request in
+            #expect(request.httpMethod == "POST")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+            let json = Self.jsonObject(request)
+            switch request.url?.path {
+            case "/api/auth/login":
+                return Self.response(request, 200, body: Self.enrollmentRequiredBody)
+            case "/api/auth/2fa/setup":
+                #expect(json["tempToken"] as? String == "setup")
+                return Self.response(
+                    request, 200,
+                    body: #"{"otpauthUrl":"otpauth://totp/LibreChat:u?secret=KEY","backupCodes":["X"]}"#
+                )
+            case "/api/auth/2fa/setup/confirm":
+                #expect(json["tempToken"] as? String == "setup")
+                #expect(json["token"] as? String == "123456")
+                return Self.response(request, 200, body: #"{"backupCodes":["A1","B2"],"acknowledgementToken":"ack"}"#)
+            case "/api/auth/2fa/setup/acknowledge":
+                #expect(json["acknowledgementToken"] as? String == "ack")
+                return Self.response(request, 200, body: #"{"finalizationToken":"final"}"#)
+            default:
+                #expect(request.url?.path == "/api/auth/2fa/setup/finalize")
+                #expect(json["finalizationToken"] as? String == "final")
+                return Self.response(
+                    request, 200,
+                    body: #"{"token":"enrolled","user":{"_id":"u","twoFactorEnabled":true}}"#
+                )
+            }
+        }
+
+        let auth = makeRuntime().authSession
+        guard case let .requiresTwoFactor(challenge) = try await auth.login(email: "a@example.com", password: "pw") else {
+            Issue.record("Expected an enrollment challenge")
+            return
+        }
+        #expect(challenge == TwoFactorChallenge(temporaryToken: "setup", purpose: .enrollment))
+        let setup = try await auth.beginRequiredTwoFactorSetup(temporaryToken: challenge.temporaryToken)
+        #expect(setup.secret == "KEY")
+        let confirmation = try await auth.confirmRequiredTwoFactorSetup(temporaryToken: "setup", code: "123456")
+        #expect(confirmation.backupCodes == ["A1", "B2"])
+        let finalization = try await auth.acknowledgeRequiredTwoFactorSetup(
+            acknowledgementToken: confirmation.acknowledgementToken
+        )
+        let session = try await auth.finalizeRequiredTwoFactorSetup(finalizationToken: finalization)
+        #expect(session.user.twoFactorEnabled == true)
+        #expect(try await auth.authorizationValue() == "Bearer enrolled")
+    }
+
+    @Test func refreshAnsweringWithASetupTokenRequiresEnrollment() async {
+        AuthContractStub.reset()
+        AuthContractStub.handler = { request in
+            #expect(request.url?.path == "/api/auth/refresh")
+            return Self.response(request, 200, body: Self.enrollmentRequiredBody)
+        }
+
+        do {
+            _ = try await makeRuntime().authSession.refresh()
+            Issue.record("Expected refresh to require enrollment")
+        } catch let required as TwoFactorEnrollmentRequired {
+            #expect(required.challenge.temporaryToken == "setup")
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+
+    private static let enrollmentRequiredBody =
+        #"{"code":"TWO_FACTOR_ENROLLMENT_REQUIRED","twoFAPending":true,"twoFASetupRequired":true,"tempToken":"setup"}"#
+
     private func makeRuntime() -> LibreChatRuntime {
         let url = URL(string: "https://chat.example.com")!
         let jar = ProfileCookieJar(

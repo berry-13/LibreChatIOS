@@ -15,6 +15,37 @@ public struct AuthorizationCredential: Equatable, Sendable {
     }
 }
 
+/// The server requires two-factor authentication and this account has not
+/// enrolled. Sign-in and session refresh answer with a setup token instead of
+/// a session; the account gets one only after required enrollment finishes.
+public struct TwoFactorEnrollmentRequired: LocalizedError, Equatable, Sendable {
+    public let challenge: TwoFactorChallenge
+
+    public init(temporaryToken: String) {
+        challenge = TwoFactorChallenge(temporaryToken: temporaryToken, purpose: .enrollment)
+    }
+
+    public var errorDescription: String? {
+        "This server requires two-factor authentication. Set it up to continue."
+    }
+
+    /// Matches LibreChat's `TWO_FACTOR_ENROLLMENT_REQUIRED` envelope, which
+    /// sign-in, refresh and the authenticated-route gate all share.
+    static func detect(in data: Data) -> TwoFactorEnrollmentRequired? {
+        guard let envelope = try? JSONDecoder().decode(LoginEnvelope.self, from: data) else { return nil }
+        return detect(in: envelope)
+    }
+
+    fileprivate static func detect(in envelope: LoginEnvelope) -> TwoFactorEnrollmentRequired? {
+        guard envelope.code == "TWO_FACTOR_ENROLLMENT_REQUIRED",
+              envelope.twoFASetupRequired == true,
+              let token = envelope.tempToken?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty else {
+            return nil
+        }
+        return TwoFactorEnrollmentRequired(temporaryToken: token)
+    }
+}
+
 public actor AuthSession {
     private let transport: HTTPTransport
     private let observability: ProtocolObservability
@@ -65,6 +96,10 @@ public actor AuthSession {
             let response = try await transport.execute(request)
             try Self.validateLogin(response)
             let envelope: LoginEnvelope = try Self.decode(response.data)
+            if let required = TwoFactorEnrollmentRequired.detect(in: envelope) {
+                observability.record(.authenticationLoginCompleted(outcome: .requiresTwoFactor))
+                return .requiresTwoFactor(required.challenge)
+            }
             if envelope.twoFAPending == true, let token = envelope.tempToken?.nonEmpty {
                 observability.record(.authenticationLoginCompleted(outcome: .requiresTwoFactor))
                 return .requiresTwoFactor(TwoFactorChallenge(temporaryToken: token))
@@ -201,6 +236,93 @@ public actor AuthSession {
         let replacement = try Self.session(from: response.data)
         guard replacement.user.id == currentUser?.id else { throw LibreChatProtocolError.unauthorized }
         setAuthenticated(replacement, reason: .refreshed)
+    }
+
+    // MARK: Required enrollment
+    //
+    // An account in required enrollment holds no access token: each step is
+    // authorized by the credential the previous step issued, never a bearer.
+
+    public func beginRequiredTwoFactorSetup(temporaryToken: String) async throws -> TwoFactorSetup {
+        let response = try await enrollmentRequest(
+            path: "api/auth/2fa/setup",
+            body: ["tempToken": temporaryToken]
+        )
+        let envelope: TwoFactorSetupEnvelope = try Self.decode(response.data)
+        guard let otpauthURL = URL(string: envelope.otpauthURL) else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        return TwoFactorSetup(
+            secret: Self.secret(from: otpauthURL),
+            otpauthURL: otpauthURL,
+            backupCodes: envelope.backupCodes
+        )
+    }
+
+    public func confirmRequiredTwoFactorSetup(
+        temporaryToken: String,
+        code: String
+    ) async throws -> RequiredTwoFactorConfirmation {
+        let response = try await enrollmentRequest(
+            path: "api/auth/2fa/setup/confirm",
+            body: ["tempToken": temporaryToken, "token": code]
+        )
+        let envelope: RequiredSetupConfirmationEnvelope = try Self.decode(response.data)
+        guard let acknowledgementToken = envelope.acknowledgementToken.nonEmpty,
+              !envelope.backupCodes.isEmpty else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        return RequiredTwoFactorConfirmation(
+            backupCodes: envelope.backupCodes,
+            acknowledgementToken: acknowledgementToken
+        )
+    }
+
+    /// Records that the backup codes were shown and returns the single-use
+    /// finalization token. A lost response cannot be replayed: the
+    /// acknowledgement token is spent once the server accepts it.
+    public func acknowledgeRequiredTwoFactorSetup(acknowledgementToken: String) async throws -> String {
+        let response = try await enrollmentRequest(
+            path: "api/auth/2fa/setup/acknowledge",
+            body: ["acknowledgementToken": acknowledgementToken]
+        )
+        let envelope: RequiredSetupAcknowledgementEnvelope = try Self.decode(response.data)
+        guard let finalizationToken = envelope.finalizationToken.nonEmpty else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        return finalizationToken
+    }
+
+    public func finalizeRequiredTwoFactorSetup(finalizationToken: String) async throws -> AuthenticatedSession {
+        let response = try await enrollmentRequest(
+            path: "api/auth/2fa/setup/finalize",
+            body: ["finalizationToken": finalizationToken]
+        )
+        let session = try Self.session(from: response.data)
+        setAuthenticated(session, reason: .authenticated)
+        return session
+    }
+
+    /// Signs the pending account out on the server. Without this, the
+    /// refresh cookie that bought the setup token would send the next sign-in
+    /// straight back to enrollment.
+    public func cancelRequiredTwoFactorSetup(temporaryToken: String) async throws {
+        _ = try await enrollmentRequest(
+            path: "api/auth/2fa/setup/cancel",
+            body: ["tempToken": temporaryToken]
+        )
+    }
+
+    private func enrollmentRequest(path: String, body: [String: String]) async throws -> HTTPResponse {
+        let request = try await transport.request(
+            method: .post,
+            path: path,
+            headers: ["Content-Type": "application/json"],
+            body: try Self.encoded(body)
+        )
+        let response = try await transport.execute(request)
+        try Self.validate(response)
+        return response
     }
 
     public func disableTwoFactor(proof: TwoFactorProof) async throws {
@@ -575,6 +697,9 @@ public actor AuthSession {
     }
 
     private static func refreshSession(from data: Data) throws -> AuthenticatedSession {
+        if let required = TwoFactorEnrollmentRequired.detect(in: data) {
+            throw required
+        }
         guard let envelope = try? JSONDecoder().decode(LoginEnvelope.self, from: data),
               let token = envelope.token?.nonEmpty,
               let userDTO = envelope.user,
@@ -602,7 +727,18 @@ private struct LoginEnvelope: Decodable {
     let token: String?
     let user: LibreChatUserDTO?
     let twoFAPending: Bool?
+    let twoFASetupRequired: Bool?
     let tempToken: String?
+    let code: String?
+}
+
+private struct RequiredSetupConfirmationEnvelope: Decodable {
+    let backupCodes: [String]
+    let acknowledgementToken: String
+}
+
+private struct RequiredSetupAcknowledgementEnvelope: Decodable {
+    let finalizationToken: String
 }
 
 private struct TwoFactorRequest: Encodable {

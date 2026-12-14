@@ -8,8 +8,14 @@ extension AppModel {
     var cacheRepairNotice: String? { cacheHealth.repairNotice }
     var repository: LibreChatRepository? { activeRuntime?.repository }
     var pendingTwoFactorToken: String? {
-        if case let .awaitingTwoFactor(challenge) = authenticationState {
+        if case let .awaitingTwoFactor(challenge) = authenticationState, challenge.purpose == .verification {
             return challenge.temporaryToken
+        }
+        return nil
+    }
+    var pendingTwoFactorEnrollment: TwoFactorChallenge? {
+        if case let .awaitingTwoFactor(challenge) = authenticationState, challenge.purpose == .enrollment {
+            return challenge
         }
         return nil
     }
