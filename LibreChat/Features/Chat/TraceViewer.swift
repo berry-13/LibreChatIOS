@@ -34,7 +34,7 @@ final class TraceViewerModel {
 
     var hasOlder: Bool { nextCursor != nil }
     var recordCount: Int { records.count }
-    var rows: [TraceRow] { model.rows(collapsed: collapsed, query: query, labels: { [TraceRecordPresentation.title(of: $0)] }) }
+    var rows: [TraceRow] { model.rows(collapsed: collapsed, query: query, labels: TraceRecordPresentation.searchLabels) }
 
     /// The newest page only: older pages cannot change and reload on demand,
     /// which keeps a refresh to one read of the per-user trace limit.
@@ -137,6 +137,14 @@ enum TraceRecordPresentation {
         case .agent, .plumbing, nil: return record.name
         }
     }
+
+    /// The web's `labelsFor`: what a search matches beyond the record's own
+    /// name, in the words the ledger shows.
+    static func searchLabels(_ record: TraceRecord) -> [String] {
+        [kindLabel(of: record), status(record.status), title(of: record)] + (record.tools ?? []) + [record.model].compactMap { $0 }
+    }
+
+    static let truncatedNote = "Truncated to this deployment's content limit."
 
     static func kindLabel(of record: TraceRecord) -> String {
         if TraceModel.isLabelRecord(record) { return "Activity label" }
@@ -534,7 +542,7 @@ private struct TraceRecordInspector: View {
         } header: {
             Text(title)
         } footer: {
-            if content.truncated { Text("Truncated") }
+            if content.truncated { Text(TraceRecordPresentation.truncatedNote) }
         }
     }
 }
@@ -545,14 +553,20 @@ private struct TraceMessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(heading).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            if let text = message.text?.value, !text.isEmpty {
-                Text(text).font(.callout).textSelection(.enabled)
+            if let text = message.text, !text.value.isEmpty {
+                Text(text.value).font(.callout).textSelection(.enabled)
+                if text.truncated {
+                    Text(TraceRecordPresentation.truncatedNote).font(.caption2).foregroundStyle(.secondary)
+                }
             }
             ForEach(Array((message.toolCalls ?? []).enumerated()), id: \.offset) { _, call in
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Asked for \(call.name)").font(.caption.weight(.medium))
-                    if let args = call.args?.value, !args.isEmpty {
-                        Text(args).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                    if let args = call.args, !args.value.isEmpty {
+                        Text(args.value).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                        if args.truncated {
+                            Text(TraceRecordPresentation.truncatedNote).font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
