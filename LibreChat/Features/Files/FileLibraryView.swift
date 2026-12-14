@@ -5,6 +5,7 @@ import UIKit
 struct FileLibraryView: View {
     @State private var model: FileLibraryModel
     private let repository: any FileLibraryRepository
+    private let trashRepository: LibreChatRepository?
     private let isOffline: @MainActor () -> Bool
     private let onUnauthorized: @MainActor () async -> Void
 
@@ -19,6 +20,7 @@ struct FileLibraryView: View {
             )
         }
         self.repository = repository
+        trashRepository = repository as? LibreChatRepository
         self.isOffline = isOffline
         self.onUnauthorized = onUnauthorized
         _model = State(initialValue: FileLibraryModel(
@@ -37,6 +39,19 @@ struct FileLibraryView: View {
             .searchable(text: $model.query, prompt: "Search files")
             .refreshable { await model.reload() }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        FileTrashView(
+                            repository: trashRepository,
+                            isOffline: isOffline,
+                            onUnauthorized: onUnauthorized,
+                            onRestored: { Task { await model.reload() } }
+                        )
+                    } label: {
+                        Label("Trash", systemImage: "trash")
+                    }
+                    .disabled(trashRepository == nil)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Menu("Sort", systemImage: "arrow.up.arrow.down") {
                         Picker("Sort files", selection: $model.sort) {
@@ -357,7 +372,7 @@ private struct FileLibraryDetailView: View {
                                 Button {
                                     isConfirmingDeletion = true
                                 } label: {
-                                    Label("Delete", systemImage: "trash")
+                                    Label("Move to Trash", systemImage: "trash")
                                         .foregroundStyle(.red)
                                         .frame(maxWidth: .infinity)
                                         .frame(minHeight: 30)
@@ -387,16 +402,16 @@ private struct FileLibraryDetailView: View {
             }
         }
         .confirmationDialog(
-            "Delete “\(item.file.filename)”?",
+            "Move “\(item.file.filename)” to Trash?",
             isPresented: $isConfirmingDeletion,
             titleVisibility: .visible
         ) {
-            Button("Delete file", role: .destructive) {
+            Button("Move to Trash", role: .destructive) {
                 startDeletion()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently requests removal from the selected LibreChat account. The app verifies the live server catalog before reporting success.")
+            Text("You can restore it from Trash until LibreChat deletes it permanently. The app verifies the live server catalog before reporting success.")
         }
         .onAppear { detailIsVisible = true }
         .onDisappear {
@@ -598,13 +613,13 @@ private struct FileLibraryDetailView: View {
         case .deleting:
             HStack(spacing: 12) {
                 ProgressView()
-                Text("Deleting and verifying…")
+                Text("Moving to Trash and verifying…")
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("file-delete-progress")
         case .deleted:
-            Label("File deleted", systemImage: "checkmark.circle.fill")
+            Label("Moved to Trash", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("file-delete-success")
         case let .retained(attempt):
