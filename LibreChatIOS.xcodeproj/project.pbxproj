@@ -333,6 +333,9 @@
 		A1000100000000000000005E /* FileLibraryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005E /* FileLibraryModelTests.swift */; };
 		A1000100000000000000005F /* UserKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000005F /* UserKeysView.swift */; };
 		82250D3AF802D242390572C3 /* BalanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E6168218C584FA0EAC01C8A /* BalanceView.swift */; };
+		075921DBAB30DA561EE53CAC /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AF02150398BA5113581C50 /* InsightsView.swift */; };
+		CD3E10BA1A3B8B0BBADA14BA /* InsightsCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F58622460A9590EA29DD7D35 /* InsightsCards.swift */; };
+		C7455B764D49489C8468EBFD /* InsightsScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A3D5398CA22E5E432362DD /* InsightsScreenModel.swift */; };
 		B7D1F60F6BC1DA78369EC67C /* AgentAPIKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15DC68667E5036B6760CBB4 /* AgentAPIKeysView.swift */; };
 		A10001000000000000000060 /* UserKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000060 /* UserKeysTests.swift */; };
 		A10001000000000000000061 /* PromptManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000061 /* PromptManagementView.swift */; };
@@ -682,6 +685,9 @@
 		B2000100000000000000005E /* FileLibraryModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileLibraryModelTests.swift; sourceTree = "<group>"; };
 		B2000100000000000000005F /* UserKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeysView.swift; sourceTree = "<group>"; };
 		1E6168218C584FA0EAC01C8A /* BalanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BalanceView.swift; sourceTree = "<group>"; };
+		C2AF02150398BA5113581C50 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
+		F58622460A9590EA29DD7D35 /* InsightsCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsCards.swift; sourceTree = "<group>"; };
+		A0A3D5398CA22E5E432362DD /* InsightsScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsScreenModel.swift; sourceTree = "<group>"; };
 		A15DC68667E5036B6760CBB4 /* AgentAPIKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAPIKeysView.swift; sourceTree = "<group>"; };
 		B20001000000000000000060 /* UserKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeysTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000061 /* PromptManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptManagementView.swift; sourceTree = "<group>"; };
@@ -720,6 +726,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2553BE64F520DD035418E373 /* Insights */ = {
+			isa = PBXGroup;
+			children = (
+				A0A3D5398CA22E5E432362DD /* InsightsScreenModel.swift */,
+				F58622460A9590EA29DD7D35 /* InsightsCards.swift */,
+				C2AF02150398BA5113581C50 /* InsightsView.swift */,
+			);
+			path = Insights;
+			sourceTree = "<group>";
+		};
 		C30000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
@@ -824,6 +840,7 @@
 				C3000100000000000000001A /* Sharing */,
 				C30001000000000000000020 /* Files */,
 				5C1A11500000000000000001 /* Skills */,
+				2553BE64F520DD035418E373 /* Insights */,
 				C30001000000000000000015 /* Settings */,
 			);
 			path = Features;
@@ -1680,6 +1697,9 @@
 				5BD70C07C97FC5CFFBEDC5DE /* MCPServerFormSheet.swift in Sources */,
 				A1000100000000000000005F /* UserKeysView.swift in Sources */,
 				82250D3AF802D242390572C3 /* BalanceView.swift in Sources */,
+				075921DBAB30DA561EE53CAC /* InsightsView.swift in Sources */,
+				CD3E10BA1A3B8B0BBADA14BA /* InsightsCards.swift in Sources */,
+				C7455B764D49489C8468EBFD /* InsightsScreenModel.swift in Sources */,
 				B7D1F60F6BC1DA78369EC67C /* AgentAPIKeysView.swift in Sources */,
 				A1000100000000000000005C /* FileLibraryModel.swift in Sources */,
 				A1000100000000000000005D /* FileLibraryView.swift in Sources */,

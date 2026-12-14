@@ -16,6 +16,7 @@ struct SettingsView: View {
     /// (used when an archived chat is unarchived from Settings).
     var includeConversation: ((LibreChatDomain.Conversation) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
+    @State private var insightsAvailable = false
 
     var body: some View {
         NavigationStack {
@@ -94,6 +95,9 @@ struct SettingsView: View {
         .onChange(of: appModel.phase) { _, phase in
             if phase != .signedIn { dismiss() }
         }
+        .task(id: appModel.user?.role) {
+            insightsAvailable = await appModel.repository?.insightsAvailable() ?? false
+        }
     }
 
     /// The conversation-library destinations that used to live in the
@@ -130,6 +134,19 @@ struct SettingsView: View {
                     }
                     .disabled(appModel.isOffline)
                     .accessibilityHint("Create, edit, and delete skills.")
+                }
+
+                if insightsAvailable {
+                    NavigationLink {
+                        InsightsView(
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        Label("Insights", systemImage: "chart.bar.xaxis")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Usage, activity and people for the agents and conversations you can see.")
                 }
 
                 NavigationLink {
