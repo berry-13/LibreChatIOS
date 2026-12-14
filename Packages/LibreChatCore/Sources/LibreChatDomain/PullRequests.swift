@@ -173,3 +173,34 @@ public struct PullRequestConnection: Codable, Hashable, Sendable {
         return status.provider != nil && status.configured
     }
 }
+
+/// One batch answer per conversation: its pull request (nil when it has
+/// none), or a stable failure code that leaves the row as it was.
+public struct ConversationPullRequestBatch: Decodable, Sendable {
+    public struct Entry: Decodable, Sendable {
+        public struct Failure: Decodable, Sendable {
+            public var code: String
+            public init(code: String) { self.code = code }
+        }
+        public var conversationId: String
+        public var pullRequest: ConversationPullRequest?
+        public var error: Failure?
+
+        private enum CodingKeys: String, CodingKey { case conversationId, pullRequest, error }
+
+        /// One unreadable pull request fails only its own row.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            conversationId = try container.decode(String.self, forKey: .conversationId)
+            error = try container.decodeIfPresent(Failure.self, forKey: .error)
+            do {
+                pullRequest = try container.decodeIfPresent(ConversationPullRequest.self, forKey: .pullRequest)
+            } catch {
+                pullRequest = nil
+                self.error = Failure(code: "UNREADABLE")
+            }
+        }
+    }
+
+    public var results: [Entry]
+}

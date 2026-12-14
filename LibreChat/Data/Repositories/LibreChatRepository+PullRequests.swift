@@ -31,3 +31,17 @@ extension LibreChatRepository {
         _ = try await runtime.restClient.send(LibreChatPullRequestsAPI.disconnect())
     }
 }
+
+extension LibreChatRepository {
+    func pullRequestRowLookupEnabled(for conversation: LibreChatDomain.Conversation) -> Bool {
+        LibreChatPullRequestsAPI.shouldLookUpRow(startup: startupConfiguration, conversation: conversation)
+    }
+
+    /// Pull requests for up to 50 sidebar rows in one request.
+    func conversationPullRequests(conversationIDs: [ConversationID]) async throws -> ConversationPullRequestBatch {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(
+            LibreChatPullRequestsAPI.batch(conversationIDs: conversationIDs.map(\.rawValue))
+        )
+    }
+}

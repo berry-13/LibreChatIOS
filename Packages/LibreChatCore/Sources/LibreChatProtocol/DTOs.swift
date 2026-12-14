@@ -92,6 +92,9 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     /// conversation (one that can have a pull request) from any other.
     public var codeEnvironmentMode: String?
     public var codeWorkspaces: [JSONValue]?
+    /// Stamped by a list replica that selected the decision, so a row from
+    /// one that predates it is told apart from an ordinary chat.
+    public var codeDecisionListed: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case conversationID = "conversationId"
@@ -104,7 +107,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
         case chatProjectID = "chatProjectId"
         case spec, promptPrefix, updatedAt, isArchived, pinned, isPinned, tags
         case isTemporary, expiredAt, maxContextTokens
-        case codeEnvironmentMode, codeWorkspaces
+        case codeEnvironmentMode, codeWorkspaces, codeDecisionListed
     }
 
     public func domainModel() throws -> Conversation {
@@ -139,8 +142,14 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             lastResponseMessageID: lastResponseMessageID?.nonEmpty.map { MessageID(rawValue: $0) },
             lastSeenAt: lastSeenAt.flatMap(Self.date),
             maxContextTokens: LibreChatContextLimits.positiveNumber(maxContextTokens),
-            isCodeConversation: codeEnvironmentMode == "attached" || !(codeWorkspaces ?? []).isEmpty
+            isCodeConversation: isCodeConversation
         )
+    }
+
+    /// Nil when a list replica that predates the decision left it unknown.
+    private var isCodeConversation: Bool? {
+        let isCode = codeEnvironmentMode == "attached" || !(codeWorkspaces ?? []).isEmpty
+        return isCode || codeDecisionListed == true ? isCode : nil
     }
 
     static func date(_ value: String) -> Date? {

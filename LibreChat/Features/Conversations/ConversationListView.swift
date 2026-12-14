@@ -9,6 +9,8 @@ struct ConversationListView: View {
     let selectConversation: (ConversationID) -> Void
     let selectMessage: (MessageID, ConversationID) -> Void
     @State private var isShowingSettings = false
+    @State private var pullRequestMarks = ConversationPullRequestMarks()
+    @Environment(\.scenePhase) private var scenePhase
     @State var isShowingProjects = false
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @State var projectBeingRenamed: ChatProject?
@@ -35,6 +37,18 @@ struct ConversationListView: View {
                 .padding(.bottom, 8)
 
             stateContent
+        }
+        .task(id: PullRequestMarksKey(
+            account: appModel.user?.id,
+            conversations: model.conversations.map(\.id),
+            isActive: scenePhase == .active
+        )) {
+            await pullRequestMarks.load(
+                repository: appModel.repository,
+                account: appModel.user?.id,
+                conversations: model.conversations,
+                isActive: scenePhase == .active
+            )
         }
         .overlay(alignment: .bottomLeading) {
             NewChatFloatingButton {
@@ -485,7 +499,11 @@ struct ConversationListView: View {
         Button {
             selectConversation(conversation.id)
         } label: {
-            ConversationRow(conversation: conversation, targetOption: sidebarIconOption(for: conversation))
+            ConversationRow(
+                conversation: conversation,
+                targetOption: sidebarIconOption(for: conversation),
+                pullRequest: pullRequestMarks.marks[conversation.id]
+            )
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
@@ -516,7 +534,11 @@ struct ConversationListView: View {
         Button {
             selectConversation(conversation.id)
         } label: {
-            ConversationRow(conversation: conversation, targetOption: sidebarIconOption(for: conversation))
+            ConversationRow(
+                conversation: conversation,
+                targetOption: sidebarIconOption(for: conversation),
+                pullRequest: pullRequestMarks.marks[conversation.id]
+            )
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
@@ -599,4 +621,10 @@ struct ConversationListView: View {
     private var menuDirectoryLoadKey: String {
         "\(appModel.repository == nil)-\(appModel.isOffline)-\(appModel.canUseBookmarks)-\(appModel.canUseProjects)"
     }
+}
+
+private struct PullRequestMarksKey: Hashable {
+    let account: AccountID?
+    let conversations: [ConversationID]
+    let isActive: Bool
 }
