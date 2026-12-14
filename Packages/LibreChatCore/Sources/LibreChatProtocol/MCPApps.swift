@@ -84,6 +84,12 @@ public enum LibreChatMCPApps {
         public var html: String
         public var csp: MCPAppCSP?
         public var permissions: MCPAppPermissions?
+
+        public init(html: String, csp: MCPAppCSP?, permissions: MCPAppPermissions?) {
+            self.html = html
+            self.csp = csp
+            self.permissions = permissions
+        }
     }
 
     public static func document(fromReadResult result: JSONValue, uri: String) -> ResolvedDocument? {
@@ -158,8 +164,13 @@ public enum LibreChatMCPApps {
         return .object(result)
     }
 
+    /// Validates sources without truncating them: the deployment's
+    /// `cspLimits` are applied when the App loads, not when it is decoded.
     static func csp(from value: JSONValue) -> MCPAppCSP {
-        MCPAppSecurity.normalizedCSP(foundationObject(value))
+        MCPAppSecurity.normalizedCSP(
+            foundationObject(value),
+            limits: MCPAppCSPLimits(maxSourcesPerDirective: .max, maxSerializedLength: .max)
+        )
     }
 
     /// Only geolocation and clipboard writes reach the App frame.

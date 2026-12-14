@@ -5,6 +5,15 @@ import LibreChatProtocol
 
 extension ChatModel {
     var canSend: Bool {
+        canStartTurn
+            && skillSelectionDisabledReason == nil
+            && uploadStatusMessage == nil
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Whether a new turn can start at all, apart from the composer's own
+    /// draft, uploads and skill picks. An App message needs only this.
+    var canStartTurn: Bool {
         state == .loaded
             && isDraftLoaded
             && !isStreaming
@@ -21,9 +30,6 @@ extension ChatModel {
             && hasValidMessageTree
             && hasSendableBranchParent
             && Self.hasUsableTarget(conversation)
-            && skillSelectionDisabledReason == nil
-            && uploadStatusMessage == nil
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Drafting is local-first: a compatibility or connectivity restriction

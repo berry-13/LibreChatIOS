@@ -56,7 +56,9 @@ struct MCPAppCard: View {
                     }
                 }
             }
-            .onDisappear { environment.releaseView(viewKey) }
+            // An App scrolled out of the lazy transcript closes, so reopening
+            // it has to win a view slot again.
+            .onDisappear { close(environment) }
         }
     }
 
