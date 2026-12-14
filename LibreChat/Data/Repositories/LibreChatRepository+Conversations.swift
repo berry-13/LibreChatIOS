@@ -479,4 +479,12 @@ extension LibreChatRepository {
             LibreChatSessionActivityAPI.cancelBackgroundTasks(conversationID: conversationID, taskIDs: taskIDs)
         )
     }
+
+    /// Asks the running response to compact its context at its next model boundary.
+    func queueCompaction(conversationID: ConversationID, generationCreatedAt: Int64) async throws {
+        _ = try activeAccountID()
+        _ = try await runtime.restClient.send(
+            LibreChatCompactionAPI.queue(conversationID: conversationID, generationCreatedAt: generationCreatedAt)
+        )
+    }
 }

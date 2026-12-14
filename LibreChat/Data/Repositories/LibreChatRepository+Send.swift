@@ -33,7 +33,7 @@ extension LibreChatRepository {
             )
         }
         switch request.action {
-        case .editPromptAndResubmit, .regenerateResponse:
+        case .editPromptAndResubmit, .regenerateResponse, .compact:
             guard let generation = profile.capabilities?.generation,
                   case let .resumable(version) = generation,
                   version == Self.generationProtocolVersion else {
@@ -67,12 +67,36 @@ extension LibreChatRepository {
 
         let isPromptEdit: Bool
         let isResponseRegenerate: Bool
+        var isCompaction = false
         var responseMessageID: String?
         var expectedPredecessorCreatedAt = request.expectedPredecessorCreatedAt
         switch request.action {
         case .send:
             isPromptEdit = false
             isResponseRegenerate = false
+        case let .compact(leafMessageID):
+            isPromptEdit = false
+            isResponseRegenerate = false
+            isCompaction = true
+            guard !fullConversation.id.isLocalDraft,
+                  request.attachments.isEmpty,
+                  !Self.isClientLocalMessageID(leafMessageID),
+                  Self.isSafeGenerationMessageID(leafMessageID) else {
+                throw LibreChatProtocolError.unsupported("Only a confirmed conversation can be compacted.")
+            }
+            let statusCreatedAt = try await rejectActiveGeneration(for: fullConversation.id)
+            expectedPredecessorCreatedAt = statusCreatedAt ?? request.expectedPredecessorCreatedAt
+            let history = try await messages(conversationID: fullConversation.id)
+            guard let leaf = history.first(where: { $0.id == leafMessageID }),
+                  leaf.parentMessageID != nil,
+                  !history.contains(where: { $0.parentMessageID == leafMessageID }) else {
+                throw LibreChatProtocolError.unsupported(
+                    "The conversation changed before it could be compacted. Refresh and try again."
+                )
+            }
+            // The leaf is both the summary's parent and the point the server compacts up to.
+            selectedParentMessageID = leafMessageID
+            responseMessageID = UUID().uuidString.lowercased() + "_"
         case let .editPromptAndResubmit(sourceUserMessageID):
             isPromptEdit = true
             isResponseRegenerate = false
@@ -157,7 +181,8 @@ extension LibreChatRepository {
             responseMessageID = preliminary
         }
 
-        guard !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        // A compaction carries no text of its own.
+        guard isCompaction || !request.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LibreChatProtocolError.unsupported("A message cannot be empty.")
         }
         guard request.text.utf16.count <= MessageEditRequest.maximumTextUTF16Length else {
@@ -169,7 +194,8 @@ extension LibreChatRepository {
         if selectedParentMessageID == nil,
            !fullConversation.id.isLocalDraft,
            !isPromptEdit,
-           !isResponseRegenerate {
+           !isResponseRegenerate,
+           !isCompaction {
             let authoritativeHistory = try await messages(conversationID: fullConversation.id)
             guard authoritativeHistory.isEmpty else {
                 throw LibreChatProtocolError.unsupported(
@@ -224,6 +250,9 @@ extension LibreChatRepository {
         let clientRequestID = request.clientRequestID
         let messageID = if let recoverySteerID = request.recoverySteerID {
             recoverySteerID
+        } else if case let .compact(leafMessageID) = request.action {
+            // A compaction's "user message" is the leaf itself, so an error lands under it.
+            leafMessageID.rawValue
         } else if isResponseRegenerate {
             switch request.action {
             case let .regenerateResponse(sourceUserMessageID, _): sourceUserMessageID.rawValue
@@ -285,7 +314,8 @@ extension LibreChatRepository {
                 ? validatedManualSkills
                 : (validatedManualSkills.isEmpty ? nil : validatedManualSkills),
             quotes: isResponseRegenerate ? [] : nil,
-            reasoningOverride: request.reasoningOverride
+            reasoningOverride: request.reasoningOverride,
+            compact: isCompaction ? true : nil
         )
         let startRequest = try APIRequest<GenerationStartResponseDTO>(
             path: "api/agents/chat",

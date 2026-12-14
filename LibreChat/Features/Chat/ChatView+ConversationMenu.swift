@@ -47,6 +47,7 @@ extension ChatView {
             Label("Session", systemImage: "square.stack.3d.up")
         }
         .disabled(isOffline() || model.conversation.id.isLocalDraft)
+        compactionMenuItem
 
         if canUseProjects() { organizer.moveToProjectSection }
         organizer.bookmarksSection

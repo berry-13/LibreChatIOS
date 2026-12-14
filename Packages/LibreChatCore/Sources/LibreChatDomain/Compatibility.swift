@@ -115,6 +115,10 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
     public var supportsPasskeys: Bool?
     /// The deployment turned on playground mode (`interface.playground`).
     public var supportsPlayground: Bool?
+    /// Manual compaction is offered (`compactionEnabled`).
+    public var supportsCompaction: Bool?
+    /// Compaction can be queued into a running response (`queuedCompactionEnabled`).
+    public var supportsQueuedCompaction: Bool?
     public var supportsTwoFactorAuth: Bool
     public var supportsMobileAuthentication: Bool
     public var authenticationMethods: Set<AuthenticationMethod>
@@ -218,6 +222,8 @@ public struct ServerCapabilities: Codable, Equatable, Sendable {
         result.supportsNameChange = nil
         result.supportsEmailChange = nil
         result.supportsPlayground = nil
+        result.supportsCompaction = nil
+        result.supportsQueuedCompaction = nil
         result.balance = nil
         result.detectedAt = date
         return result

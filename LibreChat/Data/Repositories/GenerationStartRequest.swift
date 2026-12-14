@@ -34,6 +34,8 @@ struct GenerationStartRequest: Encodable, Sendable {
     let manualSkills: [String]?
     let quotes: [String]?
     var reasoningOverride: ReasoningOverride?
+    /// Manual compaction: the server runs the turn summarize-only.
+    var compact: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
         case text, sender, clientTimestamp, isCreatedByUser, endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
@@ -49,7 +51,7 @@ struct GenerationStartRequest: Encodable, Sendable {
         case overrideUserMessageID = "overrideUserMessageId"
         case overrideParentMessageID = "overrideParentMessageId"
         case responseMessageID = "responseMessageId"
-        case manualSkills, quotes, reasoningOverride
+        case manualSkills, quotes, reasoningOverride, compact
         case chatProjectID = "chatProjectId"
     }
 }

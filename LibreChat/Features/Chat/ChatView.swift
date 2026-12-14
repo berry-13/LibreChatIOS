@@ -122,6 +122,8 @@ struct ChatView: View {
     @State var playgroundCovered: Set<String> = []
     @State var playgroundInsertSelection: PlaygroundInsertSelection?
     @State var isShowingSession = false
+    /// The running reply a compaction was queued for, so it is not queued twice.
+    @State var queuedCompactionCreatedAt: Int64?
     @State var chatFilesSelection: ChatFilesSelection?
     @State var fileCatalogPresentation: FileCatalogPickerPresentation?
     @State var citationSelection: CitationSheetSelection?
@@ -174,6 +176,7 @@ struct ChatView: View {
     let canUseBookmarks: @MainActor () -> Bool
     let canUseProjects: @MainActor () -> Bool
     let canUsePlayground: @MainActor () -> Bool
+    let compactionSupport: @MainActor () -> (idle: Bool, queued: Bool)
     let isOffline: @MainActor () -> Bool
     let promptUserName: String?
     private let temporaryChatPolicy: TemporaryChatPolicy?
@@ -217,6 +220,7 @@ struct ChatView: View {
         canUseBookmarks: @escaping @MainActor () -> Bool = { false },
         canUseProjects: @escaping @MainActor () -> Bool = { false },
         canUsePlayground: @escaping @MainActor () -> Bool = { false },
+        compactionSupport: @escaping @MainActor () -> (idle: Bool, queued: Bool) = { (false, false) },
         isOffline: @escaping @MainActor () -> Bool,
         promptUserName: String?,
         temporaryChatPolicy: TemporaryChatPolicy? = nil,
@@ -244,6 +248,7 @@ struct ChatView: View {
         self.canUseBookmarks = canUseBookmarks
         self.canUseProjects = canUseProjects
         self.canUsePlayground = canUsePlayground
+        self.compactionSupport = compactionSupport
         self.isOffline = isOffline
         self.promptUserName = promptUserName
         self.onUnauthorized = onUnauthorized
