@@ -199,6 +199,14 @@ extension LibreChatRepository {
         )
     }
 
+    func pinnedOrder() async throws -> [String] {
+        try await runtime.restClient.send(LibreChatPinnedOrderAPI.get())
+    }
+
+    func replacePinnedOrder(_ keys: [String]) async throws -> [String] {
+        try await runtime.restClient.send(try LibreChatPinnedOrderAPI.update(keys))
+    }
+
     func chatFavorites() async throws -> [ChatFavorite] {
         let response = try await runtime.restClient.send(LibreChatFavoritesAPI.list())
         return response.compactMap(\.favorite)
