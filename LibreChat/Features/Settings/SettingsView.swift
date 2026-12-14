@@ -213,6 +213,15 @@ struct SettingsView: View {
                     "Manage account-scoped provider credentials requested by this LibreChat server."
                 )
 
+                if appModel.canUseAgentAPIKeys {
+                    NavigationLink {
+                        AgentAPIKeysView(repository: repository)
+                    } label: {
+                        Label("Agent API keys", systemImage: "key.viewfinder")
+                    }
+                    .accessibilityHint("Create and revoke personal keys that run your agents through the API.")
+                }
+
                 if appModel.selectedServer?.capabilities?.supportsMemories == true {
                     if appModel.canBrowseMemories,
                        let permissions = appModel.memoryPermissions {

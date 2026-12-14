@@ -178,6 +178,13 @@ extension AppModel {
             && capabilities?.supportsProjects == true
             && capabilities?.projectPermissions?.use == true
     }
+    /// The web shows personal API keys only to roles with REMOTE_AGENTS.USE.
+    var canUseAgentAPIKeys: Bool {
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return !isOffline
+            && capabilities?.authenticatedPolicyVerified == true
+            && capabilities?.canUseAgentAPIKeys == true
+    }
     var canCreateProjects: Bool {
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
         return canUseProjects && capabilities?.projectPermissions?.create == true

@@ -49,6 +49,7 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
     public var temporaryChat: LibreChatUsePermissionDTO?
     public var skills: LibreChatSkillPermissionsDTO?
     public var projects: LibreChatProjectPermissionsDTO?
+    public var remoteAgents: LibreChatUsePermissionDTO?
 
     public init(
         bookmarks: LibreChatBookmarkPermissionsDTO? = nil,
@@ -77,6 +78,7 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
         case temporaryChat = "TEMPORARY_CHAT"
         case skills = "SKILLS"
         case projects = "PROJECTS"
+        case remoteAgents = "REMOTE_AGENTS"
     }
 }
 
@@ -317,6 +319,9 @@ public enum LibreChatRoleCapabilityMapper {
         result.agentPermissions = role.agentPermissions
         result.mcpPermissions = role.mcpPermissions
         result.skillPermissions = role.skillPermissions
+        // Personal API keys run agents remotely; the web gates them on
+        // REMOTE_AGENTS.USE and a missing bit denies.
+        result.canUseAgentAPIKeys = role.permissions?.remoteAgents?.use == true
         // hasProjectsPermission defaults each missing bit to true on a loaded
         // legacy role. A failed role lookup never enters this mapper.
         result.projectPermissions = ProjectPermissions(
