@@ -501,14 +501,32 @@ public enum LibreChatAgentsAPI {
     public static func list(
         search: String? = nil,
         cursor: String? = nil,
-        limit: Int = 25
+        limit: Int = 25,
+        filter: AgentDirectoryFilter? = nil
     ) -> APIRequest<AgentListResponseDTO> {
         var queryItems = [
             URLQueryItem(name: "requiredPermission", value: "1"),
             URLQueryItem(name: "limit", value: String(min(max(limit, 1), 100)))
         ]
-        if let search = search?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty {
+        let search = search?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+        if let search {
             queryItems.append(URLQueryItem(name: "search", value: String(search.prefix(100))))
+        }
+        if let filter {
+            // The marketplace grid's rules: a search keeps only a real category,
+            // and the sort is always named because an unsorted request answers in
+            // most-recently-edited order, which the picker surfaces rely on.
+            let category = filter.category
+            let isPseudo = category == AgentCategory.all || category == AgentCategory.promoted
+            if search == nil, category == AgentCategory.promoted {
+                queryItems.append(URLQueryItem(name: "promoted", value: "1"))
+            } else if !isPseudo, !category.isEmpty {
+                queryItems.append(URLQueryItem(name: "category", value: category))
+            }
+            queryItems.append(URLQueryItem(name: "sort", value: filter.sort.rawValue))
+            if filter.mineOnly {
+                queryItems.append(URLQueryItem(name: "mine", value: "1"))
+            }
         }
         if let cursor = cursor?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty {
             queryItems.append(URLQueryItem(name: "cursor", value: cursor))

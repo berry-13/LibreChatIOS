@@ -32,6 +32,11 @@ final class AgentDirectoryModel {
     private(set) var pageError: String?
     private(set) var isCreatingAgent = false
     private(set) var creationRequiresRefresh = false
+    /// Marketplace tabs from the server; empty hides the category row.
+    private(set) var categories: [AgentCategory] = []
+    private(set) var filter = AgentDirectoryFilter()
+    private var needsCategories = true
+    private var hasChosenCategory = false
     /// Name submitted by the outcome-unknown create; reloads reconcile the
     /// outcome with an authoritative name lookup before unlocking retry.
     private var attemptedCreationName: String?
@@ -75,7 +80,52 @@ final class AgentDirectoryModel {
     func reload() async {
         searchTask?.cancel()
         revision &+= 1
+        needsCategories = true
         await loadFirstPage(revision: revision)
+    }
+
+    func selectCategory(_ value: String) async {
+        guard value != filter.category else { return }
+        hasChosenCategory = true
+        var next = filter
+        next.category = value
+        await apply(next)
+    }
+
+    func selectSort(_ sort: AgentSortOption) async {
+        guard sort != filter.sort else { return }
+        var next = filter
+        next.sort = sort
+        await apply(next)
+    }
+
+    /// Top Picks is curated, so asking for your own agents from there moves
+    /// to All, as the web marketplace does.
+    func setMineOnly(_ mineOnly: Bool) async {
+        guard mineOnly != filter.mineOnly else { return }
+        var next = filter
+        next.mineOnly = mineOnly
+        if mineOnly, next.category == AgentCategory.promoted {
+            next.category = AgentCategory.all
+            hasChosenCategory = true
+        }
+        await apply(next)
+    }
+
+    private func apply(_ next: AgentDirectoryFilter) async {
+        searchTask?.cancel()
+        revision &+= 1
+        filter = next
+        agents = []
+        nextCursor = nil
+        pageError = nil
+        await loadFirstPage(revision: revision)
+    }
+
+    private var defaultCategory: String {
+        !filter.mineOnly && categories.contains(where: { $0.value == AgentCategory.promoted })
+            ? AgentCategory.promoted
+            : AgentCategory.all
     }
 
     func queryChanged() {
@@ -111,7 +161,8 @@ final class AgentDirectoryModel {
             let page = try await repository.agents(
                 search: expectedQuery.isEmpty ? nil : expectedQuery,
                 cursor: nextCursor,
-                limit: 25
+                limit: 25,
+                filter: filter
             )
             guard expectedRevision == revision, expectedQuery == normalizedQuery else { return }
             let existingIDs = Set(agents.map(\.id))
@@ -168,10 +219,16 @@ final class AgentDirectoryModel {
         pageError = nil
         let expectedQuery = normalizedQuery
         do {
+            if needsCategories {
+                await refreshCategories(revision: expectedRevision)
+                guard expectedRevision == revision else { return }
+                guard state != .unauthorized else { return }
+            }
             let page = try await repository.agents(
                 search: expectedQuery.isEmpty ? nil : expectedQuery,
                 cursor: nil,
-                limit: 25
+                limit: 25,
+                filter: filter
             )
             guard expectedRevision == revision, expectedQuery == normalizedQuery else { return }
             agents = page.agents
@@ -207,7 +264,11 @@ final class AgentDirectoryModel {
             if let created = lookup.agents.first(where: { $0.name == attempted }) {
                 creationRequiresRefresh = false
                 attemptedCreationName = nil
-                if !agents.contains(where: { $0.id == created.id }) {
+                // Only the unfiltered, newest-first tab is sure to hold a new
+                // agent at the top; other orders keep the server's page as is.
+                if filter.category == AgentCategory.all,
+                   filter.sort == .newest,
+                   !agents.contains(where: { $0.id == created.id }) {
                     agents.insert(created, at: 0)
                 }
             } else if lookup.nextCursor == nil {
@@ -219,6 +280,26 @@ final class AgentDirectoryModel {
             // locked: the created agent may still be on a later page.
         } catch {
             // Reconciliation itself failed; keep retry locked.
+        }
+    }
+
+    /// A failed category fetch keeps the last tabs and still lists agents; only
+    /// an expired session stops the load.
+    private func refreshCategories(revision expectedRevision: UInt64) async {
+        do {
+            let fetched = try await repository.agentCategories()
+            // A newer reload or filter change owns the tabs and the selection.
+            guard expectedRevision == revision else { return }
+            needsCategories = false
+            categories = fetched
+            let values = Set(fetched.map(\.value))
+            if !hasChosenCategory
+                || (filter.category != AgentCategory.all && !values.contains(filter.category)) {
+                filter.category = defaultCategory
+            }
+        } catch {
+            guard expectedRevision == revision else { return }
+            if error.isUnauthorized { await handle(error) }
         }
     }
 
