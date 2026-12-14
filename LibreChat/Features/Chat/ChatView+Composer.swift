@@ -176,6 +176,14 @@ extension ChatView {
                         )
                         .accessibilityIdentifier("attachment-menu")
 
+                        if let setting = model.thinkingSetting {
+                            ThinkingLevelControl(
+                                setting: setting,
+                                value: model.displayedReasoning,
+                                isDisabled: !model.canEditDraft
+                            ) { model.pendingReasoning = $0 }
+                        }
+
                         Spacer()
 
                         if canUseVoiceDictation() {

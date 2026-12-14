@@ -13,6 +13,9 @@ extension ChatModel {
 
         let originalDraft = draft
         let originalManualSkills = selectedSkillNames
+        let reasoning = pendingReasoning.flatMap { pick in
+            thinkingSetting?.supports(pick) == true ? pick : nil
+        }
         let completedUploads = uploads.filter { $0.state == .completed }
         let attachments = completedUploads.compactMap(\.remoteFile)
         guard completedUploads.count == attachments.count else {
@@ -53,7 +56,8 @@ extension ChatModel {
             model: conversation.model,
             endpoint: conversation.target?.endpoint,
             createdAt: Date(),
-            manualSkills: originalManualSkills.isEmpty ? nil : originalManualSkills
+            manualSkills: originalManualSkills.isEmpty ? nil : originalManualSkills,
+            reasoningOverride: reasoning
         ))
         messages.append(ChatMessage(
             id: localAssistantID,
@@ -72,6 +76,7 @@ extension ChatModel {
         optimisticAssistantID = localAssistantID
         draft = ""
         selectedSkillNames = []
+        pendingReasoning = nil
         draftChanged()
         errorMessage = nil
         generationSnapshot = nil
@@ -91,6 +96,7 @@ extension ChatModel {
                 attachments: attachments,
                 uploadIDs: completedUploads.map(\.id),
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
+                reasoning: reasoning,
                 operationID: operationID
             )
         }
@@ -116,6 +122,7 @@ extension ChatModel {
         attachments: [UploadedFile],
         uploadIDs: [UUID],
         expectedPredecessorCreatedAt: Int64?,
+        reasoning: ReasoningOverride?,
         operationID: UUID
     ) async {
         do {
@@ -127,7 +134,8 @@ extension ChatModel {
                 text: text,
                 attachments: attachments,
                 manualSkills: originalManualSkills,
-                expectedPredecessorCreatedAt: expectedPredecessorCreatedAt
+                expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
+                reasoningOverride: reasoning
             ))
             switch outcome {
             case let .streaming(handle):
@@ -330,6 +338,10 @@ extension ChatModel {
 
     private func rollbackOptimisticMessages(restoring originalDraft: String) {
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
+        // An unsent turn gives its thinking pick back with its draft.
+        if pendingReasoning == nil, let optimisticUserID {
+            pendingReasoning = messages.first { $0.id == optimisticUserID }?.reasoningOverride
+        }
         messages.removeAll { ids.contains($0.id) }
         branchSelection = branchSelectionBeforeOptimisticSend ?? branchSelection
         reconcileBranchSelection()
@@ -343,6 +355,10 @@ extension ChatModel {
 
     private func removeLosingOptimisticMessages(restoring originalDraft: String) {
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
+        // An unsent turn gives its thinking pick back with its draft.
+        if pendingReasoning == nil, let optimisticUserID {
+            pendingReasoning = messages.first { $0.id == optimisticUserID }?.reasoningOverride
+        }
         messages.removeAll { ids.contains($0.id) }
         branchSelection = branchSelectionBeforeOptimisticSend ?? branchSelection
         reconcileBranchSelection()

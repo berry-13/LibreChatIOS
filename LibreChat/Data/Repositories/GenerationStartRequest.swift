@@ -33,6 +33,7 @@ struct GenerationStartRequest: Encodable, Sendable {
     let responseMessageID: String?
     let manualSkills: [String]?
     let quotes: [String]?
+    var reasoningOverride: ReasoningOverride?
 
     private enum CodingKeys: String, CodingKey {
         case text, sender, clientTimestamp, isCreatedByUser, endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
@@ -48,7 +49,7 @@ struct GenerationStartRequest: Encodable, Sendable {
         case overrideUserMessageID = "overrideUserMessageId"
         case overrideParentMessageID = "overrideParentMessageId"
         case responseMessageID = "responseMessageId"
-        case manualSkills, quotes
+        case manualSkills, quotes, reasoningOverride
         case chatProjectID = "chatProjectId"
     }
 }

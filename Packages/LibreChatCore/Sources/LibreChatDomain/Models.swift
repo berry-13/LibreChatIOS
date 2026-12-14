@@ -582,6 +582,9 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
     /// skills/quotes during a replay-sensitive action.
     public var manualSkills: [String]?
     public var quotes: [String]?
+    /// The thinking level a user turn ran at; later turns on its branch
+    /// inherit it until another one is picked.
+    public var reasoningOverride: ReasoningOverride?
     /// Search/file-search provenance is retained separately from message
     /// content so citations survive history reload and stream replay.
     public var citationAttachments: [CitationAttachment]
@@ -609,6 +612,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         feedback: MessageFeedback? = nil,
         manualSkills: [String]? = nil,
         quotes: [String]? = nil,
+        reasoningOverride: ReasoningOverride? = nil,
         citationAttachments: [CitationAttachment] = [],
         artifactCatalog: [ParsedArtifact] = [],
         editableTextCatalog: [EditableMessageText] = []
@@ -626,13 +630,14 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         self.feedback = feedback
         self.manualSkills = manualSkills
         self.quotes = quotes
+        self.reasoningOverride = reasoningOverride
         self.citationAttachments = citationAttachments
         self.artifactCatalog = artifactCatalog
         self.editableTextCatalog = editableTextCatalog
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, citationAttachments, artifactCatalog, editableTextCatalog
+        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, reasoningOverride, citationAttachments, artifactCatalog, editableTextCatalog
     }
 
     public init(from decoder: Decoder) throws {
@@ -650,6 +655,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         feedback = try container.decodeIfPresent(MessageFeedback.self, forKey: .feedback)
         manualSkills = try container.decodeIfPresent([String].self, forKey: .manualSkills)
         quotes = try container.decodeIfPresent([String].self, forKey: .quotes)
+        reasoningOverride = try? container.decodeIfPresent(ReasoningOverride.self, forKey: .reasoningOverride)
         citationAttachments = try container.decodeIfPresent([CitationAttachment].self, forKey: .citationAttachments) ?? []
         artifactCatalog = try container.decodeIfPresent([ParsedArtifact].self, forKey: .artifactCatalog) ?? []
         editableTextCatalog = try container.decodeIfPresent([EditableMessageText].self, forKey: .editableTextCatalog) ?? []
@@ -670,6 +676,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         try container.encodeIfPresent(feedback, forKey: .feedback)
         try container.encodeIfPresent(manualSkills, forKey: .manualSkills)
         try container.encodeIfPresent(quotes, forKey: .quotes)
+        try container.encodeIfPresent(reasoningOverride, forKey: .reasoningOverride)
         try container.encode(citationAttachments, forKey: .citationAttachments)
         try container.encode(artifactCatalog, forKey: .artifactCatalog)
         try container.encode(editableTextCatalog, forKey: .editableTextCatalog)

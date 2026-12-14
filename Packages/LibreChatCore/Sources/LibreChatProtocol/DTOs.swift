@@ -596,6 +596,7 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
     /// inventing metadata.
     public var manualSkills: [String]?
     public var quotes: [String]?
+    public var reasoningOverride: JSONValue?
     public var createdAt: String?
     public var isTemporary: Bool?
     public var expiredAt: String?
@@ -609,7 +610,7 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
         case messageID = "messageId"
         case conversationID = "conversationId"
         case parentMessageID = "parentMessageId"
-        case text, sender, isCreatedByUser, model, endpoint, content, files, attachments, error, unfinished, feedback, createdAt, manualSkills, quotes
+        case text, sender, isCreatedByUser, model, endpoint, content, files, attachments, error, unfinished, feedback, createdAt, manualSkills, quotes, reasoningOverride
         case isTemporary, expiredAt
         case title, iconURL
         case finishReason = "finish_reason"
@@ -676,6 +677,9 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
             feedback: try? feedback?.domainModel(),
             manualSkills: manualSkills,
             quotes: quotes,
+            reasoningOverride: isCreatedByUser == true
+                ? reasoningOverride.flatMap(ReasoningOverride.init(json:))
+                : nil,
             citationAttachments: citationReducer.attachments,
             artifactCatalog: Self.artifactCatalog(
                 messageID: MessageID(rawValue: messageID),

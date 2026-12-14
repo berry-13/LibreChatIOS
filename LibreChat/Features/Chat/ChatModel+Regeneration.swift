@@ -103,7 +103,11 @@ extension ChatModel {
                 action: .regenerateResponse(
                     sourceUserMessageID: operation.sourceUserMessage.id,
                     targetAssistantMessageID: operation.targetAssistantMessage.id
-                )
+                ),
+                // The source turn's level, while the current model still offers it.
+                reasoningOverride: operation.sourceUserMessage.reasoningOverride.flatMap {
+                    thinkingSetting?.supports($0) == true ? $0 : nil
+                }
             ))
             try Task.checkCancellation()
             try requireCurrentResponseRegeneration(operation)

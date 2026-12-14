@@ -697,6 +697,7 @@ struct ChatView: View {
                 onUnauthorized: onUnauthorized
             )
         }
+        .task(id: model.conversation.target) { await model.loadThinkingSetting() }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)
         }
