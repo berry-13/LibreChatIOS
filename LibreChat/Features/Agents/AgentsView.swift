@@ -8,7 +8,8 @@ struct AgentManagementAvailability: Equatable {
 
     var canEditOrDuplicate: Bool { hasRolePermission && rowCanEdit }
     var canDelete: Bool { hasRolePermission && resourcePermissions?.canDelete == true }
-    var showsMenu: Bool { canEditOrDuplicate || canDelete }
+    var canShare: Bool { resourcePermissions?.canShare == true }
+    var showsMenu: Bool { canEditOrDuplicate || canDelete || canShare }
 }
 
 struct AgentsView: View {
@@ -603,6 +604,7 @@ private struct AgentDetailView: View {
     @State private var managementError: String?
     @State private var duplicateNotice: String?
     @State private var wasDeleted = false
+    @State private var isSharing = false
 
     init(
         summary: ChatAgentSummary,
@@ -728,6 +730,9 @@ private struct AgentDetailView: View {
                                 )
                             }
                         }
+                        if managementAvailability.canShare, model.detail?.resourceID != nil {
+                            Button("Share", systemImage: "person.2") { isSharing = true }
+                        }
                         if managementAvailability.canDelete {
                             Divider()
                             Button("Delete agent", systemImage: "trash", role: .destructive) {
@@ -764,7 +769,19 @@ private struct AgentDetailView: View {
         }
         .task {
             await model.loadIfNeeded()
-            if hasManagementRolePermission { await model.loadResourcePermissions() }
+            // Sharing needs only the resource's SHARE bit, not the management role.
+            await model.loadResourcePermissions()
+        }
+        .sheet(isPresented: $isSharing) {
+            if let resourceID = model.detail?.resourceID {
+                ResourceShareView(
+                    resourceType: .agent,
+                    resourceID: resourceID.rawValue,
+                    resourceName: model.detail?.name ?? summary.name,
+                    repository: repository,
+                    onUnauthorized: appModel.expireSessionCallback()
+                )
+            }
         }
         .sheet(item: $managementSelection, onDismiss: {
             guard wasDeleted else { return }
