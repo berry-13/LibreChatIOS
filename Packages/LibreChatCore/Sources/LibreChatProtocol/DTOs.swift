@@ -1132,6 +1132,10 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     public var allowAccountDeletion: Bool?
     /// Post-login only.
     public var allowNameChange: Bool?
+    /// `summarization.enabled`, advertised positively for manual compaction.
+    public var compactionEnabled: Bool?
+    /// Compaction can also be queued into a running response.
+    public var queuedCompactionEnabled: Bool?
     /// Post-login only.
     public var allowEmailChange: Bool?
     public var passkeyLoginEnabled: Bool?

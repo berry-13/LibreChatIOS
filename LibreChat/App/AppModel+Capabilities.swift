@@ -146,6 +146,13 @@ extension AppModel {
         return (compatibility?.capabilities ?? selectedServer?.capabilities)?.supportsPlayground == true
     }
 
+    /// Manual context compaction, and whether it can join a running response.
+    var compactionSupport: (idle: Bool, queued: Bool) {
+        guard phase == .signedIn, !isOffline else { return (false, false) }
+        let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities
+        return (capabilities?.supportsCompaction == true, capabilities?.supportsQueuedCompaction == true)
+    }
+
     var temporaryChatPolicy: TemporaryChatPolicy? {
         guard !isOffline else { return nil }
         let capabilities = compatibility?.capabilities ?? selectedServer?.capabilities

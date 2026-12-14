@@ -523,6 +523,10 @@ public enum ChatRequestAction: Codable, Equatable, Hashable, Sendable {
         sourceUserMessageID: MessageID,
         targetAssistantMessageID: MessageID
     )
+    /// Summarize the branch up to this confirmed leaf, as the web's manual
+    /// compaction does. The summary streams in as a reply to the leaf and
+    /// becomes the starting point of every later turn.
+    case compact(leafMessageID: MessageID)
 }
 
 public struct ChatRequest: Codable, Equatable, Sendable {
