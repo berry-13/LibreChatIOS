@@ -293,7 +293,10 @@ struct ChatView: View {
         ))
     }
 
-    var body: some View {
+    // Build 7 exhausted the main stack resolving the nested modifier type in
+    // ChatView.body. Erase the type at fixed boundaries so each section's
+    // metadata can be resolved independently, with state still owned here.
+    private var chatSurface: some View {
         ScrollViewReader { proxy in
             chatStateContent
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
@@ -672,6 +675,10 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
+    }
+
+    private var conversationPresentations: some View {
+        AnyView(chatSurface)
         .modifier(ChatRenameAndDeletePresentations(
             conversationToRename: $conversationToRename,
             renameTitle: $renameTitle,
@@ -777,6 +784,10 @@ struct ChatView: View {
                 onUnauthorized: onUnauthorized
             )
         }
+    }
+
+    private var messagePresentations: some View {
+        AnyView(conversationPresentations)
         .task(id: model.thinkingTarget) { await model.loadThinkingSetting() }
         .task(id: model.codeApprovalKey) { await model.loadCodeApproval() }
         .task(id: model.codeStatusKey) { await model.loadCodeStatuses() }
@@ -875,6 +886,10 @@ struct ChatView: View {
                 }
             )
         }
+    }
+
+    var body: some View {
+        AnyView(messagePresentations)
         .sheet(item: $dictationPresentation) { _ in
             VoiceDictationSheet(
                 profileID: profileID,
