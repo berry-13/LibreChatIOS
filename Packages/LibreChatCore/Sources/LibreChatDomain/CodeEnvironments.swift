@@ -60,10 +60,13 @@ public struct CodeEnvironmentConfigSchema: Codable, Hashable, Sendable {
     public struct Workspaces: Codable, Hashable, Sendable {
         public var allowCheckoutSelection: Bool?
         public var allowAdditionalWorkspaces: Bool?
+        /// Linked-worktree lanes are on unless this is `false`.
+        public var linkedWorktrees: Bool?
 
-        public init(allowCheckoutSelection: Bool? = nil, allowAdditionalWorkspaces: Bool? = nil) {
+        public init(allowCheckoutSelection: Bool? = nil, allowAdditionalWorkspaces: Bool? = nil, linkedWorktrees: Bool? = nil) {
             self.allowCheckoutSelection = allowCheckoutSelection
             self.allowAdditionalWorkspaces = allowAdditionalWorkspaces
+            self.linkedWorktrees = linkedWorktrees
         }
     }
 

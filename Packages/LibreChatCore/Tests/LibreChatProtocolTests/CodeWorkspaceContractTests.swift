@@ -100,4 +100,30 @@ struct CodeWorkspaceContractTests {
         #expect(moved.environments.map(\.id) == ["server"] && moved.state == .ready)
         #expect(moved.resolveSubmission(picks, mode: .attached)?.workspaces == picks)
     }
+
+    @Test func aCheckoutModeFollowsTheWorkspaceUntilTheReaderPicksAuto() throws {
+        let coder = CodeRoutingAgent(id: "agent_coder", statefulCodeSessions: true, tools: ["execute_code"])
+        var setup = inputs(agent: coder, statuses: ["laptop": CodeEnvironmentStatusSnapshot(status: CodeEnvironmentStatus(
+            environmentId: "laptop",
+            status: .ready,
+            workspaces: [CodeWorkspaceDescriptor(id: "api", workspaceInstances: ["git_worktree"]), CodeWorkspaceDescriptor(id: "web")]
+        ))])
+        setup.config = CodeSessionsConfig(allowEnvironmentSelection: true, environments: [
+            PublicCodeEnvironment(id: "laptop", type: "attached", isDefault: true, configSchema: CodeEnvironmentConfigSchema(workspaces: .init(allowCheckoutSelection: true))),
+        ])
+        let isolated = [CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "api", checkout: "isolated")]
+        setup.decision = ConversationCodeDecision(environmentMode: "attached", workspaces: isolated)
+        let draft = CodeWorkspaceRules.derive(setup)
+        #expect(draft.resolveSubmission(isolated, mode: .attached)?.workspaces == isolated)
+
+        // Another workspace keeps the isolation, and one without worktrees never falls back to shared files.
+        let kept = CodeWorkspaceRules.pick(CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "web"), current: isolated, derivation: draft)
+        #expect(kept.first?.checkout == "isolated")
+        #expect(draft.resolveSubmission(kept, mode: .attached) == nil)
+
+        // Auto clears the override back to the worker's policy.
+        let auto = CodeWorkspaceRules.pick(CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "web"), current: isolated, derivation: draft, inheritCheckout: false)
+        #expect(auto == [CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "web")])
+        #expect(CodeCheckoutMode.options(for: CodeWorkspaceDescriptor(id: "web"), includeAuto: true) == [.auto, .source])
+    }
 }

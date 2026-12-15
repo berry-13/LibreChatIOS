@@ -12,16 +12,85 @@ public struct CodeWorkspaceDescriptor: Codable, Hashable, Sendable, Identifiable
     public var name: String?
     /// Isolation modes the worker manages beneath this root (`git_worktree`).
     public var workspaceInstances: [String]?
+    /// Scopes the worker routes inside this root (`git_linked_worktree`).
+    public var workspaceScopes: [String]?
+    /// The repository the registered checkout reports.
+    public var environment: Source?
 
-    public init(id: String, name: String? = nil, workspaceInstances: [String]? = nil) {
+    public struct Source: Codable, Hashable, Sendable {
+        public var repo: String?
+        public var ref: String?
+
+        public init(repo: String? = nil, ref: String? = nil) {
+            self.repo = repo
+            self.ref = ref
+        }
+    }
+
+    public init(id: String, name: String? = nil, workspaceInstances: [String]? = nil, workspaceScopes: [String]? = nil, environment: Source? = nil) {
         self.id = id
         self.name = name
         self.workspaceInstances = workspaceInstances
+        self.workspaceScopes = workspaceScopes
+        self.environment = environment
     }
 
     public var displayName: String {
         if let name, !name.isEmpty { return name }
         return id
+    }
+
+    public var supportsWorktree: Bool { workspaceInstances?.contains("git_worktree") == true }
+}
+
+/// How the worker checks out a chosen workspace (the web's `checkoutModes`).
+/// `auto` sends no override and leaves it to the worker's policy.
+public enum CodeCheckoutMode: String, CaseIterable, Hashable, Sendable, Identifiable {
+    case auto, isolated, source
+
+    public var id: String { rawValue }
+
+    public init(_ checkout: String?) {
+        self = checkout.flatMap(Self.init(rawValue:)) ?? .auto
+    }
+
+    /// The value a selection carries; nil for `auto`.
+    public var checkout: String? { self == .auto ? nil : rawValue }
+
+    public var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .isolated: "Isolated worktree"
+        case .source: "Registered checkout"
+        }
+    }
+
+    public var info: String {
+        switch self {
+        case .auto: "The worker picks how to check out"
+        case .isolated: "Own Git worktree; uncommitted changes aren't copied"
+        case .source: "The machine's checkout, shared with other chats"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .auto: "wand.and.stars"
+        case .isolated: "arrow.triangle.branch"
+        case .source: "folder"
+        }
+    }
+
+    /// The modes a workspace offers: isolation only where the worker makes
+    /// worktrees, and `auto` only where an override can be cleared.
+    public static func options(for workspace: CodeWorkspaceDescriptor, includeAuto: Bool) -> [CodeCheckoutMode] {
+        allCases.filter { mode in
+            switch mode {
+            case .auto: includeAuto
+            case .isolated: workspace.supportsWorktree
+            case .source: true
+            }
+        }
     }
 }
 
@@ -890,9 +959,11 @@ public enum CodeWorkspaceRules {
     /// The web's `selectWorkspace`: the chat's draft selections after the
     /// reader picks a workspace. The pick takes over the agents that may
     /// choose its machine; other machines keep the agents they still serve.
-    public static func pick(_ selection: CodeWorkspaceSelection, current: [CodeWorkspaceSelection]?, derivation: CodeWorkspaceDerivation) -> [CodeWorkspaceSelection] {
+    /// `inheritCheckout` keeps the machine's earlier checkout on a new
+    /// workspace; choosing `auto` clears it instead.
+    public static func pick(_ selection: CodeWorkspaceSelection, current: [CodeWorkspaceSelection]?, derivation: CodeWorkspaceDerivation, inheritCheckout: Bool = true) -> [CodeWorkspaceSelection] {
         let target = derivation.environments.first { $0.id == selection.environmentId }
-        var picked = reconcileCheckout(selection, target: target, inheritCheckout: true)
+        var picked = reconcileCheckout(selection, target: target, inheritCheckout: inheritCheckout)
         let environmentIds = Set(derivation.environments.map(\.id))
         let replacedIds = Set((derivation.machineOptionGroups ?? []).filter { $0.contains(picked.environmentId) }.flatMap { $0 })
         let owners = (derivation.machineChoiceOwners ?? []).filter { $0.environmentIds.contains(picked.environmentId) }.map(\.agentId)
@@ -924,21 +995,15 @@ public enum CodeWorkspaceRules {
     /// checkout, never an automatic fallback.
     public static func transitionProposal(_ transition: CodeWorkspaceTransition, choices: [String: CodeWorkspaceSelection]) -> [CodeWorkspaceSelection]? {
         let chosen = transition.targets.compactMap { target -> CodeWorkspaceSelection? in
-            let choice = choices[target.id]
-            let previous = transition.from.filter { selection in
-                selection.environmentId == target.id
-                    || selection.agentIds?.contains(where: { target.selectionOwners?.contains($0) == true }) == true
-            }
-            let priorModes = Set((previous.isEmpty ? transition.from : previous).map(\.checkout))
-            let inheritedCheckout = priorModes.count == 1 ? priorModes.first! : nil
             guard let workspaceId = chosenWorkspaceId(target, choices: choices),
-                  !(priorModes.count > 1 && choice?.checkout == nil) else { return nil }
+                  case let .some(checkout) = transitionCheckout(transition, target: target, choices: choices)
+            else { return nil }
             let owners = target.selectionOwners ?? []
             return CodeWorkspaceSelection(
                 environmentId: target.id,
                 workspaceId: workspaceId,
                 agentIds: owners.isEmpty ? nil : owners,
-                checkout: choice?.checkout ?? inheritedCheckout
+                checkout: checkout
             )
         }
         let proposed = transition.retained + chosen
@@ -952,6 +1017,32 @@ public enum CodeWorkspaceRules {
             )
         }
         return usable ? proposed : nil
+    }
+
+    /// The checkout a transition target carries: the reader's pick, else the
+    /// predecessor's single mode. A mixed predecessor has none until the
+    /// reader picks one (`.none`); `.some(nil)` is the worker's default.
+    public static func transitionCheckout(_ transition: CodeWorkspaceTransition, target: CodeWorkspaceEnvironmentResult, choices: [String: CodeWorkspaceSelection]) -> String?? {
+        if let checkout = choices[target.id]?.checkout { return .some(checkout) }
+        let previous = transition.from.filter { selection in
+            selection.environmentId == target.id
+                || selection.agentIds?.contains(where: { target.selectionOwners?.contains($0) == true }) == true
+        }
+        let priorModes = Set((previous.isEmpty ? transition.from : previous).map(\.checkout))
+        return priorModes.count > 1 ? .none : .some(priorModes.first ?? nil)
+    }
+
+    /// Whether the chosen workspace routes `.worktrees/<name>` commands to their
+    /// own lane (the web's linked-worktrees chip): only on shared files.
+    public static func showsLinkedWorktrees(_ target: CodeWorkspaceEnvironmentResult) -> Bool {
+        guard let selected = target.selected,
+              let workspace = target.workspaces.first(where: { $0.id == selected.workspaceId }) else { return false }
+        let allowSelection = target.environment.configSchema?.workspaces?.allowCheckoutSelection == true
+        let usesIsolation = selected.checkout != "source" && workspace.supportsWorktree
+        return !usesIsolation
+            && workspace.workspaceScopes?.contains("git_linked_worktree") == true
+            && target.environment.configSchema?.workspaces?.linkedWorktrees != false
+            && isCheckoutAvailable(selected.checkout, workspace: workspace, allowSelection: allowSelection)
     }
 
     // MARK: Status
