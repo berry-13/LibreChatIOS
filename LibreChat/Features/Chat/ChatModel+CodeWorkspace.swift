@@ -16,6 +16,8 @@ extension ChatModel {
         inputs.conversationId = conversation.id.isLocalDraft ? nil : conversation.id.rawValue
         inputs.decision = conversation.code
         inputs.statuses = codeStatuses
+        inputs.recoveryPending = codeDecisionRecovery?.conversationID == conversation.id
+        inputs.replacingDecision = isReplacingCodeDecision
         return CodeWorkspaceRules.derive(inputs)
     }
 
@@ -102,6 +104,117 @@ extension ChatModel {
     }
 }
 
+/// A saved decision change whose result the client could not confirm.
+struct CodeDecisionRecovery: Equatable {
+    let conversationID: ConversationID
+    /// The decision the chat held when the change was attempted.
+    let attempted: ConversationCodeDecision
+    var failed: Bool
+}
+
+extension ChatModel {
+    /// Picks made for the current transition; another chat's start empty.
+    var codeTransitionChoices: [String: CodeWorkspaceSelection] {
+        codeMoveChoices?.conversationID == conversation.id ? codeMoveChoices?.workspaces ?? [:] : [:]
+    }
+
+    func chooseTransitionWorkspace(_ selection: CodeWorkspaceSelection) {
+        var choices = codeTransitionChoices
+        choices[selection.environmentId] = selection
+        codeMoveChoices = (conversation.id, choices)
+    }
+
+    /// Replaces the sealed decision whole (`applyMove`): `to` empty detaches.
+    func applyCodeTransition(_ transition: CodeWorkspaceTransition, to: [CodeWorkspaceSelection]) {
+        guard !isReplacingCodeDecision, !isStreaming, let workspace = codeWorkspace else { return }
+        let conversationID = conversation.id
+        let attempted = conversation.code ?? ConversationCodeDecision()
+        isReplacingCodeDecision = true
+        Task {
+            defer { isReplacingCodeDecision = false }
+            do {
+                let decided = try await repository.replaceCodeDecision(conversationID: conversationID, from: transition.from, to: to)
+                guard conversation.id == conversationID else { return }
+                var code = conversation.code ?? ConversationCodeDecision()
+                code.environmentMode = decided.codeEnvironmentMode.rawValue
+                code.workspaces = decided.codeWorkspaces
+                conversation.code = code
+                codeMoveChoices = nil
+                for selection in to {
+                    let owners = Array(workspace.preferenceAgentIds[selection.environmentId] ?? [])
+                    await repository.rememberCodeWorkspace(selection, agentIds: owners)
+                }
+            } catch {
+                if error.isUnauthorized { await onUnauthorized(); return }
+                errorMessage = Self.codeTransitionErrorMessage(error)
+                // A conflict or a lost reply does not say which decision the server holds.
+                let status = Self.codeTransitionStatus(error)
+                if Self.codeTransitionReason(error) == "locked" || (status ?? 500) >= 500 {
+                    await reconcileCodeDecision(CodeDecisionRecovery(conversationID: conversationID, attempted: attempted, failed: false))
+                }
+            }
+        }
+    }
+
+    /// Reads the decision the server holds after an unconfirmed change, and
+    /// keeps sending paused until that read succeeds.
+    func reconcileCodeDecision(_ recovery: CodeDecisionRecovery? = nil) async {
+        guard var recovery = recovery ?? codeDecisionRecovery else { return }
+        recovery.failed = false
+        codeDecisionRecovery = recovery
+        do {
+            let persisted = try await repository.conversation(id: recovery.conversationID)
+            guard codeDecisionRecovery == recovery else { return }
+            if conversation.id == recovery.conversationID,
+               conversation.code?.mode == recovery.attempted.mode,
+               conversation.code?.workspaces ?? [] == recovery.attempted.workspaces ?? [] {
+                var code = conversation.code ?? ConversationCodeDecision()
+                code.environmentMode = persisted.code?.environmentMode
+                code.workspaces = persisted.code?.workspaces
+                conversation.code = code
+            }
+            codeDecisionRecovery = nil
+        } catch {
+            if error.isUnauthorized { await onUnauthorized(); return }
+            guard codeDecisionRecovery == recovery else { return }
+            recovery.failed = true
+            codeDecisionRecovery = recovery
+        }
+    }
+
+    private static func codeTransitionReason(_ error: Error) -> String? {
+        if case let LibreChatProtocolError.generationConflict(details) = error { return details.reason }
+        return nil
+    }
+
+    private static func codeTransitionStatus(_ error: Error) -> Int? {
+        switch error {
+        case LibreChatProtocolError.generationConflict: 409
+        case let LibreChatProtocolError.httpStatus(status, _, _): status
+        case LibreChatProtocolError.serverNotReady: 503
+        default: nil
+        }
+    }
+
+    /// `transitionErrorKey`: conflicts refresh the decision; definitive
+    /// refusals keep their own explanation.
+    static func codeTransitionErrorMessage(_ error: Error) -> String {
+        switch codeTransitionReason(error) {
+        case "locked": return "This chat's workspace changed elsewhere. Review its current workspace and try again."
+        case "invalid": return "The workspace selection is invalid; select an available workspace."
+        case "missing": return "The selected workspace is no longer registered. Restore it on the attached machine, choose a replacement if recovery is available, or start a new chat."
+        case "required": return "Choose an attached workspace before sending."
+        case "unsupported": return "The worker does not support workspace selection."
+        case "worker_unavailable": return "The machine is unavailable; reconnect or choose another environment."
+        default: break
+        }
+        if codeTransitionStatus(error) == 409 {
+            return "Wait for the current response to finish before changing this chat's workspace."
+        }
+        return "Couldn't update this chat's workspace. Try again."
+    }
+}
+
 /// The composer chip for the chat's code workspace (the web's `CodeWorkspaceMenu`).
 struct CodeWorkspaceControl: View {
     let workspace: CodeWorkspaceDerivation?
@@ -112,7 +225,9 @@ struct CodeWorkspaceControl: View {
         if let workspace, workspace.visible {
             Button(action: onOpen) {
                 HStack(spacing: 4) {
-                    Image(systemName: Self.icon(workspace.state)).imageScale(.small)
+                    Image(systemName: workspace.transition?.kind == .move && workspace.transition?.offersMove == true
+                        ? "arrow.triangle.2.circlepath"
+                        : Self.icon(workspace.state)).imageScale(.small)
                     Text(Self.label(workspace)).lineLimit(1)
                 }
                 .font(.subheadline)
@@ -130,6 +245,10 @@ struct CodeWorkspaceControl: View {
 
     /// The web's chip label: the sole workspace, a count, or the state.
     static func label(_ workspace: CodeWorkspaceDerivation) -> String {
+        // Only a move renames the control: it replaces the machine the chat runs on.
+        if let transition = workspace.transition, transition.kind == .move, transition.offersMove {
+            return transition.text.label
+        }
         if workspace.state == .withoutAttached { return "No workspace" }
         if workspace.environments.count == 1, let only = workspace.environments.first,
            let selected = only.selected,
@@ -175,8 +294,21 @@ struct CodeWorkspaceSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let workspace = model.codeWorkspace {
-                    content(workspace)
+                if let recovery = model.codeDecisionRecovery, recovery.conversationID == model.conversation.id {
+                    Section {
+                        Text(recovery.failed
+                            ? "Couldn't confirm this chat's workspace decision. Sending stays paused until you retry successfully or reload."
+                            : "Confirming this chat's workspace decision…")
+                            .foregroundStyle(.secondary)
+                        Button("Retry workspace check") { Task { await model.reconcileCodeDecision() } }
+                            .disabled(!recovery.failed)
+                    }
+                } else if let workspace = model.codeWorkspace {
+                    if let transition = workspace.transition {
+                        transitionContent(transition)
+                    } else {
+                        content(workspace)
+                    }
                 }
             }
             .navigationTitle("Code workspace")
@@ -195,6 +327,69 @@ struct CodeWorkspaceSheet: View {
                         Label("Refresh", systemImage: "arrow.clockwise")
                     }
                 }
+            }
+        }
+    }
+
+    /// A saved chat's explicit move, attach or detach (the web's transition menu).
+    @ViewBuilder
+    private func transitionContent(_ transition: CodeWorkspaceTransition) -> some View {
+        let text = transition.text
+        let choices = model.codeTransitionChoices
+        let busy = model.isReplacingCodeDecision || model.isStreaming
+        Section {
+            Text(text.info).font(.footnote).foregroundStyle(.secondary)
+        } header: {
+            Text(text.label)
+        }
+        ForEach(transition.targets) { target in
+            Section {
+                if target.workspaces.isEmpty {
+                    Text("Workspace unavailable").foregroundStyle(.secondary)
+                }
+                ForEach(target.workspaces) { descriptor in
+                    Button {
+                        model.chooseTransitionWorkspace(CodeWorkspaceSelection(
+                            environmentId: target.id,
+                            workspaceId: descriptor.id,
+                            checkout: choices[target.id]?.checkout
+                        ))
+                    } label: {
+                        row(descriptor.displayName, selected: CodeWorkspaceRules.chosenWorkspaceId(target, choices: choices) == descriptor.id)
+                    }
+                }
+            } header: {
+                Text(target.environment.name ?? target.environment.id)
+            } footer: {
+                if let owners = target.requiredBy?.map({ $0.name ?? $0.id }), !owners.isEmpty {
+                    Text("Used by \(owners.joined(separator: ", "))")
+                }
+            }
+        }
+        Section {
+            if transition.offersMove {
+                let proposal = CodeWorkspaceRules.transitionProposal(transition, choices: choices)
+                Button(text.label) {
+                    if let proposal {
+                        model.applyCodeTransition(transition, to: proposal)
+                        dismiss()
+                    }
+                }
+                .disabled(proposal == nil || busy)
+            }
+            if transition.detachable {
+                Button {
+                    model.applyCodeTransition(transition, to: [])
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Continue without workspace")
+                        Text("Keep chatting without files or commands on the attached machine.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(busy)
             }
         }
     }

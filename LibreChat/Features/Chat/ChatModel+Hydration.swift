@@ -128,6 +128,12 @@ extension ChatModel {
         }
         conversation = authoritative
         routingState = .authoritative
+        // The server's copy settles a workspace decision whose confirming read
+        // failed, as a full reload does on the web. A read still in flight
+        // settles itself.
+        if let recovery = codeDecisionRecovery, recovery.conversationID == expectedID, recovery.failed {
+            codeDecisionRecovery = nil
+        }
         // Search/list results may contain only a partial wire projection. A
         // same-ID callback installs the server-owned title, model, project and
         // target into the navigation/list owner without pretending promotion.

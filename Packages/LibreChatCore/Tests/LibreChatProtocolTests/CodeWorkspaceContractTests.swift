@@ -64,6 +64,11 @@ struct CodeWorkspaceContractTests {
         let transition = try #require(derivation.transition)
         #expect(transition.kind == .move && transition.from == sealed && transition.detachable)
         #expect(transition.targets.map(\.id) == ["laptop"])
+        #expect(transition.text.label == "Recover workspace")
+        // The recovery waits for a workspace on every target, then replaces the decision whole.
+        #expect(CodeWorkspaceRules.transitionProposal(transition, choices: [:]) == nil)
+        let web = CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "web")
+        #expect(CodeWorkspaceRules.transitionProposal(transition, choices: ["laptop": web]) == [web])
 
         let request = try LibreChatCodeWorkspaceAPI.replaceDecision(conversationID: "convo", from: sealed, to: [CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "web")])
         #expect(request.method == .patch && request.path == "api/code-environments/conversations/convo/decision")

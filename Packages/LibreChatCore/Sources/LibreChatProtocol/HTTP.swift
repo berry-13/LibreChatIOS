@@ -3,6 +3,8 @@ import LibreChatDomain
 
 public struct GenerationConflictDetails: Codable, Equatable, Sendable {
     public var code: String?
+    /// Why a code workspace selection was refused (`locked`, `missing`, ...).
+    public var reason: String?
     public var status: String?
     public var streamID: String?
     public var conversationID: String?
@@ -35,7 +37,7 @@ public struct GenerationConflictDetails: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case code, status, predecessorVerified, active, generationProtocolVersion
+        case code, reason, status, predecessorVerified, active, generationProtocolVersion
         case streamID = "streamId"
         case conversationID = "conversationId"
         case generationCreatedAt
@@ -46,6 +48,7 @@ public struct GenerationConflictDetails: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         code = try container.decodeIfPresent(String.self, forKey: .code)
+        reason = try? container.decodeIfPresent(String.self, forKey: .reason)
         status = try container.decodeIfPresent(String.self, forKey: .status)
         streamID = try container.decodeIfPresent(String.self, forKey: .streamID)
         conversationID = try container.decodeIfPresent(String.self, forKey: .conversationID)
@@ -60,6 +63,7 @@ public struct GenerationConflictDetails: Codable, Equatable, Sendable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(code, forKey: .code)
+        try container.encodeIfPresent(reason, forKey: .reason)
         try container.encodeIfPresent(status, forKey: .status)
         try container.encodeIfPresent(streamID, forKey: .streamID)
         try container.encodeIfPresent(conversationID, forKey: .conversationID)

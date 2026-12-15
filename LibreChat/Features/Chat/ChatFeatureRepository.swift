@@ -27,6 +27,7 @@ protocol ChatFeatureRepository: ChatRepository, ConversationRepository, Conversa
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async
     func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus
     func rememberCodeWorkspace(_ selection: CodeWorkspaceSelection, agentIds: [String]) async
+    func replaceCodeDecision(conversationID: ConversationID, from: [CodeWorkspaceSelection], to: [CodeWorkspaceSelection]) async throws -> LibreChatCodeWorkspaceAPI.DecisionResponse
 }
 
 /// Feature doubles that do not exercise steering remain intentionally
@@ -38,6 +39,9 @@ extension ChatFeatureRepository {
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async {}
     func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus { throw CancellationError() }
     func rememberCodeWorkspace(_ selection: CodeWorkspaceSelection, agentIds: [String]) async {}
+    func replaceCodeDecision(conversationID: ConversationID, from: [CodeWorkspaceSelection], to: [CodeWorkspaceSelection]) async throws -> LibreChatCodeWorkspaceAPI.DecisionResponse {
+        throw CancellationError()
+    }
     func thinkingSetting(for target: ConversationTarget) async throws -> ReasoningSetting? {
         nil
     }
