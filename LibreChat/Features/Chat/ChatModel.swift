@@ -261,6 +261,10 @@ final class ChatModel {
     var pendingReasoning: ReasoningOverride?
     /// The code approval mode the composer offers for this chat.
     var codeApproval = CodeApprovalState()
+    /// The target `codeApproval` was resolved for; another target's state is never sent.
+    var codeApprovalTarget: ConversationTarget?
+    /// The latest approval-mode save; the next one waits for it, so saves land in pick order.
+    var codeApprovalSave: Task<Void, Never>?
     /// The target `thinkingSetting` was resolved for.
     var thinkingSettingTarget: ConversationTarget?
     var draft = ""

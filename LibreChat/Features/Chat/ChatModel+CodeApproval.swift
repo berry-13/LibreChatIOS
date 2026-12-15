@@ -17,7 +17,8 @@ extension ChatModel {
     /// The mode a send carries (`resolveTurnCode`): the chat's pick while
     /// policy offers it, else the gated fallback.
     var submittedCodeApprovalMode: CodeApprovalMode? {
-        codeApproval.submitted(
+        guard codeApprovalTarget == thinkingTarget else { return nil }
+        return codeApproval.submitted(
             requested: conversation.code?.approvalMode,
             withoutAttached: conversation.code?.isWithoutAttached == true
         )
@@ -25,9 +26,16 @@ extension ChatModel {
 
     func loadCodeApproval() async {
         let conversation = conversation
+        let target = thinkingTarget
+        if target != codeApprovalTarget {
+            // The previous target's mode must not stay usable while this one resolves.
+            codeApproval = CodeApprovalState()
+            codeApprovalTarget = nil
+        }
         let state = await repository.codeApprovalState(for: conversation)
-        guard !Task.isCancelled, conversation.id == self.conversation.id else { return }
+        guard !Task.isCancelled, conversation.id == self.conversation.id, target == thinkingTarget else { return }
         codeApproval = state
+        codeApprovalTarget = target
     }
 
     /// The web's `selectMode`: recorded on the chat at once and, for a saved
@@ -39,7 +47,9 @@ extension ChatModel {
         conversation.code = code
         codeApproval.selected = mode
         let conversationID = conversation.id
-        Task {
+        let previous = codeApprovalSave
+        codeApprovalSave = Task {
+            await previous?.value
             await repository.rememberCodeApprovalMode(mode)
             // A draft carries its pick with its first message instead.
             guard !conversationID.isLocalDraft else { return }
