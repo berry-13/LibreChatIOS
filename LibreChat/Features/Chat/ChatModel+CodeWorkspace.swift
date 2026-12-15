@@ -195,7 +195,6 @@ struct CodeWorkspaceSheet: View {
 
     @ViewBuilder
     private func content(_ workspace: CodeWorkspaceDerivation) -> some View {
-        let picks = model.conversation.code?.workspaces
         if workspace.environments.count > 1 || workspace.environments.contains(where: { ($0.requiredBy?.count ?? 0) > 1 }) {
             Section {
                 Text("Every coding agent in this chat needs a workspace, including subagents.")
@@ -223,9 +222,9 @@ struct CodeWorkspaceSheet: View {
                     ProgressView()
                 case .unavailable, .unsupported, .missing:
                     Text(CodeWorkspaceControl.stateLabel(result.state)).foregroundStyle(.secondary)
-                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, picks), locked: workspace.locked)
+                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, workspace), locked: workspace.locked)
                 default:
-                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, picks), locked: workspace.locked)
+                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, workspace), locked: workspace.locked)
                 }
             } header: {
                 Text(result.environment.name ?? result.environment.id)
@@ -241,7 +240,8 @@ struct CodeWorkspaceSheet: View {
                 let snapshot = model.codeStatuses[id]
                 if snapshot == nil || snapshot?.isLoading == true {
                     ProgressView()
-                } else if let status = snapshot?.status, status.status == .ready, let workspaces = status.workspaces, !workspaces.isEmpty {
+                } else if let status = snapshot?.status, status.status == .ready, status.operations != nil,
+                          let workspaces = status.workspaces, !workspaces.isEmpty {
                     workspaceRows(machine, workspaces, picked: nil, locked: workspace.locked)
                 } else {
                     Text("Workspace unavailable").foregroundStyle(.secondary)
@@ -260,7 +260,7 @@ struct CodeWorkspaceSheet: View {
                             Text("Chat without files or commands").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if model.conversation.code?.mode == .withoutAttached || workspace.state == .withoutAttached {
+                        if workspace.mode == .withoutAttached {
                             Image(systemName: "checkmark").foregroundStyle(.tint)
                         }
                     }
@@ -278,8 +278,9 @@ struct CodeWorkspaceSheet: View {
         }
     }
 
-    private func pickedID(_ result: CodeWorkspaceEnvironmentResult, _ picks: [CodeWorkspaceSelection]?) -> String? {
-        picks?.first { $0.environmentId == result.id }?.workspaceId ?? result.selected?.workspaceId
+    /// A workspace reads as chosen only while the chat is attached, as the web's menu shows it.
+    private func pickedID(_ result: CodeWorkspaceEnvironmentResult, _ workspace: CodeWorkspaceDerivation) -> String? {
+        workspace.mode == .attached ? result.selected?.workspaceId : nil
     }
 
     @ViewBuilder
