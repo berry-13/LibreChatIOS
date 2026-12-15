@@ -38,9 +38,15 @@ jobs:
     steps:
       # Pushes to main skip quietly until the secrets exist; a manual run fails
       # so the missing setup is obvious.
-      - name: Check App Store Connect secrets
+      - name: Check ref and App Store Connect secrets
         id: secrets
         run: |
+          # The signing key only ever builds main, never a branch picked in
+          # the manual run form.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=TestFlight runs on main only::Run this workflow from main, not $GITHUB_REF."
+            exit 1
+          fi
           missing=""
           [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
           [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
