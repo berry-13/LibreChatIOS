@@ -3,6 +3,7 @@ name: TestFlight
 # Archives a signed Release build and uploads it to App Store Connect, where it
 # becomes a TestFlight build. Signing is automatic: xcodebuild uses the App
 # Store Connect API key to fetch or create the certificates and profiles.
+# The Xcode target supplies the App Store Connect bundle ID (com.berry13.librechat.app).
 #
 # Required repository secrets:
 #   ASC_KEY_ID     App Store Connect API key ID
