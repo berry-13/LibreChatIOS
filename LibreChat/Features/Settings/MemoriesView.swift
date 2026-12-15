@@ -221,7 +221,7 @@ private enum MemoryEditorSelection: Identifiable {
     var id: String {
         switch self {
         case let .create(id): "create-\(id.uuidString)"
-        case let .edit(memory): "edit-\(memory.agentID?.rawValue ?? "personal")-\(memory.key)"
+        case let .edit(memory): "edit-\(memory.agentID?.rawValue ?? "personal")-\(memory.recordID ?? memory.key)"
         }
     }
 
@@ -237,7 +237,7 @@ private struct MemoryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text(memory.key)
+                Text(memory.displayKey)
                     .font(.body.weight(.semibold))
                     .lineLimit(2)
                 Spacer()
@@ -360,7 +360,8 @@ private struct MemoryEditorView: View {
     private var isValid: Bool {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !key.isEmpty && key.utf16.count <= 1_000
+        let requiresKey = selection.memory?.requiresKey ?? true
+        return (!key.isEmpty || !requiresKey) && key.utf16.count <= 1_000
             && !value.isEmpty && value.utf16.count <= characterLimit
     }
 }

@@ -30,6 +30,36 @@ struct MemoriesContractTests {
         #expect(snapshot.usagePercentage == 1)
     }
 
+    @Test func aRedactedOrKeylessMemoryIsListedAndChangedByItsRecordID() throws {
+        let snapshot = try JSONDecoder().decode(
+            LibreChatMemoriesResponseDTO.self,
+            from: Data(#"{"memories":[{"_id":"665f1c2ab3","key":"","value":"","contentFilterBlocked":true,"agentId":"agent_safe-1"},{"key":"tone","value":"Concise","_id":"665f1c2ab4"}],"totalTokens":0}"#.utf8)
+        ).domainModel()
+        // One redacted record no longer takes the whole list down.
+        #expect(snapshot.memories.count == 2)
+        let redacted = snapshot.memories[0]
+        #expect(redacted.address == .id("665f1c2ab3") && !redacted.requiresKey)
+        #expect(snapshot.memories[1].address == .key("tone"))
+
+        let update = try LibreChatMemoriesAPI.update(
+            UpdateMemoryInput(originalKey: "", key: " ", value: " Replacement ", agentID: redacted.agentID, recordID: "665f1c2ab3"),
+            characterLimit: 100
+        )
+        #expect(update.method == .patch)
+        #expect(update.pathComponents == ["api", "memories", "id", "665f1c2ab3"])
+        #expect(update.queryItems == [URLQueryItem(name: "agentId", value: "agent_safe-1")])
+        let body = try JSONSerialization.jsonObject(with: try #require(update.body)) as? [String: String]
+        // An empty key is not sent, so the record keeps its own.
+        #expect(body == ["value": "Replacement"])
+
+        let delete = try LibreChatMemoriesAPI.delete(DeleteMemoryInput(redacted))
+        #expect(delete.method == .delete)
+        #expect(delete.pathComponents == ["api", "memories", "id", "665f1c2ab3"])
+        #expect(throws: MemoryMutationError.invalidKey) {
+            try LibreChatMemoriesAPI.delete(DeleteMemoryInput(key: "", recordID: "../x"))
+        }
+    }
+
     @Test func malformedIdentityAndUsageFailClosedWhileDuplicateRowsDoNotMultiply() throws {
         let duplicate = try JSONDecoder().decode(
             LibreChatMemoriesResponseDTO.self,

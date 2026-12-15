@@ -6,11 +6,21 @@ import Foundation
 public struct UserMemoryID: Codable, Equatable, Hashable, Sendable {
     public let key: String
     public let agentID: AgentID?
+    /// The stored record's id, kept when policy redacts the content.
+    public let recordID: String?
 
-    public init(key: String, agentID: AgentID? = nil) {
+    public init(key: String, agentID: AgentID? = nil, recordID: String? = nil) {
         self.key = key
         self.agentID = agentID
+        self.recordID = recordID
     }
+}
+
+/// Where a memory is changed (`getMemoryAddress`): by its key, or by its
+/// record id when the key is empty or policy hid the content.
+public enum MemoryAddress: Equatable, Sendable {
+    case key(String)
+    case id(String)
 }
 
 public struct UserMemory: Codable, Equatable, Hashable, Identifiable, Sendable {
@@ -22,6 +32,8 @@ public struct UserMemory: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// the referenced agent. A missing name must never be replaced with a raw
     /// private resource identifier in presentation.
     public var agentName: String?
+    /// Current policy removed some of this memory's content from the response.
+    public var isContentBlocked: Bool
 
     public init(
         key: String,
@@ -29,17 +41,37 @@ public struct UserMemory: Codable, Equatable, Hashable, Identifiable, Sendable {
         agentID: AgentID? = nil,
         agentName: String? = nil,
         updatedAt: Date? = nil,
-        tokenCount: Int? = nil
+        tokenCount: Int? = nil,
+        recordID: String? = nil,
+        isContentBlocked: Bool = false
     ) {
-        id = UserMemoryID(key: key, agentID: agentID)
+        id = UserMemoryID(key: key, agentID: agentID, recordID: recordID)
         self.value = value
         self.agentName = agentName
         self.updatedAt = updatedAt
         self.tokenCount = tokenCount
+        self.isContentBlocked = isContentBlocked
     }
 
     public var key: String { id.key }
     public var agentID: AgentID? { id.agentID }
+    public var recordID: String? { id.recordID }
+
+    private var hasKey: Bool { !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    public var address: MemoryAddress? {
+        if let recordID, isContentBlocked || !hasKey { return .id(recordID) }
+        if hasKey { return .key(key) }
+        return recordID.map(MemoryAddress.id)
+    }
+
+    /// A memory changed by its id may keep an empty key.
+    public var requiresKey: Bool {
+        guard case .id = address else { return true }
+        return hasKey
+    }
+
+    public var displayKey: String { hasKey ? key : "Memory" }
 }
 
 public struct MemorySnapshot: Codable, Equatable, Sendable {
@@ -113,27 +145,43 @@ public struct UpdateMemoryInput: Codable, Equatable, Sendable {
     public var key: String
     public var value: String
     public var agentID: AgentID?
+    /// Set to change the memory by its record id (`PATCH /memories/id/:id`).
+    public var recordID: String?
 
     public init(
         originalKey: String,
         key: String,
         value: String,
-        agentID: AgentID? = nil
+        agentID: AgentID? = nil,
+        recordID: String? = nil
     ) {
         self.originalKey = originalKey
         self.key = key
         self.value = value
         self.agentID = agentID
+        self.recordID = recordID
     }
 }
 
 public struct DeleteMemoryInput: Codable, Equatable, Sendable {
     public var key: String
     public var agentID: AgentID?
+    /// Set to delete the memory by its record id.
+    public var recordID: String?
 
-    public init(key: String, agentID: AgentID? = nil) {
+    public init(key: String, agentID: AgentID? = nil, recordID: String? = nil) {
         self.key = key
         self.agentID = agentID
+        self.recordID = recordID
+    }
+
+    /// The input the web's address rule picks for this memory.
+    public init(_ memory: UserMemory) {
+        if case let .id(id) = memory.address {
+            self.init(key: memory.key, agentID: memory.agentID, recordID: id)
+        } else {
+            self.init(key: memory.key, agentID: memory.agentID)
+        }
     }
 }
 
