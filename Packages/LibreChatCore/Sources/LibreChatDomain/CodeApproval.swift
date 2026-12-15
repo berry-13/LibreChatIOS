@@ -39,13 +39,17 @@ public struct CodeWorkspaceSelection: Codable, Hashable, Sendable {
     public var workspaceId: String
     /// Saved agents this selection belongs to; nil serves every agent (legacy).
     public var agentIds: [String]?
+    /// `source` or `isolated`; nil keeps the worker's automatic isolation.
     public var checkout: String?
+    /// Other roots on this machine; `workspaceId` stays the default.
     public var additionalWorkspaceIds: [String]?
 
-    public init(environmentId: String, workspaceId: String, agentIds: [String]? = nil) {
+    public init(environmentId: String, workspaceId: String, agentIds: [String]? = nil, checkout: String? = nil, additionalWorkspaceIds: [String]? = nil) {
         self.environmentId = environmentId
         self.workspaceId = workspaceId
         self.agentIds = agentIds
+        self.checkout = checkout
+        self.additionalWorkspaceIds = additionalWorkspaceIds
     }
 }
 
@@ -63,6 +67,8 @@ public struct ConversationCodeDecision: Codable, Hashable, Sendable {
     }
 
     public var isWithoutAttached: Bool { environmentMode == "without_attached" }
+
+    public var mode: CodeEnvironmentMode? { environmentMode.flatMap(CodeEnvironmentMode.init(rawValue:)) }
 }
 
 /// A machine the deployment publishes to clients (`TPublicCodeEnvironment`).
@@ -134,10 +140,14 @@ public struct CodeRoutingAgent: Hashable, Sendable {
     }
 
     public var id: String
+    public var name: String?
     public var statefulCodeSessions: Bool
     public var tools: [String]
     public var codeEnvironmentId: String?
     public var codeEnvironmentIds: [String]?
+    /// The workspace the author chose on `codeEnvironmentId`, and others beside it.
+    public var codeWorkspaceId: String?
+    public var codeAdditionalWorkspaceIds: [String]?
     /// Agents named by handoff edges, either end.
     public var edgeAgentIds: [String]
     /// Agents run alongside it (`agent_ids`).
@@ -146,19 +156,25 @@ public struct CodeRoutingAgent: Hashable, Sendable {
 
     public init(
         id: String,
+        name: String? = nil,
         statefulCodeSessions: Bool = false,
         tools: [String] = [],
         codeEnvironmentId: String? = nil,
         codeEnvironmentIds: [String]? = nil,
+        codeWorkspaceId: String? = nil,
+        codeAdditionalWorkspaceIds: [String]? = nil,
         edgeAgentIds: [String] = [],
         agentIds: [String] = [],
         subagents: Subagents? = nil
     ) {
         self.id = id
+        self.name = name
         self.statefulCodeSessions = statefulCodeSessions
         self.tools = tools
         self.codeEnvironmentId = codeEnvironmentId
         self.codeEnvironmentIds = codeEnvironmentIds
+        self.codeWorkspaceId = codeWorkspaceId
+        self.codeAdditionalWorkspaceIds = codeAdditionalWorkspaceIds
         self.edgeAgentIds = edgeAgentIds
         self.agentIds = agentIds
         self.subagents = subagents
@@ -258,16 +274,23 @@ public enum CodeApprovalRules {
         _ agent: CodeRoutingAgent,
         environments: [PublicCodeEnvironment]?,
         allowEnvironmentSelection: Bool?,
-        selections: [CodeWorkspaceSelection]?
+        selections: [CodeWorkspaceSelection]?,
+        inheritedEnvironmentId: String? = nil
     ) -> PublicCodeEnvironment? {
         let defaultEnvironment = defaultEnvironment(of: agent, in: environments)
         let allowSelection = choiceIds(agent, environments: environments, allowEnvironmentSelection: allowEnvironmentSelection) != nil
+        // A draft's machine for its parent is selected on submission, before the reader picks it.
+        var routed = selections
+        if let inheritedEnvironmentId, selections?.contains(where: { $0.environmentId == inheritedEnvironmentId }) != true {
+            routed = (selections ?? []) + [CodeWorkspaceSelection(environmentId: inheritedEnvironmentId, workspaceId: "draft")]
+        }
         guard let resolvedID = selectedEnvironment(
             agentId: agent.id,
             environmentId: agent.codeEnvironmentId ?? defaultEnvironment?.id,
             environmentIds: agent.codeEnvironmentIds,
             allowSelection: allowSelection,
-            selections: selections
+            selections: routed,
+            inheritedEnvironmentId: inheritedEnvironmentId
         ) else { return nil }
         let resolved = resolvedID.map { id in environments?.first { $0.id == id } } ?? defaultEnvironment
         return allowSelection && resolved?.isAttached != true ? nil : resolved
@@ -280,13 +303,20 @@ public enum CodeApprovalRules {
         environmentId: String?,
         environmentIds: [String]?,
         allowSelection: Bool,
-        selections: [CodeWorkspaceSelection]?
+        selections: [CodeWorkspaceSelection]?,
+        inheritedEnvironmentId: String? = nil
     ) -> String?? {
         guard let selections, !selections.isEmpty else { return .some(environmentId) }
+        guard CodeWorkspaceRules.isValid(selections) else { return nil }
         let stableID = stripAgentIdSuffix(agentId)
         if let owned = selections.first(where: { $0.agentIds?.contains(stableID) == true }) {
             if owned.environmentId == environmentId { return .some(environmentId) }
             return allowSelection && environmentIds?.contains(owned.environmentId) == true ? .some(owned.environmentId) : nil
+        }
+        if let inheritedEnvironmentId,
+           inheritedEnvironmentId == environmentId || (allowSelection && environmentIds?.contains(inheritedEnvironmentId) == true),
+           selections.contains(where: { $0.environmentId == inheritedEnvironmentId }) {
+            return .some(inheritedEnvironmentId)
         }
         guard allowSelection else { return .some(environmentId) }
         var allowed = Set(environmentIds ?? [])
@@ -305,6 +335,18 @@ public enum CodeApprovalRules {
         lookup: [String: CodeRoutingAgent],
         capabilities: [String]?
     ) -> ReachableCodeAgents {
+        let walk = traversal(roots: roots, expectedRootIds: expectedRootIds, lookup: lookup, capabilities: capabilities)
+        return ReachableCodeAgents(agents: walk.agents, complete: walk.complete)
+    }
+
+    /// `collectAgentTraversal`: also which agents each one may spawn, and the
+    /// roots (conversation agents and the agents they hand off to).
+    static func traversal(
+        roots: [CodeRoutingAgent?],
+        expectedRootIds: [String?],
+        lookup: [String: CodeRoutingAgent],
+        capabilities: [String]?
+    ) -> (agents: [CodeRoutingAgent], complete: Bool, spawns: [String: [String]], rootIds: [String]) {
         var rootMap: [String: CodeRoutingAgent] = [:]
         var rootAgents: [CodeRoutingAgent] = []
         for agent in roots.compactMap({ $0 }) where rootMap[agent.id] == nil {
@@ -338,18 +380,28 @@ public enum CodeApprovalRules {
         var seen = Set<String>()
         var expanded = Set<String>()
         var agents: [CodeRoutingAgent] = []
+        var spawns: [String: [String]] = [:]
         var cursor = 0
         while cursor < pending.count {
             let (agent, expand) = pending[cursor]
             cursor += 1
             if seen.insert(agent.id).inserted { agents.append(agent) }
-            guard expand, expanded.insert(agent.id).inserted, let subagents = resolvedSubagents(agent.subagents, capabilities: capabilities) else { continue }
-            for id in subagents.agentIds where !id.isEmpty && id != agent.id { add(id, expand: true) }
-            for graph in subagents.graphs {
-                for id in graph where !id.isEmpty && id != agent.id { add(id, expand: false) }
+            guard expand, expanded.insert(agent.id).inserted else { continue }
+            let subagents = resolvedSubagents(agent.subagents, capabilities: capabilities)
+            var ids: [String] = []
+            for id in subagents?.agentIds ?? [] where !id.isEmpty && id != agent.id {
+                if !ids.contains(id) { ids.append(id) }
+                add(id, expand: true)
             }
+            for graph in subagents?.graphs ?? [] {
+                for id in graph where !id.isEmpty && id != agent.id {
+                    if !ids.contains(id) { ids.append(id) }
+                    add(id, expand: false)
+                }
+            }
+            spawns[agent.id] = ids
         }
-        return ReachableCodeAgents(agents: agents, complete: complete)
+        return (agents, complete, spawns, rootIds)
     }
 
     /// The whole derivation (`resolveCodeApprovalModes`).

@@ -155,7 +155,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             guard let data = try? JSONEncoder().encode(value) else { return nil }
             return try? JSONDecoder().decode(CodeWorkspaceSelection.self, from: data)
         }
-        guard mode != nil || codeEnvironmentMode != nil || selections?.isEmpty == false else { return nil }
+        guard mode != nil || codeEnvironmentMode != nil || selections != nil else { return nil }
         return ConversationCodeDecision(approvalMode: mode, environmentMode: codeEnvironmentMode, workspaces: selections)
     }
 
@@ -1194,6 +1194,12 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     public var pullRequestsBatchVersion: Int?
     /// The provider users can connect their own account to.
     public var pullRequestsConnect: String?
+    /// Code workspace decision protocols, present once the server has them.
+    public var codeEnvironmentDecisionVersion: Int?
+    public var codeEnvironmentMoveVersion: Int?
+    public var codeEnvironmentTransitionVersion: Int?
+    public var codeWorkspaceRecoveryVersion: Int?
+    public var codeWorkspaceInheritanceVersion: Int?
 }
 
 public struct MobileAuthenticationConfigDTO: Codable, Equatable, Sendable {

@@ -56,10 +56,23 @@ public struct CodeEnvironmentPermissions: Codable, Hashable, Sendable {
 }
 
 public struct CodeEnvironmentConfigSchema: Codable, Hashable, Sendable {
-    public var permissions: CodeEnvironmentPermissions?
+    /// What a chat may choose about its workspace on this machine.
+    public struct Workspaces: Codable, Hashable, Sendable {
+        public var allowCheckoutSelection: Bool?
+        public var allowAdditionalWorkspaces: Bool?
 
-    public init(permissions: CodeEnvironmentPermissions? = nil) {
+        public init(allowCheckoutSelection: Bool? = nil, allowAdditionalWorkspaces: Bool? = nil) {
+            self.allowCheckoutSelection = allowCheckoutSelection
+            self.allowAdditionalWorkspaces = allowAdditionalWorkspaces
+        }
+    }
+
+    public var permissions: CodeEnvironmentPermissions?
+    public var workspaces: Workspaces?
+
+    public init(permissions: CodeEnvironmentPermissions? = nil, workspaces: Workspaces? = nil) {
         self.permissions = permissions
+        self.workspaces = workspaces
     }
 }
 
@@ -193,6 +206,16 @@ public struct CodeEnvironmentStatus: Codable, Hashable, Sendable {
     public var status: State
     public var sandboxProfile: String?
     public var runtimes: [String]?
+    /// The roots the worker registered; nil from a worker without workspaces.
+    public var workspaces: [CodeWorkspaceDescriptor]?
+
+    public init(environmentId: String, status: State, sandboxProfile: String? = nil, runtimes: [String]? = nil, workspaces: [CodeWorkspaceDescriptor]? = nil) {
+        self.environmentId = environmentId
+        self.status = status
+        self.sandboxProfile = sandboxProfile
+        self.runtimes = runtimes
+        self.workspaces = workspaces
+    }
 
     /// The web's caption under the status: the sandbox profile, then the runtimes.
     public var caption: String? {

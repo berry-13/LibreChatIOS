@@ -37,10 +37,13 @@ public enum LibreChatCodeApprovalAPI {
         let tools = object["tools"]?.arrayValue?.compactMap { $0.stringValue ?? $0.objectValue?["tool"]?.stringValue } ?? []
         return CodeRoutingAgent(
             id: id,
+            name: object["name"]?.stringValue,
             statefulCodeSessions: object["stateful_code_sessions"]?.boolValue == true,
             tools: tools,
             codeEnvironmentId: object["code_environment_id"]?.stringValue,
             codeEnvironmentIds: object["code_environment_ids"]?.arrayValue?.compactMap(\.stringValue),
+            codeWorkspaceId: object["code_workspace_id"]?.stringValue,
+            codeAdditionalWorkspaceIds: object["code_additional_workspace_ids"]?.arrayValue?.compactMap(\.stringValue),
             edgeAgentIds: edges,
             agentIds: strings(object["agent_ids"]),
             subagents: subagents
