@@ -1,0 +1,125 @@
+name: TestFlight
+
+# Archives a signed Release build and uploads it to App Store Connect, where it
+# becomes a TestFlight build. Signing is automatic: xcodebuild uses the App
+# Store Connect API key to fetch or create the certificates and profiles.
+#
+# Required repository secrets:
+#   ASC_KEY_ID     App Store Connect API key ID
+#   ASC_ISSUER_ID  App Store Connect API issuer ID
+#   ASC_KEY_P8     base64 of the AuthKey_<id>.p8 file
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'LibreChat/**'
+      - 'Packages/**'
+      - 'LibreChatIOS.xcodeproj/**'
+      - '.github/workflows/testflight.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Archive & upload to TestFlight
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      # Pushes to main skip quietly until the secrets exist; a manual run fails
+      # so the missing setup is obvious.
+      - name: Check App Store Connect secrets
+        id: secrets
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || missing="$missing ASC_KEY_P8"
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          msg="Missing repository secrets:$missing. Add them with 'gh secret set' before uploading to TestFlight."
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error title=TestFlight upload not configured::$msg"
+            exit 1
+          fi
+          echo "::warning title=TestFlight upload skipped::$msg"
+
+      - name: Checkout
+        if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v5
+
+      # Pinned to match local development (Xcode 26.6, build 17F113).
+      - name: Select Xcode 26.6
+        if: steps.secrets.outputs.ready == 'true'
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
+      - name: Write App Store Connect API key
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          umask 077
+          key_path="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          if ! printf '%s' "$ASC_KEY_P8" | base64 --decode > "$key_path" 2>/dev/null \
+            || ! grep -q 'BEGIN PRIVATE KEY' "$key_path"; then
+            echo "::error title=Invalid ASC_KEY_P8::ASC_KEY_P8 must be the base64 of the AuthKey .p8 file."
+            exit 1
+          fi
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Archive (Release)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LibreChat.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            | xcbeautify --renderer github-actions
+
+      # destination=upload sends the signed build straight to App Store Connect.
+      - name: Export & upload to App Store Connect
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          plist="$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy \
+            -c 'Add :method string app-store-connect' \
+            -c 'Add :destination string upload' \
+            -c 'Add :signingStyle string automatic' \
+            -c 'Add :teamID string 2PSCFPTSRR' \
+            -c 'Add :manageAppVersionAndBuildNumber bool false' \
+            -c 'Add :uploadSymbols bool true' \
+            "$plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/LibreChat.xcarchive" \
+            -exportOptionsPlist "$plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | xcbeautify --renderer github-actions
+          echo "Uploaded build $BUILD_NUMBER. It appears in TestFlight once App Store Connect finishes processing." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
