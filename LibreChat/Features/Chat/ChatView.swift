@@ -777,6 +777,7 @@ struct ChatView: View {
             )
         }
         .task(id: model.thinkingTarget) { await model.loadThinkingSetting() }
+        .task(id: model.codeApprovalKey) { await model.loadCodeApproval() }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)
         }

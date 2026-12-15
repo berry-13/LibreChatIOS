@@ -156,7 +156,8 @@ extension ChatModel {
                 attachments: attachments,
                 manualSkills: requestManualSkills,
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
-                reasoningOverride: reasoning
+                reasoningOverride: reasoning,
+                codeApprovalMode: submittedCodeApprovalMode
             ))
             switch outcome {
             case let .streaming(handle):

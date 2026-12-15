@@ -318,6 +318,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     /// workspace, so it can have a pull request. Nil when an older list
     /// replica did not say; the sidebar still asks for those.
     public var isCodeConversation: Bool?
+    /// The code decision the composer reads: approval mode and attached workspaces.
+    public var code: ConversationCodeDecision?
 
     public init(
         id: ConversationID,
@@ -335,7 +337,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         lastResponseMessageID: MessageID? = nil,
         lastSeenAt: Date? = nil,
         maxContextTokens: Double? = nil,
-        isCodeConversation: Bool? = nil
+        isCodeConversation: Bool? = nil,
+        code: ConversationCodeDecision? = nil
     ) {
         self.id = id
         self.title = title
@@ -353,6 +356,7 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
         self.lastSeenAt = lastSeenAt
         self.maxContextTokens = maxContextTokens
         self.isCodeConversation = isCodeConversation
+        self.code = code
     }
 
     /// The web's `isConversationUnseen`: a reply newer than the last

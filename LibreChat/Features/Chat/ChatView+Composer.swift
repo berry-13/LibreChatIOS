@@ -189,6 +189,11 @@ extension ChatView {
                             ) { model.pendingReasoning = $0 }
                         }
 
+                        CodeApprovalControl(
+                            state: model.codeApproval,
+                            isDisabled: isOffline()
+                        ) { model.selectCodeApprovalMode($0) }
+
                         Spacer()
 
                         contextUsageControl
