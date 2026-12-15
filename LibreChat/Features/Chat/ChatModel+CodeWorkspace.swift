@@ -72,11 +72,17 @@ extension ChatModel {
     }
 
     /// The web's `selectWorkspace`: a draft choice, sent with the next message.
-    func selectCodeWorkspace(_ selection: CodeWorkspaceSelection) {
+    /// A new workspace keeps the machine's checkout unless the reader picked
+    /// `auto`, which clears it.
+    func selectCodeWorkspace(_ selection: CodeWorkspaceSelection, inheritCheckout: Bool = true) {
         guard let workspace = codeWorkspace, !workspace.locked else { return }
+        var selection = selection
+        if inheritCheckout, selection.checkout == nil {
+            selection.checkout = workspace.environments.first { $0.id == selection.environmentId }?.selected?.checkout
+        }
         var code = conversation.code ?? ConversationCodeDecision()
         code.environmentMode = CodeEnvironmentMode.attached.rawValue
-        code.workspaces = CodeWorkspaceRules.pick(selection, current: conversation.code?.workspaces, derivation: workspace)
+        code.workspaces = CodeWorkspaceRules.pick(selection, current: conversation.code?.workspaces, derivation: workspace, inheritCheckout: inheritCheckout)
         conversation.code = code
         let owners = Array(workspace.preferenceAgentIds[selection.environmentId] ?? [])
         Task { await repository.rememberCodeWorkspace(selection, agentIds: owners) }
@@ -347,15 +353,32 @@ struct CodeWorkspaceSheet: View {
                 if target.workspaces.isEmpty {
                     Text("Workspace unavailable").foregroundStyle(.secondary)
                 }
+                let names = target.workspaces.map(\.displayName)
+                let checkout = CodeWorkspaceRules.transitionCheckout(transition, target: target, choices: choices)
                 ForEach(target.workspaces) { descriptor in
+                    let chosen = CodeWorkspaceRules.chosenWorkspaceId(target, choices: choices) == descriptor.id
                     Button {
                         model.chooseTransitionWorkspace(CodeWorkspaceSelection(
                             environmentId: target.id,
                             workspaceId: descriptor.id,
-                            checkout: choices[target.id]?.checkout
+                            checkout: checkout ?? nil
                         ))
                     } label: {
-                        row(descriptor.displayName, selected: CodeWorkspaceRules.chosenWorkspaceId(target, choices: choices) == descriptor.id)
+                        row(descriptor, names: names, selected: chosen)
+                    }
+                    // A move names its checkout outright; only an override can return to Auto.
+                    if chosen, target.environment.configSchema?.workspaces?.allowCheckoutSelection == true {
+                        ForEach(CodeCheckoutMode.options(for: descriptor, includeAuto: false)) { mode in
+                            Button {
+                                model.chooseTransitionWorkspace(CodeWorkspaceSelection(
+                                    environmentId: target.id,
+                                    workspaceId: descriptor.id,
+                                    checkout: mode.checkout
+                                ))
+                            } label: {
+                                checkoutRow(mode, selected: (checkout ?? nil) == mode.checkout)
+                            }
+                        }
                     }
                 }
             } header: {
@@ -423,15 +446,20 @@ struct CodeWorkspaceSheet: View {
                     ProgressView()
                 case .unavailable, .unsupported, .missing:
                     Text(CodeWorkspaceControl.stateLabel(result.state)).foregroundStyle(.secondary)
-                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, workspace), locked: workspace.locked)
+                    workspaceRows(result.environment, result.workspaces, picked: picked(result, workspace), locked: workspace.locked)
                 default:
-                    workspaceRows(result.environment, result.workspaces, picked: pickedID(result, workspace), locked: workspace.locked)
+                    workspaceRows(result.environment, result.workspaces, picked: picked(result, workspace), locked: workspace.locked)
                 }
             } header: {
                 Text(result.environment.name ?? result.environment.id)
             } footer: {
-                if let owners = result.requiredBy?.map({ $0.name ?? $0.id }), !owners.isEmpty {
-                    Text("Used by \(owners.joined(separator: ", "))")
+                VStack(alignment: .leading, spacing: 4) {
+                    if let owners = result.requiredBy?.map({ $0.name ?? $0.id }), !owners.isEmpty {
+                        Text("Used by \(owners.joined(separator: ", "))")
+                    }
+                    if workspace.mode == .attached, CodeWorkspaceRules.showsLinkedWorktrees(result) {
+                        Text("Linked worktrees: commands in .worktrees/<name> use that worktree's execution lane. This does not create a worktree.")
+                    }
                 }
             }
         }
@@ -480,21 +508,93 @@ struct CodeWorkspaceSheet: View {
     }
 
     /// A workspace reads as chosen only while the chat is attached, as the web's menu shows it.
-    private func pickedID(_ result: CodeWorkspaceEnvironmentResult, _ workspace: CodeWorkspaceDerivation) -> String? {
-        workspace.mode == .attached ? result.selected?.workspaceId : nil
+    private func picked(_ result: CodeWorkspaceEnvironmentResult, _ workspace: CodeWorkspaceDerivation) -> CodeWorkspaceSelection? {
+        workspace.mode == .attached ? result.selected : nil
     }
 
     @ViewBuilder
-    private func workspaceRows(_ environment: PublicCodeEnvironment, _ workspaces: [CodeWorkspaceDescriptor], picked: String?, locked: Bool) -> some View {
+    private func workspaceRows(_ environment: PublicCodeEnvironment, _ workspaces: [CodeWorkspaceDescriptor], picked: CodeWorkspaceSelection?, locked: Bool) -> some View {
+        let names = workspaces.map(\.displayName)
         ForEach(workspaces) { descriptor in
+            let selected = descriptor.id == picked?.workspaceId
             Button {
                 model.selectCodeWorkspace(CodeWorkspaceSelection(environmentId: environment.id, workspaceId: descriptor.id))
                 chosenMachineID = nil
             } label: {
-                row(descriptor.displayName, selected: descriptor.id == picked)
+                row(descriptor, names: names, selected: selected)
             }
             .disabled(locked)
+            if selected, let picked {
+                checkoutRows(environment, descriptor, picked: picked, locked: locked)
+            }
         }
+    }
+
+    /// The chosen workspace's checkout (the web's checkout chip): editable
+    /// before the first turn where the machine allows it, else shown when it
+    /// says something.
+    @ViewBuilder
+    private func checkoutRows(_ environment: PublicCodeEnvironment, _ descriptor: CodeWorkspaceDescriptor, picked: CodeWorkspaceSelection, locked: Bool) -> some View {
+        let current = CodeCheckoutMode(picked.checkout)
+        let editable = !locked && environment.configSchema?.workspaces?.allowCheckoutSelection == true
+        if editable {
+            ForEach(CodeCheckoutMode.options(for: descriptor, includeAuto: true)) { mode in
+                Button {
+                    model.selectCodeWorkspace(
+                        CodeWorkspaceSelection(environmentId: environment.id, workspaceId: descriptor.id, checkout: mode.checkout),
+                        inheritCheckout: false
+                    )
+                } label: {
+                    checkoutRow(mode, selected: mode == current)
+                }
+            }
+        } else if descriptor.supportsWorktree || picked.checkout != nil {
+            LabeledContent("Checkout mode", value: current == .auto ? "Auto checkout" : current.title)
+                .font(.subheadline)
+                .padding(.leading, 24)
+        }
+    }
+
+    private func checkoutRow(_ mode: CodeCheckoutMode, selected: Bool) -> some View {
+        HStack(alignment: .top) {
+            Image(systemName: mode.systemImage).foregroundStyle(.secondary).frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(mode.title).font(.subheadline).foregroundStyle(.primary)
+                Text(mode.info).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark").foregroundStyle(.tint)
+            }
+        }
+        .padding(.leading, 24)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Checkout mode: \(mode.title)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// A workspace row with the repository and branch its checkout reports;
+    /// a sibling with the same name keeps its id visible.
+    private func row(_ descriptor: CodeWorkspaceDescriptor, names: [String], selected: Bool) -> some View {
+        let shared = names.filter { $0 == descriptor.displayName }.count > 1
+        let source = [descriptor.environment?.repo, descriptor.environment?.ref, shared ? descriptor.id : nil]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(descriptor.displayName).foregroundStyle(.primary)
+                if !source.isEmpty {
+                    Text(source).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark").foregroundStyle(.tint)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func row(_ title: String, selected: Bool) -> some View {
