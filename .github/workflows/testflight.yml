@@ -111,7 +111,7 @@ jobs:
             -c 'Add :method string app-store-connect' \
             -c 'Add :destination string upload' \
             -c 'Add :signingStyle string automatic' \
-            -c 'Add :teamID string 2PSCFPTSRR' \
+            -c 'Add :teamID string NF62G3JSYA' \
             -c 'Add :manageAppVersionAndBuildNumber bool false' \
             -c 'Add :uploadSymbols bool true' \
             "$plist"
