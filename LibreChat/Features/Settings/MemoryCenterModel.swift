@@ -158,11 +158,14 @@ final class MemoryCenterModel {
         operationError = nil
         defer { activeMutation = nil }
         do {
+            var recordID: String?
+            if case let .id(id) = memory.address { recordID = id }
             let updated = try await repository.updateMemory(UpdateMemoryInput(
                 originalKey: memory.key,
                 key: key,
                 value: value,
-                agentID: memory.agentID
+                agentID: memory.agentID,
+                recordID: recordID
             ))
             snapshot?.memories.removeAll { $0.id == memory.id }
             install(updated)
@@ -183,9 +186,7 @@ final class MemoryCenterModel {
         operationError = nil
         defer { activeMutation = nil }
         do {
-            try await repository.deleteMemory(
-                DeleteMemoryInput(key: memory.key, agentID: memory.agentID)
-            )
+            try await repository.deleteMemory(DeleteMemoryInput(memory))
             snapshot?.memories.removeAll { $0.id == memory.id }
             normalizePartition()
             await refreshAfterConfirmedMutation()

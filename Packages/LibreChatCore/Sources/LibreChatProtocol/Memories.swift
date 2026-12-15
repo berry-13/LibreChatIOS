@@ -8,11 +8,14 @@ public struct LibreChatMemoryDTO: Decodable, Equatable, Sendable {
     public var tokenCount: Int?
     public var agentID: String?
     public var agentName: String?
+    public var recordID: String?
+    public var contentFilterBlocked: Bool?
 
     private enum CodingKeys: String, CodingKey {
-        case key, value, tokenCount, agentName
+        case key, value, tokenCount, agentName, contentFilterBlocked
         case updatedAt = "updated_at"
         case agentID = "agentId"
+        case recordID = "_id"
     }
 
     public init(
@@ -21,7 +24,9 @@ public struct LibreChatMemoryDTO: Decodable, Equatable, Sendable {
         updatedAt: String? = nil,
         tokenCount: Int? = nil,
         agentID: String? = nil,
-        agentName: String? = nil
+        agentName: String? = nil,
+        recordID: String? = nil,
+        contentFilterBlocked: Bool? = nil
     ) {
         self.key = key
         self.value = value
@@ -29,18 +34,23 @@ public struct LibreChatMemoryDTO: Decodable, Equatable, Sendable {
         self.tokenCount = tokenCount
         self.agentID = agentID
         self.agentName = agentName
+        self.recordID = recordID
+        self.contentFilterBlocked = contentFilterBlocked
     }
 
+    /// A memory with a record id stays listed when its key is empty or policy
+    /// redacted its content, since it can still be changed by that id.
     public func domainModel() throws -> UserMemory {
-        guard let key,
-              key.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty != nil,
-              key.utf16.count <= 1_000 else {
+        let storedID = self.recordID.flatMap { LibreChatMemoriesAPI.isSafeRecordID($0) ? $0 : nil }
+        let hasKey = self.key?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty != nil
+        guard hasKey || storedID != nil, (self.key?.utf16.count ?? 0) <= 1_000 else {
             throw DTOMapperError.invalidField("memory.key")
         }
-        guard let value,
-              value.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty != nil else {
+        guard storedID != nil || self.value?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty != nil else {
             throw DTOMapperError.invalidField("memory.value")
         }
+        let key = self.key ?? ""
+        let value = self.value ?? ""
         let resolvedAgentID: AgentID?
         if let rawAgentID = agentID?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty {
             let candidate = AgentID(rawValue: rawAgentID)
@@ -57,7 +67,9 @@ public struct LibreChatMemoryDTO: Decodable, Equatable, Sendable {
             agentID: resolvedAgentID,
             agentName: agentName?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty,
             updatedAt: updatedAt.flatMap(Self.date),
-            tokenCount: tokenCount.flatMap { $0 >= 0 ? $0 : nil }
+            tokenCount: tokenCount.flatMap { $0 >= 0 ? $0 : nil },
+            recordID: storedID,
+            isContentBlocked: contentFilterBlocked == true
         )
     }
 
@@ -172,6 +184,11 @@ private struct UpdateMemoryRequestDTO: Encodable, Sendable {
     let value: String
 }
 
+private struct UpdateMemoryByIDRequestDTO: Encodable, Sendable {
+    let value: String
+    let key: String?
+}
+
 private struct MemoryPreferenceRequestDTO: Encodable, Sendable {
     let memories: Bool
 }
@@ -206,10 +223,20 @@ public enum LibreChatMemoriesAPI {
         )
     }
 
+    /// Record ids are opaque, but they land in the path.
+    static func isSafeRecordID(_ id: String) -> Bool {
+        (1 ... 128).contains(id.utf8.count) && id.unicodeScalars.allSatisfy {
+            CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "-" || $0 == "_"
+        }
+    }
+
     public static func update(
         _ input: UpdateMemoryInput,
         characterLimit: Int
     ) throws -> APIRequest<LibreChatMemoryMutationDTO> {
+        if let recordID = input.recordID {
+            return try updateByID(recordID, input: input, characterLimit: characterLimit)
+        }
         let originalKey = try validatedExistingKey(input.originalKey)
         let values = try validated(
             key: input.key,
@@ -227,13 +254,51 @@ public enum LibreChatMemoriesAPI {
         )
     }
 
-    public static func delete(
-        _ input: DeleteMemoryInput
-    ) throws -> APIRequest<LibreChatMemoryDeleteDTO> {
-        let key = try validatedExistingKey(input.key)
+    /// `updateMemoryById`: the value, and a key only when one was given
+    /// and it changed.
+    private static func updateByID(
+        _ recordID: String,
+        input: UpdateMemoryInput,
+        characterLimit: Int
+    ) throws -> APIRequest<LibreChatMemoryMutationDTO> {
+        guard isSafeRecordID(recordID) else { throw MemoryMutationError.invalidKey }
+        let value = input.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { throw MemoryMutationError.invalidValue }
+        guard value.utf16.count <= characterLimit else {
+            throw MemoryMutationError.valueTooLong(limit: characterLimit)
+        }
         if let agentID = input.agentID, !agentID.isSafePathComponent {
             throw MemoryMutationError.invalidAgent
         }
+        let key = input.key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key.utf16.count <= 1_000 else { throw MemoryMutationError.invalidKey }
+        return try APIRequest(
+            method: .patch,
+            path: "api/memories/id/\(recordID)",
+            pathComponents: ["api", "memories", "id", recordID],
+            queryItems: agentQuery(input.agentID),
+            body: UpdateMemoryByIDRequestDTO(value: value, key: key.isEmpty || key == input.originalKey ? nil : key),
+            retryPolicy: .never
+        )
+    }
+
+    public static func delete(
+        _ input: DeleteMemoryInput
+    ) throws -> APIRequest<LibreChatMemoryDeleteDTO> {
+        if let agentID = input.agentID, !agentID.isSafePathComponent {
+            throw MemoryMutationError.invalidAgent
+        }
+        if let recordID = input.recordID {
+            guard isSafeRecordID(recordID) else { throw MemoryMutationError.invalidKey }
+            return APIRequest(
+                method: .delete,
+                path: "api/memories/id/\(recordID)",
+                pathComponents: ["api", "memories", "id", recordID],
+                queryItems: agentQuery(input.agentID),
+                retryPolicy: .never
+            )
+        }
+        let key = try validatedExistingKey(input.key)
         return APIRequest(
             method: .delete,
             path: "api/memories/\(key)",

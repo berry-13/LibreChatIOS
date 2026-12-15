@@ -31,8 +31,13 @@ extension LibreChatRepository {
         let memory = try await runtime.restClient.send(
             LibreChatMemoriesAPI.update(input, characterLimit: limit)
         ).updatedMemory()
-        guard memory.key == input.key.trimmingCharacters(in: .whitespacesAndNewlines),
-              memory.agentID == input.agentID else {
+        guard memory.agentID == input.agentID else { throw LibreChatProtocolError.invalidResponse }
+        if let recordID = input.recordID {
+            // A memory changed by id may still come back redacted or keyless.
+            guard memory.recordID == nil || memory.recordID == recordID else {
+                throw LibreChatProtocolError.invalidResponse
+            }
+        } else if memory.key != input.key.trimmingCharacters(in: .whitespacesAndNewlines) {
             throw LibreChatProtocolError.invalidResponse
         }
         return memory
