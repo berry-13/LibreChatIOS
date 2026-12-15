@@ -49,13 +49,19 @@ extension ChatModel {
     func loadCodeStatuses(_ ids: [String]? = nil, force: Bool = false) async {
         let target = codeApprovalTarget
         let ids = ids ?? codeStatusKey.environmentIds
-        for id in ids where force || codeStatuses[id] == nil {
+        for id in ids where force || codeStatuses[id] == nil || codeStatuses[id]?.isLoading == true {
+            guard !Task.isCancelled else { return }
             codeStatuses[id] = CodeEnvironmentStatusSnapshot(status: codeStatuses[id]?.status, isLoading: true)
             let snapshot: CodeEnvironmentStatusSnapshot
             do {
                 snapshot = CodeEnvironmentStatusSnapshot(status: try await repository.codeEnvironmentStatus(id: id))
             } catch {
                 if error.isUnauthorized { await onUnauthorized(); return }
+                // A read cut short by a newer loader is not an answer: the next one asks again.
+                if error is CancellationError || Task.isCancelled {
+                    if target == codeApprovalTarget, codeStatuses[id]?.isLoading == true { codeStatuses[id] = nil }
+                    return
+                }
                 snapshot = CodeEnvironmentStatusSnapshot(isError: true)
             }
             guard target == codeApprovalTarget else { return }

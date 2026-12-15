@@ -148,8 +148,6 @@ extension ChatModel {
     ) async {
         let codeApprovalMode = submittedCodeApprovalMode
         let codeWorkspace = codeWorkspaceSubmission
-        // The server seals this decision with the turn, so the chat carries it from now on.
-        recordSubmittedCodeDecision(codeWorkspace)
         do {
             let outcome = try await repository.send(ChatRequest(
                 profileID: profileID,
@@ -190,6 +188,9 @@ extension ChatModel {
                           activeOperationID == operationID,
                           conversation.id == handle.conversationID else { return }
                 }
+                // The server sealed this decision with the admitted turn, so the
+                // chat carries it from now on; a refused send leaves it undecided.
+                recordSubmittedCodeDecision(codeWorkspace)
                 activeGeneration = handle
                 if stopRequested {
                     requestStop(handle, operationID: operationID)
