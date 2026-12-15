@@ -67,4 +67,4 @@ Held until the web Integrations redesign is merged on LibreChat dev (the setting
 | 5.5 | Administration: role permissions first, then the rest of the admin console. | `/roles/:name/*`, `/admin/*` |
 | 5.6 | Composer code workspace (attach, move, detach) and the approval-mode picker, ported from the web's `packages/chat/src/core/code`. Ordered after 5.5 by owner decision; parity is not complete without it. | `/code-environments/conversations/:id/decision`, `/convos/:id/code-approval-mode` |
 
-How much of the admin console belongs on a phone is an owner decision before 5.5. Web telemetry (`/rum`) and the service-facing v1 API are not client features and stay out.
+5.5 covers what the web client exposes to admins (role permissions); the separate admin panel app's `/admin/*` routes are out of scope by owner decision. Web telemetry (`/rum`) and the service-facing v1 API are not client features and stay out.
