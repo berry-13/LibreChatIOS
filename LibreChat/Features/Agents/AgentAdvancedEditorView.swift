@@ -17,6 +17,7 @@ struct AgentAdvancedEditorView: View {
     @State private var agents: [AgentReference] = []
     @State private var targets: [AgentReference] = []
     @State private var targetsState: TargetsState = .loading
+    @State private var agentsState: TargetsState = .loading
     @State private var stepsText = ""
     @State private var loadError: String?
     @State private var saveError: String?
@@ -67,6 +68,18 @@ struct AgentAdvancedEditorView: View {
                 if let saveError {
                     Section {
                         Label(saveError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    }
+                }
+                if agentsState == .failed {
+                    Section {
+                        HStack {
+                            Label("Couldn't load your agents.", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Retry") { Task { await loadAgents() } }
+                        }
+                    } footer: {
+                        Text("Saved agents can't be added as subagents or handoffs until they load.")
                     }
                 }
                 if config.subagentsEnabled { subagentsSection }
@@ -303,14 +316,26 @@ struct AgentAdvancedEditorView: View {
             async let configTask = repository.agentOrchestrationConfig()
             let (orchestration, config) = try await (orchestrationTask, configTask)
             self.config = config
-            // Names only label rows; the editor works with bare ids.
-            agents = (try? await repository.agentReferences()) ?? []
             install(orchestration)
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
             loadError = error.userFacingMessage
         }
+        await loadAgents()
         await loadTargets()
+    }
+
+    /// The saved agents the pickers offer; a failure keeps the editor usable
+    /// and says so, with a retry.
+    private func loadAgents() async {
+        agentsState = .loading
+        do {
+            agents = try await repository.agentReferences()
+            agentsState = .loaded
+        } catch {
+            if error.isUnauthorized { await onUnauthorized(); return }
+            agentsState = .failed
+        }
     }
 
     private func loadTargets() async {
