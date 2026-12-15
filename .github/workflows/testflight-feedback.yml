@@ -1,0 +1,102 @@
+name: TestFlight Feedback
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  feedback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install JWT support
+        run: sudo apt-get install -y python3-jwt python3-cryptography
+
+      - name: Fetch and encrypt TestFlight diagnostics
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          cat > recipient.pem <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAp2oN83K8Y5Eflg56KiC3
+          b42Il6sRDAqNiQKMoDfWrqf5Agn99wCsF6ZLZLAA9loZi0cGNpq2hb4fd9rqcapD
+          dHHUlcVSTDEajCYKFQJxLqZ9S03+g4WQ6xcTYgivt3CCIINyQUSRlYL6Wm0lS3PZ
+          LoOQol8e3OhipKs3j1TEHB0trO6qv7fAafNvmaHC+I7HCVWJiZh3P1BEXOWX+iXL
+          an18dBLOAIYf4LyzxCgtkLdGSZnzb2MrOq1pnulRbSjz3T34v1nY7qrzc8pcn8zD
+          Xi5nE1+Wa/CGSNAZemg1Wt+gziTb+HP9bTVa/mdIXYqgBMU77XwFGllQRNt2SkZv
+          Jp8aRFlvdGXjyge1GpETI5b8UZomT0bnYL9JFNHWb7ASFc01M99SF+p1t+8kHMFM
+          hlINTwUUOnifTQPRQdjoywaK5W9VK+noes4TyWnVf/YWjwZ3BkHa+CgmjcaBlGZs
+          v02hx41yzVneEyKEI0NKvrUTWpOT/U0wum4sCSo0tFYuRnp29FhmeP5j/2e/eYZ2
+          b12DVXB+CaSw3KJ6/s7Zxap5+WwLHubvGnwUdEVsV6xESW9M5uZrhqqx1/RSEtzU
+          WaiPuhe1Zp4q2h8lPmJxT4LY2Ol0VqB8gZ9U/MfQjBRMJ8LjnGDf/+FIHwB6MTCw
+          uElJzp8KD/eY27/jjvDL+pcCAwEAAQ==
+          -----END PUBLIC KEY-----
+          PEM
+          openssl rand -hex -out password 32
+          trap 'rm -f password' EXIT
+          openssl pkeyutl -encrypt -pubin -inkey recipient.pem -in password -out feedback.key \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256
+          /usr/bin/python3 - <<'PY' | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 -pass file:password -out feedback.enc
+          import base64, http.client, json, os, sys, time
+          from urllib.parse import urlsplit
+          import jwt
+
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600,
+               "aud": "appstoreconnect-v1"},
+              base64.b64decode(os.environ["ASC_KEY_P8"]), algorithm="ES256",
+              headers={"kid": os.environ["ASC_KEY_ID"]},
+          )
+
+          def get(path):
+              conn = http.client.HTTPSConnection("api.appstoreconnect.apple.com", timeout=30)
+              try:
+                  conn.request("GET", path, headers={"Authorization": "Bearer " + token})
+                  response = conn.getresponse()
+                  if response.status != 200:
+                      return {"status": response.status, "body": response.read().decode()}
+                  return json.load(response)
+              finally:
+                  conn.close()
+
+          def submissions(kind):
+              path = "/v1/apps/6847788193/" + kind
+              pages = []
+              while path:
+                  page = get(path)
+                  pages.append(page)
+                  next_url = page.get("links", {}).get("next")
+                  if not next_url:
+                      break
+                  url = urlsplit(next_url)
+                  path = url.path + "?" + url.query
+              return pages
+
+          crashes = submissions("betaFeedbackCrashSubmissions")
+          logs = {}
+          for page in crashes:
+              for item in page.get("data", []):
+                  item.pop("relationships", None)
+                  item.get("attributes", {}).pop("email", None)
+                  ident = item["id"]
+                  logs[ident] = get(f"/v1/betaFeedbackCrashSubmissions/{ident}/crashLog")
+          comments = [item["attributes"].get("comment")
+                      for page in submissions("betaFeedbackScreenshotSubmissions")
+                      for item in page.get("data", [])]
+          json.dump({"crashes": crashes, "logs": logs, "comments": comments}, sys.stdout)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testflight-feedback
+          path: |
+            ${{ runner.temp }}/feedback.key
+            ${{ runner.temp }}/feedback.enc
+          if-no-files-found: error
+          retention-days: 1
