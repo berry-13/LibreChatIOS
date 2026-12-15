@@ -27,6 +27,8 @@ struct AgentActionEditorView: View {
     @State private var error: String?
     @State private var showsAuthentication = false
     @State private var confirmsDelete = false
+    @State private var background: AgentActionBackgroundState?
+    @State private var isSavingBackground = false
 
     private var canSave: Bool {
         validatedSpec == spec && !(functions?.tools.isEmpty ?? true) && !isSaving
@@ -108,6 +110,17 @@ struct AgentActionEditorView: View {
                         }
                     }
                 }
+                if let background {
+                    Section {
+                        Toggle("Background execution", isOn: Binding(
+                            get: { background.isEnabled },
+                            set: { enabled in Task { await setBackground(enabled) } }
+                        ))
+                        .disabled(isSavingBackground)
+                    } footer: {
+                        Text("When enabled, the model can run this tool in the background: the conversation continues immediately while the tool runs, and the model retrieves the result later with the background task tool. Requires the app-level background tools capability.")
+                    }
+                }
                 if let error {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
@@ -154,6 +167,7 @@ struct AgentActionEditorView: View {
             auth = AgentActionAuthForm(action: action)
         }
         .task(id: spec) { await validate() }
+        .task { await loadBackground() }
     }
 
     /// The web's `/api/actions/:id/oauth/callback` on the server's origin, for an OAuth action that exists.
@@ -164,6 +178,26 @@ struct AgentActionEditorView: View {
         else { return nil }
         let port = base.port.map { ":\($0)" } ?? ""
         return "\(scheme)://\(host)\(port)/api/actions/\(action.id)/oauth/callback"
+    }
+
+    /// The saved action's switch; OAuth actions have none, since a detached
+    /// run could never show their sign-in prompt.
+    private func loadBackground() async {
+        guard let action, action.auth?["type"]?.stringValue != "oauth" else { return }
+        background = try? await repository.agentActionBackground(agentID: agentID, action: action)
+    }
+
+    /// Applies at once: the switch writes the agent's tool options.
+    private func setBackground(_ enabled: Bool) async {
+        guard let action, !isSavingBackground else { return }
+        isSavingBackground = true
+        defer { isSavingBackground = false }
+        do {
+            background = try await repository.setAgentActionBackground(agentID: agentID, action: action, enabled: enabled)
+        } catch {
+            if error.isUnauthorized { await onUnauthorized(); return }
+            self.error = error.userFacingMessage
+        }
     }
 
     private func validate() async {
