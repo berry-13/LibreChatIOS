@@ -60,7 +60,7 @@ jobs:
                   conn.request("GET", path, headers={"Authorization": "Bearer " + token})
                   response = conn.getresponse()
                   if response.status != 200:
-                      return {"status": response.status, "body": response.read().decode()}
+                      raise SystemExit(f"App Store Connect returned HTTP {response.status}")
                   return json.load(response)
               finally:
                   conn.close()
