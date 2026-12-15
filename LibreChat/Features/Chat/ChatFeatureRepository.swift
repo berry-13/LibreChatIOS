@@ -21,19 +21,23 @@ protocol ChatFeatureRepository: ChatRepository, ConversationRepository, Conversa
     func saveDraft(_ text: String, conversationID: ConversationID) async
     /// The composer's thinking control for a target, or nil when it offers none.
     func thinkingSetting(for target: ConversationTarget) async throws -> ReasoningSetting?
-    /// The composer's code approval mode for a chat; empty when it offers none.
-    func codeApprovalState(for conversation: LibreChatDomain.Conversation) async -> CodeApprovalState
+    /// What the composer's code approval and workspace controls read; nil when it offers neither.
+    func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext?
     func setCodeApprovalMode(_ mode: CodeApprovalMode, conversationID: ConversationID) async throws
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async
+    func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus
+    func rememberCodeWorkspace(_ selection: CodeWorkspaceSelection, agentIds: [String]) async
 }
 
 /// Feature doubles that do not exercise steering remain intentionally
 /// source-compatible. Production uses LibreChatRepository's exact v2
 /// implementation; an unimplemented feature boundary fails closed.
 extension ChatFeatureRepository {
-    func codeApprovalState(for conversation: LibreChatDomain.Conversation) async -> CodeApprovalState { CodeApprovalState() }
+    func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext? { nil }
     func setCodeApprovalMode(_ mode: CodeApprovalMode, conversationID: ConversationID) async throws {}
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async {}
+    func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus { throw CancellationError() }
+    func rememberCodeWorkspace(_ selection: CodeWorkspaceSelection, agentIds: [String]) async {}
     func thinkingSetting(for target: ConversationTarget) async throws -> ReasoningSetting? {
         nil
     }

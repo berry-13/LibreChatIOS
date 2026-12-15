@@ -8,7 +8,7 @@ extension ChatModel {
     var compactionLeaf: ChatMessage? {
         // A paused or recovering response still owns the chat through its
         // handle, even while nothing streams.
-        guard !isStreaming, state == .loaded, !conversation.id.isLocalDraft,
+        guard !isStreaming, state == .loaded, !conversation.id.isLocalDraft, isCodeWorkspaceReady,
               activeGeneration == nil, activeOperationID == nil,
               responseRegenerationOperation == nil,
               let leaf = visibleMessages.last,
@@ -65,7 +65,8 @@ extension ChatModel {
                 clientRequestID: clientRequestID,
                 clientMessageID: leaf.id,
                 action: .compact(leafMessageID: leaf.id),
-                codeApprovalMode: submittedCodeApprovalMode
+                codeApprovalMode: submittedCodeApprovalMode,
+                codeWorkspace: codeWorkspaceSubmission
             ))
             try Task.checkCancellation()
             guard activeOperationID == operationID else { return }

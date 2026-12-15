@@ -206,14 +206,17 @@ public struct CodeEnvironmentStatus: Codable, Hashable, Sendable {
     public var status: State
     public var sandboxProfile: String?
     public var runtimes: [String]?
+    /// What the worker can do; a machine without it cannot take a new chat yet.
+    public var operations: [String]?
     /// The roots the worker registered; nil from a worker without workspaces.
     public var workspaces: [CodeWorkspaceDescriptor]?
 
-    public init(environmentId: String, status: State, sandboxProfile: String? = nil, runtimes: [String]? = nil, workspaces: [CodeWorkspaceDescriptor]? = nil) {
+    public init(environmentId: String, status: State, sandboxProfile: String? = nil, runtimes: [String]? = nil, operations: [String]? = nil, workspaces: [CodeWorkspaceDescriptor]? = nil) {
         self.environmentId = environmentId
         self.status = status
         self.sandboxProfile = sandboxProfile
         self.runtimes = runtimes
+        self.operations = operations
         self.workspaces = workspaces
     }
 

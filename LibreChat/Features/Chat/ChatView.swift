@@ -122,6 +122,7 @@ struct ChatView: View {
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
     @State private var isShowingTrace = false
+    @State var isShowingCodeWorkspace = false
     @State private var traceAvailable = false
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
@@ -778,6 +779,11 @@ struct ChatView: View {
         }
         .task(id: model.thinkingTarget) { await model.loadThinkingSetting() }
         .task(id: model.codeApprovalKey) { await model.loadCodeApproval() }
+        .task(id: model.codeStatusKey) { await model.loadCodeStatuses() }
+        .sheet(isPresented: $isShowingCodeWorkspace) {
+            CodeWorkspaceSheet(model: model)
+                .presentationDetents([.medium, .large])
+        }
         .sheet(item: $citationSelection) { selection in
             CitationSourceSheet(selection: selection)
         }

@@ -2,25 +2,40 @@ import LibreChatDomain
 import LibreChatProtocol
 import SwiftUI
 
-/// What the approval mode reads; a change re-derives it.
+/// What the code context is loaded for; the chat's own picks re-derive it without a reload.
 struct CodeApprovalKey: Hashable {
     let conversationID: ConversationID
     let target: ConversationTarget?
-    let code: ConversationCodeDecision?
 }
 
 extension ChatModel {
     var codeApprovalKey: CodeApprovalKey {
-        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget, code: conversation.code)
+        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget)
+    }
+
+    /// The approval mode the composer offers, from the mode the workspace
+    /// derivation resolved (`resolveCodeApprovalModes`).
+    var codeApproval: CodeApprovalState {
+        guard let context = codeContext, codeApprovalTarget == thinkingTarget else { return CodeApprovalState() }
+        return CodeApprovalRules.state(
+            isAgentsEndpoint: true,
+            decision: conversation.code,
+            config: context.config,
+            reachable: context.reachable,
+            preferred: context.preferredApprovalMode,
+            environmentMode: codeWorkspace?.mode
+        )
     }
 
     /// The mode a send carries (`resolveTurnCode`): the chat's pick while
-    /// policy offers it, else the gated fallback.
+    /// policy offers it, else the gated fallback; a turn without an attached
+    /// workspace carries `ask`.
     var submittedCodeApprovalMode: CodeApprovalMode? {
         guard codeApprovalTarget == thinkingTarget else { return nil }
+        let mode = codeWorkspaceSubmission?.mode ?? conversation.code?.mode
         return codeApproval.submitted(
             requested: conversation.code?.approvalMode,
-            withoutAttached: conversation.code?.isWithoutAttached == true
+            withoutAttached: mode == .withoutAttached
         )
     }
 
@@ -28,14 +43,17 @@ extension ChatModel {
         let conversation = conversation
         let target = thinkingTarget
         if target != codeApprovalTarget {
-            // The previous target's mode must not stay usable while this one resolves.
-            codeApproval = CodeApprovalState()
+            // The previous target's controls must not stay usable while this one resolves.
+            codeContext = nil
             codeApprovalTarget = nil
+            codeStatuses = [:]
+            codeContextPendingTarget = target
         }
-        let state = await repository.codeApprovalState(for: conversation)
+        let context = await repository.codeComposerContext(for: conversation)
         guard !Task.isCancelled, conversation.id == self.conversation.id, target == thinkingTarget else { return }
-        codeApproval = state
+        codeContext = context
         codeApprovalTarget = target
+        codeContextPendingTarget = nil
     }
 
     /// The web's `selectMode`: recorded on the chat at once and, for a saved
@@ -45,7 +63,6 @@ extension ChatModel {
         var code = conversation.code ?? ConversationCodeDecision()
         code.approvalMode = mode
         conversation.code = code
-        codeApproval.selected = mode
         let conversationID = conversation.id
         let previous = codeApprovalSave
         codeApprovalSave = Task {

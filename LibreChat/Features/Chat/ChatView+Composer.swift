@@ -189,6 +189,11 @@ extension ChatView {
                             ) { model.pendingReasoning = $0 }
                         }
 
+                        CodeWorkspaceControl(
+                            workspace: model.codeWorkspace,
+                            isDisabled: isOffline()
+                        ) { isShowingCodeWorkspace = true }
+
                         CodeApprovalControl(
                             state: model.codeApproval,
                             isDisabled: isOffline()

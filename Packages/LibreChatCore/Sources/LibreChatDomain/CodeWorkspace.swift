@@ -107,7 +107,7 @@ public struct CodeWorkspaceTransition: Hashable, Sendable {
 }
 
 /// The code decision fields a send carries.
-public struct CodeWorkspaceSubmission: Hashable, Sendable {
+public struct CodeWorkspaceSubmission: Codable, Hashable, Sendable {
     public var mode: CodeEnvironmentMode?
     public var workspaces: [CodeWorkspaceSelection]?
 
@@ -826,6 +826,49 @@ public enum CodeWorkspaceRules {
         }
         guard let workspaces = resolveSelections(context, candidate) else { return nil }
         return CodeWorkspaceSubmission(mode: .attached, workspaces: workspaces)
+    }
+
+    // MARK: Draft picks
+
+    /// `reconcileDraftWorkspaceCheckout`: keep only the additional workspaces
+    /// usable under the pick's checkout mode.
+    static func reconcileCheckout(_ selection: CodeWorkspaceSelection, target: CodeWorkspaceEnvironmentResult?, inheritCheckout: Bool) -> CodeWorkspaceSelection {
+        let previous = target?.selected
+        var next = selection
+        next.additionalWorkspaceIds = nil
+        next.checkout = selection.checkout ?? (inheritCheckout ? previous?.checkout : nil)
+        guard let target, let previous, previous.workspaceId == selection.workspaceId else { return next }
+        let additional = previous.additionalWorkspaceIds?.filter { id in
+            isCheckoutAvailable(
+                next.checkout,
+                workspace: target.workspaces.first { $0.id == id },
+                allowSelection: target.environment.configSchema?.workspaces?.allowCheckoutSelection == true
+            ) && target.workspaces.contains { $0.id == id }
+        }
+        next.additionalWorkspaceIds = additional?.isEmpty == false ? additional : nil
+        return next
+    }
+
+    /// The web's `selectWorkspace`: the chat's draft selections after the
+    /// reader picks a workspace. The pick takes over the agents that may
+    /// choose its machine; other machines keep the agents they still serve.
+    public static func pick(_ selection: CodeWorkspaceSelection, current: [CodeWorkspaceSelection]?, derivation: CodeWorkspaceDerivation) -> [CodeWorkspaceSelection] {
+        let target = derivation.environments.first { $0.id == selection.environmentId }
+        var picked = reconcileCheckout(selection, target: target, inheritCheckout: true)
+        let environmentIds = Set(derivation.environments.map(\.id))
+        let replacedIds = Set((derivation.machineOptionGroups ?? []).filter { $0.contains(picked.environmentId) }.flatMap { $0 })
+        let owners = (derivation.machineChoiceOwners ?? []).filter { $0.environmentIds.contains(picked.environmentId) }.map(\.agentId)
+        let retained = (current ?? derivation.selections ?? []).compactMap { existing -> CodeWorkspaceSelection? in
+            guard environmentIds.contains(existing.environmentId), existing.environmentId != picked.environmentId else { return nil }
+            let remaining = existing.agentIds?.filter { !owners.contains($0) }
+            let fixed = derivation.fixedMachineIds.contains(existing.environmentId)
+            if !fixed, existing.agentIds == nil ? replacedIds.contains(existing.environmentId) : remaining?.isEmpty == true { return nil }
+            var kept = existing
+            kept.agentIds = remaining?.isEmpty == false ? remaining : nil
+            return kept
+        }
+        if !owners.isEmpty { picked.agentIds = owners }
+        return (retained + [picked]).sorted { $0.environmentId < $1.environmentId }
     }
 
     // MARK: Status
