@@ -1,3 +1,4 @@
+import ImageIO
 import AVFoundation
 import DesignKit
 import LibreChatDomain
@@ -12,6 +13,7 @@ extension ChatView {
     /// bottom-left anchored attachment card instead of an inline menu.
     var composer: some View {
         VStack(spacing: 8) {
+            SharedDraftBanner(model: model, server: serverBaseURL, user: promptUserName)
             ReadAloudBar(
                 model: readAloudModel,
                 onChooseVoice: {
@@ -409,5 +411,121 @@ extension ChatView {
     func openApplicationSettings() {
         guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(settingsURL)
+    }
+}
+
+private struct SharedDraftBanner: View {
+    let model: ChatModel
+    let server: URL
+    let user: String?
+    @Environment(\.scenePhase) private var phase
+    @State private var draft: ShareDraft?
+    @State private var reviewing = false
+    @State private var importing = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let draft, let root = ShareDraft.inbox {
+                Button("Review shared draft", systemImage: "square.and.arrow.down") {
+                    reviewing = true
+                }
+                .disabled(importing)
+                .sheet(isPresented: $reviewing) {
+                    NavigationStack {
+                        List {
+                            Section("Destination") {
+                                Text(server.absoluteString)
+                                Text(user ?? model.accountID.rawValue)
+                                Text(model.conversation.title)
+                                Text("To change destination, close this preview and switch account or chat.")
+                                    .font(.footnote)
+                            }
+                            Section("Draft") {
+                                if !draft.text.isEmpty { Text(draft.text) }
+                                ForEach(draft.images, id: \.self) { name in
+                                    let url = draft.directory(in: root).appendingPathComponent(name)
+                                    if let image = thumbnail(url) {
+                                        Image(uiImage: image).resizable().scaledToFit()
+                                    }
+                                }
+                            }
+                            Section {
+                                Button(draft.images.isEmpty ? "Add to composer" : "Upload images and add to composer") {
+                                    importing = true
+                                    reviewing = false
+                                    Task { await consume(draft, root: root) }
+                                }
+                                .disabled(!model.canEditDraft || (!draft.images.isEmpty && !model.canStageAttachments))
+                                Button("Discard draft", role: .destructive) {
+                                    try? FileManager.default.removeItem(at: draft.directory(in: root))
+                                    reviewing = false
+                                    reload()
+                                }
+                            } footer: {
+                                Text("Review the message in the composer before tapping Send.")
+                            }
+                        }
+                        .navigationTitle("Shared draft")
+                        .toolbar { Button("Close") { reviewing = false } }
+                    }
+                }
+            }
+        }
+        .onChange(of: phase, initial: true) { _, value in
+            if value == .active && !importing { reload() }
+        }
+    }
+
+    private func thumbnail(_ url: URL) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 720
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: image)
+    }
+
+    private func reload() {
+        draft = ShareDraft.inbox.flatMap { ShareDraft.pending(in: $0).first }
+    }
+
+    private func consume(_ original: ShareDraft, root: URL) async {
+        defer { importing = false; reload() }
+        let folder = original.directory(in: root)
+        let files = FileManager.default
+        let manifest = folder.appendingPathComponent("draft.json")
+        let claim = folder.appendingPathComponent("importing")
+        guard ShareDraft.pending(in: root).contains(original),
+              (try? files.moveItem(at: manifest, to: claim)) != nil else { return }
+        let destination = model.conversation
+        var remaining = original
+        do {
+            for name in original.images {
+                guard model.canStageAttachments, model.conversation.id == destination.id,
+                      let manager = model.uploadManager, let target = destination.target
+                else { throw CocoaError(.userCancelled) }
+                let url = folder.appendingPathComponent(name)
+                _ = try await manager.stage(
+                    data: Data(contentsOf: url, options: .mappedIfSafe),
+                    filename: name, mimeType: nil, conversationID: destination.id,
+                    target: target, isTemporary: destination.isTemporaryConversation
+                )
+                remaining.images.removeFirst()
+                try? files.removeItem(at: url)
+            }
+            if !original.text.isEmpty {
+                guard model.conversation.id == destination.id, model.insertPromptIntoDraft(original.text)
+                else { throw CocoaError(.userCancelled) }
+                await model.checkpointDraft()
+            }
+            try files.removeItem(at: folder)
+        } catch {
+            try? files.removeItem(at: claim)
+            try? remaining.publish(in: root)
+            model.errorMessage = "Could not import the full draft. Check the composer before trying again."
+        }
     }
 }

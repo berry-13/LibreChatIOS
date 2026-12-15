@@ -169,7 +169,7 @@ struct ChatView: View {
     @State private var renameTitle = ""
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @FocusState var isComposerFocused: Bool
-    private let serverBaseURL: URL
+    let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
     private let generationRecoverySignal: GenerationRecoverySignal?
