@@ -56,7 +56,7 @@ The application target owns feature models, the SwiftData cache (with a V1→V2 
 
 1. Clone the repository.
 2. Open `LibreChatIOS.xcodeproj` and select the **LibreChat** scheme.
-3. Set your signing team and bundle identifier before installing on a device.
+3. For device builds, select your signing team. The app uses `com.berry13.librechat` for TestFlight. If your team uses a different bundle ID, set it locally in Xcode.
 4. Build and run on an iOS Simulator or a connected device.
 
 To sign in, point the app at your LibreChat instance. Loopback HTTP is supported for local development; remote hosts must use HTTPS.
