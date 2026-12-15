@@ -106,6 +106,44 @@ public struct CodeWorkspaceTransition: Hashable, Sendable {
     public var detachable: Bool
 }
 
+extension CodeWorkspaceTransition {
+    /// Whether the transition confirms a decision that still names a
+    /// workspace; an empty target set is the detach, offered on its own.
+    public var offersMove: Bool {
+        kind != .detach && (!targets.isEmpty || !retained.isEmpty)
+    }
+
+    /// `describeTransition`: the confirm action's label and its explanation.
+    public var text: (label: String, info: String) {
+        if kind == .detach {
+            return ("Continue without workspace", "Keep chatting without files or commands on the attached machine.")
+        }
+        if targets.contains(where: { $0.state == .missing }) {
+            return ("Recover workspace", "A workspace saved with this chat is no longer registered. Choose an available workspace for each environment below to continue this chat. Chat history is kept, but previous workspace files are not restored or copied.")
+        }
+        let targetNames = targets.map { $0.environment.name ?? $0.environment.id }.joined(separator: ", ")
+        if kind == .attach {
+            return (
+                targets.count == 1 ? "Attach \(targetNames)" : "Attach workspace",
+                "This chat runs without a workspace. Attach one to work with files and commands. Earlier messages stay, and no files are copied."
+            )
+        }
+        let previousNames = previous.map { $0.name ?? $0.id }.joined(separator: ", ")
+        let info: String
+        if targets.isEmpty && previousNames.isEmpty {
+            // Nothing to move onto and nothing the agents dropped: the machine itself is the problem.
+            info = "This chat's workspace is unavailable. Reconnect the machine, or continue without a workspace."
+        } else if targets.isEmpty {
+            info = "This chat's agent no longer uses \(previousNames). Move the chat to continue without it."
+        } else if previousNames.isEmpty {
+            info = "This chat's agent now also uses \(targetNames). Choose a workspace there to continue."
+        } else {
+            info = "This chat used \(previousNames), but its agent now uses \(targetNames). Files from earlier turns stay on the previous machine."
+        }
+        return (targets.count == 1 ? "Move chat to \(targetNames)" : "Move chat", info)
+    }
+}
+
 /// The code decision fields a send carries.
 public struct CodeWorkspaceSubmission: Codable, Hashable, Sendable {
     public var mode: CodeEnvironmentMode?
@@ -869,6 +907,51 @@ public enum CodeWorkspaceRules {
         }
         if !owners.isEmpty { picked.agentIds = owners }
         return (retained + [picked]).sorted { $0.environmentId < $1.environmentId }
+    }
+
+    // MARK: Transitions
+
+    /// `chosenWorkspaceId`: a sole advertised workspace counts as chosen until changed.
+    public static func chosenWorkspaceId(_ target: CodeWorkspaceEnvironmentResult, choices: [String: CodeWorkspaceSelection]) -> String? {
+        if let choice = choices[target.id], target.workspaces.contains(where: { $0.id == choice.workspaceId }) {
+            return choice.workspaceId
+        }
+        return target.workspaces.count == 1 ? target.workspaces[0].id : nil
+    }
+
+    /// The whole decision a move or attach confirms, or nil until every
+    /// target has a usable workspace. A mixed predecessor needs a deliberate
+    /// checkout, never an automatic fallback.
+    public static func transitionProposal(_ transition: CodeWorkspaceTransition, choices: [String: CodeWorkspaceSelection]) -> [CodeWorkspaceSelection]? {
+        let chosen = transition.targets.compactMap { target -> CodeWorkspaceSelection? in
+            let choice = choices[target.id]
+            let previous = transition.from.filter { selection in
+                selection.environmentId == target.id
+                    || selection.agentIds?.contains(where: { target.selectionOwners?.contains($0) == true }) == true
+            }
+            let priorModes = Set((previous.isEmpty ? transition.from : previous).map(\.checkout))
+            let inheritedCheckout = priorModes.count == 1 ? priorModes.first! : nil
+            guard let workspaceId = chosenWorkspaceId(target, choices: choices),
+                  !(priorModes.count > 1 && choice?.checkout == nil) else { return nil }
+            let owners = target.selectionOwners ?? []
+            return CodeWorkspaceSelection(
+                environmentId: target.id,
+                workspaceId: workspaceId,
+                agentIds: owners.isEmpty ? nil : owners,
+                checkout: choice?.checkout ?? inheritedCheckout
+            )
+        }
+        let proposed = transition.retained + chosen
+        guard chosen.count == transition.targets.count, !proposed.isEmpty else { return nil }
+        let usable = chosen.allSatisfy { selection in
+            let target = transition.targets.first { $0.id == selection.environmentId }
+            return isCheckoutAvailable(
+                selection.checkout,
+                workspace: target?.workspaces.first { $0.id == selection.workspaceId },
+                allowSelection: target?.environment.configSchema?.workspaces?.allowCheckoutSelection == true
+            )
+        }
+        return usable ? proposed : nil
     }
 
     // MARK: Status

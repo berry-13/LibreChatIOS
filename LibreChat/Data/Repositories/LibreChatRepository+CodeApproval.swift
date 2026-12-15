@@ -92,6 +92,16 @@ extension LibreChatRepository {
         UserDefaults.standard.set(saved, forKey: key)
     }
 
+    /// An explicit move, attach or detach of a saved chat's sealed decision.
+    func replaceCodeDecision(conversationID: ConversationID, from: [CodeWorkspaceSelection], to: [CodeWorkspaceSelection]) async throws -> LibreChatCodeWorkspaceAPI.DecisionResponse {
+        _ = try activeAccountID()
+        let decided = try await runtime.restClient.send(
+            LibreChatCodeWorkspaceAPI.replaceDecision(conversationID: conversationID.rawValue, from: from, to: to)
+        )
+        guard decided.conversationId == conversationID.rawValue else { throw LibreChatProtocolError.invalidResponse }
+        return decided
+    }
+
     private func codeWorkspacePreferences(_ account: AccountID) -> [String: String] {
         let saved = (UserDefaults.standard.array(forKey: Self.codeWorkspacePreferenceKey(account)) as? [[String]]) ?? []
         var preferences: [String: String] = [:]

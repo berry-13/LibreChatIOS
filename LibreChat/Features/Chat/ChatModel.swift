@@ -267,6 +267,12 @@ final class ChatModel {
     var codeContextPendingTarget: ConversationTarget?
     /// Live status of the machines the chat's agents need, by environment id.
     var codeStatuses: [String: CodeEnvironmentStatusSnapshot] = [:]
+    /// A move, attach or detach of the saved decision is in flight; sends wait for it.
+    var isReplacingCodeDecision = false
+    /// A transition whose outcome is unknown, re-read from the server before sending again.
+    var codeDecisionRecovery: CodeDecisionRecovery?
+    /// Workspaces picked for a pending move, by machine, for the chat they were picked in.
+    var codeMoveChoices: (conversationID: ConversationID, workspaces: [String: CodeWorkspaceSelection])?
     /// The latest approval-mode save; the next one waits for it, so saves land in pick order.
     var codeApprovalSave: Task<Void, Never>?
     /// The target `thinkingSetting` was resolved for.
