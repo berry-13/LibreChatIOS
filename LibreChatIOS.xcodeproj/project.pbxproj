@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ACDC00000000000000000004 = {isa = PBXBuildFile; fileRef = ACDC00000000000000000000; };
+		ACDC00000000000000000005 = {isa = PBXBuildFile; fileRef = ACDC00000000000000000000; };
+		ACDC00000000000000000006 = {isa = PBXBuildFile; fileRef = ACDC00000000000000000001; };
+		ACDC00000000000000000007 = {isa = PBXBuildFile; fileRef = ACDC00000000000000000002; };
+		ACDC00000000000000000008 = {isa = PBXBuildFile; fileRef = ACDC00000000000000000003; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10001000000000000000001 /* LibreChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000001 /* LibreChatApp.swift */; };
 		A10001000000000000000002 /* AppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000002 /* AppRootView.swift */; };
 		A10001000000000000000003 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000003 /* AppModel.swift */; };
@@ -359,6 +364,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		ACDC0000000000000000000C = {isa = PBXContainerItemProxy; containerPortal = E60000000000000000000001; proxyType = 1; remoteGlobalIDString = ACDC0000000000000000000D; remoteInfo = LibreChatShare; };
 		E70002000000000000000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E60000000000000000000001 /* Project object */;
@@ -375,7 +381,15 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		ACDC00000000000000000009 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (ACDC00000000000000000008, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		ACDC00000000000000000000 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibreChat/ShareDraft.swift; sourceTree = SOURCE_ROOT; };
+		ACDC00000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExtension/ShareViewController.swift; sourceTree = SOURCE_ROOT; };
+		ACDC00000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibreChatTests/ShareDraftTests.swift; sourceTree = SOURCE_ROOT; };
+		ACDC00000000000000000003 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = LibreChatShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B20001000000000000000001 /* LibreChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibreChatApp.swift; sourceTree = "<group>"; };
 		B20001000000000000000002 /* AppRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRootView.swift; sourceTree = "<group>"; };
 		B20001000000000000000003 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -780,6 +794,8 @@
 			isa = PBXGroup;
 			children = (
 				B20001000000000000000001 /* LibreChatApp.swift */,
+				ACDC00000000000000000000,
+				ACDC00000000000000000001,
 				C30001000000000000000002 /* App */,
 				C30001000000000000000003 /* Core */,
 				C30001000000000000000010 /* Data */,
@@ -1051,6 +1067,7 @@
 			isa = PBXGroup;
 			children = (
 				B20001000000000000000014 /* ServerAddressTests.swift */,
+				ACDC00000000000000000002,
 				B20001000000000000000015 /* SSEDecoderTests.swift */,
 				B20001000000000000000020 /* ArchitectureTests.swift */,
 				55B1157E3D2DBD2558DB7FEB /* RepositoryURLProtocolStub.swift */,
@@ -1128,6 +1145,7 @@
 			isa = PBXGroup;
 			children = (
 				B20001000000000000000016 /* LibreChat.app */,
+				ACDC00000000000000000003,
 				B20001000000000000000017 /* LibreChatTests.xctest */,
 				B20001000000000000000037 /* LibreChatUITests.xctest */,
 			);
@@ -1384,6 +1402,7 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		ACDC0000000000000000000D = {isa = PBXNativeTarget; buildConfigurationList = ACDC0000000000000000000E; buildPhases = (ACDC0000000000000000000A, ); buildRules = (); dependencies = (); name = LibreChatShare; productName = LibreChatShare; productReference = ACDC00000000000000000003; productType = "com.apple.product-type.app-extension"; };
 		E50001000000000000000001 /* LibreChat */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F90001000000000000000001 /* Build configuration list for PBXNativeTarget "LibreChat" */;
@@ -1391,10 +1410,12 @@
 				D40001000000000000000001 /* Sources */,
 				D40002000000000000000001 /* Frameworks */,
 				D40003000000000000000001 /* Resources */,
+				ACDC00000000000000000009,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ACDC0000000000000000000B,
 			);
 			name = LibreChat;
 			packageProductDependencies = (
@@ -1488,6 +1509,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				ACDC0000000000000000000D,
 				E50001000000000000000001 /* LibreChat */,
 				E50001000000000000000002 /* LibreChatTests */,
 				E50001000000000000000003 /* LibreChatUITests */,
@@ -1522,11 +1544,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		ACDC0000000000000000000A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (ACDC00000000000000000005, ACDC00000000000000000006, ); runOnlyForDeploymentPostprocessing = 0; };
 		D40001000000000000000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A10001000000000000000001 /* LibreChatApp.swift in Sources */,
+				ACDC00000000000000000004,
 				A10001000000000000000002 /* AppRootView.swift in Sources */,
 				A10001000000000000000003 /* AppModel.swift in Sources */,
 				CFA0BBC3A9BC56FCB7FEFBE8 /* ConnectivityRecoveryGate.swift in Sources */,
@@ -1799,6 +1823,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10001000000000000000013 /* ServerAddressTests.swift in Sources */,
+				ACDC00000000000000000007,
 				A10001000000000000000014 /* SSEDecoderTests.swift in Sources */,
 				A10001000000000000000020 /* ArchitectureTests.swift in Sources */,
 				894441B1CB5D4AA31332F84F /* RepositoryURLProtocolStub.swift in Sources */,
@@ -1887,6 +1912,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		ACDC0000000000000000000B = {isa = PBXTargetDependency; target = ACDC0000000000000000000D; targetProxy = ACDC0000000000000000000C; };
 		E70001000000000000000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = E50001000000000000000001 /* LibreChat */;
@@ -1900,6 +1926,36 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		ACDC0000000000000000000F = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = NF62G3JSYA;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.berry13.librechat.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Debug; };
+		ACDC00000000000000000010 = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/Share.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = NF62G3JSYA;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.berry13.librechat.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Release; };
 		F80001000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -2027,6 +2083,7 @@
 				DEVELOPMENT_TEAM = NF62G3JSYA;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = LibreChat/LibreChat.entitlements;
 				INFOPLIST_FILE = LibreChat/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2056,6 +2113,7 @@
 				DEVELOPMENT_TEAM = NF62G3JSYA;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = LibreChat/LibreChat.entitlements;
 				INFOPLIST_FILE = LibreChat/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2159,6 +2217,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		ACDC0000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (ACDC0000000000000000000F, ACDC00000000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		F90001000000000000000001 /* Build configuration list for PBXNativeTarget "LibreChat" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
