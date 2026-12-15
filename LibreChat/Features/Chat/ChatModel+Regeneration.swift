@@ -187,6 +187,7 @@ extension ChatModel {
               canGenerateRemotely(),
               Self.hasUsableTarget(conversation),
               !conversation.id.isLocalDraft,
+              isCodeWorkspaceReady,
               !isStreaming,
               !isStopping,
               !isRespondingToInteraction,
