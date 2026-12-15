@@ -48,8 +48,7 @@ final class ShareViewController: UIViewController {
         var draft = ShareDraft(id: UUID(), created: Date())
         let folder = draft.directory(in: root)
         let files = FileManager.default
-        try files.createDirectory(at: folder, withIntermediateDirectories: true,
-                                  attributes: [.protectionKey: FileProtectionType.complete])
+        try draft.prepare(in: root)
         var published = false
         defer { if !published { try? files.removeItem(at: folder) } }
         var remaining = ShareDraft.maxBytes

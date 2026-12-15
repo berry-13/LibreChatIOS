@@ -457,7 +457,10 @@ private struct SharedDraftBanner: View {
                                 }
                                 .disabled(!model.canEditDraft || (!draft.images.isEmpty && !model.canStageAttachments))
                                 Button("Discard draft", role: .destructive) {
-                                    try? FileManager.default.removeItem(at: draft.directory(in: root))
+                                    if draft.claim(in: root) {
+                                        try? FileManager.default.removeItem(at: draft.directory(in: root))
+                                        draft.release()
+                                    }
                                     reviewing = false
                                     reload()
                                 }
@@ -496,10 +499,8 @@ private struct SharedDraftBanner: View {
         defer { importing = false; reload() }
         let folder = original.directory(in: root)
         let files = FileManager.default
-        let manifest = folder.appendingPathComponent("draft.json")
-        let claim = folder.appendingPathComponent("importing")
-        guard ShareDraft.pending(in: root).contains(original),
-              (try? files.moveItem(at: manifest, to: claim)) != nil else { return }
+        guard original.claim(in: root) else { return }
+        defer { original.release() }
         let destination = model.conversation
         var remaining = original
         do {
@@ -513,18 +514,15 @@ private struct SharedDraftBanner: View {
                     filename: name, mimeType: nil, conversationID: destination.id,
                     target: target, isTemporary: destination.isTemporaryConversation
                 )
-                remaining.images.removeFirst()
-                try? files.removeItem(at: url)
+                try remaining.recordStagedImage(in: root)
             }
             if !original.text.isEmpty {
                 guard model.conversation.id == destination.id, model.insertPromptIntoDraft(original.text)
                 else { throw CocoaError(.userCancelled) }
                 await model.checkpointDraft()
+                try files.removeItem(at: folder)
             }
-            try files.removeItem(at: folder)
         } catch {
-            try? files.removeItem(at: claim)
-            try? remaining.publish(in: root)
             model.errorMessage = "Could not import the full draft. Check the composer before trying again."
         }
     }

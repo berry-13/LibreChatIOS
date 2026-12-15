@@ -11,6 +11,19 @@ struct ShareDraft: Codable, Equatable {
         )?.appendingPathComponent("Inbox", isDirectory: true)
     }
 
+    // Only the app imports. A process-local claim coordinates its windows
+    // without leaving a stale on-disk lock after termination.
+    @MainActor private static var importing: Set<UUID> = []
+
+    @MainActor func claim(in root: URL) -> Bool {
+        guard Self.pending(in: root).contains(self) else { return false }
+        return Self.importing.insert(id).inserted
+    }
+
+    @MainActor func release() {
+        Self.importing.remove(id)
+    }
+
     let id: UUID
     let created: Date
     var text = ""
@@ -18,6 +31,27 @@ struct ShareDraft: Codable, Equatable {
 
     func directory(in root: URL) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    func prepare(in root: URL) throws {
+        var inbox = root
+        let files = FileManager.default
+        try files.createDirectory(at: inbox, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try inbox.setResourceValues(values)
+        try files.createDirectory(at: directory(in: root), withIntermediateDirectories: false,
+                                  attributes: [.protectionKey: FileProtectionType.complete])
+    }
+
+    mutating func recordStagedImage(in root: URL) throws {
+        let name = images.removeFirst()
+        if images.isEmpty && text.isEmpty {
+            try FileManager.default.removeItem(at: directory(in: root))
+        } else {
+            try publish(in: root)
+            try? FileManager.default.removeItem(at: directory(in: root).appendingPathComponent(name))
+        }
     }
 
     func publish(in root: URL) throws {
