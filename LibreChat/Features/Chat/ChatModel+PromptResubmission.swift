@@ -68,7 +68,8 @@ extension ChatModel {
                 reasoningOverride: messages.first { $0.id == operation.sourceMessageID }?.reasoningOverride.flatMap {
                     thinkingSettingTarget == thinkingTarget && thinkingSetting?.supports($0) == true ? $0 : nil
                 },
-                codeApprovalMode: submittedCodeApprovalMode
+                codeApprovalMode: submittedCodeApprovalMode,
+                codeWorkspace: codeWorkspaceSubmission
             ))
             try Task.checkCancellation()
             try requireCurrentPromptResubmit(operation)

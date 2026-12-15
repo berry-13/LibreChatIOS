@@ -19,7 +19,7 @@ extension ChatModel {
     @discardableResult
     func sendAppMessage(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canStartTurn, !text.isEmpty else { return false }
+        guard canStartTurn, isCodeWorkspaceReady, !text.isEmpty else { return false }
         startSend(text: text, fromComposer: false)
         return true
     }
@@ -146,6 +146,10 @@ extension ChatModel {
         reasoning: ReasoningOverride?,
         operationID: UUID
     ) async {
+        let codeApprovalMode = submittedCodeApprovalMode
+        let codeWorkspace = codeWorkspaceSubmission
+        // The server seals this decision with the turn, so the chat carries it from now on.
+        recordSubmittedCodeDecision(codeWorkspace)
         do {
             let outcome = try await repository.send(ChatRequest(
                 profileID: profileID,
@@ -157,7 +161,8 @@ extension ChatModel {
                 manualSkills: requestManualSkills,
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoningOverride: reasoning,
-                codeApprovalMode: submittedCodeApprovalMode
+                codeApprovalMode: codeApprovalMode,
+                codeWorkspace: codeWorkspace
             ))
             switch outcome {
             case let .streaming(handle):

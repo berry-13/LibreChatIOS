@@ -38,6 +38,9 @@ struct GenerationStartRequest: Encodable, Sendable {
     var compact: Bool? = nil
     /// The code approval mode this turn runs under; absent runs it under `ask`.
     var codeApprovalMode: String? = nil
+    /// The chat's workspace decision: `attached` with its selections, or `without_attached`.
+    var codeEnvironmentMode: String? = nil
+    var codeWorkspaces: [CodeWorkspaceSelection]? = nil
 
     private enum CodingKeys: String, CodingKey {
         case text, sender, clientTimestamp, isCreatedByUser, endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
@@ -53,7 +56,7 @@ struct GenerationStartRequest: Encodable, Sendable {
         case overrideUserMessageID = "overrideUserMessageId"
         case overrideParentMessageID = "overrideParentMessageId"
         case responseMessageID = "responseMessageId"
-        case manualSkills, quotes, reasoningOverride, compact, codeApprovalMode
+        case manualSkills, quotes, reasoningOverride, compact, codeApprovalMode, codeEnvironmentMode, codeWorkspaces
         case chatProjectID = "chatProjectId"
     }
 }

@@ -8,6 +8,7 @@ extension ChatModel {
         canStartTurn
             && skillSelectionDisabledReason == nil
             && uploadStatusMessage == nil
+            && isCodeWorkspaceReady
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

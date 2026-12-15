@@ -65,7 +65,8 @@ extension ChatModel {
                 clientRequestID: clientRequestID,
                 clientMessageID: leaf.id,
                 action: .compact(leafMessageID: leaf.id),
-                codeApprovalMode: submittedCodeApprovalMode
+                codeApprovalMode: submittedCodeApprovalMode,
+                codeWorkspace: codeWorkspaceSubmission
             ))
             try Task.checkCancellation()
             guard activeOperationID == operationID else { return }

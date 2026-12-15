@@ -81,4 +81,18 @@ struct CodeWorkspaceContractTests {
         #expect(derivation.environments.map(\.id) == ["laptop"])
         #expect(derivation.resolveSubmission(derivation.selections)?.workspaces == [CodeWorkspaceSelection(environmentId: "laptop", workspaceId: "api")])
     }
+
+    @Test func pickingAnotherMachineMovesTheAgentThere() throws {
+        // The author allows this agent on the server as well as its laptop default.
+        let coder = CodeRoutingAgent(id: "agent_coder", statefulCodeSessions: true, tools: ["execute_code"], codeEnvironmentId: "laptop", codeEnvironmentIds: ["server"])
+        let statuses = ["laptop": ready("laptop", ["api"]), "server": ready("server", ["main"])]
+        let draft = CodeWorkspaceRules.derive(inputs(agent: coder, statuses: statuses))
+        #expect(draft.machineOptions?.map(\.id) == ["laptop", "server"])
+
+        let picks = CodeWorkspaceRules.pick(CodeWorkspaceSelection(environmentId: "server", workspaceId: "main"), current: draft.selections, derivation: draft)
+        #expect(picks == [CodeWorkspaceSelection(environmentId: "server", workspaceId: "main", agentIds: ["agent_coder"])])
+        let moved = CodeWorkspaceRules.derive(inputs(decision: ConversationCodeDecision(environmentMode: "attached", workspaces: picks), agent: coder, statuses: statuses))
+        #expect(moved.environments.map(\.id) == ["server"] && moved.state == .ready)
+        #expect(moved.resolveSubmission(picks, mode: .attached)?.workspaces == picks)
+    }
 }

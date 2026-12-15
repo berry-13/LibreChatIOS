@@ -410,13 +410,16 @@ public enum CodeApprovalRules {
         decision: ConversationCodeDecision?,
         config: CodeSessionsConfig?,
         reachable: ReachableCodeAgents,
-        preferred: CodeApprovalMode?
+        preferred: CodeApprovalMode?,
+        environmentMode: CodeEnvironmentMode? = nil
     ) -> CodeApprovalState {
         let codeAgents = reachable.agents.filter(\.routesCode)
         let codeEnvironments = codeAgents.map {
             executionEnvironment($0, environments: config?.environments, allowEnvironmentSelection: config?.allowEnvironmentSelection, selections: decision?.workspaces)
         }
-        let attached = decision?.isWithoutAttached == true ? [] : codeEnvironments.compactMap { $0 }.filter(\.isAttached)
+        // The composer passes the mode the workspace derivation resolved.
+        let withoutAttached = (environmentMode ?? decision?.mode) == .withoutAttached
+        let attached = withoutAttached ? [] : codeEnvironments.compactMap { $0 }.filter(\.isAttached)
         let supported = isAgentsEndpoint && config?.approvalsEnabled == true
         let available = supported && config?.approvalModes?.contains(.ask) == true && !attached.isEmpty
         var modes: [CodeApprovalMode] = []
