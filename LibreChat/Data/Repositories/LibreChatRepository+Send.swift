@@ -315,7 +315,8 @@ extension LibreChatRepository {
                 : (validatedManualSkills.isEmpty ? nil : validatedManualSkills),
             quotes: isResponseRegenerate ? [] : nil,
             reasoningOverride: request.reasoningOverride,
-            compact: isCompaction ? true : nil
+            compact: isCompaction ? true : nil,
+            codeApprovalMode: request.codeApprovalMode?.rawValue
         )
         let startRequest = try APIRequest<GenerationStartResponseDTO>(
             path: "api/agents/chat",

@@ -107,7 +107,8 @@ extension ChatModel {
                 // The source turn's level, while the current model still offers it.
                 reasoningOverride: operation.sourceUserMessage.reasoningOverride.flatMap {
                     thinkingSettingTarget == thinkingTarget && thinkingSetting?.supports($0) == true ? $0 : nil
-                }
+                },
+                codeApprovalMode: submittedCodeApprovalMode
             ))
             try Task.checkCancellation()
             try requireCurrentResponseRegeneration(operation)

@@ -558,6 +558,8 @@ public struct ChatRequest: Codable, Equatable, Sendable {
     public var action: ChatRequestAction
     /// The thinking level picked for this turn, if any.
     public var reasoningOverride: ReasoningOverride?
+    /// The code approval mode this turn runs under, when the composer offers one.
+    public var codeApprovalMode: CodeApprovalMode?
 
     public init(
         profileID: ServerProfileID,
@@ -572,7 +574,8 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         clientRequestID: UUID = UUID(),
         clientMessageID: MessageID = MessageID(rawValue: UUID().uuidString),
         action: ChatRequestAction = .send,
-        reasoningOverride: ReasoningOverride? = nil
+        reasoningOverride: ReasoningOverride? = nil,
+        codeApprovalMode: CodeApprovalMode? = nil
     ) {
         self.profileID = profileID
         self.accountID = accountID
@@ -587,12 +590,13 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         self.clientMessageID = clientMessageID
         self.action = action
         self.reasoningOverride = reasoningOverride
+        self.codeApprovalMode = codeApprovalMode
     }
 
     private enum CodingKeys: String, CodingKey {
         case profileID, accountID, conversation, parentMessageID, text, attachments, manualSkills
         case expectedPredecessorCreatedAt, recoverySteerID, clientRequestID, clientMessageID, action
-        case reasoningOverride
+        case reasoningOverride, codeApprovalMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -614,6 +618,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
             ?? MessageID(rawValue: UUID().uuidString)
         action = try container.decodeIfPresent(ChatRequestAction.self, forKey: .action) ?? .send
         reasoningOverride = try? container.decodeIfPresent(ReasoningOverride.self, forKey: .reasoningOverride)
+        codeApprovalMode = try? container.decodeIfPresent(CodeApprovalMode.self, forKey: .codeApprovalMode)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -631,5 +636,6 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         try container.encode(clientMessageID, forKey: .clientMessageID)
         try container.encode(action, forKey: .action)
         try container.encodeIfPresent(reasoningOverride, forKey: .reasoningOverride)
+        try container.encodeIfPresent(codeApprovalMode, forKey: .codeApprovalMode)
     }
 }

@@ -92,6 +92,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     /// conversation (one that can have a pull request) from any other.
     public var codeEnvironmentMode: String?
     public var codeWorkspaces: [JSONValue]?
+    public var codeApprovalMode: String?
     /// Stamped by a list replica that selected the decision, so a row from
     /// one that predates it is told apart from an ordinary chat.
     public var codeDecisionListed: Bool?
@@ -107,7 +108,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
         case chatProjectID = "chatProjectId"
         case spec, promptPrefix, updatedAt, isArchived, pinned, isPinned, tags
         case isTemporary, expiredAt, maxContextTokens
-        case codeEnvironmentMode, codeWorkspaces, codeDecisionListed
+        case codeEnvironmentMode, codeWorkspaces, codeDecisionListed, codeApprovalMode
     }
 
     public func domainModel() throws -> Conversation {
@@ -142,8 +143,20 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             lastResponseMessageID: lastResponseMessageID?.nonEmpty.map { MessageID(rawValue: $0) },
             lastSeenAt: lastSeenAt.flatMap(Self.date),
             maxContextTokens: LibreChatContextLimits.positiveNumber(maxContextTokens),
-            isCodeConversation: isCodeConversation
+            isCodeConversation: isCodeConversation,
+            code: codeDecision
         )
+    }
+
+    /// The chat's code decision as the composer reads it; nil when it carries none.
+    private var codeDecision: ConversationCodeDecision? {
+        let mode = codeApprovalMode.flatMap(CodeApprovalMode.init(rawValue:))
+        let selections = codeWorkspaces?.compactMap { value -> CodeWorkspaceSelection? in
+            guard let data = try? JSONEncoder().encode(value) else { return nil }
+            return try? JSONDecoder().decode(CodeWorkspaceSelection.self, from: data)
+        }
+        guard mode != nil || codeEnvironmentMode != nil || selections?.isEmpty == false else { return nil }
+        return ConversationCodeDecision(approvalMode: mode, environmentMode: codeEnvironmentMode, workspaces: selections)
     }
 
     /// Nil when a list replica that predates the decision left it unknown.
