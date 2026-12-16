@@ -1,11 +1,28 @@
 import Foundation
 import LibreChatDomain
 import LibreChatProtocol
+import UIKit
 import XCTest
 @testable import LibreChat
 
 @MainActor
 final class AppModelSelectionTests: XCTestCase {
+    func testCheckpointExpirationAndCompletionReleaseOnlyTheirOwnTime() {
+        var expire: (@MainActor @Sendable () -> Void)?
+        var ended: [UIBackgroundTaskIdentifier] = []
+        let first = StreamCheckpointTime(begin: {
+            expire = $0
+            return UIBackgroundTaskIdentifier(rawValue: 1)
+        }, end: { ended.append($0) })
+        let second = StreamCheckpointTime(begin: { _ in UIBackgroundTaskIdentifier(rawValue: 2) },
+                                          end: { ended.append($0) })
+        expire?()
+        XCTAssertEqual(ended.map(\.rawValue), [1])
+        first.finish()
+        second.finish()
+        XCTAssertEqual(ended.map(\.rawValue), [1, 2])
+    }
+
     func testEmailLoginSurfaceFollowsAnonymousServerCapability() async throws {
         SelectionURLProtocol.resetRequests()
 

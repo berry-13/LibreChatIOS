@@ -2,6 +2,32 @@ import Foundation
 import LibreChatDomain
 import LibreChatProtocol
 import OSLog
+import UIKit
+
+/// Each transition owns its own identifier so a late expiration cannot
+/// end the next transition's checkpoint.
+@MainActor
+final class StreamCheckpointTime {
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+    private let end: (UIBackgroundTaskIdentifier) -> Void
+
+    init(
+        begin: (@escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier = { expire in
+            UIApplication.shared.beginBackgroundTask(withName: "Save active replies", expirationHandler: expire)
+        },
+        end: @escaping (UIBackgroundTaskIdentifier) -> Void = { UIApplication.shared.endBackgroundTask($0) }
+    ) {
+        self.end = end
+        identifier = begin { [weak self] in self?.finish() }
+    }
+
+    func finish() {
+        guard identifier != .invalid else { return }
+        let current = identifier
+        identifier = .invalid
+        end(current)
+    }
+}
 
 extension AppModel {
     func sceneBecameActive() {
@@ -37,11 +63,16 @@ extension AppModel {
         AppLog.generation.info("Application became inactive; checkpointing and detaching generation streams.")
         cancelGenerationRecovery()
         generationRecoverySignal = nil
+        // Persist the existing account-scoped generation snapshots before
+        // dropping SSE. Expiration releases the assertion without aborting
+        // the server job or resubmitting its prompt.
+        let time = phase == .signedIn ? StreamCheckpointTime() : nil
+        defer { time?.finish() }
         // The validating closure is checked at the repository's
         // post-checkpoint cancellation boundary, after the await that could
         // have been superseded by a foreground recovery.
         await activeRuntime?.repository.detachActiveStreams(
-            validating: { [weak self] in self?.lifecycleGeneration == generation }
+            validating: { [weak self] in generation == nil || self?.lifecycleGeneration == generation }
         )
         if let generation, generation != lifecycleGeneration { return }
         // Checkpointing can have (re)created SQLite sidecars; re-apply their
