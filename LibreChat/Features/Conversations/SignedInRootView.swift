@@ -570,15 +570,25 @@ struct SignedInRootView: View {
             snapshotLink = link
         case let .conversation(id):
             snapshotLink = nil
-            let conversation = try? await repository.conversation(id: id)
+            let expire = appModel.expireSessionCallback()
+            let result: Result<LibreChatDomain.Conversation, Error>
+            do {
+                result = .success(try await repository.conversation(id: id))
+            } catch {
+                result = .failure(error)
+            }
             guard !Task.isCancelled, pendingLink == link,
                   appModel.profileSelectionEpoch == epoch,
                   appModel.selectedServer?.id == server.id,
                   appModel.selectedServer?.accountIdentifier == server.accountIdentifier else { return }
-            if let conversation {
+            switch result {
+            case let .success(conversation):
                 closeSidebar()
                 replaceCurrentChat(with: conversation)
-            } else {
+            case let .failure(error) where error.isUnauthorized:
+                await expire()
+                return
+            case .failure:
                 linkFailed = true
             }
         }
