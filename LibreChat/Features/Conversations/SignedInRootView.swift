@@ -27,7 +27,13 @@ struct SignedInRootView: View {
     /// taps (no preceding drag) are never suppressed.
     @State private var suppressConversationSelectionUntil = Date.distantPast
 
-    init(appModel: AppModel) {
+    @Binding private var pendingLink: UniversalChatLink?
+    @State private var snapshotLink: UniversalChatLink?
+    @State private var linkFailed = false
+    @State private var listLoaded = false
+
+    init(appModel: AppModel, pendingLink: Binding<UniversalChatLink?>) {
+        _pendingLink = pendingLink
         self.appModel = appModel
         guard let repository = appModel.repository else {
             preconditionFailure("A signed-in AppModel must expose an active repository.")
@@ -82,7 +88,30 @@ struct SignedInRootView: View {
                 availableConversationIDs: model.conversations.map(\.id),
                 isPhone: isPhone
             )
+            listLoaded = true
             await openLandingCanvasIfPossible()
+        }
+        .task(id: listLoaded ? pendingLink?.id : nil) {
+            guard listLoaded, let link = pendingLink else { return }
+            await openLink(link)
+        }
+        .sheet(item: $snapshotLink) { link in
+            if case let .snapshot(id) = link.destination,
+               let server = appModel.selectedServer, UniversalChatLink.matches(server.baseURL),
+               let repository = appModel.repository {
+                NavigationStack {
+                    SharedSnapshotView(
+                        shareID: id, baseURL: server.baseURL, repository: repository,
+                        canFork: false, onUnauthorized: appModel.expireSessionCallback(),
+                        onForked: { _ in }
+                    )
+                    .toolbar { Button("Close") { snapshotLink = nil } }
+                }
+                .id(link.id)
+            }
+        }
+        .alert("Conversation unavailable", isPresented: $linkFailed) {
+            Button("OK", role: .cancel) {}
         }
         .onChange(of: model.conversations.map(\.id)) { _, conversationIDs in
             navigation.reconcile(
@@ -530,6 +559,40 @@ struct SignedInRootView: View {
     ) {
         model.replaceConversation(id: previousID, with: conversation)
         navigation.replaceIdentity(from: previousID, with: conversation.id)
+    }
+
+    private func openLink(_ link: UniversalChatLink) async {
+        guard let server = appModel.selectedServer, UniversalChatLink.matches(server.baseURL),
+              let repository = appModel.repository else { return }
+        let epoch = appModel.profileSelectionEpoch
+        switch link.destination {
+        case .snapshot:
+            snapshotLink = link
+        case let .conversation(id):
+            snapshotLink = nil
+            let expire = appModel.expireSessionCallback()
+            let result: Result<LibreChatDomain.Conversation, Error>
+            do {
+                result = .success(try await repository.conversation(id: id))
+            } catch {
+                result = .failure(error)
+            }
+            guard !Task.isCancelled, pendingLink == link,
+                  appModel.profileSelectionEpoch == epoch,
+                  appModel.selectedServer?.id == server.id,
+                  appModel.selectedServer?.accountIdentifier == server.accountIdentifier else { return }
+            switch result {
+            case let .success(conversation):
+                closeSidebar()
+                replaceCurrentChat(with: conversation)
+            case let .failure(error) where error.isUnauthorized:
+                await expire()
+                return
+            case .failure:
+                linkFailed = true
+            }
+        }
+        pendingLink = nil
     }
 
     private func includeAndSelectConversation(_ conversation: LibreChatDomain.Conversation) {

@@ -1,7 +1,25 @@
+import LibreChatDomain
 import XCTest
 @testable import LibreChat
 
 final class ServerAddressTests: XCTestCase {
+    func testUniversalLinksRequireNamedRootProfileAndOneSafeID() throws {
+        let root = "https://chat.berry13.com"
+        func parse(_ path: String) throws -> UniversalChatLink? {
+            UniversalChatLink(try XCTUnwrap(URL(string: root + path)))
+        }
+        XCTAssertEqual(try parse("/c/abc-123")?.destination, .conversation(ConversationID(rawValue: "abc-123")))
+        XCTAssertEqual(try parse("/share/xyz")?.destination, .snapshot(SharedLinkID(rawValue: "xyz")))
+        for path in ["/admin/a", "/c/", "/c/new", "/c/a/b", "/share/a%2Fb", "/share/..", "/prefix/c/id"] {
+            XCTAssertNil(try parse(path), path)
+        }
+        for base in ["https://other.example", root + ":444", root + "/prefix", "http://chat.berry13.com"] {
+            XCTAssertFalse(UniversalChatLink.matches(try XCTUnwrap(URL(string: base))))
+            XCTAssertNil(UniversalChatLink(try XCTUnwrap(URL(string: base + "/c/abc-123"))))
+        }
+        XCTAssertTrue(UniversalChatLink.matches(try XCTUnwrap(URL(string: root))))
+    }
+
     func testAddsHTTPSAndNormalizesTrailingSlash() throws {
         let address = try ServerAddress.parse("  chat.example.com/  ")
 
