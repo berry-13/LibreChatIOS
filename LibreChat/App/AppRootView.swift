@@ -29,6 +29,15 @@ struct AppRootView: View {
     /// inset permanently.
     @State private var isCacheNoticeDismissed = false
 
+    @State private var pendingLink: UniversalChatLink?
+    @Environment(\.openURL) private var openURL
+
+    private var needsLinkDestination: Bool {
+        guard pendingLink != nil, model.phase != .restoring,
+              !model.isAppLocked, scenePhase == .active else { return false }
+        return model.selectedServer.map { !UniversalChatLink.matches($0.baseURL) } ?? true
+    }
+
     var body: some View {
         ZStack {
             AppBackground()
@@ -52,7 +61,7 @@ struct AppRootView: View {
                 if model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active) {
                     AppLockView(appModel: model)
                 } else {
-                    SignedInRootView(appModel: model)
+                    SignedInRootView(appModel: model, pendingLink: $pendingLink)
                         .id(
                             "\(model.selectedServer?.id.rawValue ?? "")|"
                                 + "\(model.selectedServer?.accountIdentifier?.rawValue ?? "")|"
@@ -72,6 +81,25 @@ struct AppRootView: View {
         }
         .task {
             await model.restoreIfNeeded()
+        }
+        .onOpenURL { url in
+            if let link = UniversalChatLink(url) { pendingLink = link }
+        }
+        .alert("Open link from chat.berry13.com?", isPresented: Binding(
+            get: { needsLinkDestination }, set: { _ in }
+        )) {
+            if let profile = model.profiles.first(where: { UniversalChatLink.matches($0.baseURL) }) {
+                Button("Switch to chat.berry13.com") {
+                    Task { await model.select(profile: profile) }
+                }
+            }
+            Button("Open in browser") {
+                if let url = pendingLink?.url {
+                    pendingLink = nil
+                    openURL(url)
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingLink = nil }
         }
         .sheet(item: pendingTermsBinding) { terms in
             TermsAcceptanceView(model: model, terms: terms)

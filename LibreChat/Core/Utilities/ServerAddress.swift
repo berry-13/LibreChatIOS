@@ -164,3 +164,47 @@ enum SharedLinkAddressError: LocalizedError, Equatable {
         }
     }
 }
+
+struct UniversalChatLink: Identifiable, Equatable {
+    enum Destination: Equatable {
+        case conversation(ConversationID)
+        case snapshot(SharedLinkID)
+    }
+
+    let id = UUID()
+    let url: URL
+    let destination: Destination
+
+    init?(_ url: URL) {
+        guard let components = Self.components(url) else { return nil }
+        let parts = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].isEmpty else { return nil }
+        let identifier = SharedLinkID(rawValue: String(parts[2]))
+        guard identifier.isSafePathComponent else { return nil }
+        switch parts[1] {
+        case "c":
+            let conversation = ConversationID(rawValue: identifier.rawValue)
+            guard !conversation.isLocalDraft else { return nil }
+            destination = .conversation(conversation)
+        case "share":
+            destination = .snapshot(identifier)
+        default:
+            return nil
+        }
+        self.url = url
+    }
+
+    static func matches(_ baseURL: URL) -> Bool {
+        guard let parts = components(baseURL) else { return false }
+        return parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/"
+    }
+
+    private static func components(_ url: URL) -> URLComponents? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "https",
+              parts.percentEncodedHost?.lowercased() == "chat.berry13.com",
+              parts.port == nil || parts.port == 443,
+              parts.user == nil, parts.password == nil else { return nil }
+        return parts
+    }
+}
