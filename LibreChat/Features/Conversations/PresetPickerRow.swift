@@ -43,7 +43,7 @@ struct PresetPickerRow: View {
         .accessibilityLabel(preset.title)
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint("Selects this preset for review before creating a new chat.")
+        .accessibilityHint("Starts a new chat with this preset.")
     }
 
     private var subtitle: String {
@@ -52,7 +52,7 @@ struct PresetPickerRow: View {
             ?? preset.target?.spec
             ?? preset.target?.endpoint
             ?? "Missing target"
-        return resolution.blockingMessage == nil ? target : "Review required · \(target)"
+        return resolution.blockingMessage ?? target
     }
 
     private var accessibilityValue: String {

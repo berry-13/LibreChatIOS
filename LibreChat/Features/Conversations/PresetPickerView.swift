@@ -1,7 +1,7 @@
 import LibreChatDomain
 import SwiftUI
 
-private struct PresetPickerView: View {
+struct PresetPickerView: View {
     @Bindable var model: ConversationListModel
     let selectedPresetID: PresetID?
     let selected: (ChatPreset) -> Void
@@ -11,30 +11,51 @@ private struct PresetPickerView: View {
 
     var body: some View {
         Group {
-            if matchingPresets.isEmpty {
+            if model.isLoadingPresets || model.isLoadingTargets {
+                ProgressView("Loading presets")
+            } else if let error = model.presetError ?? model.targetError {
+                ContentUnavailableView {
+                    Label("Presets unavailable", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Try again") { Task { await reload() } }
+                }
+            } else if model.availablePresets.isEmpty {
+                ContentUnavailableView("No saved presets", systemImage: "square.stack.3d.up")
+            } else if matchingPresets.isEmpty {
                 ContentUnavailableView.search(text: normalizedQuery)
             } else {
                 List(matchingPresets) { preset in
+                    let resolution = model.presetResolution(preset)
                     Button {
                         selected(preset)
                         dismiss()
                     } label: {
                         PresetPickerRow(
                             preset: preset,
-                            resolution: model.presetResolution(preset),
+                            resolution: resolution,
                             isSelected: preset.id == selectedPresetID
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(resolution.blockingMessage != nil || model.isCreating)
                     .accessibilityIdentifier("preset-option-\(preset.id.rawValue)")
                 }
                 .listStyle(.insetGrouped)
             }
         }
-        .navigationTitle("Choose preset")
+        .task { await reload() }
+        .navigationTitle("Presets")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Search presets")
         .accessibilityIdentifier("preset-picker")
+    }
+
+    private func reload() async {
+        async let presets: Void = model.loadPresets(forceRefresh: true)
+        async let targets: Void = model.loadTargets()
+        _ = await (presets, targets)
     }
 
     private var normalizedQuery: String {
