@@ -8,7 +8,7 @@ extension ChatModel {
     var compactionLeaf: ChatMessage? {
         // A paused or recovering response still owns the chat through its
         // handle, even while nothing streams.
-        guard !isStreaming, state == .loaded, !conversation.id.isLocalDraft, isCodeWorkspaceReady,
+        guard !isMutatingMessage, !isStreaming, state == .loaded, !conversation.id.isLocalDraft, isCodeWorkspaceReady,
               activeGeneration == nil, activeOperationID == nil,
               responseRegenerationOperation == nil,
               let leaf = visibleMessages.last,

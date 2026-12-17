@@ -167,7 +167,7 @@ extension ChatModel {
     func focusSearchResult(
         _ request: ConversationMessageFocusRequest
     ) -> SearchResultFocusOutcome {
-        guard request.conversationID == conversation.id,
+        guard !isMutatingMessage, request.conversationID == conversation.id,
               historyState == .authoritative else { return .unavailable }
 
         let tree = messageTree
