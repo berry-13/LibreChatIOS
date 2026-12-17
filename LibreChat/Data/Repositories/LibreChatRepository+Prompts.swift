@@ -248,3 +248,34 @@ extension LibreChatRepository {
         }
     }
 }
+
+extension LibreChatRepository {
+    func promptRevisions(for group: PromptTemplateGroup) async throws -> [PromptRevision] {
+        let account = try activeAccountID()
+        let server = profile.id
+        let result = try await runtime.restClient.send(LibreChatPromptsAPI.revisions(groupID: group.id))
+        guard accountID == account, profile.id == server else { throw PromptManagementError.unavailable }
+        return try result.choices(for: group)
+    }
+
+    func promptText(for group: PromptTemplateGroup, revision: PromptRevision?) async throws -> String {
+        let account = try activeAccountID()
+        let server = profile.id
+        let text: String
+        if let revision, revision.source != group.source { throw PromptManagementError.invalidResponse }
+        if let revision, revision.source == .native {
+            // The resolve endpoint only accepts numbered versions for Langfuse.
+            guard let id = revision.promptId else { throw PromptManagementError.invalidResponse }
+            let match = try await runtime.restClient.send(LibreChatPromptsAPI.version(id: id))
+            guard match.id == id else { throw PromptManagementError.invalidResponse }
+            text = try match.domainModel(expectedGroupID: group.id).text
+        } else {
+            let response = try await runtime.restClient.send(
+                LibreChatPromptsAPI.resolve(groupID: group.id, version: revision?.version)
+            )
+            text = try response.text(for: group, version: revision?.version)
+        }
+        guard accountID == account, profile.id == server else { throw PromptManagementError.unavailable }
+        return text
+    }
+}
