@@ -299,11 +299,28 @@ extension LibreChatRepository {
         }
     }
 
-    func sharePointPage(_ context: SharePointContext, parent: SharePointItem?, next: String?, siteAddress: String) async throws -> SharePointPage {
+    func sharePointPage(_ context: SharePointContext, parent: SharePointItem?, next: String?,
+                        siteAddress: String, location: SharePointLocation?) async throws -> SharePointPage {
+        let data = try await sharePointListing(context) { access in
+            try access.request(for: context.site, parent: parent, next: next, siteAddress: siteAddress, location: location)
+        }
+        return try SharePointPage(data: data, parent: parent, location: location)
+    }
+
+    func sharePointDirectory(_ context: SharePointContext, directory: SharePointDirectory, text: String,
+                             start: Int) async throws -> SharePointDirectoryPage {
+        let data = try await sharePointListing(context) { access in
+            try access.searchRequest(for: context.site, directory: directory, text: text, start: start)
+        }
+        return try SharePointDirectoryPage(data: data, directory: directory, start: start, tenant: context.site)
+    }
+
+    private func sharePointListing(_ context: SharePointContext,
+                                   build: (SharePointAccess) throws -> URLRequest) async throws -> Data {
         try validateSharePoint(context)
         let access = try await runtime.restClient.send(context.site.pickerRequest)
         try validateSharePoint(context)
-        let request = try access.request(for: context.site, parent: parent, next: next, siteAddress: siteAddress)
+        let request = try build(access)
         // The SharePoint audience is separate from the LibreChat session.
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -322,7 +339,7 @@ extension LibreChatRepository {
             data.append(byte)
         }
         try validateSharePoint(context)
-        return try SharePointPage(data: data, parent: parent)
+        return data
     }
 
     func sharePointData(_ context: SharePointContext, file: SharePointItem, limit: Int) async throws -> Data {

@@ -44,6 +44,62 @@ struct SharePointTests {
         }
     }
 
+    private func searchPage(_ directory: SharePointDirectory, site: SharePointSite) throws -> SharePointDirectoryPage {
+        let data = Data(#"""
+        {"PrimaryQueryResult":{"RelevantResults":{"TotalRows":5,"Table":{"Rows":[
+          {"Cells":[{"Key":"Title","Value":"Plan"},{"Key":"Path","Value":"https://demo.sharepoint.com/sites/Plan?ignored=true"},
+            {"Key":"SiteId","Value":"{10000000-1111-2222-3333-444444444444}"},
+            {"Key":"WebId","Value":"20000000-1111-2222-3333-444444444444"},
+            {"Key":"ListId","Value":"30000000-1111-2222-3333-444444444444"},{"Key":"ListItemID","Value":"12"}]},
+          {"Cells":[{"Key":"Title","Value":"Outside"},{"Key":"Path","Value":"https://other.sharepoint.com/sites/Plan"},
+            {"Key":"SiteId","Value":"10000000-1111-2222-3333-444444444444"},
+            {"Key":"WebId","Value":"40000000-1111-2222-3333-444444444444"}]}
+        ]}}}}
+        """#.utf8)
+        return try SharePointDirectoryPage(data: data, directory: directory, start: 0, tenant: site)
+    }
+
+    @Test func organizationSearchKeepsTenantAndUsesUnfilteredCursor() throws {
+        let config = try configuration()
+        let site = try #require(SharePointSite(configuration: config, provider: "openid"))
+        let page = try searchPage(.organization, site: site)
+        #expect(page.locations.map(\.name) == ["Plan"])
+        #expect(page.next == 2)
+        let location = try #require(page.locations.first)
+        let url = try site.listing(parent: nil, next: nil, location: location)
+        #expect(url.host == "demo.sharepoint.com")
+        #expect(url.path.hasSuffix("/drives"))
+        #expect(url.query == nil)
+        let search = try site.search(.organization, text: "Design & planning", start: 2)
+        let query = URLComponents(url: search, resolvingAgainstBaseURL: false)?.queryItems
+        #expect(query?.contains(URLQueryItem(name: "startrow", value: "2")) == true)
+        #expect(query?.first?.value?.contains("contentclass:STS_Site") == true)
+    }
+
+    @Test func sharedFilesAndLibrariesResolveDriveCoordinates() throws {
+        let config = try configuration()
+        let site = try #require(SharePointSite(configuration: config, provider: "openid"))
+        let files = try searchPage(.files, site: site)
+        let file = try #require(files.locations.first)
+        let url = try site.listing(parent: nil, next: nil, location: file)
+        #expect(url.path.hasSuffix("/items/12/driveItem"))
+        let record = Data(#"{"id":"doc","file":{},"name":"plan.docx","parentReference":{"driveId":"b!team"}}"#.utf8)
+        let page = try SharePointPage(data: record, parent: nil, location: file)
+        let item = try #require(page.items.first)
+        let download = try item.downloadQuery
+        #expect(download.map(\.value) == ["b!team", "doc"])
+        let libraries = try searchPage(.libraries, site: site)
+        let library = try #require(libraries.locations.first)
+        let children = try site.listing(parent: nil, next: nil, location: library)
+        #expect(children.path.hasSuffix("/drive/root/children"))
+        let folders = try SharePointPage(data: Data(#"""
+        {"value":[{"id":"folder","folder":{},"name":"Work","parentReference":{"driveId":"b!team"}}]}
+        """#.utf8), parent: nil, location: library)
+        let folder = try #require(folders.items.first)
+        let nested = try site.listing(parent: folder, next: nil, location: library)
+        #expect(nested.path == "/_api/v2.0/drives/b!team/items/folder/children")
+    }
+
     @Test func nestedSelectionUsesLibraryAndItemCoordinates() throws {
         let config = try configuration()
         let site = try #require(SharePointSite(configuration: config, provider: "openid"))
