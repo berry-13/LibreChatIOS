@@ -106,7 +106,7 @@ jobs:
           set -eo pipefail
           app="$RUNNER_TEMP/LibreChat.xcarchive/Products/Applications/LibreChat.app"
           for bundle in "$app" "$app"/PlugIns/*.appex; do
-            codesign -d --entitlements - "$bundle" > "$RUNNER_TEMP/entitlements.plist"
+            codesign -d --entitlements - --xml "$bundle" > "$RUNNER_TEMP/entitlements.plist"
             group=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$RUNNER_TEMP/entitlements.plist")
             test "$group" = group.com.berry13.librechat.app
             if [[ "$bundle" == "$app" ]]; then
