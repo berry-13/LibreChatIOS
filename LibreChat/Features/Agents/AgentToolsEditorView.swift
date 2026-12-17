@@ -32,6 +32,8 @@ struct AgentToolsEditorView: View {
     @State private var loadingServers = false
     @State private var serverError: String?
     @State private var showConnections = false
+    @State private var showFiles = false
+    @State private var filesOutOfDate = false
     @State private var actions: [AgentAction] = []
     @State private var actionsEnabled = false
     @State private var actionTarget: ActionTarget?
@@ -45,7 +47,9 @@ struct AgentToolsEditorView: View {
         favorites.contains(ToolFavorite(kind: kind, itemID: id))
     }
 
-    private var hasChanges: Bool { original.map { $0 != selection } ?? false }
+    private var hasChanges: Bool {
+        original.map { $0 != selection || $0.tools != selection.resolvedTools } ?? false
+    }
 
     var body: some View {
         NavigationStack {
@@ -62,8 +66,19 @@ struct AgentToolsEditorView: View {
                             ProgressView()
                         } else {
                             Button("Save") { Task { await save() } }
-                                .disabled(!hasChanges || toolsOutOfDate)
+                                .disabled(!hasChanges || toolsOutOfDate || filesOutOfDate)
                         }
+                    }
+                }
+                .sheet(isPresented: $showFiles) {
+                    AgentFilesView(agentID: agentID, name: agentName, repository: repository,
+                                   onUnauthorized: onUnauthorized) { updated in
+                        filesOutOfDate = updated == nil
+                        guard let updated else { return }
+                        if let previous = original {
+                            selection = selection.rebasingFileChanges(from: previous, onto: updated)
+                        }
+                        original = updated
                     }
                 }
                 .sheet(item: $actionTarget) { target in
@@ -131,6 +146,11 @@ struct AgentToolsEditorView: View {
                         Label("Tools marketplace", systemImage: "square.grid.2x2")
                     }
                     .accessibilityIdentifier("tools-marketplace")
+                    Button("Agent files", systemImage: "folder") { showFiles = true }
+                    if filesOutOfDate {
+                        Text("Reopen Tools to refresh file changes before saving.")
+                            .foregroundStyle(.secondary)
+                    }
                 } footer: {
                     Text("Browse tools and servers for \(agentName). Save changes here when you’re done.")
                 }
@@ -372,7 +392,7 @@ struct AgentToolsEditorView: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(capability.title)
-                    Text(locked ? "Remove this agent's files on the web to turn it off." : capability.subtitle)
+                    Text(locked ? "Remove the attached files in Agent files to turn this off." : capability.subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -507,7 +527,7 @@ struct AgentToolsEditorView: View {
     }
 
     private func save() async {
-        guard hasChanges, !toolsOutOfDate, !isSaving else { return }
+        guard hasChanges, !toolsOutOfDate, !filesOutOfDate, !isSaving else { return }
         isSaving = true
         saveError = nil
         defer { isSaving = false }

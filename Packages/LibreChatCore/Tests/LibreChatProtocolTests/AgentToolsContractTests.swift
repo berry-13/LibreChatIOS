@@ -4,6 +4,47 @@ import Testing
 @testable import LibreChatProtocol
 
 struct AgentToolsContractTests {
+    @Test func agentUploadIsLinkedInsteadOfBecomingAMessageAttachment() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let body = file.appendingPathExtension("body")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: body)
+        }
+        try Data("sample".utf8).write(to: file)
+        try LibreChatProjectUpload.writeBody(
+            from: file, filename: "readme.txt", mimeType: "text/plain", fileID: "temp", boundary: "test",
+            to: body, agent: (AgentID(rawValue: "agent_1"), .context)
+        )
+        let text = try String(contentsOf: body, encoding: .utf8)
+        #expect(text.contains("name=\"agent_id\"\r\n\r\nagent_1\r\n"))
+        #expect(text.contains("name=\"tool_resource\"\r\n\r\ncontext\r\n"))
+        #expect(!text.contains("message_file"))
+    }
+
+    @Test func fileReadbackPreservesDirtyToolsAndScopesRemoval() throws {
+        let agent = try JSONDecoder().decode(JSONValue.self, from: Data(#"""
+        {"id":"agent_1","tools":["new"],"tool_resources":{"file_search":{"file_ids":["a"]}}}
+        """#.utf8))
+        let file = try JSONDecoder().decode(LibreChatFileDTO.self, from: Data(#"""
+        {"file_id":"a","filename":"guide.txt","filepath":"/guide.txt"}
+        """#.utf8))
+        let list = try AgentFileList(agentID: AgentID(rawValue: "agent_1"), agent: agent, records: [file],
+                                     capabilities: [], endpoints: .object([:]), policy: FileConfigurationDTO())
+        #expect(list.enabled.isEmpty)
+        let selection = AgentToolSelection(tools: ["pending"]).rebasingFileChanges(
+            from: AgentToolSelection(tools: ["old"]), onto: list.tools
+        )
+        #expect(selection.resolvedTools == ["new", "pending", "file_search"])
+        #expect(throws: LibreChatProtocolError.self) { try list.remove(file, from: .context) }
+        let request = try list.remove(file, from: .search)
+        let data = try #require(request.body)
+        let fields = try JSONDecoder().decode(JSONValue.self, from: data).objectValue
+        #expect(fields?["agent_id"] == .string("agent_1"))
+        #expect(fields?["tool_resource"] == .string("file_search"))
+        #expect(request.retryPolicy == .never)
+    }
+
     @Test func theCatalogMarksToolsThatNeedTheUsersCredentials() throws {
         let catalog = try JSONDecoder().decode(JSONValue.self, from: Data(#"""
         [

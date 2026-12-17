@@ -113,6 +113,16 @@ public struct AgentToolSelection: Equatable, Sendable {
         return copy
     }
 
+    /// File uploads commit separately. Apply only pending tool edits over
+    /// the fresh selection, including its new file-backed capability locks.
+    public func rebasingFileChanges(from original: Self, onto updated: Self) -> Self {
+        var result = updated
+        for key in original.tools where !contains(key) { result.remove(key) }
+        for key in tools where !original.contains(key) { result.add(key) }
+        if artifacts != original.artifacts { result.artifacts = artifacts }
+        return result
+    }
+
     public mutating func add(_ key: String) {
         if !tools.contains(key) { tools.append(key) }
     }

@@ -31,6 +31,19 @@ struct SharePointTests {
         #expect(SharePointSite(configuration: config, provider: "openid") == nil)
     }
 
+    @Test func oneDrivePersonalSiteUsesOnlyConfiguredOrigin() throws {
+        let config = try configuration()
+        let site = try #require(SharePointSite(configuration: config, provider: "openid"))
+        let url = try site.listing(parent: nil, next: nil,
+                                   siteAddress: "https://demo-my.sharepoint.com/personal/user_demo_com/Documents?x=1")
+        #expect(url.host == "demo.sharepoint.com")
+        #expect(url.path == "/_api/v2.0/sites/demo-my.sharepoint.com:/personal/user_demo_com:/drives")
+        #expect(url.query == nil)
+        #expect(throws: SharePointFailure.self) {
+            try site.listing(parent: nil, next: nil, siteAddress: "https://other-my.sharepoint.com/personal/user")
+        }
+    }
+
     @Test func nestedSelectionUsesLibraryAndItemCoordinates() throws {
         let config = try configuration()
         let site = try #require(SharePointSite(configuration: config, provider: "openid"))
