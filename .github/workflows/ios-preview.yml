@@ -1,63 +1,42 @@
-name: iOS UI audit
-on:
-  workflow_dispatch:
-    inputs:
-      supplemental:
-        type: boolean
-        default: false
-        description: Capture only setup and keyboard follow-ups
+name: Validate archive without credentials
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  capture:
+  archive:
     runs-on: macos-26
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        appearance: [light, dark]
+    timeout-minutes: 30
+    env:
+      BUILD_NUMBER: 1
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Prepare simulator and local sign-in fixture
+      - run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Archive (Release)
         run: |
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name == "iPhone 17 Pro"))[0].udid')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl ui "$id" appearance ${{ matrix.appearance }}
-          echo "UDID=$id" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/mock/api"
-          echo OK > "$RUNNER_TEMP/mock/health"
-          echo '{"appTitle":"LibreChat","emailLoginEnabled":true,"registrationEnabled":true,"googleLoginEnabled":true,"githubLoginEnabled":true}' > "$RUNNER_TEMP/mock/api/config"
-      - name: Capture the audit cases
+          set -o pipefail
+          xcodebuild archive \
+            -project LibreChatIOS.xcodeproj \
+            -scheme LibreChat \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LibreChat.xcarchive" \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            | xcbeautify --renderer github-actions
+
+      - name: Verify archived app and share extension entitlements
         run: |
-          python3 -m http.server 3080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/mock" &
-          tests=(-only-testing:LibreChatUITests/AuditUITests)
-          if [[ "${{ inputs.supplemental }}" == true ]]; then
-            tests=(-only-testing:LibreChatUITests/AuditUITests/test01Setup
-                   -only-testing:LibreChatUITests/AuditUITests/testLandingKeyboard
-                   -only-testing:LibreChatUITests/AuditUITests/testMenuSwitch)
-          fi
-          xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
-            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
-            "${tests[@]}" -resultBundlePath Audit.xcresult \
-            CODE_SIGNING_ALLOWED=NO
-      - if: always()
-        run: |
-          xcrun xcresulttool export attachments --path Audit.xcresult --output-path raw
-          mkdir shots
-          jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' raw/manifest.json |
-          while IFS=$'\t' read -r file name; do
-            if [[ "$name" =~ ^audit-([a-z0-9-]+) ]]; then
-              cp "raw/$file" "shots/${BASH_REMATCH[1]}.png"
+          set -eo pipefail
+          app="$RUNNER_TEMP/LibreChat.xcarchive/Products/Applications/LibreChat.app"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            codesign -d --entitlements - "$bundle" > "$RUNNER_TEMP/entitlements.plist"
+            group=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$RUNNER_TEMP/entitlements.plist")
+            test "$group" = group.com.berry13.librechat.app
+            if [[ "$bundle" == "$app" ]]; then
+              domain=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains:0' "$RUNNER_TEMP/entitlements.plist")
+              test "$domain" = applinks:chat.berry13.com
             fi
           done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: audit-${{ matrix.appearance }}
-          path: shots
-          if-no-files-found: error
-          retention-days: 7
