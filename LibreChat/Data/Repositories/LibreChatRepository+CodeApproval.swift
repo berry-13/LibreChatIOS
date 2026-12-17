@@ -17,15 +17,15 @@ extension LibreChatRepository {
     /// The web's `useCodeApprovalMode` and `useCodeWorkspace` inputs: the
     /// deployment's policy, the agents the chat can reach and the machines
     /// they run on. Nil outside the agents endpoint.
-    func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext? {
+    func codeComposerContext(for conversation: LibreChatDomain.Conversation, addedAgentID: String?) async -> CodeComposerContext? {
         guard let account = try? activeAccountID(),
-              conversation.target?.endpoint == "agents" || conversation.target?.endpointType == "agents",
+              addedAgentID != nil || conversation.target?.endpoint == "agents" || conversation.target?.endpointType == "agents",
               let endpoints = try? await runtime.restClient.send(LibreChatAgentToolsAPI.endpoints()),
               let config = LibreChatCodeApprovalAPI.config(endpoints: endpoints) else { return nil }
         let capabilities = LibreChatCodeApprovalAPI.capabilities(endpoints: endpoints)
         let rootID = conversation.target?.agentID?.nonEmptyValue
         var lookup: [String: CodeRoutingAgent] = [:]
-        var queue = rootID.map { [$0] } ?? []
+        var queue = [rootID, addedAgentID].compactMap { $0 }
         var asked = Set<String>()
         // Linked agents are fetched breadth first; a graph past the cap stays
         // incomplete, which withholds Full access and asks for no workspace
@@ -40,9 +40,10 @@ extension LibreChatRepository {
             queue += LibreChatCodeApprovalAPI.linkedAgentIds(agent).filter { !asked.contains($0) }
         }
         let root = rootID.flatMap { lookup[$0] }
+        let added = addedAgentID.flatMap { lookup[$0] }
         let reachable = CodeApprovalRules.reachableAgents(
-            roots: [root],
-            expectedRootIds: [rootID],
+            roots: addedAgentID == nil ? [root] : [root, added],
+            expectedRootIds: addedAgentID == nil ? [rootID] : [rootID, addedAgentID],
             lookup: lookup,
             capabilities: capabilities
         )
@@ -68,7 +69,9 @@ extension LibreChatRepository {
                 conversationId: isDraft ? nil : conversation.id.rawValue,
                 isAgentsConversation: true,
                 agentId: rootID,
+                addedAgentId: addedAgentID,
                 primaryAgent: root,
+                addedAgent: added,
                 agents: lookup,
                 config: config,
                 protocolSupport: LibreChatCodeWorkspaceAPI.protocolSupport(from: startup),

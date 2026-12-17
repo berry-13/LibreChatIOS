@@ -253,6 +253,15 @@ final class ChatModel {
     var recoverableSteerBatches: [RecoverableSteerBatch] = []
     var skillCatalog: SkillInvocationCatalog?
     var isLoadingSkills = false
+    var comparison: ChatTargetOption?
+    // A resumed stream gets a new operation ID but keeps its generation handle.
+    var admittedComparison: (handle: GenerationHandle, target: ConversationTarget)?
+    var runningComparison: ConversationTarget? {
+        guard let admittedComparison, admittedComparison.handle == activeGeneration else { return nil }
+        return admittedComparison.target
+    }
+    var comparisonAgentID: String? { (runningComparison ?? comparison?.target)?.agentID }
+    var codeComparisonAgentID: String?
     var selectedSkillNames: [String] = []
     /// The composer's thinking control for the current target; nil hides it.
     var thinkingSetting: ReasoningSetting?

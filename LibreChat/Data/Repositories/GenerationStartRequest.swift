@@ -2,7 +2,35 @@ import Foundation
 import LibreChatDomain
 import LibreChatProtocol
 
+/// Only routing and instructions from a freshly validated catalog entry.
+/// The comparison shares the primary turn's message and conversation.
+struct AddedConversation: Encodable, Sendable {
+    let endpoint: String
+    let endpointType: String?
+    let model: String?
+    let agentID: String?
+    let spec: String?
+    let promptPrefix: String?
+    let ephemeralAgent: GenerationEphemeralAgentRequest?
+
+    init(_ target: ConversationTarget) {
+        endpoint = target.endpoint
+        endpointType = target.endpointType
+        model = target.model
+        agentID = target.agentID
+        spec = target.spec
+        promptPrefix = target.promptPrefix
+        ephemeralAgent = target.ephemeralAgent.map { GenerationEphemeralAgentRequest($0) }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
+        case agentID = "agent_id"
+    }
+}
+
 struct GenerationStartRequest: Encodable, Sendable {
+    var addedConvo: AddedConversation? = nil
     let text: String
     let sender: String
     let clientTimestamp: String
@@ -43,7 +71,7 @@ struct GenerationStartRequest: Encodable, Sendable {
     var codeWorkspaces: [CodeWorkspaceSelection]? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case text, sender, clientTimestamp, isCreatedByUser, endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
+        case addedConvo, text, sender, clientTimestamp, isCreatedByUser, endpoint, endpointType, model, spec, promptPrefix, ephemeralAgent
         case parentMessageID = "parentMessageId"
         case conversationID = "conversationId"
         case messageID = "messageId"

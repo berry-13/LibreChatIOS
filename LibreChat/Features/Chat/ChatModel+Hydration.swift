@@ -72,6 +72,7 @@ extension ChatModel {
             }
         }
         draftTask?.cancel()
+        comparison = nil
         conversation = newConversation
         // A canvas draft has no server identity to verify: its reviewed target
         // from the target catalog is authoritative from birth, exactly like a

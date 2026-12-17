@@ -19,7 +19,7 @@ extension ChatModel {
     @discardableResult
     func sendAppMessage(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canStartTurn, isCodeWorkspaceReady, !text.isEmpty else { return false }
+        guard comparison == nil, canStartTurn, isCodeWorkspaceReady, !text.isEmpty else { return false }
         startSend(text: text, fromComposer: false)
         return true
     }
@@ -160,8 +160,11 @@ extension ChatModel {
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoningOverride: reasoning,
                 codeApprovalMode: codeApprovalMode,
-                codeWorkspace: codeWorkspace
+                codeWorkspace: codeWorkspace,
+                comparison: comparison?.target
             ))
+            guard activeOperationID == operationID else { return }
+            if case .settled = outcome { comparison = nil }
             switch outcome {
             case let .streaming(handle):
                 guard handle.profileID == profileID, handle.accountID == accountID else {
@@ -192,6 +195,10 @@ extension ChatModel {
                 // chat carries it from now on; a refused send leaves it undecided.
                 recordSubmittedCodeDecision(codeWorkspace)
                 activeGeneration = handle
+                if let target = comparison?.target {
+                    admittedComparison = (handle, target)
+                    comparison = nil
+                }
                 if stopRequested {
                     requestStop(handle, operationID: operationID)
                 }
@@ -410,6 +417,7 @@ extension ChatModel {
     func finishOperation(_ operationID: UUID) {
         guard activeOperationID == operationID else { return }
         activeOperationID = nil
+        admittedComparison = nil
         activeGeneration = nil
         optimisticUserID = nil
         optimisticAssistantID = nil

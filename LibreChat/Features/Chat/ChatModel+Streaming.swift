@@ -117,12 +117,17 @@ extension ChatModel {
             self.respondingInteractionKey = nil
         }
         guard let response = snapshot.response else { return }
+        // The text delta stream may omit agent attribution. Wait for
+        // attributed content instead of presenting interleaved fragments.
+        if admittedComparison?.handle == snapshot.handle,
+           response.responseAgents.isEmpty, !snapshot.state.isTerminal { return }
         preferredBranchFocusID = response.id
         preferredBranchFallbackID = response.parentMessageID
         if let optimisticAssistantID,
            messages.contains(where: { $0.id == optimisticAssistantID }) {
             updateMessage(id: optimisticAssistantID) { message in
                 message.content = response.content
+                message.responseAgents = response.responseAgents
             }
         } else if let responseIndex = messages.firstIndex(where: { $0.id == response.id }) {
             messages[responseIndex] = response

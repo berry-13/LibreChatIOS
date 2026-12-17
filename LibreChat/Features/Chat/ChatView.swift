@@ -141,6 +141,8 @@ struct ChatView: View {
     @State var conversationForkSelection: ConversationForkSelection?
     @State var messageFeedbackSelection: MessageFeedbackSelection?
     @State private var pendingForkedConversation: LibreChatDomain.Conversation?
+    @State var comparisonAllowed = false
+    @State var isChoosingComparison = false
     @State var isShowingModelPicker = false
     @State var isShowingParameters = false
     @State var parameterTarget: ConversationTarget?
@@ -435,6 +437,7 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Chat options", systemImage: "ellipsis.circle") {
                         parametersButton
+                        comparisonButton
                         Button("Presets", systemImage: "square.stack.3d.up") {
                             presetSheet = .picker
                         }
@@ -477,6 +480,7 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Conversation actions", systemImage: "ellipsis.circle") {
                         parametersButton
+                        comparisonButton
                         if conversationListModel.canUsePresets {
                             Button {
                                 presetSheet = .picker
@@ -521,6 +525,7 @@ struct ChatView: View {
                 }
             }
         }
+        .sheet(isPresented: $isChoosingComparison) { comparisonPicker }
         .sheet(isPresented: $isShowingModelPicker) { modelPicker }
         .overlay(alignment: .bottom) {
             // Transient notices (file-size rejections after compaction, …):
@@ -662,6 +667,10 @@ struct ChatView: View {
                !Task.isCancelled, target == model.thinkingTarget {
                 parameterTarget = target
             }
+        }
+        .task(id: model.accountID) {
+            let allowed = await repository.allowsComparison()
+            if !Task.isCancelled { comparisonAllowed = allowed }
         }
         .task(id: model.codeApprovalKey) { await model.loadCodeApproval() }
         .task(id: model.codeStatusKey) { await model.loadCodeStatuses() }

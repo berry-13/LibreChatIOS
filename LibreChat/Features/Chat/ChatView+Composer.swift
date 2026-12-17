@@ -6,6 +6,30 @@ import SwiftUI
 import UIKit
 
 extension ChatView {
+    @ViewBuilder
+    private var comparisonStatus: some View {
+        if model.isStreaming, model.runningComparison != nil || model.comparison != nil {
+            ProgressView("Comparing answers")
+                .controlSize(.small)
+        } else if let comparison = model.comparison {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Compare with \(comparison.label)").font(.subheadline.weight(.medium))
+                    Text("Both targets receive your next message, files and chat history.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Remove comparison", systemImage: "xmark.circle.fill") {
+                    model.comparison = nil
+                }
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(model.isStreaming)
+            }
+        }
+    }
+
     // MARK: - Composer
 
     /// The segmented composer surface: attachment and Skills chips ride in
@@ -13,6 +37,7 @@ extension ChatView {
     /// bottom-left anchored attachment card instead of an inline menu.
     var composer: some View {
         VStack(spacing: 8) {
+            comparisonStatus
             SharedDraftBanner(model: model, server: serverBaseURL, user: promptUserName)
             ReadAloudBar(
                 model: readAloudModel,

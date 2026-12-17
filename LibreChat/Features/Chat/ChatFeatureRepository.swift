@@ -23,7 +23,7 @@ protocol ChatFeatureRepository: ChatRepository, ConversationRepository, Conversa
     /// The composer's thinking control for a target, or nil when it offers none.
     func thinkingSetting(for target: ConversationTarget) async throws -> ReasoningSetting?
     /// What the composer's code approval and workspace controls read; nil when it offers neither.
-    func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext?
+    func codeComposerContext(for conversation: LibreChatDomain.Conversation, addedAgentID: String?) async -> CodeComposerContext?
     func setCodeApprovalMode(_ mode: CodeApprovalMode, conversationID: ConversationID) async throws
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async
     func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus
@@ -38,7 +38,7 @@ extension ChatFeatureRepository {
     func branchResponse(_ source: ChatMessage, agentID: String, accountID: AccountID) async throws -> MessageID {
         throw CancellationError()
     }
-    func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext? { nil }
+    func codeComposerContext(for conversation: LibreChatDomain.Conversation, addedAgentID: String?) async -> CodeComposerContext? { nil }
     func setCodeApprovalMode(_ mode: CodeApprovalMode, conversationID: ConversationID) async throws {}
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async {}
     func codeEnvironmentStatus(id: String) async throws -> CodeEnvironmentStatus { throw CancellationError() }

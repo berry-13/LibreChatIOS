@@ -4,6 +4,15 @@ import LibreChatProtocol
 import OSLog
 
 extension LibreChatRepository {
+    func allowsComparison() async -> Bool {
+        guard let role = activeUserRole, !role.isEmpty, let account = try? activeAccountID(),
+              let result = try? await runtime.restClient.send(APIRequest<JSONValue>(
+                  path: "api/roles",
+                  pathComponents: ["api", "roles", role]
+              )), accountID == account, activeUserRole == role else { return false }
+        return result.objectValue?["permissions"]?.objectValue?["MULTI_CONVO"]?.objectValue?["USE"]?.boolValue == true
+    }
+
     func send(_ request: ChatRequest) async throws -> ChatSendOutcome {
         guard request.profileID == profile.id, request.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported("The active LibreChat account changed before this message was sent.")
@@ -247,6 +256,19 @@ extension LibreChatRepository {
             validatedManualSkills = try skillCatalog.validatedSelection(request.manualSkills)
         }
 
+        if let comparison = request.comparison {
+            guard case .send = request.action, request.recoverySteerID == nil,
+                  case .resumableV2 = GenerationEndpointPolicy.route(for: comparison),
+                  request.conversation.target?.hasSameParameterTarget(as: target) == true,
+                  await allowsComparison(),
+                  try await targetCatalog(recentOptionID: nil).options.contains(where: { $0.target == comparison })
+            else {
+                throw LibreChatProtocolError.unsupported(
+                    "This comparison is no longer available. Choose another target or remove the comparison."
+                )
+            }
+        }
+
         let clientRequestID = request.clientRequestID
         let messageID = if let recoverySteerID = request.recoverySteerID {
             recoverySteerID
@@ -278,6 +300,7 @@ extension LibreChatRepository {
         guard request.profileID == profile.id, request.accountID == accountID else { throw CancellationError() }
         try Task.checkCancellation()
         let payload = GenerationStartRequest(
+            addedConvo: request.comparison.map(AddedConversation.init),
             text: request.text,
             sender: "User",
             clientTimestamp: ISO8601DateFormatter().string(from: Date()),

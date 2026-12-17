@@ -31,6 +31,8 @@ extension ChatModel {
     /// Whether the chat's workspace decision lets a turn start. A saved
     /// agent's chat waits for its configuration, as the web's does.
     var isCodeWorkspaceReady: Bool {
+        guard codeComparisonAgentID == comparisonAgentID else { return false }
+        if comparisonAgentID != nil, codeContextPendingTarget != nil { return false }
         if let pending = codeContextPendingTarget, pending == thinkingTarget,
            let agentID = pending.agentID, agentID.hasPrefix("agent_") {
             return false
