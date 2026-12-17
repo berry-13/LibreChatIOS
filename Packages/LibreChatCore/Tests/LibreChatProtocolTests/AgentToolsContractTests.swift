@@ -80,6 +80,50 @@ struct AgentToolsContractTests {
             == .object(["tools": .array([.string("file_search")]), "artifacts": .string("default")]))
     }
 
+    @Test func removingAMCPServerPreservesOtherServersPluginsAndActions() {
+        let keys = AgentMCPToolSet(names: ["docs", "my mcp docs", "search"], pluginKeys: ["search"])
+        var selection = AgentToolSelection(tools: [
+            "lookup_mcp_docs", "mcp_docs", "get_mcp_my_mcp_docs", "search", "get_action_docs"
+        ])
+        keys.set("docs", tools: [], enabled: false, in: &selection)
+        #expect(selection.tools == ["get_mcp_my_mcp_docs", "search", "get_action_docs"])
+        #expect(!keys.contains("search", in: selection))
+        #expect(keys.contains("my mcp docs", in: selection))
+    }
+
+    @Test func wildcardBecomesExplicitWhenOneToolIsDisabled() {
+        let keys = AgentMCPToolSet(names: ["docs"])
+        var selection = AgentToolSelection(tools: [])
+        keys.set("docs", tools: [], enabled: true, in: &selection)
+        #expect(selection.tools == ["sys__server__sys_mcp_docs", "sys__all__sys_mcp_docs"])
+        keys.setTool("read_mcp_docs", on: "docs", tools: ["read_mcp_docs", "list_mcp_docs"], enabled: false, in: &selection)
+        #expect(selection.tools == ["sys__server__sys_mcp_docs", "list_mcp_docs"])
+        keys.setTool("list_mcp_docs", on: "docs", tools: ["list_mcp_docs"], enabled: false, in: &selection)
+        #expect(keys.contains("docs", in: selection))
+        #expect(selection.tools == ["sys__server__sys_mcp_docs"])
+    }
+
+    @Test func requestScopedServersRequireConfigurationAndAuthorization() throws {
+        var config = LibreChatMCPServerDTO()
+        config.requestScoped = true
+        var state = LibreChatMCPConnectionStatusDTO(authorizationState: "authorized")
+        let tools: JSONValue = .object(["servers": .object(["docs": .object(["tools": .array([])])])])
+        func group(_ status: LibreChatMCPConnectionStatusDTO, catalog: JSONValue) throws -> AgentMCPGroup? {
+            try AgentMCPGroup.groups(
+                servers: LibreChatMCPServersDTO(servers: ["docs": config]),
+                statuses: LibreChatMCPConnectionStatusesDTO(success: true, connectionStatus: ["docs": status]),
+                catalog: catalog
+            ).first
+        }
+        let ready = try group(state, catalog: tools)
+        #expect(ready?.ready == true)
+        let missing = try group(state, catalog: .object(["servers": .object([:])]))
+        #expect(missing?.ready == false)
+        state.configurationState = "needs_configuration"
+        let locked = try group(state, catalog: tools)
+        #expect(locked?.ready == false)
+    }
+
     @Test func toolFavoritesRoundTripTheWebsItemKeys() {
         let favorites = LibreChatAgentTools.toolFavorites(from: .array([
             .object(["itemType": .string("tool"), "itemId": .string("wolfram")]),

@@ -60,3 +60,19 @@ extension LibreChatRepository {
         _ = try await runtime.restClient.send(LibreChatAgentToolsAPI.setToolFavorite(favorite, isFavorite: isFavorite))
     }
 }
+
+
+extension LibreChatRepository {
+    func agentMCPTools() async throws -> [AgentMCPGroup] {
+        let account = try activeAccountID()
+        guard let role = activeUserRole, !role.isEmpty else { return [] }
+        let permissions = try await runtime.restClient.send(LibreChatRolesAPI.get(roleName: role))
+        guard permissions.mcpPermissions.use else { return [] }
+        async let servers = runtime.restClient.send(LibreChatMCPAPI.servers())
+        async let statuses = runtime.restClient.send(LibreChatMCPAPI.connectionStatuses())
+        async let tools = runtime.restClient.send(LibreChatAgentToolsAPI.mcpTools())
+        let (config, state, catalog) = try await (servers, statuses, tools)
+        guard account == accountID, role == activeUserRole else { throw CancellationError() }
+        return try AgentMCPGroup.groups(servers: config, statuses: state, catalog: catalog)
+    }
+}

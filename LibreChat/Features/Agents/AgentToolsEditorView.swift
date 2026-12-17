@@ -6,6 +6,7 @@ import SwiftUI
 /// entering the user's own credentials first when a tool needs them, and the
 /// agent's OpenAPI actions. MCP tools already on the agent are kept as they are.
 struct AgentToolsEditorView: View {
+    let appModel: AppModel
     let agentID: AgentID
     let agentName: String
     let repository: LibreChatRepository
@@ -25,6 +26,12 @@ struct AgentToolsEditorView: View {
     @State private var isSaving = false
     @State private var credentialTarget: AgentToolPlugin?
     @State private var searchText = ""
+    @State private var kind = MarketplaceKind.all
+    @State private var scope = MarketplaceScope.all
+    @State private var groups: [AgentMCPGroup] = []
+    @State private var loadingServers = false
+    @State private var serverError: String?
+    @State private var showConnections = false
     @State private var actions: [AgentAction] = []
     @State private var actionsEnabled = false
     @State private var actionTarget: ActionTarget?
@@ -33,18 +40,6 @@ struct AgentToolsEditorView: View {
     @State private var toolsOutOfDate = false
 
     private var added: [AgentToolPlugin] { catalog.filter { selection.contains($0.key) } }
-
-    private var unadded: [AgentToolPlugin] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return catalog.filter { plugin in
-            !selection.contains(plugin.key) && (query.isEmpty
-                || plugin.name.localizedCaseInsensitiveContains(query)
-                || plugin.detail?.localizedCaseInsensitiveContains(query) == true)
-        }
-    }
-
-    private var favoriteAvailable: [AgentToolPlugin] { unadded.filter { isFavorite(.tool, $0.key) } }
-    private var available: [AgentToolPlugin] { unadded.filter { !isFavorite(.tool, $0.key) } }
 
     private func isFavorite(_ kind: ToolFavorite.Kind, _ id: String) -> Bool {
         favorites.contains(ToolFavorite(kind: kind, itemID: id))
@@ -87,8 +82,19 @@ struct AgentToolsEditorView: View {
                     }
                 }
         }
+        .sheet(isPresented: $showConnections, onDismiss: { Task { await loadServers() } }) {
+            NavigationStack {
+                MCPConnectionsView(appModel: appModel, repository: repository)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showConnections = false }
+                        }
+                    }
+            }
+        }
         .interactiveDismissDisabled(hasChanges || isSaving)
         .task { await load() }
+        .task(id: appModel.canBrowseMCPConnections) { await loadServers() }
     }
 
     @ViewBuilder private var content: some View {
@@ -118,6 +124,16 @@ struct AgentToolsEditorView: View {
                             .foregroundStyle(.red)
                     }
                 }
+                Section {
+                    NavigationLink {
+                        marketplace
+                    } label: {
+                        Label("Tools marketplace", systemImage: "square.grid.2x2")
+                    }
+                    .accessibilityIdentifier("tools-marketplace")
+                } footer: {
+                    Text("Browse tools and servers for \(agentName). Save changes here when you’re done.")
+                }
                 if !capabilities.isEmpty {
                     Section("Capabilities") {
                         ForEach(capabilities) { capability in
@@ -135,46 +151,213 @@ struct AgentToolsEditorView: View {
                     }
                 } header: {
                     Text("Added")
-                } footer: {
-                    Text("MCP servers on this agent are kept as they are.")
                 }
-                if actionsEnabled || !actions.isEmpty {
-                    Section("Actions") {
-                        ForEach(actions) { action in
-                            Button { actionTarget = ActionTarget(action: action) } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(action.name)
-                                        .foregroundStyle(.primary)
-                                    Text(action.endpointCount == 1 ? "1 endpoint" : "\(action.endpointCount) endpoints")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        if actionsEnabled {
-                            Button("Add Action", systemImage: "plus") { actionTarget = ActionTarget(action: nil) }
+                if !attachedGroups.isEmpty {
+                    Section("MCP servers") {
+                        ForEach(attachedGroups) { group in serverRow(group) }
+                    }
+                }
+                actionSection(actions)
+            }
+            .disabled(isSaving)
+        }
+    }
+
+    private enum MarketplaceKind: String, CaseIterable {
+        case all = "All types", builtin = "Capabilities", plugin = "Tools", mcp = "MCP servers", action = "Actions"
+    }
+
+    private enum MarketplaceScope: String, CaseIterable {
+        case all = "Browse", added = "Added", favorites = "Favorites"
+    }
+
+    private var serverKeys: AgentMCPToolSet {
+        AgentMCPToolSet(names: groups.map(\.id), pluginKeys: catalog.map(\.key))
+    }
+
+    private var attachedGroups: [AgentMCPGroup] {
+        let keys = serverKeys
+        return groups.filter { keys.contains($0.id, in: selection) }
+    }
+
+    private func matches(_ name: String, _ detail: String? = nil) -> Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || name.localizedCaseInsensitiveContains(query)
+            || detail?.localizedCaseInsensitiveContains(query) == true
+    }
+
+    private func includes(_ type: MarketplaceKind, _ favorite: ToolFavorite.Kind, _ id: String, added: Bool) -> Bool {
+        guard kind == .all || kind == type else { return false }
+        switch scope {
+        case .all: return true
+        case .added: return added
+        case .favorites: return isFavorite(favorite, id)
+        }
+    }
+
+    private var marketplace: some View {
+        List {
+            Section {
+                Picker("Filter", selection: $scope) {
+                    ForEach(MarketplaceScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker("Type", selection: $kind) {
+                    ForEach(MarketplaceKind.allCases, id: \.self) { type in
+                        if type != .mcp || appModel.canBrowseMCPConnections {
+                            Text(type.rawValue).tag(type)
                         }
                     }
                 }
-                if !favoriteAvailable.isEmpty {
-                    Section("Favorites") {
-                        ForEach(favoriteAvailable) { plugin in
-                            row(plugin, isAdded: false)
+            } footer: {
+                Text("Tool choices apply when you save \(agentName)’s tools. Favorites and setup changes apply immediately.")
+            }
+            if let favoriteError {
+                Label(favoriteError, systemImage: "star.slash").foregroundStyle(.red)
+            }
+            marketplaceEntries
+            if (kind == .all || kind == .mcp) && appModel.canBrowseMCPConnections {
+                Section {
+                    if loadingServers { ProgressView("Loading MCP servers") }
+                    if let serverError {
+                        Text(serverError).foregroundStyle(.secondary)
+                        Button("Try again") { Task { await loadServers() } }
+                    }
+                    Button("Manage MCP connections", systemImage: "network") { showConnections = true }
+                }
+            }
+        }
+        .navigationTitle("Tools marketplace")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, prompt: "Search tools and servers")
+    }
+
+    @ViewBuilder private var marketplaceEntries: some View {
+        let builtins = capabilities.filter {
+            includes(.builtin, .builtin, $0.id, added: selection.isEnabled($0)) && matches($0.title, $0.subtitle)
+        }
+        let plugins = catalog.filter {
+            includes(.plugin, .tool, $0.key, added: selection.contains($0.key)) && matches($0.name, $0.detail)
+        }
+        let keys = serverKeys
+        let servers = groups.filter {
+            includes(.mcp, .mcp, $0.id, added: keys.contains($0.id, in: selection)) &&
+                (matches($0.connection.title, $0.connection.description) || matches($0.id)
+                    || $0.tools.contains { matches($0.name, $0.detail) })
+        }
+        let showActions = (kind == .all || kind == .action) && scope != .favorites
+        let results = actions.filter { showActions && matches($0.name) }
+        if !builtins.isEmpty {
+            Section("Capabilities") { ForEach(builtins) { capabilityRow($0) } }
+        }
+        if !servers.isEmpty {
+            Section("MCP servers") { ForEach(servers) { serverRow($0) } }
+        }
+        if !plugins.isEmpty {
+            Section("Tools") {
+                ForEach(plugins) { plugin in row(plugin, isAdded: selection.contains(plugin.key)) }
+            }
+        }
+        if showActions { actionSection(results, offerCreation: scope == .all && searchText.isEmpty) }
+        if builtins.isEmpty && plugins.isEmpty && servers.isEmpty && results.isEmpty && !loadingServers {
+            ContentUnavailableView(
+                scope == .favorites ? "No matching favorites" : "No matching tools",
+                systemImage: scope == .favorites ? "star" : "magnifyingglass",
+                description: Text("Try a different search or filter.")
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func actionSection(_ results: [AgentAction], offerCreation: Bool = true) -> some View {
+        if (actionsEnabled && offerCreation) || !results.isEmpty {
+            Section("Actions") {
+                ForEach(results) { action in
+                    Button { actionTarget = ActionTarget(action: action) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(action.name).foregroundStyle(.primary)
+                            Text(action.endpointCount == 1 ? "1 endpoint" : "\(action.endpointCount) endpoints")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
-                Section("Available") {
-                    if available.isEmpty, favoriteAvailable.isEmpty {
-                        Text(searchText.isEmpty ? "Every tool is already added." : "No tools match your search.")
-                            .foregroundStyle(.secondary)
+                if actionsEnabled && offerCreation {
+                    Button("Add Action", systemImage: "plus") { actionTarget = ActionTarget(action: nil) }
+                }
+            }
+        }
+    }
+
+    private func serverRow(_ group: AgentMCPGroup) -> some View {
+        let attached = serverKeys.contains(group.id, in: selection)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                favoriteButton(.mcp, group.id, name: group.connection.title)
+                Text(group.connection.title).font(.headline)
+                Spacer()
+                if attached || group.ready {
+                    Button(attached ? "Remove" : "Add") {
+                        serverKeys.set(group.id, tools: group.tools.map(\.key), enabled: !attached, in: &selection)
                     }
-                    ForEach(available) { plugin in
-                        row(plugin, isAdded: false)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel(attached ? "Remove \(group.connection.title)" : "Add \(group.connection.title)")
+                } else {
+                    Button("Set up") { showConnections = true }.buttonStyle(.bordered)
+                }
+            }
+            if let description = group.connection.description {
+                Text(description).font(.caption).foregroundStyle(.secondary)
+            }
+            if group.tools.isEmpty {
+                Text("Includes all tools available when the agent runs.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                DisclosureGroup("Tools (\(group.tools.count))") {
+                    ForEach(group.tools) { tool in
+                        serverTool(tool, in: group, attached: attached)
                     }
                 }
             }
-            .searchable(text: $searchText, prompt: "Search tools")
-            .disabled(isSaving)
+        }
+        .disabled(loadingServers)
+    }
+
+    @ViewBuilder
+    private func serverTool(_ tool: AgentToolPlugin, in group: AgentMCPGroup, attached: Bool) -> some View {
+        let label = VStack(alignment: .leading, spacing: 3) {
+            Text(tool.name)
+            if let detail = tool.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+        if attached && group.ready {
+            Toggle(isOn: Binding(
+                get: { serverKeys.includes(tool.key, on: group.id, in: selection) },
+                set: { enabled in
+                    serverKeys.setTool(tool.key, on: group.id, tools: group.tools.map(\.key), enabled: enabled, in: &selection)
+                }
+            )) { label }
+        } else {
+            label
+        }
+    }
+
+    private func loadServers() async {
+        groups = []
+        serverError = nil
+        guard appModel.canBrowseMCPConnections else { return }
+        loadingServers = true
+        defer { loadingServers = false }
+        do {
+            let loaded = try await repository.agentMCPTools()
+            guard !Task.isCancelled, appModel.canBrowseMCPConnections else { return }
+            groups = loaded
+        } catch {
+            if Task.isCancelled { return }
+            if error.isUnauthorized { await onUnauthorized() }
+            serverError = "Couldn’t load the MCP tool catalog. Existing choices have been kept."
         }
     }
 
@@ -245,7 +428,6 @@ struct AgentToolsEditorView: View {
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
                 }
                 if plugin.needsSetup {
                     Text(isAdded ? "Uses your credentials" : "Needs your credentials")

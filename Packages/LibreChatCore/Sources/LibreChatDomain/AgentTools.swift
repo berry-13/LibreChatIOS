@@ -70,7 +70,7 @@ public enum AgentCapability: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The tool list of an agent being edited. Entries this editor does not
-/// manage (MCP tools, actions) are carried through untouched.
+/// manage are carried through untouched.
 public struct AgentToolSelection: Equatable, Sendable {
     public static let defaultArtifactsMode = "default"
 
@@ -170,5 +170,80 @@ public struct ToolFavorite: Codable, Equatable, Hashable, Sendable {
     public init(kind: Kind, itemID: String) {
         self.kind = kind
         self.itemID = itemID
+    }
+}
+
+/// Resolve a persisted MCP entry once across the whole catalog. Names can
+/// contain the delimiter and legacy model-facing names can be normalized.
+public struct AgentMCPToolSet: Sendable {
+    private let owners: [String: String]
+    private let suffixes: [String]
+    private let reserved: Set<String>
+
+    public init(names: [String], pluginKeys: [String] = []) {
+        reserved = Set(pluginKeys + AgentCapability.allCases.map(\.id))
+        var aliases: [String: String] = [:]
+        for name in names { aliases[name] = name }
+        for name in names {
+            let alias = Self.normalized(name)
+            if aliases[alias] == nil { aliases[alias] = name }
+        }
+        owners = aliases
+        suffixes = aliases.keys.sorted { $0.count > $1.count }
+    }
+
+    private static func normalized(_ name: String) -> String {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
+        if name.unicodeScalars.allSatisfy({ allowed.contains($0) }) { return name }
+        let mapped = name.utf16.map { unit -> String in
+            guard let scalar = UnicodeScalar(unit), allowed.contains(scalar) else { return "_" }
+            return String(scalar)
+        }.joined().trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        if !mapped.isEmpty { return mapped }
+        let hash = name.utf16.reduce(Int32(0)) { ($0 &* 31) &+ Int32($1) }
+        return "server_\(abs(Int(hash)))"
+    }
+
+    public func owner(of token: String) -> String? {
+        guard !reserved.contains(token), !AgentToolSelection.isActionTool(token) else { return nil }
+        if token.hasPrefix("mcp_"), let exact = owners[String(token.dropFirst(4))] { return exact }
+        if owners[token] == token { return token }
+        guard let suffix = suffixes.first(where: { token.hasSuffix("_mcp_" + $0) }) else { return nil }
+        return owners[suffix]
+    }
+
+    public func contains(_ server: String, in selection: AgentToolSelection) -> Bool {
+        selection.tools.contains { owner(of: $0) == server }
+    }
+
+    public func includes(_ key: String, on server: String, in selection: AgentToolSelection) -> Bool {
+        selection.contains(key) || selection.contains("sys__all__sys_mcp_" + server)
+    }
+
+    /// Expanding a wildcard into explicit tools makes a single exclusion
+    /// effective. The server marker keeps an empty selection attached.
+    public func setTool(_ key: String, on server: String, tools: [String], enabled: Bool, in selection: inout AgentToolSelection) {
+        guard owner(of: key) == server, tools.contains(key) else { return }
+        selection.add("sys__server__sys_mcp_" + server)
+        let wildcard = "sys__all__sys_mcp_" + server
+        if selection.contains(wildcard) {
+            selection.remove(wildcard)
+            for tool in tools where owner(of: tool) == server { selection.add(tool) }
+        }
+        if enabled { selection.add(key) } else { selection.remove(key) }
+    }
+
+    public func set(_ server: String, tools: [String], enabled: Bool, in selection: inout AgentToolSelection) {
+        guard owners[server] == server else { return }
+        if enabled {
+            selection.add("sys__server__sys_mcp_" + server)
+            if tools.isEmpty {
+                selection.add("sys__all__sys_mcp_" + server)
+            } else {
+                for key in tools where owner(of: key) == server { selection.add(key) }
+            }
+        } else {
+            for key in selection.tools where owner(of: key) == server { selection.remove(key) }
+        }
     }
 }
