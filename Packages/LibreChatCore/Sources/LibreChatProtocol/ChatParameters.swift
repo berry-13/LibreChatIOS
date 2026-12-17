@@ -146,9 +146,19 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         "bedrock-moonshot", "bedrock-moonshotai", "bedrock-zai"
     ]
 
-    public static let allKeys = Set(providers.flatMap {
-        schema($0, model: "claude-3-5-sonnet", config: .init(json: nil), reasoning: .unknown, regions: ["region"]).map(\.id)
-    })
+    public static let titles: [String: String] = {
+        var result: [String: String] = [:]
+        for provider in providers {
+            let fields = schema(
+                provider, model: "claude-3-5-sonnet", config: .init(json: nil),
+                reasoning: .unknown, regions: ["region"]
+            )
+            for field in fields { result[field.id] = field.title }
+        }
+        return result
+    }()
+
+    public static let allKeys = Set(titles.keys)
 
     private static func schema(
         _ family: String, model: String, config: EndpointReasoningConfig,

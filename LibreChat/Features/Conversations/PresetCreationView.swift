@@ -1,4 +1,5 @@
 import LibreChatDomain
+import LibreChatProtocol
 import SwiftUI
 
 struct PresetCreationView: View {
@@ -44,7 +45,7 @@ struct PresetCreationView: View {
                             if includeParameters {
                                 ForEach(parameters.keys.sorted(), id: \.self) { key in
                                     if let value = parameters[key] {
-                                        LabeledContent(key, value: display(value))
+                                        LabeledContent(ChatParameterPolicy.titles[key] ?? key, value: display(value))
                                     }
                                 }
                             }

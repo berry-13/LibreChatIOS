@@ -121,6 +121,17 @@ extension ChatView {
         }
     }
 
+    /// Instructions belong to the preset, not the catalog identity. A
+    /// conversation with its own prefix can still match a unique model.
+    private var presetOption: ChatTargetOption? {
+        if let currentCanvasOption { return currentCanvasOption }
+        guard let target = model.conversation.target else { return nil }
+        let matches = conversationListModel.availableTargets.filter {
+            target.hasSameParameterTarget(as: $0.target)
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     @ViewBuilder
     func presetPresentation(_ sheet: ChatPresetSheet) -> some View {
         switch sheet {
@@ -141,12 +152,12 @@ extension ChatView {
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button("Save current") {
-                            if let option = currentCanvasOption {
+                            if let option = presetOption {
                                 let settings = model.conversation.presetSettings(for: option.target)
                                 presetSheet = .create(option, settings)
                             }
                         }
-                        .disabled(!conversationListModel.canCreatePresets || currentCanvasOption == nil)
+                        .disabled(!conversationListModel.canCreatePresets || presetOption == nil)
                         .accessibilityIdentifier("preset-save-current")
                     }
                 }
