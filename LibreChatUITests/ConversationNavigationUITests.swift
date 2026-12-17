@@ -416,15 +416,15 @@ final class ConversationNavigationUITests: XCTestCase {
     func testMessageSearchOpensAndFocusesExactNondefaultBranch() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
-        let search = app.textFields["conversation-search-field"]
+        let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         XCTAssertTrue(waitUntilEnabledAndHittable(search, timeout: 5))
         search.tap()
         search.typeText("branch match")
 
-        let scope = app.segmentedControls["search-scope-picker"]
-        XCTAssertTrue(scope.waitForExistence(timeout: 3))
-        scope.buttons["Messages"].tap()
+        let messages = app.buttons["Messages"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 3))
+        messages.tap()
 
         let result = app.buttons["search-message-fixture-search-match"]
         XCTAssertTrue(result.waitForExistence(timeout: 5))
