@@ -33,6 +33,11 @@ struct AgentToolsEditorView: View {
     @State private var serverError: String?
     @State private var showConnections = false
     @State private var showFiles = false
+    @State private var collaborationTool: CollaborationTool?
+    @State private var collaborationConfig: AgentOrchestrationConfig?
+    @State private var originalCollaboration: AgentOrchestration?
+    @State private var collaboration = AgentOrchestration()
+    @State private var collaborationFailed = false
     @State private var filesOutOfDate = false
     @State private var actions: [AgentAction] = []
     @State private var actionsEnabled = false
@@ -47,8 +52,12 @@ struct AgentToolsEditorView: View {
         favorites.contains(ToolFavorite(kind: kind, itemID: id))
     }
 
-    private var hasChanges: Bool {
+    private var hasToolChanges: Bool {
         original.map { $0 != selection || $0.tools != selection.resolvedTools } ?? false
+    }
+
+    private var hasChanges: Bool {
+        hasToolChanges || (originalCollaboration.map { $0 != collaboration } ?? false)
     }
 
     var body: some View {
@@ -68,6 +77,16 @@ struct AgentToolsEditorView: View {
                             Button("Save") { Task { await save() } }
                                 .disabled(!hasChanges || toolsOutOfDate || filesOutOfDate)
                         }
+                    }
+                }
+                .sheet(item: $collaborationTool) { tool in
+                    if let collaborationConfig {
+                        AgentAdvancedEditorView(
+                            agentID: agentID, repository: repository, onUnauthorized: onUnauthorized,
+                            marketplace: .init(tool: tool, config: collaborationConfig, draft: collaboration) {
+                                collaboration = $0
+                            }
+                        )
                     }
                 }
                 .sheet(isPresented: $showFiles) {
@@ -109,6 +128,7 @@ struct AgentToolsEditorView: View {
         }
         .interactiveDismissDisabled(hasChanges || isSaving)
         .task { await load() }
+        .task { await loadCollaboration() }
         .task(id: appModel.canBrowseMCPConnections) { await loadServers() }
     }
 
@@ -267,6 +287,48 @@ struct AgentToolsEditorView: View {
         }
         let showActions = (kind == .all || kind == .action) && scope != .favorites
         let results = actions.filter { showActions && matches($0.name) }
+        let collaborationItems = CollaborationTool.allCases.filter { tool in
+            guard let config = collaborationConfig else { return false }
+            return tool.available(config) && matches(tool.title, tool.detail)
+                && includes(.builtin, .builtin, tool.id, added: tool.added(collaboration, config: config))
+        }
+        if kind == .all || kind == .builtin {
+            if collaborationFailed {
+                Section {
+                    Text("Couldn’t load collaboration tools.").foregroundStyle(.secondary)
+                    Button("Try again") { Task { await loadCollaboration() } }
+                }
+            } else if let config = collaborationConfig, !collaborationItems.isEmpty {
+                Section("Collaboration") {
+                    ForEach(collaborationItems) { tool in
+                        HStack(spacing: 8) {
+                            favoriteButton(.builtin, tool.id, name: tool.title)
+                            Button {
+                                collaborationTool = tool
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tool.title)
+                                        Text(tool.detail).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if tool.added(collaboration, config: config) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityLabel("Added")
+                                    }
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            } else if collaborationConfig == nil {
+                ProgressView("Loading collaboration tools")
+            }
+        }
         if !builtins.isEmpty {
             Section("Capabilities") { ForEach(builtins) { capabilityRow($0) } }
         }
@@ -279,7 +341,8 @@ struct AgentToolsEditorView: View {
             }
         }
         if showActions { actionSection(results, offerCreation: scope == .all && searchText.isEmpty) }
-        if builtins.isEmpty && plugins.isEmpty && servers.isEmpty && results.isEmpty && !loadingServers {
+        if collaborationItems.isEmpty && builtins.isEmpty && plugins.isEmpty && servers.isEmpty
+            && results.isEmpty && !loadingServers && collaborationConfig != nil {
             ContentUnavailableView(
                 scope == .favorites ? "No matching favorites" : "No matching tools",
                 systemImage: scope == .favorites ? "star" : "magnifyingglass",
@@ -361,6 +424,24 @@ struct AgentToolsEditorView: View {
             )) { label }
         } else {
             label
+        }
+    }
+
+    private func loadCollaboration() async {
+        guard originalCollaboration == nil else { return }
+        collaborationFailed = false
+        do {
+            async let state = repository.agentOrchestration(id: agentID)
+            async let config = repository.agentOrchestrationConfig()
+            let (current, allowed) = try await (state, config)
+            guard !Task.isCancelled, originalCollaboration == nil else { return }
+            originalCollaboration = current
+            collaboration = current
+            collaborationConfig = allowed
+        } catch {
+            if Task.isCancelled { return }
+            if error.isUnauthorized { await onUnauthorized() }
+            collaborationFailed = true
         }
     }
 
@@ -532,9 +613,19 @@ struct AgentToolsEditorView: View {
         saveError = nil
         defer { isSaving = false }
         do {
-            let saved = try await repository.updateAgentTools(id: agentID, selection: selection)
-            original = saved
-            selection = saved
+            if !hasToolChanges, let originalCollaboration {
+                _ = try await repository.updateAgentOrchestration(
+                    id: agentID, from: originalCollaboration, to: collaboration
+                )
+            } else {
+                let changes = originalCollaboration.map { collaboration.changes(since: $0) } ?? [:]
+                let saved = try await repository.updateAgentTools(
+                    id: agentID, selection: selection, collaboration: changes
+                )
+                original = saved
+                selection = saved
+            }
+            originalCollaboration = collaboration
             dismiss()
         } catch {
             if error.isUnauthorized { await onUnauthorized() }

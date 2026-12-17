@@ -36,13 +36,14 @@ extension LibreChatRepository {
 
     /// Saves the whole list. The server drops tools the user may not use, so
     /// the saved list is what it answers with.
-    func updateAgentTools(id: AgentID, selection: AgentToolSelection) async throws -> AgentToolSelection {
+    func updateAgentTools(id: AgentID, selection: AgentToolSelection,
+                          collaboration: [String: JSONValue] = [:]) async throws -> AgentToolSelection {
         let operationID = try beginAgentMutation(id: id)
         defer { finishAgentMutation(id: id, operationID: operationID) }
         let value = try await runtime.restClient.send(LibreChatAgentToolsAPI.updateTools(
             agentID: id,
             tools: selection.resolvedTools,
-            artifacts: selection.artifacts
+            artifacts: selection.artifacts, collaboration: collaboration
         ))
         return LibreChatAgentTools.selection(fromAgent: value)
     }

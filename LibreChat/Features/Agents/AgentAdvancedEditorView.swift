@@ -3,12 +3,57 @@ import LibreChatProtocol
 import SwiftUI
 import UIKit
 
-/// The web agent builder's Advanced settings with its two collaboration
-/// tools: subagents, handoffs, the deprecated chain and the step limit.
+enum CollaborationTool: String, CaseIterable, Identifiable {
+    case handoffs, subagents, graphs = "subagent_graphs"
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .handoffs: "Handoffs"
+        case .subagents: "Subagents"
+        case .graphs: "Subagent graphs"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .handoffs: "Transfer the conversation to another agent or preset."
+        case .subagents: "Delegate tasks to individual agents."
+        case .graphs: "Run a team in sequence or parallel branches."
+        }
+    }
+
+    func available(_ config: AgentOrchestrationConfig) -> Bool {
+        switch self {
+        case .handoffs: true
+        case .subagents: config.subagentsEnabled
+        case .graphs: config.graphsEnabled
+        }
+    }
+
+    func added(_ value: AgentOrchestration, config: AgentOrchestrationConfig) -> Bool {
+        switch self {
+        case .handoffs: !value.handoffs.isEmpty
+        case .subagents: value.subagents.isEnabled
+        case .graphs: value.subagents.graphsActive(in: config) && value.subagents.graphCount > 0
+        }
+    }
+}
+
+/// The marketplace stages one section at a time. Advanced edits the same
+/// settings directly and also offers chain removal and the step limit.
 struct AgentAdvancedEditorView: View {
     let agentID: AgentID
     let repository: LibreChatRepository
     let onUnauthorized: @MainActor () async -> Void
+
+    struct MarketplaceEdit {
+        let tool: CollaborationTool
+        let config: AgentOrchestrationConfig
+        let draft: AgentOrchestration
+        let apply: (AgentOrchestration) -> Void
+    }
+    var marketplace: MarketplaceEdit? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var original: AgentOrchestration?
@@ -31,7 +76,7 @@ struct AgentAdvancedEditorView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Advanced Settings")
+                .navigationTitle(marketplace?.tool.title ?? "Advanced Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -41,7 +86,7 @@ struct AgentAdvancedEditorView: View {
                         if isSaving {
                             ProgressView()
                         } else {
-                            Button("Save") { Task { await save() } }.disabled(!hasChanges)
+                            Button(marketplace == nil ? "Save" : "Apply") { Task { await save() } }.disabled(!hasChanges)
                         }
                     }
                 }
@@ -82,23 +127,33 @@ struct AgentAdvancedEditorView: View {
                         Text("Saved agents can't be added as subagents or handoffs until they load.")
                     }
                 }
-                if config.subagentsEnabled { subagentsSection }
-                handoffsSection
-                if !edited.chain.isEmpty { chainSection }
-                stepsSection
-                Section {
-                    LabeledContent("Agent ID") {
-                        Button {
-                            UIPasteboard.general.string = agentID.rawValue
-                            copiedID = true
-                        } label: {
-                            Label(agentID.rawValue, systemImage: copiedID ? "checkmark" : "doc.on.doc")
-                                .labelStyle(.titleAndIcon)
-                                .font(.caption.monospaced())
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                let tool = marketplace?.tool
+                if config.subagentsEnabled && (tool == nil || tool == .subagents) { subagentsSection }
+                if config.graphsEnabled && (tool == nil || tool == .graphs) {
+                    SubagentGraphsSection(
+                        settings: $edited.subagents, config: config,
+                        agents: [AgentReference(id: agentID.rawValue, name: "This agent")] + agentOptions(excluding: []),
+                        showSharing: tool == .graphs || !config.subagentsEnabled || !edited.subagents.isEnabled
+                    )
+                }
+                if tool == nil || tool == .handoffs { handoffsSection }
+                if tool == nil {
+                    if !edited.chain.isEmpty { chainSection }
+                    stepsSection
+                    Section {
+                        LabeledContent("Agent ID") {
+                            Button {
+                                UIPasteboard.general.string = agentID.rawValue
+                                copiedID = true
+                            } label: {
+                                Label(agentID.rawValue, systemImage: copiedID ? "checkmark" : "doc.on.doc")
+                                    .labelStyle(.titleAndIcon)
+                                    .font(.caption.monospaced())
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .accessibilityLabel(copiedID ? "Agent ID copied to clipboard" : "Copy agent ID")
                         }
-                        .accessibilityLabel(copiedID ? "Agent ID copied to clipboard" : "Copy agent ID")
                     }
                 }
             }
@@ -111,7 +166,7 @@ struct AgentAdvancedEditorView: View {
     @ViewBuilder private var subagentsSection: some View {
         let subagents = edited.subagents
         Section {
-            Toggle(isOn: Binding(get: { edited.subagents.isEnabled }, set: { edited.subagents.setEnabled($0) })) {
+            Toggle(isOn: Binding(get: { edited.subagents.isEnabled }, set: { edited.subagents.setEnabled($0, config: config) })) {
                 labelled("Subagents", "Spin up helper agents to handle subtasks.")
             }
             .accessibilityLabel("Enable subagents")
@@ -142,7 +197,7 @@ struct AgentAdvancedEditorView: View {
                 } else {
                     Text("Maximum \(config.maxSubagents) subagents reached.").font(.footnote).foregroundStyle(.secondary)
                 }
-                if subagents.hasNothingToSpawn {
+                if !subagents.allowSelf && subagents.agentIds.isEmpty {
                     Label("No subagents available: enable self-spawn or add at least one agent.", systemImage: "person.2")
                         .font(.footnote)
                         .foregroundStyle(.orange)
@@ -311,6 +366,13 @@ struct AgentAdvancedEditorView: View {
 
     private func load() async {
         loadError = nil
+        if let marketplace {
+            config = marketplace.config
+            install(marketplace.draft)
+            await loadAgents()
+            if marketplace.tool == .handoffs { await loadTargets() }
+            return
+        }
         do {
             async let orchestrationTask = repository.agentOrchestration(id: agentID)
             async let configTask = repository.agentOrchestrationConfig()
@@ -357,6 +419,16 @@ struct AgentAdvancedEditorView: View {
 
     private func save() async {
         guard let original, hasChanges, !isSaving else { return }
+        if edited.subagents != original.subagents,
+           let issue = edited.subagents.rosterIssue(limit: config.maxSubagents) {
+            saveError = issue
+            return
+        }
+        if let marketplace {
+            marketplace.apply(edited)
+            dismiss()
+            return
+        }
         isSaving = true
         saveError = nil
         defer { isSaving = false }
