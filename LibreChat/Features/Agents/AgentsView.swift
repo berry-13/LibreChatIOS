@@ -832,6 +832,7 @@ private struct AgentDetailView: View {
         }
         .sheet(isPresented: $isEditingTools) {
             AgentToolsEditorView(
+                appModel: appModel,
                 agentID: summary.id,
                 agentName: model.detail?.name ?? summary.name,
                 repository: repository,

@@ -7,6 +7,7 @@ public struct LibreChatMCPServerDTO: Decodable, Equatable, Sendable {
     public var type: String?
     public var source: String?
     public var consumeOnly: Bool?
+    public var requestScoped: Bool?
     public var requiresOAuth: Bool?
     public var inspectionFailed: Bool?
     public var customUserVars: [String: LibreChatMCPCustomUserVarDTO]?
@@ -54,6 +55,7 @@ public struct LibreChatMCPServersDTO: Decodable, Equatable, Sendable {
 public struct LibreChatMCPConnectionStatusDTO: Decodable, Equatable, Sendable {
     public var requiresOAuth: Bool?
     public var connectionState: String?
+    public var configurationState: String?
     public var authorizationState: String?
 
     public init(

@@ -5,6 +5,10 @@ import LibreChatDomain
 /// a user's tool credentials (`POST /api/user/plugins`) and the agent's
 /// `tools` list (`PATCH /api/agents/:id`).
 public enum LibreChatAgentToolsAPI {
+    public static func mcpTools() -> APIRequest<JSONValue> {
+        APIRequest(path: "api/mcp/tools")
+    }
+
     public static func catalog() -> APIRequest<JSONValue> {
         APIRequest(path: "api/agents/tools", pathComponents: ["api", "agents", "tools"])
     }
@@ -146,5 +150,44 @@ public enum LibreChatAgentTools {
         }
         guard raw.hasPrefix("/"), let baseURL else { return nil }
         return URL(string: raw, relativeTo: baseURL)?.absoluteURL
+    }
+}
+
+
+/// The marketplace exposes configured servers only. A failed catalog read
+/// cannot be treated as an empty catalog, which would grant every tool.
+public struct AgentMCPGroup: Identifiable, Sendable {
+    public let connection: MCPConnection
+    public let tools: [AgentToolPlugin]
+    public let ready: Bool
+    public var id: String { connection.name.rawValue }
+
+    public static func groups(
+        servers: LibreChatMCPServersDTO, statuses: LibreChatMCPConnectionStatusesDTO, catalog: JSONValue
+    ) throws -> [AgentMCPGroup] {
+        guard let entries = catalog.objectValue?["servers"]?.objectValue else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        let connections = try LibreChatMCPMapper.catalog(servers: servers, statuses: statuses).connections
+        let names = AgentMCPToolSet(names: connections.map { $0.name.rawValue })
+        return connections.compactMap { connection in
+            let name = connection.name.rawValue
+            guard let config = servers.servers[name] else { return nil }
+            let status = statuses.connectionStatus[name]
+            let scoped = config.requestScoped == true
+            let configured = status?.configurationState != "needs_configuration" &&
+                (!scoped || connection.customVariables.isEmpty || status?.configurationState == "configured")
+            let authorized = ["authorized", "not_required"].contains(status?.authorizationState ?? "")
+            let raw = entries[name]?.objectValue?["tools"]
+            let tools = raw.map { LibreChatAgentTools.plugins(from: $0) } ?? []
+            let valid = raw?.arrayValue?.count == tools.count &&
+                tools.allSatisfy { names.owner(of: $0.key) == name }
+            return AgentMCPGroup(
+                connection: connection, tools: scoped ? [] : tools,
+                ready: valid && configured && !connection.inspectionFailed &&
+                    entries[name]?.objectValue?["authorizationState"]?.stringValue != "reauth_required" &&
+                    (status?.connectionState == "connected" || (scoped && authorized))
+            )
+        }
     }
 }
