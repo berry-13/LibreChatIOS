@@ -37,8 +37,7 @@
 		C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */; };
 		A1000100000000000000000D /* ConversationListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000D /* ConversationListView.swift */; };
 		3A657FDE082FF6F650627915 /* PressingScaleButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */; };
-		702256078C4D0232529081C4 /* NewChatFloatingButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B1F329BC1C3D90BCAEBA192 /* NewChatFloatingButton.swift */; };
-		2D8D2D59CE2F867E300483B8 /* AccountFloatingButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69FFF29F1FA78B5161A11807 /* AccountFloatingButton.swift */; };
+		2D8D2D59CE2F867E300483B8 /* AccountToolbarButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */; };
 		1C1F44032EEAFFF19E53BD2B /* ConversationOrganizerCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */; };
 		660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */; };
 		0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */; };
@@ -413,8 +412,7 @@
 		988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoFactorEnrollmentView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000D /* ConversationListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationListView.swift; sourceTree = "<group>"; };
 		64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PressingScaleButtonStyle.swift"; sourceTree = "<group>"; };
-		8B1F329BC1C3D90BCAEBA192 /* NewChatFloatingButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NewChatFloatingButton.swift"; sourceTree = "<group>"; };
-		69FFF29F1FA78B5161A11807 /* AccountFloatingButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountFloatingButton.swift"; sourceTree = "<group>"; };
+		69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountToolbarButton.swift"; sourceTree = "<group>"; };
 		B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationOrganizerCommands.swift"; sourceTree = "<group>"; };
 		62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationMenuDirectories.swift"; sourceTree = "<group>"; };
 		7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageSearchRow.swift"; sourceTree = "<group>"; };
@@ -912,8 +910,7 @@
 				4090139FEB79223EA5D697E7 /* ServerBannerView.swift */,
 				B2000100000000000000000D /* ConversationListView.swift */,
 				64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */,
-				8B1F329BC1C3D90BCAEBA192 /* NewChatFloatingButton.swift */,
-				69FFF29F1FA78B5161A11807 /* AccountFloatingButton.swift */,
+				69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */,
 				B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */,
 				62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */,
 				7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */,
@@ -1569,8 +1566,7 @@
 				C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */,
 				A1000100000000000000000D /* ConversationListView.swift in Sources */,
 				3A657FDE082FF6F650627915 /* PressingScaleButtonStyle.swift in Sources */,
-				702256078C4D0232529081C4 /* NewChatFloatingButton.swift in Sources */,
-				2D8D2D59CE2F867E300483B8 /* AccountFloatingButton.swift in Sources */,
+				2D8D2D59CE2F867E300483B8 /* AccountToolbarButton.swift in Sources */,
 				1C1F44032EEAFFF19E53BD2B /* ConversationOrganizerCommands.swift in Sources */,
 				660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */,
 				0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */,

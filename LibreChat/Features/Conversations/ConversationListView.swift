@@ -30,13 +30,16 @@ struct ConversationListView: View {
     @State var loadingProjectChats: Set<ProjectID> = []
 
     var body: some View {
-        VStack(spacing: 0) {
-            pinnedSearchBar
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
-                .padding(.bottom, 8)
-
-            stateContent
+        Group { stateContent }
+        .searchable(
+            text: $searchModel.query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search chats and messages"
+        )
+        .searchScopes($searchModel.scope) {
+            ForEach(SearchModel.Scope.allCases) { scope in
+                Text(scope.rawValue).tag(scope)
+            }
         }
         .task(id: PullRequestMarksKey(
             account: appModel.user?.id,
@@ -52,19 +55,19 @@ struct ConversationListView: View {
                 isActive: scenePhase == .active
             )
         }
-        .overlay(alignment: .bottomLeading) {
-            NewChatFloatingButton {
-                Task { await startNewChatFromList() }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                AccountToolbarButton(appModel: appModel) {
+                    isShowingSettings = true
+                }
             }
-            .padding(.leading, 20)
-            .padding(.bottom, 24)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            AccountFloatingButton(appModel: appModel) {
-                isShowingSettings = true
+            ToolbarItem(placement: .primaryAction) {
+                Button("New chat", systemImage: "square.and.pencil") {
+                    Task { await startNewChatFromList() }
+                }
+                .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
+                .accessibilityIdentifier("new-chat-button")
             }
-            .padding(.trailing, 20)
-            .padding(.bottom, 24)
         }
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
@@ -275,37 +278,6 @@ struct ConversationListView: View {
         }
     }
 
-    /// Search pinned directly under the navigation header, always visible ,
-    /// not inside the collapsible system search placement.
-    private var pinnedSearchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-            TextField("Search chats and messages", text: $searchModel.query)
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("conversation-search-field")
-            if !searchModel.query.isEmpty {
-                Button {
-                    searchModel.query = ""
-                    searchModel.queryChanged()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-                .accessibilityIdentifier("conversation-search-clear")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
     /// Section headers get a solid backing so conversation titles scrolling
     /// beneath them never bleed through the label. The label sits slightly
     /// further left than conversation rows to build the visual hierarchy.
@@ -417,7 +389,6 @@ struct ConversationListView: View {
             }
         .listStyle(.plain)
         .listSectionSpacing(.compact)
-        .contentMargins(.bottom, 88, for: .scrollContent)
         .refreshable {
             await model.reload()
         }
@@ -430,7 +401,7 @@ struct ConversationListView: View {
                 onUnauthorized: appModel.expireSessionCallback()
             )
         }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom) {
             if let message = model.paginationError {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -466,7 +437,7 @@ struct ConversationListView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
             .background(
@@ -502,7 +473,7 @@ struct ConversationListView: View {
                 targetOption: sidebarIconOption(for: conversation),
                 pullRequest: pullRequestMarks.marks[conversation.id]
             )
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
                 .background(
@@ -537,7 +508,7 @@ struct ConversationListView: View {
                 targetOption: sidebarIconOption(for: conversation),
                 pullRequest: pullRequestMarks.marks[conversation.id]
             )
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
                 .background(
