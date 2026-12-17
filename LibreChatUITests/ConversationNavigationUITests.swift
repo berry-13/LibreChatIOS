@@ -565,13 +565,19 @@ final class AuditUITests: XCTestCase {
 
     func test01Setup() throws {
         app.launchEnvironment["E2E_SERVER"] = "http://localhost:3080"
-        app.launchEnvironment["E2E_SKIP_AUTOFOCUS"] = "1"
         app.launch()
         if app.buttons["connect-server"].waitForExistence(timeout: 6) {
+            let tutorial = app.buttons["Continue"]
+            if tutorial.waitForExistence(timeout: 3), tutorial.isHittable,
+               tutorial.identifier != "connect-server" {
+                tutorial.tap()
+            }
             shot("setup")
             try tap("connect-server")
         }
         XCTAssertTrue(app.buttons["server-switch-button"].waitForExistence(timeout: 10))
+        shot("login-keyboard")
+        app.swipeDown()
         shot("login")
         try tap("server-switch-button")
         shot("servers")
@@ -648,5 +654,24 @@ final class AuditUITests: XCTestCase {
         shot("message")
         try tap("Regenerate response")
         shot("regenerate")
+    }
+
+    func testLandingKeyboard() throws {
+        try chat()
+        try tap("chat-new-chat-button")
+        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 8))
+        try tap("composer-draft")
+        shot("landing-keyboard")
+        app.typeText("One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight")
+        shot("landing-long")
+        try tap("preset-picker-button")
+        shot("presets-short")
+    }
+
+    func testMenuSwitch() throws {
+        try chat()
+        try tap("attachment-menu")
+        try tap("execution-envelope")
+        shot("menu-switch")
     }
 }

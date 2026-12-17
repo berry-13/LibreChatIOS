@@ -1,6 +1,11 @@
 name: iOS UI audit
 on:
   workflow_dispatch:
+    inputs:
+      supplemental:
+        type: boolean
+        default: false
+        description: Capture only setup and keyboard follow-ups
 permissions:
   contents: read
 jobs:
@@ -24,13 +29,20 @@ jobs:
           xcrun simctl ui "$id" appearance ${{ matrix.appearance }}
           echo "UDID=$id" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/mock/api"
-          echo '{"appTitle":"LibreChat","emailLoginEnabled":true,"registrationEnabled":true,"socialLogins":["google","github"]}' > "$RUNNER_TEMP/mock/api/config"
+          echo OK > "$RUNNER_TEMP/mock/health"
+          echo '{"appTitle":"LibreChat","emailLoginEnabled":true,"registrationEnabled":true,"googleLoginEnabled":true,"githubLoginEnabled":true}' > "$RUNNER_TEMP/mock/api/config"
       - name: Capture the audit cases
         run: |
           python3 -m http.server 3080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/mock" &
+          tests=(-only-testing:LibreChatUITests/AuditUITests)
+          if [[ "${{ inputs.supplemental }}" == true ]]; then
+            tests=(-only-testing:LibreChatUITests/AuditUITests/test01Setup
+                   -only-testing:LibreChatUITests/AuditUITests/testLandingKeyboard
+                   -only-testing:LibreChatUITests/AuditUITests/testMenuSwitch)
+          fi
           xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
-            -only-testing:LibreChatUITests/AuditUITests -resultBundlePath Audit.xcresult \
+            "${tests[@]}" -resultBundlePath Audit.xcresult \
             CODE_SIGNING_ALLOWED=NO
       - if: always()
         run: |
