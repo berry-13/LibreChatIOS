@@ -247,7 +247,6 @@ struct LoginView: View {
             }
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical)
         }
         .scrollDismissesKeyboard(.interactively)
         .onAppear {
@@ -264,14 +263,9 @@ struct LoginView: View {
                canSubmit, !model.isWorking {
                 Task { @MainActor in primaryAction() }
             }
-            // Probes that tap the provider buttons need them uncovered: the
-            // form fills the screen, so the keyboard cannot be scrolled away.
-            if ProcessInfo.processInfo.environment["E2E_SKIP_AUTOFOCUS"] == "1" { return }
             #endif
             if model.pendingTwoFactorToken != nil {
                 focusedField = .twoFactor
-            } else if model.canUseEmailLogin {
-                focusedField = .email
             }
         }
         .onChange(of: email) { _, newValue in
@@ -297,7 +291,7 @@ struct LoginView: View {
             Text("Replacing the account purges this profile’s old local cache. Add another profile instead if you want to keep both accounts.")
         }
         .sheet(isPresented: $isShowingServerChange) {
-            ServerChangeSheet(model: model)
+            ServerSetupView(model: model, switching: true)
         }
         .sheet(item: $socialLogin) { presentation in
             if let profile = model.selectedServer {
@@ -998,103 +992,6 @@ struct GreenContinueButtonStyle: ButtonStyle {
             )
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-/// Non-destructive server switcher: cancel changes nothing — no session
-/// teardown, no refresh. Switching only happens when an explicit connect or
-/// saved-profile selection succeeds.
-private struct ServerChangeSheet: View {
-    let model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var serverAddress = ""
-    @State private var errorMessage: String?
-
-    private var otherProfiles: [ServerProfile] {
-        model.profiles.filter { $0.id != model.selectedServer?.id }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let current = model.selectedServer {
-                    Section("Current server") {
-                        Text(current.displayName)
-                    }
-                }
-
-                Section {
-                    TextField("chat.example.com", text: $serverAddress)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .submitLabel(.continue)
-                        .onSubmit(connect)
-                        .accessibilityIdentifier("server-change-address")
-                } header: {
-                    Text("Switch server")
-                } footer: {
-                    Text("Remote servers must use HTTPS. Cancelling keeps everything unchanged.")
-                }
-
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                if !otherProfiles.isEmpty {
-                    Section("Saved servers") {
-                        ForEach(otherProfiles) { profile in
-                            Button {
-                                Task {
-                                    await model.select(profile: profile)
-                                    dismiss()
-                                }
-                            } label: {
-                                Label(profile.displayName, systemImage: "server.rack")
-                            }
-                            .disabled(model.isWorking)
-                            .accessibilityLabel("Switch to \(profile.displayName)")
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Server")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Continue") { connect() }
-                        .disabled(
-                            model.isWorking
-                                || serverAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        )
-                }
-            }
-            .onAppear {
-                guard serverAddress.isEmpty, let baseURL = model.selectedServer?.baseURL else { return }
-                serverAddress = baseURL.absoluteString
-            }
-        }
-    }
-
-    private func connect() {
-        guard !model.isWorking else { return }
-        errorMessage = nil
-        Task {
-            do {
-                try await model.connect(to: serverAddress)
-                dismiss()
-            } catch {
-                errorMessage = error.userFacingMessage
-            }
-        }
     }
 }
 
