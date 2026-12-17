@@ -274,7 +274,7 @@ private struct RevealAgentAPIKeySheet: View {
     }
 }
 
-private struct KeyGrantAgentsView: View {
+struct KeyGrantAgentsView: View {
     let repository: LibreChatRepository
     let key: AgentAPIKey
 
@@ -329,6 +329,13 @@ private struct KeyGrantAgentsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "Search agents")
         .task(id: attempt) {
+            #if DEBUG
+            if let audit = ParityAudit.current {
+                if audit.failed { errorMessage = audit.failure }
+                else if !audit.loading { agents = audit.empty ? [] : [audit.grantAgent] }
+                return
+            }
+            #endif
             errorMessage = nil
             do {
                 agents = try await repository.keyGrantAgents()

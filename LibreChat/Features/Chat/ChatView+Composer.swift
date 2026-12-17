@@ -5,6 +5,33 @@ import LibreChatDomain
 import SwiftUI
 import UIKit
 
+struct ComparisonStatus: View {
+    let name: String
+    @Binding var keep: Bool
+    let remove: () -> Void
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("Compare with \(name)").font(.subheadline.weight(.medium))
+                Toggle("Keep comparing", isOn: $keep)
+                    .font(.subheadline)
+                Text(keep
+                    ? "Both targets receive each new message, files and chat history while this chat is open."
+                    : "Both targets receive your next message, files and chat history.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Remove comparison", systemImage: "xmark.circle.fill") {
+                remove()
+            }
+            .labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+        }
+    }
+}
+
 extension ChatView {
     @ViewBuilder
     private var comparisonStatus: some View {
@@ -12,26 +39,10 @@ extension ChatView {
             ProgressView("Comparing answers")
                 .controlSize(.small)
         } else if let comparison = model.comparison {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text("Compare with \(comparison.label)").font(.subheadline.weight(.medium))
-                    Toggle("Keep comparing", isOn: $model.keepsComparing)
-                        .font(.subheadline)
-                        .disabled(model.isStreaming)
-                    Text(model.keepsComparing
-                        ? "Both targets receive each new message, files and chat history while this chat is open."
-                        : "Both targets receive your next message, files and chat history.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Remove comparison", systemImage: "xmark.circle.fill") {
-                    model.comparison = nil
-                }
-                .labelStyle(.iconOnly)
-                .frame(minWidth: 44, minHeight: 44)
-                .disabled(model.isStreaming)
+            ComparisonStatus(name: comparison.label, keep: $model.keepsComparing) {
+                model.comparison = nil
             }
+            .disabled(model.isStreaming)
         }
     }
 

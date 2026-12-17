@@ -195,7 +195,7 @@ struct LangfuseSettingsView: View {
     }
 }
 
-private struct LangfuseCatalog: View {
+struct LangfuseCatalog: View {
     let repository: LibreChatRepository
     let context: LangfuseContext
     let onUnauthorized: @MainActor () async -> Void
@@ -254,6 +254,14 @@ private struct LangfuseCatalog: View {
     }
 
     private func load(_ number: Int) async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            failed = audit.failed
+            if !loading && !failed { page = audit.catalog }
+            return
+        }
+        #endif
         guard !loading else { return }
         loading = true
         defer { loading = false }
@@ -269,7 +277,7 @@ private struct LangfuseCatalog: View {
     }
 }
 
-private struct LangfusePreview: View {
+struct LangfusePreview: View {
     let repository: LibreChatRepository
     let context: LangfuseContext
     let item: LangfusePage.Item
@@ -300,6 +308,13 @@ private struct LangfusePreview: View {
         .task(id: version) {
             prompt = nil
             failed = false
+            #if DEBUG
+            if let audit = ParityAudit.current {
+                failed = audit.failed
+                if !audit.loading && !failed { prompt = audit.revision }
+                return
+            }
+            #endif
             let requested = version
             do {
                 let request = LangfuseAPI.prompt(item.name, version: requested == 0 ? nil : requested)

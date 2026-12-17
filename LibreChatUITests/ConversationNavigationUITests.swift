@@ -695,14 +695,14 @@ final class ParityAuditUITests: XCTestCase {
     private func capture(_ size: String, category: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-test-fixtures", "-UIPreferredContentSizeCategoryName", category]
-        let remote = ["versions", "grants", "parameters", "presets", "create", "sharepoint", "shared",
+        let remote = ["catalog", "grant-agents", "versions", "grants", "parameters", "presets", "create", "sharepoint", "shared",
                       "organization", "onedrive", "tools", "handoffs", "subagents", "graphs", "speech", "langfuse"]
         for state in ["ready", "loading", "empty", "error"] {
             var screens = remote
-            if state != "empty" { screens += ["version", "dictation"] }
+            if state != "empty" { screens += ["version", "dictation", "queue", "revision"] }
             if state == "ready" || state == "empty" { screens.append("graph") }
             if state == "ready" || state == "loading" { screens.append("answers") }
-            if state == "loading" || state == "error" { screens.append("queue") }
+            if state == "ready" { screens += ["branch", "add-version"] }
             for screen in screens {
                 app.launchEnvironment["AUDIT_SCREEN"] = screen
                 app.launchEnvironment["AUDIT_STATE"] = state

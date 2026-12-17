@@ -578,7 +578,7 @@ private struct PromptCreateView: View {
     }
 }
 
-private struct PromptAddVersionView: View {
+struct PromptAddVersionView: View {
     let groupID: PromptGroupID
     let add: @MainActor (AddPromptVersionInput) async throws -> ManagedPromptVersion
     @Environment(\.dismiss) private var dismiss

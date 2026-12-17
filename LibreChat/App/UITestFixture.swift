@@ -510,6 +510,33 @@ struct ParityAudit: Sendable {
         decode(KeyGrantAgent.self, #"{"id":"planner","name":"Project planning assistant"}"#)
     }
 
+    var catalog: LangfusePage {
+        if empty { return decode(LangfusePage.self, #"{"items":[],"meta":{"page":1,"totalPages":1}}"#) }
+        return decode(LangfusePage.self, """
+        {"items":[{"name":"Quarterly planning","type":"text","versions":[1,2],
+        "labels":["production"],"tags":["project"]}],"meta":{"page":1,"totalPages":2}}
+        """)
+    }
+
+    var revision: LangfusePrompt {
+        decode(LangfusePrompt.self, """
+        {"name":"Quarterly planning","version":2,"labels":["production"],
+        "prompt":"List the deadlines for each project in the attached report."}
+        """)
+    }
+
+    var turn: ServerQueuedTurn {
+        let text = "Review the quarterly delivery report"
+        let receipt = QueuedTurnReceipt(
+            queuedTurnID: "turn", clientRequestID: "request", conversationID: "planning",
+            parentMessageID: "answer", text: text, fileIDs: ["one", "two", "three"],
+            status: .queued, revision: 1, position: 1, createdAt: "", updatedAt: ""
+        )
+        return .init(id: "turn", text: text,
+                     state: failed ? .rejected(message: failure) : (loading ? .sending : .held(receipt)),
+                     pendingFileCount: 3)
+    }
+
     var status: LangfuseStatus {
         decode(LangfuseStatus.self, """
         {"configured":\(!empty),"enabled":\(!empty),"destination":"eu",
@@ -568,7 +595,7 @@ struct ParityAudit: Sendable {
     }
 }
 
-private struct ParityPreview: View {
+struct ParityPreview: View {
     let audit: ParityAudit
     let model: AppModel
     let repository: LibreChatRepository
@@ -584,19 +611,21 @@ private struct ParityPreview: View {
             NavigationStack {
                 ScrollView {
                     if audit.screen == "answers" {
+                        BranchSiblingControl(entry: .init(
+                            parent: .root, message: answer, siblings: [answer, alternate], selectedIndex: 0
+                        ), select: { _ in })
                         MessageRow(message: answer, isStreaming: false, onCitationSelected: { _ in },
                                    onArtifactSelected: { _ in }, onGeneratedFileSelected: { _ in },
-                                   onBranch: { _ in }, isBranching: audit.loading)
+                                   onBranch: audit.loading ? nil : { _ in }, isBranching: audit.loading)
                     }
                 }
                 .navigationTitle("Planning")
                 .navigationBarTitleDisplayMode(.inline)
                 .safeAreaInset(edge: .bottom) {
                     if audit.screen == "queue" {
-                        ServerQueueStrip(turns: [.init(
-                            id: "turn", text: "Review the quarterly delivery report",
-                            state: audit.failed ? .rejected(message: audit.failure) : .sending, pendingFileCount: 3
-                        )], cancel: { _ in }).padding()
+                        ServerQueueStrip(turns: [audit.turn], cancel: { _ in }).padding()
+                    } else {
+                        ComparisonStatus(name: "Market research and analysis", keep: .constant(true), remove: {}).padding()
                     }
                 }
             }
@@ -604,6 +633,11 @@ private struct ParityPreview: View {
             Color.clear.onAppear { presented = true }
                 .sheet(isPresented: $presented) { screen }
         }
+    }
+
+    private var alternate: ChatMessage {
+        ChatMessage(id: .init(rawValue: "alternate"), conversationID: chatID,
+                    content: [.text("Check the budget.")], author: .assistant(name: "Planner"))
     }
 
     private var answer: ChatMessage {
@@ -616,6 +650,16 @@ private struct ParityPreview: View {
 
     @ViewBuilder private var screen: some View {
         switch audit.screen {
+        case "branch":
+            ConversationForkSheet(selection: .init(profileID: profile.id, accountID: account,
+                                                   sourceConversationID: chatID, targetMessage: answer),
+                                  submit: { _ in throw CancellationError() }, completed: { _ in })
+        case "add-version":
+            PromptAddVersionView(groupID: audit.prompt.group.id, add: { _ in throw CancellationError() })
+        case "grant-agents":
+            NavigationStack {
+                KeyGrantAgentsView(repository: repository, key: .init(id: "audit", name: "Planning", keyPrefix: "demo"))
+            }
         case "versions":
             NavigationStack {
                 PromptManagementDetailView(repository: repository, groupID: audit.prompt.group.id, onUnauthorized: {})
@@ -663,11 +707,17 @@ private struct ParityPreview: View {
 
     @ViewBuilder private var integrations: some View {
         switch audit.screen {
-        case "langfuse":
+        case "langfuse", "catalog", "revision":
+            let context = LangfuseContext(profile: profile.id, account: account,
+                                          access: LangfuseAccess(audit.startup)!, baseURL: profile.baseURL)
             NavigationStack {
-                LangfuseSettingsView(repository: repository, context: .init(
-                    profile: profile.id, account: account, access: LangfuseAccess(audit.startup)!, baseURL: profile.baseURL
-                ), onUnauthorized: {})
+                if audit.screen == "catalog" {
+                    LangfuseCatalog(repository: repository, context: context, onUnauthorized: {})
+                } else if audit.screen == "revision" {
+                    LangfusePreview(repository: repository, context: context, item: audit.catalog.items[0], onUnauthorized: {})
+                } else {
+                    LangfuseSettingsView(repository: repository, context: context, onUnauthorized: {})
+                }
             }
         case "speech":
             ReadAloudVoiceSheet(model: .init(profileID: profile.id, accountID: account,
