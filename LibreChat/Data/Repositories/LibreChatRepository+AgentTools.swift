@@ -85,20 +85,24 @@ struct AgentFileSnapshot: Sendable {
     let list: AgentFileList
     let profile: ServerProfileID
     let account: AccountID
-    let epoch: UInt64
+    let baseURL: URL
 }
 
 extension LibreChatRepository {
-    private func validateFiles(_ snapshot: AgentFileSnapshot) throws {
+    // A transfer can be interrupted when the scene resigns active. The
+    // editor itself stays valid for subsequent transfers on the same account.
+    private func validateFiles(_ snapshot: AgentFileSnapshot, epoch: UInt64) throws {
         try Task.checkCancellation()
-        guard snapshot.account == accountID, snapshot.profile == profile.id, snapshot.epoch == fileTransferEpoch else {
-            throw LibreChatProtocolError.unauthorized
+        guard snapshot.account == accountID, snapshot.profile == profile.id,
+              snapshot.baseURL == profile.baseURL, epoch == fileTransferEpoch else {
+            throw AgentManagementError.unavailable
         }
     }
 
     func agentFiles(_ id: AgentID) async throws -> AgentFileSnapshot {
         let account = try activeAccountID()
         let server = profile.id
+        let baseURL = profile.baseURL
         let epoch = fileTransferEpoch
         let client = runtime.restClient
         async let agent = client.send(LibreChatAgentToolsAPI.agent(id: id))
@@ -108,14 +112,15 @@ extension LibreChatRepository {
         let capabilities = await agentCapabilities(endpoints: endpoints)
         let list = try await AgentFileList(agentID: id, agent: agent, records: records,
                                            capabilities: capabilities, endpoints: endpoints, policy: policy)
-        let snapshot = AgentFileSnapshot(list: list, profile: server, account: account, epoch: epoch)
-        try validateFiles(snapshot)
+        let snapshot = AgentFileSnapshot(list: list, profile: server, account: account, baseURL: baseURL)
+        try validateFiles(snapshot, epoch: epoch)
         return snapshot
     }
 
     func addAgentFile(_ document: ImportedDocument, to snapshot: AgentFileSnapshot,
                       purpose: AgentFilePurpose) async throws -> String {
-        try validateFiles(snapshot)
+        let epoch = fileTransferEpoch
+        try validateFiles(snapshot, epoch: epoch)
         guard snapshot.list.enabled.contains(purpose), !document.data.isEmpty else {
             throw LibreChatProtocolError.unsupported("Check the file and the agent’s upload permissions.")
         }
@@ -135,22 +140,23 @@ extension LibreChatRepository {
             from: file, filename: document.name, mimeType: document.mime ?? "application/octet-stream",
             fileID: fileID, boundary: boundary, to: body, agent: (id, purpose)
         )
-        try validateFiles(snapshot)
+        try validateFiles(snapshot, epoch: epoch)
         let uploaded = try await runtime.restClient.sendUploadFile(
             LibreChatProjectUpload.request(boundary: boundary), bodyFileURL: body, progress: { _ in }
         )
-        try validateFiles(snapshot)
+        try validateFiles(snapshot, epoch: epoch)
         guard let uploadedID = uploaded.fileID else { throw LibreChatProtocolError.invalidResponse }
         return uploadedID
     }
 
     func removeAgentFile(_ file: LibreChatFileDTO, from snapshot: AgentFileSnapshot,
                          purpose: AgentFilePurpose) async throws {
-        try validateFiles(snapshot)
+        let epoch = fileTransferEpoch
+        try validateFiles(snapshot, epoch: epoch)
         let id = snapshot.list.agentID
         let operation = try beginAgentMutation(id: id)
         defer { finishAgentMutation(id: id, operationID: operation) }
         _ = try await runtime.restClient.send(snapshot.list.remove(file, from: purpose))
-        try validateFiles(snapshot)
+        try validateFiles(snapshot, epoch: epoch)
     }
 }

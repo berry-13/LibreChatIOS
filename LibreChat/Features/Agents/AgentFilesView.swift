@@ -11,6 +11,7 @@ struct AgentFilesView: View {
     let onChange: (AgentToolSelection?) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @State private var snapshot: AgentFileSnapshot?
     @State private var context: SharePointContext?
     @State private var cloudPurpose: AgentFilePurpose?
@@ -54,9 +55,11 @@ struct AgentFilesView: View {
             }
         }
         .interactiveDismissDisabled(busy)
-        .task {
-            await load()
-            context = await repository.sharePointContext()
+        .task { await load() }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            let refreshed = await repository.sharePointContext()
+            if !Task.isCancelled { context = refreshed }
         }
         .confirmationDialog("Remove file?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
