@@ -104,6 +104,8 @@ struct ChatView: View {
     @State var photoItem: PhotosPickerItem?
     @State var mcpAppEnvironment: MCPAppEnvironment?
     @State var isImportingFile = false
+    @State var sharePointContext: SharePointContext?
+    @State var showingSharePoint = false
     @State var cameraPresentation: CameraCapturePresentation?
     @State var cameraAccessIssue: CameraCaptureAccessIssue?
     @State var scrollFollowController = ChatScrollFollowController()
@@ -631,6 +633,16 @@ struct ChatView: View {
                 repository: repository,
                 onUnauthorized: onUnauthorized
             )
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            let context = await repository.sharePointContext()
+            if !Task.isCancelled { sharePointContext = context }
+        }
+        .sheet(isPresented: $showingSharePoint) {
+            if let sharePointContext {
+                SharePointPicker(context: sharePointContext, repository: repository, model: model)
+            }
         }
         .sheet(item: $fileCatalogPresentation) { _ in
             FileCatalogPicker(repository: repository, onUnauthorized: onUnauthorized) { file in

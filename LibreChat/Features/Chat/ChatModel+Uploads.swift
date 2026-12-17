@@ -5,12 +5,13 @@ import LibreChatProtocol
 import OSLog
 
 extension ChatModel {
-    func attach(data: Data, filename: String, mimeType: String?) async {
+    @discardableResult
+    func attach(data: Data, filename: String, mimeType: String?) async -> Bool {
         guard canStageAttachments,
               let uploadManager,
               let target = conversation.target else {
             errorMessage = attachmentDisabledReason ?? "Attachments are not available right now."
-            return
+            return false
         }
         do {
             _ = try await uploadManager.stage(
@@ -22,6 +23,7 @@ extension ChatModel {
                 isTemporary: conversation.isTemporaryConversation
             )
             transientNotice = nil
+            return true
         } catch let rejection as FileUploadRejection {
             // Size and count limits surface as a toast: no persistent inline
             // strip, no dismiss button, the composer stays clean.
@@ -29,6 +31,7 @@ extension ChatModel {
         } catch {
             errorMessage = error.userFacingMessage
         }
+        return false
     }
 
     /// Attaches a file already in the user's library.

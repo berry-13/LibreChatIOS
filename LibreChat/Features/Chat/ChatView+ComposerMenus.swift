@@ -51,6 +51,11 @@ extension ChatView {
             }
             .accessibilityHint("Choose a file you already uploaded to include with your next request.")
             .accessibilityIdentifier("attach-existing-file")
+
+            if sharePointContext != nil {
+                Button("SharePoint", systemImage: "cloud") { showingSharePoint = true }
+                    .accessibilityIdentifier("attach-sharepoint")
+            }
         }
         .disabled(!model.canStageAttachments)
 
