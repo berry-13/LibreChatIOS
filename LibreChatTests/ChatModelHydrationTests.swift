@@ -539,6 +539,24 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertNil(model.renderProjection.lastVisiblePlainText)
     }
 
+    func testFailedAttachmentTurnRestoresOnlyOwnedTextAfterRelaunch() async {
+        let model = makeModel(
+            conversation: Conversation(id: ConversationID(rawValue: "chat"), title: "Test",
+                                       target: ConversationTarget(endpoint: "openAI", model: "fixture")),
+            profileID: ServerProfileID(rawValue: "profile"), accountID: AccountID(rawValue: "account"),
+            repository: HydrationRepositoryDouble()
+        )
+        let receipts = ["ours", "other"].map { id in
+            QueuedTurnReceipt(
+                queuedTurnID: id, clientRequestID: id, conversationID: "chat", parentMessageID: "root",
+                text: id, fileIDs: ["file"], status: .dead, revision: 1, createdAt: "t", updatedAt: "t"
+            )
+        }
+        await model.applyQueuedTurnReceipts(receipts, restored: ["ours"])
+        XCTAssertEqual(model.draft, "ours")
+        XCTAssertTrue(model.serverQueuedTurns.isEmpty)
+    }
+
     func testStructuralMessageAnomalyFailsClosedBeforeGeneration() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

@@ -151,7 +151,7 @@ extension ChatModel {
             for id in restored.subtracting(receipts.map(\.clientRequestID)) {
                 await settleFiles(id, in: conversationID)
             }
-            await applyQueuedTurnReceipts(receipts)
+            await applyQueuedTurnReceipts(receipts, restored: restored)
             startServerQueuePolling()
         } catch QueuedTurnFailure.unsupported {
             for id in restored { await settleFiles(id, in: conversationID) }
@@ -191,7 +191,7 @@ extension ChatModel {
     }
 
     /// Folds the server's receipts into the rows this client holds.
-    func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt]) async {
+    func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt], restored: Set<String> = []) async {
         for receipt in receipts where receipt.conversationID == conversation.id.rawValue {
             if [.admitted, .dead, .cancelled].contains(receipt.status) {
                 let chat = conversation.id
@@ -200,13 +200,14 @@ extension ChatModel {
             }
             if let index = serverQueuedTurns.firstIndex(where: { $0.id == receipt.clientRequestID }) {
                 serverQueuedTurns[index].state = .held(receipt)
-            } else if receipt.isSettling {
-                // Queued from another device or tab: show it too.
+            } else if receipt.isSettling || restored.contains(receipt.clientRequestID) {
+                // A failed turn restored from upload ownership needs its text
+                // back too. Never import another device’s historical failures.
                 serverQueuedTurns.append(ServerQueuedTurn(id: receipt.clientRequestID, text: receipt.text, state: .held(receipt)))
             }
         }
         for dead in serverQueuedTurns where dead.receipt?.status == .dead {
-            restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage)
+            if draft != dead.text { restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage) }
         }
         serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
     }
