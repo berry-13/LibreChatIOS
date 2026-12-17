@@ -286,13 +286,13 @@ struct LangfuseContext: Equatable, Sendable {
     let profile: ServerProfileID
     let account: AccountID
     let access: LangfuseAccess
-    let epoch: UInt64
+    let baseURL: URL
 }
 
 extension LibreChatRepository {
     func langfuseContext() -> LangfuseContext? {
         guard let accountID, let access = LangfuseAccess(startupConfiguration) else { return nil }
-        return LangfuseContext(profile: profile.id, account: accountID, access: access, epoch: fileTransferEpoch)
+        return LangfuseContext(profile: profile.id, account: accountID, access: access, baseURL: profile.baseURL)
     }
 
     func langfuse<Response>(_ request: APIRequest<Response>, in context: LangfuseContext) async throws -> Response {
