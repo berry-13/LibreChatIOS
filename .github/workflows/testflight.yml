@@ -1,8 +1,7 @@
 name: TestFlight
 
-# Archives a signed Release build and uploads it to App Store Connect, where it
-# becomes a TestFlight build. Signing is automatic: xcodebuild uses the App
-# Store Connect API key to fetch or create the certificates and profiles.
+# Archive with a local ad hoc signature to retain entitlements on a fresh
+# runner. Only export uses the API key for cloud-managed distribution signing.
 # The Xcode target supplies the App Store Connect bundle ID (com.berry13.librechat.app).
 #
 # Required repository secrets:
@@ -96,12 +95,25 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/LibreChat.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions
+
+      - name: Verify archived app and share extension entitlements
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -eo pipefail
+          app="$RUNNER_TEMP/LibreChat.xcarchive/Products/Applications/LibreChat.app"
+          for bundle in "$app" "$app"/PlugIns/*.appex; do
+            codesign -d --entitlements - --xml "$bundle" > "$RUNNER_TEMP/entitlements.plist"
+            group=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$RUNNER_TEMP/entitlements.plist")
+            test "$group" = group.com.berry13.librechat.app
+            if [[ "$bundle" == "$app" ]]; then
+              domain=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains:0' "$RUNNER_TEMP/entitlements.plist")
+              test "$domain" = applinks:chat.berry13.com
+            fi
+          done
 
       # destination=upload sends the signed build straight to App Store Connect.
       - name: Export & upload to App Store Connect
