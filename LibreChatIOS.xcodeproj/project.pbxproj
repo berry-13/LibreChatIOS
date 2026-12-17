@@ -123,6 +123,7 @@
 		09C8D41DF1CB7056472290AD /* ChatModel+Compaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3831581687F61BB7E845E11 /* ChatModel+Compaction.swift */; };
 		B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */; };
 		1E6EC667B45684B6F743E640 /* FileCatalogPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */; };
+		EE4154D6F3074F169235C551 /* SharePointPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28AF113B4CDD4B63A1172B4A /* SharePointPicker.swift */; };
 		7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */; };
 		270B0BD8DCDAB7D75EBA164D /* ChatModel+Streaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */; };
 		D759EE55A536317080DAFB4B /* ChatModel+Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */; };
@@ -497,6 +498,7 @@
 		E3831581687F61BB7E845E11 /* ChatModel+Compaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Compaction.swift"; sourceTree = "<group>"; };
 		97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFilesSheet.swift; sourceTree = "<group>"; };
 		EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileCatalogPicker.swift; sourceTree = "<group>"; };
+		28AF113B4CDD4B63A1172B4A /* SharePointPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePointPicker.swift; sourceTree = "<group>"; };
 		43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Hydration.swift"; sourceTree = "<group>"; };
 		C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Streaming.swift"; sourceTree = "<group>"; };
 		18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Feedback.swift"; sourceTree = "<group>"; };
@@ -1003,6 +1005,7 @@
 				E3831581687F61BB7E845E11 /* ChatModel+Compaction.swift */,
 				97A660F6150EF7F85E17FA19 /* ChatFilesSheet.swift */,
 				EDE26CD5942A02CACD549776 /* FileCatalogPicker.swift */,
+				28AF113B4CDD4B63A1172B4A /* SharePointPicker.swift */,
 				43AABD8A2875E680F32A36D4 /* ChatModel+Hydration.swift */,
 				C4388A69CBA25685B0F487BA /* ChatModel+Streaming.swift */,
 				18EB3BCAB654439290301F9B /* ChatModel+Feedback.swift */,
@@ -1653,6 +1656,7 @@
 				09C8D41DF1CB7056472290AD /* ChatModel+Compaction.swift in Sources */,
 				B76D4294A2B2870142FDE37D /* ChatFilesSheet.swift in Sources */,
 				1E6EC667B45684B6F743E640 /* FileCatalogPicker.swift in Sources */,
+				EE4154D6F3074F169235C551 /* SharePointPicker.swift in Sources */,
 				7BF8B46AF0BC0C8D70300D17 /* ChatModel+Hydration.swift in Sources */,
 				270B0BD8DCDAB7D75EBA164D /* ChatModel+Streaming.swift in Sources */,
 				D759EE55A536317080DAFB4B /* ChatModel+Feedback.swift in Sources */,

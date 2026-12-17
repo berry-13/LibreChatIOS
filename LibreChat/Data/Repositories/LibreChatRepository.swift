@@ -11,6 +11,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var profile: ServerProfile
     var accountID: AccountID?
     var activeUserRole: String?
+    var activeUserProvider: String?
     let runtime: LibreChatRuntime
     let cache: CacheCoordinator
     let generationSession: GenerationSession
@@ -60,6 +61,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     func activate(account: UserAccount) {
         accountID = account.id
         activeUserRole = account.role
+        activeUserProvider = account.provider
         startupConfiguration = nil
         profile.accountIdentifier = account.id
         conversationSynchronizationIDs = nil
@@ -79,6 +81,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
         self.profile = profile
         accountID = profile.accountIdentifier
         if namespaceChanged {
+            activeUserProvider = nil
             startupConfiguration = nil
             temporaryConversationIDs.removeAll()
             promptMutationID = nil

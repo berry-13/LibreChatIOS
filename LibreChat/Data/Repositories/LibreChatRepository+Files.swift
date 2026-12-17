@@ -263,3 +263,90 @@ extension LibreChatRepository {
         return (page.files.compactMap { try? $0.domainModel() }, page.nextCursor)
     }
 }
+
+/// Captured when the picker is offered. A change of profile, user or file
+/// transfer session invalidates both navigation and in-flight selections.
+struct SharePointContext: Equatable, Sendable {
+    let site: SharePointSite
+    let profileID: ServerProfileID
+    let accountID: AccountID
+    let epoch: UInt64
+}
+
+extension LibreChatRepository {
+    func sharePointContext() async -> SharePointContext? {
+        guard activeUserProvider == "openid", let accountID else { return nil }
+        let epoch = fileTransferEpoch
+        let profileID = profile.id
+        var config = startupConfiguration
+        if config == nil {
+            config = try? await runtime.restClient.send(APIRequest<StartupConfigDTO>(path: "api/config"))
+        }
+        guard let config, let site = SharePointSite(configuration: config, provider: activeUserProvider),
+              profileID == profile.id, accountID == self.accountID, epoch == fileTransferEpoch else { return nil }
+        return SharePointContext(site: site, profileID: profileID, accountID: accountID, epoch: epoch)
+    }
+
+    private func validateSharePoint(_ context: SharePointContext) throws {
+        try Task.checkCancellation()
+        guard context.profileID == profile.id, context.accountID == accountID,
+              context.epoch == fileTransferEpoch, activeUserProvider == "openid" else {
+            throw SharePointFailure.accessDenied
+        }
+        if let startupConfiguration,
+           context.site != SharePointSite(configuration: startupConfiguration, provider: activeUserProvider) {
+            throw SharePointFailure.accessDenied
+        }
+    }
+
+    func sharePointPage(_ context: SharePointContext, parent: SharePointItem?, next: String?, siteAddress: String) async throws -> SharePointPage {
+        try validateSharePoint(context)
+        let access = try await runtime.restClient.send(context.site.pickerRequest)
+        try validateSharePoint(context)
+        let request = try access.request(for: context.site, parent: parent, next: next, siteAddress: siteAddress)
+        // The SharePoint audience is separate from the LibreChat session.
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        let session = URLSession(configuration: config, delegate: SharePointListingDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SharePointFailure.invalidListing }
+        if [401, 403].contains(http.statusCode) { throw SharePointFailure.accessDenied }
+        guard http.statusCode == 200 else { throw SharePointFailure.unavailable }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 8 * 1_048_576 else { throw SharePointFailure.invalidListing }
+            data.append(byte)
+        }
+        try validateSharePoint(context)
+        return try SharePointPage(data: data, parent: parent)
+    }
+
+    func sharePointData(_ context: SharePointContext, file: SharePointItem, limit: Int) async throws -> Data {
+        try validateSharePoint(context)
+        guard (file.size ?? 0) <= limit else { throw SharePointFailure.invalidFile }
+        let response = try await runtime.restClient.downloadResponse(
+            method: .get, path: "api/auth/sharepoint-download",
+            queryItems: file.downloadQuery, authorized: true, byteLimit: limit
+        )
+        defer { try? FileManager.default.removeItem(at: response.localURL) }
+        try validateSharePoint(context)
+        guard response.statusCode == 200, response.headers.contains(where: {
+            $0.key.lowercased() == "content-type" && $0.value.lowercased().hasPrefix("application/octet-stream")
+        }) else { throw SharePointFailure.invalidFile }
+        return try Data(contentsOf: response.localURL, options: .mappedIfSafe)
+    }
+}
+
+private final class SharePointListingDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
