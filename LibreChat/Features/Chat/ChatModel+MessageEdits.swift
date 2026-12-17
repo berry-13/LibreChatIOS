@@ -32,6 +32,8 @@ extension ChatModel {
             preferredBranchFocusID = id
             preferredBranchFallbackID = message.id
             installMessages(history)
+            preferredBranchFocusID = nil
+            preferredBranchFallbackID = nil
             errorMessage = nil
         } catch {
             guard conversation.id == message.conversationID else { return }
