@@ -154,6 +154,8 @@ struct ChatView: View {
     @State var conversationToRename: LibreChatDomain.Conversation?
     @State private var renameTitle = ""
     @State var conversationToDelete: LibreChatDomain.Conversation?
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.verticalSizeClass) var verticalSizeClass
     @FocusState var isComposerFocused: Bool
     let serverBaseURL: URL
     let repository: LibreChatRepository
@@ -381,114 +383,74 @@ struct ChatView: View {
             }
         }
         .background(Color(uiColor: .systemBackground))
-        // A blank canvas has no title, like ChatGPT's new-chat screen; the
-        // wordmark is the header until the first message names the thread.
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                // ChatGPT-style model selector in the middle of the top bar
-                // on every chat screen; the conversation title remains
-                // available in the sidebar and for accessibility.
-                    let executionPresentation = ComposerExecutionSummaryPresentation(
-                        targetSpec: model.executionTargetSpec,
-                        model: executionRoutesToNamedAgent ? nil : model.executionTargetModel,
-                        selectedAgentOrAssistant: executionAgentOrAssistantLabel,
-                        endpoint: model.executionTargetEndpoint,
-                        attachmentCount: model.uploads.count,
-                        attachmentState: model.executionAttachmentState,
-                        serverHost: serverBaseURL.host,
-                        executionCapabilities: model.executionCapabilities
-                    )
-                    Button {
-                        isShowingModelPicker = true
-                        Task { await conversationListModel.loadTargets() }
-                    } label: {
-                        HStack(spacing: 5) {
-                            // The web header leads with the resolved brand
-                            // mark, the spec's image, the agent's avatar, or
-                            // the endpoint glyph, never a generic symbol.
-                            EndpointBrandIcon(
-                                endpoint: currentCanvasOption?.target.endpoint
-                                    ?? model.conversation.target?.endpoint,
-                                model: currentCanvasOption?.target.model
-                                    ?? model.conversation.model,
-                                iconURL: currentCanvasOption?.iconURL,
-                                iconEndpoint: currentCanvasOption?.iconEndpoint,
-                                size: 18
-                            )
-                            Text(executionPresentation.target)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .imageScale(.small)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 30)
-                        .adaptiveInteractiveGlass(in: Capsule())
-                        .contentShape(Capsule())
+                let executionPresentation = ComposerExecutionSummaryPresentation(
+                    targetSpec: model.executionTargetSpec,
+                    model: executionRoutesToNamedAgent ? nil : model.executionTargetModel,
+                    selectedAgentOrAssistant: executionAgentOrAssistantLabel,
+                    endpoint: model.executionTargetEndpoint,
+                    attachmentCount: model.uploads.count,
+                    attachmentState: model.executionAttachmentState,
+                    serverHost: serverBaseURL.host,
+                    executionCapabilities: model.executionCapabilities
+                )
+                Button {
+                    isShowingModelPicker = true
+                    Task { await conversationListModel.loadTargets() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(executionPresentation.target)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .imageScale(.small)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!model.canStartNewChatWithAnotherTarget)
-                    .accessibilityLabel("Message setup")
-                    .accessibilityValue(executionPresentation.accessibilityValue)
-                    .accessibilityHint(
-                        model.targetSwitchDisabledReason
-                            ?? "Opens the model and provider catalog. The current conversation stays unchanged."
-                    )
-                    .accessibilityIdentifier("execution-envelope")
+                }
+                .disabled(!model.canStartNewChatWithAnotherTarget)
+                .accessibilityLabel("Message setup")
+                .accessibilityValue(executionPresentation.accessibilityValue)
+                .accessibilityHint(
+                    model.targetSwitchDisabledReason
+                        ?? "Opens the model and provider catalog. The current conversation stays unchanged."
+                )
+                .accessibilityIdentifier("execution-envelope")
             }
             ToolbarItem(placement: .topBarLeading) {
-                Button(action: onOpenSidebar) {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show conversations")
-                .accessibilityHint("Opens the conversation list.")
-                .accessibilityIdentifier("open-sidebar-button")
+                Button("Chats", systemImage: "list.bullet", action: onOpenSidebar)
+                    .accessibilityHint("Opens the conversation list.")
+                    .accessibilityIdentifier("open-sidebar-button")
             }
             if model.messages.isEmpty {
-                // A fresh canvas owns the pre-send controls: presets define
-                // its setup and the clock sets its privacy before anything is
-                // sent. Both retire once the conversation exists.
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        presetSheet = .picker
-                    } label: {
-                        Image(systemName: "square.stack.3d.up")
-                    }
-                    .disabled(isOffline() || !conversationListModel.canUsePresets)
-                    .accessibilityLabel("Presets")
-                    .accessibilityHint("Applies a saved preset to a new chat, or saves the current setup.")
-                    .accessibilityIdentifier("preset-picker-button")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    let isTemporary = model.conversation.isTemporaryConversation
-                    Button {
-                        Task { await toggleTemporaryChat() }
-                    } label: {
-                        Image(systemName: isTemporary ? "clock.arrow.circlepath" : "clock")
-                            .foregroundStyle(isTemporary ? Color(uiColor: .systemBackground) : Color.primary)
-                            .frame(width: 28, height: 28)
-                            .background(
-                                isTemporary ? Color.primary : Color.clear,
-                                in: Circle()
+                    Menu("Chat options", systemImage: "ellipsis.circle") {
+                        Button("Presets", systemImage: "square.stack.3d.up") {
+                            presetSheet = .picker
+                        }
+                        .disabled(isOffline() || !conversationListModel.canUsePresets)
+                        .accessibilityIdentifier("preset-picker-button")
+
+                        let isTemporary = model.conversation.isTemporaryConversation
+                        Button {
+                            Task { await toggleTemporaryChat() }
+                        } label: {
+                            Label(
+                                isTemporary ? "Disable temporary chat" : "Enable temporary chat",
+                                systemImage: isTemporary ? "clock.arrow.circlepath" : "clock"
                             )
+                        }
+                        .disabled(isOffline() || temporaryChatPolicy?.isAvailable != true)
+                        .accessibilityHint(
+                            temporaryChatPolicy.map { temporaryChatExplanation($0) }
+                                ?? "Starts a fresh chat that expires and is never saved to history."
+                        )
+                        .accessibilityIdentifier("temporary-chat-button")
                     }
-                    .disabled(isOffline() || temporaryChatPolicy?.isAvailable != true)
-                    .accessibilityLabel(isTemporary ? "Disable temporary chat" : "Enable temporary chat")
-                    .accessibilityHint(
-                        temporaryChatPolicy.map { temporaryChatExplanation($0) }
-                            ?? "Starts a fresh chat that expires and is never saved to history."
-                    )
-                    .accessibilityIdentifier("temporary-chat-button")
+                    .accessibilityIdentifier("chat-options")
                 }
             } else if !model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {

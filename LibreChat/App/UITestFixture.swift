@@ -20,7 +20,8 @@ struct UITestFixture {
         )
         let user = UserAccount(
             id: AccountID(rawValue: "ui-test-account"),
-            name: "UI Test User",
+            name: ProcessInfo.processInfo.environment["FIXTURE_LONG_NAME"] == "1"
+                ? "Alexandra Maria Elizabeth Montgomery de la Cruz" : "UI Test User",
             role: "USER"
         )
         return UITestFixture(
@@ -425,6 +426,7 @@ private enum UITestFixtureResponse {
                     "id": "agent_fixture_existing",
                     "_id": "507f1f77bcf86cd799439010",
                     "name": "Fixture analyst",
+                    "avatar": ["filepath": "/images/missing.png"],
                     "description": "Existing deterministic saved agent",
                     "provider": "openAI",
                     "model": "fixture-model",
