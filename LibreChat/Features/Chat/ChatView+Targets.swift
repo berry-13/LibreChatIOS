@@ -122,12 +122,21 @@ extension ChatView {
         }
     }
 
-    /// Anchored dropdown layer: a scrim plus the provider/preset cards that
-    /// hang directly under the top bar like real dropdown menus.
+    var modelPicker: some View {
+        ModelPickerSheet(
+            providers: TargetProviderGroup.build(from: conversationListModel.availableTargets),
+            currentOptionID: currentCanvasOption?.id,
+            chatModel: conversationListModel
+        ) { option in
+            isShowingModelPicker = false
+            startChat(with: option)
+        }
+    }
+
     @ViewBuilder
     var dropdownLayer: some View {
         ZStack(alignment: .top) {
-            if isShowingTargetDropdown || isShowingPresetDropdown {
+            if isShowingPresetDropdown {
                 // Invisible tap-outside catcher: no background dim, matching
                 // ChatGPT, which leaves the page untouched behind its menus.
                 Rectangle()
@@ -137,24 +146,6 @@ extension ChatView {
                     .onTapGesture { dismissDropdowns() }
                     .accessibilityLabel("Close menu")
                     .accessibilityAddTraits(.isButton)
-            }
-
-            if isShowingTargetDropdown {
-                TargetDropdownCard(
-                    providers: targetDropdownProviders,
-                    selectedProvider: $targetDropdownProvider,
-                    currentOptionID: currentCanvasOption?.id,
-                    isLoading: conversationListModel.isLoadingTargets,
-                    errorMessage: conversationListModel.targetError,
-                    maximumHeight: dropdownMaximumHeight,
-                    retry: { Task { await conversationListModel.loadTargets(forceRefresh: true) } },
-                    start: { option in
-                        dismissDropdowns()
-                        startChat(with: option)
-                    }
-                )
-                .transition(reduceMotion ? .opacity : dropdownCardTransition)
-                .offset(y: 6)
             }
 
             if isShowingPresetDropdown {
@@ -188,13 +179,6 @@ extension ChatView {
         }
     }
 
-    func refreshTargetDropdownSnapshot() {
-        guard isShowingTargetDropdown, targetDropdownProvider == nil else { return }
-        targetDropdownProviders = TargetProviderGroup.build(
-            from: conversationListModel.availableTargets
-        )
-    }
-
     /// Screen-aware ceiling for the anchored dropdown cards. The message
     /// viewport already excludes the composer and the keyboard, so the cards
     /// shrink (and their lists scroll) on reduced viewports instead of
@@ -214,9 +198,7 @@ extension ChatView {
 
     func dismissDropdowns() {
         withAnimation(.easeIn(duration: 0.14)) {
-            isShowingTargetDropdown = false
             isShowingPresetDropdown = false
-            targetDropdownProvider = nil
         }
     }
 }
