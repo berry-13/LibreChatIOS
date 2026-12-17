@@ -142,11 +142,7 @@ extension ChatView {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Save current") {
                             if let option = currentCanvasOption {
-                                var settings = model.conversation.parameterEdits
-                                    ?? model.conversation.savedParameters ?? [:]
-                                if model.conversation.parameterEdits == nil, let prefix = model.conversation.target?.promptPrefix {
-                                    settings["promptPrefix"] = .text(prefix)
-                                }
+                                let settings = model.conversation.presetSettings(for: option.target)
                                 presetSheet = .create(option, settings)
                             }
                         }

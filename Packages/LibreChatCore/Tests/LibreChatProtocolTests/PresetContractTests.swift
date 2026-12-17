@@ -236,6 +236,13 @@ struct PresetContractTests {
         }
     }
 
+    @Test func agentPresetExcludesInheritedProviderSettings() {
+        let agent = ConversationTarget(endpoint: "agents", model: "gpt-5", agentID: "agent_1")
+        var conversation = Conversation(id: .init(rawValue: "chat"), title: "Chat", target: agent)
+        conversation.savedParameters = ["temperature": .number(0.5)]
+        #expect(conversation.presetSettings(for: agent).isEmpty)
+    }
+
     @Test func presetCreationRequiresAnExactParameterEcho() throws {
         let target = ConversationTarget(endpoint: "openAI", model: "gpt-5")
         let settings: ChatParameters = [
