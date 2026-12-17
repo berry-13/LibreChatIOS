@@ -1,7 +1,7 @@
 import LibreChatDomain
 import SwiftUI
 
-/// First page row: provider icon, name, and model count.
+/// First page row: provider icon and name.
 struct ProviderRow: View {
     let provider: TargetProviderGroup
 
@@ -17,13 +17,6 @@ struct ProviderRow: View {
 
             Text(provider.name)
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-
-            Spacer(minLength: 12)
-
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
         .padding(.vertical, 6)

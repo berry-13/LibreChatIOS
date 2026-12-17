@@ -3,10 +3,10 @@ import SwiftUI
 
 /// Second page: the selected provider's models only, with a back affordance
 /// supplied by the enclosing NavigationStack push.
-private struct ProviderModelList: View {
+struct ProviderModelList: View {
     let provider: TargetProviderGroup
     let currentOptionID: ChatTargetOption.ID?
-    let isCreating: Bool
+    let chatModel: ConversationListModel?
     let start: @MainActor (ChatTargetOption) -> Void
 
     var body: some View {
@@ -23,11 +23,21 @@ private struct ProviderModelList: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .disabled(isCreating)
+                    .disabled(chatModel?.isCreating == true)
+                    .contextMenu {
+                        if let chatModel {
+                            let pinned = chatModel.isFavorite(option)
+                            Button(pinned ? "Unpin" : "Pin to top of chats", systemImage: pinned ? "pin.slash" : "pin") {
+                                Task { await chatModel.toggleFavorite(option) }
+                            }
+                        }
+                    }
                     .accessibilityIdentifier("target-option-\(option.id)")
                 }
             } footer: {
-                Text("Choosing a model or agent starts a new chat. This conversation stays unchanged.")
+                if chatModel != nil {
+                    Text("Choosing a model or agent starts a new chat. This conversation stays unchanged.")
+                }
             }
         }
         .listStyle(.insetGrouped)
