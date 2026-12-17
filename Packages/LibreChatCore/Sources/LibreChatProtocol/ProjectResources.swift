@@ -222,8 +222,21 @@ public enum LibreChatProjectUpload {
         mimeType: String,
         fileID: String,
         boundary: String,
-        to bodyURL: URL
+        to bodyURL: URL,
+        agent: (id: AgentID, purpose: AgentFilePurpose)? = nil
     ) throws {
+        let destination: [(String, String)]
+        if let agent {
+            guard !agent.id.rawValue.isEmpty,
+                  agent.id.rawValue.rangeOfCharacter(from: .controlCharacters) == nil,
+                  mimeType.range(of: #"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"#, options: .regularExpression) != nil
+            else { throw LibreChatProtocolError.invalidResponse }
+            // Agent resources are linked by the upload itself. A message
+            // attachment would leave the file out of the agent's resources.
+            destination = [("agent_id", agent.id.rawValue), ("tool_resource", agent.purpose.rawValue)]
+        } else {
+            destination = [("message_file", "true"), ("tool_resource", "file_search")]
+        }
         try Data().write(to: bodyURL)
         let handle = try FileHandle(forWritingTo: bodyURL)
         defer { try? handle.close() }
@@ -231,9 +244,7 @@ public enum LibreChatProjectUpload {
         for (name, value) in [
             ("file_id", fileID),
             ("endpoint", "agents"),
-            ("message_file", "true"),
-            ("tool_resource", "file_search"),
-        ] {
+        ] + destination {
             head.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
         let encoded = filename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? filename

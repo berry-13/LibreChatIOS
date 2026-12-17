@@ -53,7 +53,7 @@ extension ChatView {
             .accessibilityIdentifier("attach-existing-file")
 
             if sharePointContext != nil {
-                Button("SharePoint", systemImage: "cloud") { showingSharePoint = true }
+                Button("SharePoint and OneDrive", systemImage: "cloud") { showingSharePoint = true }
                     .accessibilityIdentifier("attach-sharepoint")
             }
         }

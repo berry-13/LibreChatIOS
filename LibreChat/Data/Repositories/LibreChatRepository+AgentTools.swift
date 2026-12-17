@@ -19,6 +19,10 @@ extension LibreChatRepository {
     func availableAgentCapabilities() async throws -> [AgentCapability] {
         _ = try activeAccountID()
         let endpoints = try await runtime.restClient.send(LibreChatAgentToolsAPI.endpoints())
+        return await agentCapabilities(endpoints: endpoints)
+    }
+
+    private func agentCapabilities(endpoints: JSONValue) async -> [AgentCapability] {
         // An unreadable role offers no permission-gated capability.
         var role: JSONValue?
         if let roleName = activeUserRole?.trimmingCharacters(in: .whitespacesAndNewlines), !roleName.isEmpty {
@@ -74,5 +78,79 @@ extension LibreChatRepository {
         let (config, state, catalog) = try await (servers, statuses, tools)
         guard account == accountID, role == activeUserRole else { throw CancellationError() }
         return try AgentMCPGroup.groups(servers: config, statuses: state, catalog: catalog)
+    }
+}
+
+struct AgentFileSnapshot: Sendable {
+    let list: AgentFileList
+    let profile: ServerProfileID
+    let account: AccountID
+    let epoch: UInt64
+}
+
+extension LibreChatRepository {
+    private func validateFiles(_ snapshot: AgentFileSnapshot) throws {
+        try Task.checkCancellation()
+        guard snapshot.account == accountID, snapshot.profile == profile.id, snapshot.epoch == fileTransferEpoch else {
+            throw LibreChatProtocolError.unauthorized
+        }
+    }
+
+    func agentFiles(_ id: AgentID) async throws -> AgentFileSnapshot {
+        let account = try activeAccountID()
+        let server = profile.id
+        let epoch = fileTransferEpoch
+        let client = runtime.restClient
+        async let agent = client.send(LibreChatAgentToolsAPI.agent(id: id))
+        async let records = client.send(AgentFileList.request(id))
+        async let policy = client.send(APIRequest<FileConfigurationDTO>(path: "api/files/config"))
+        let endpoints = try await client.send(LibreChatAgentToolsAPI.endpoints())
+        let capabilities = await agentCapabilities(endpoints: endpoints)
+        let list = try await AgentFileList(agentID: id, agent: agent, records: records,
+                                           capabilities: capabilities, endpoints: endpoints, policy: policy)
+        let snapshot = AgentFileSnapshot(list: list, profile: server, account: account, epoch: epoch)
+        try validateFiles(snapshot)
+        return snapshot
+    }
+
+    func addAgentFile(_ document: ImportedDocument, to snapshot: AgentFileSnapshot,
+                      purpose: AgentFilePurpose) async throws -> String {
+        try validateFiles(snapshot)
+        guard snapshot.list.enabled.contains(purpose), !document.data.isEmpty else {
+            throw LibreChatProtocolError.unsupported("Check the file and the agent’s upload permissions.")
+        }
+        let id = snapshot.list.agentID
+        let operation = try beginAgentMutation(id: id)
+        defer { finishAgentMutation(id: id, operationID: operation) }
+        let fileID = UUID().uuidString.lowercased()
+        let boundary = "LibreChat-\(UUID().uuidString)"
+        let file = FileManager.default.temporaryDirectory.appending(path: "agent-\(fileID)")
+        let body = file.appendingPathExtension("body")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: body)
+        }
+        try document.data.write(to: file)
+        try LibreChatProjectUpload.writeBody(
+            from: file, filename: document.name, mimeType: document.mime ?? "application/octet-stream",
+            fileID: fileID, boundary: boundary, to: body, agent: (id, purpose)
+        )
+        try validateFiles(snapshot)
+        let uploaded = try await runtime.restClient.sendUploadFile(
+            LibreChatProjectUpload.request(boundary: boundary), bodyFileURL: body, progress: { _ in }
+        )
+        try validateFiles(snapshot)
+        guard let uploadedID = uploaded.fileID else { throw LibreChatProtocolError.invalidResponse }
+        return uploadedID
+    }
+
+    func removeAgentFile(_ file: LibreChatFileDTO, from snapshot: AgentFileSnapshot,
+                         purpose: AgentFilePurpose) async throws {
+        try validateFiles(snapshot)
+        let id = snapshot.list.agentID
+        let operation = try beginAgentMutation(id: id)
+        defer { finishAgentMutation(id: id, operationID: operation) }
+        _ = try await runtime.restClient.send(snapshot.list.remove(file, from: purpose))
+        try validateFiles(snapshot)
     }
 }

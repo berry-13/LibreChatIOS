@@ -33,13 +33,24 @@ public struct SharePointSite: Equatable, Sendable {
         var url = base
         if !siteAddress.isEmpty {
             guard let site = URLComponents(string: siteAddress),
-                  site.scheme == "https", site.host?.lowercased() == base.host?.lowercased(),
+                  site.scheme == "https", let host = site.host?.lowercased(),
+                  let tenant = base.host?.lowercased(),
                   site.user == nil, site.password == nil, site.port == nil,
                   let root = URL(string: "https://" + (base.host ?? "")) else {
                 throw SharePointFailure.invalidListing
             }
             let segments = site.path.split(separator: "/").map(String.init)
-            guard segments.count >= 2, ["sites", "teams"].contains(segments[0].lowercased()),
+            // A work OneDrive is a personal site on the tenant's My Site host.
+            // Treat the pasted URL as an identifier, never as a token destination.
+            if segments.first == "personal" {
+                let myHost = tenant.hasSuffix("-my.sharepoint.com") ? tenant :
+                    tenant.replacingOccurrences(of: ".sharepoint.com", with: "-my.sharepoint.com")
+                guard host == myHost, segments.count >= 2,
+                      Self.validID(segments[1]), let personal = URL(string: "https://" + myHost)
+                else { throw SharePointFailure.invalidListing }
+                return personal.appending(component: "personal").appending(component: segments[1])
+            }
+            guard host == tenant, segments.count >= 2, ["sites", "teams"].contains(segments[0].lowercased()),
                   segments[1] != ".", segments[1] != "..", !segments[1].contains("\\"),
                   !segments[1].contains("%") else { throw SharePointFailure.invalidListing }
             url = root.appending(component: segments[0]).appending(component: segments[1])
@@ -51,7 +62,22 @@ public struct SharePointSite: Equatable, Sendable {
     /// downloadUrl as an authenticated destination. Only pagination query
     /// parameters may be taken from a same-resource next link.
     public func listing(parent: SharePointItem?, next: String?, siteAddress: String = "") throws -> URL {
-        var url = try siteURL(siteAddress).appending(path: "_api/v2.0/drives")
+        let site = try siteURL(siteAddress)
+        var url: URL
+        if site.path.hasPrefix("/personal/"), let host = site.host {
+            guard let origin = URL(string: "https://" + (base.host ?? "")) else {
+                throw SharePointFailure.invalidListing
+            }
+            // Address the personal site by path on the configured REST v2
+            // origin. Child requests are already scoped by the drive ID.
+            url = origin.appending(path: "_api/v2.0")
+            if parent == nil {
+                url.append(path: "sites/\(host):\(site.path):")
+            }
+            url.append(path: "drives")
+        } else {
+            url = site.appending(path: "_api/v2.0/drives")
+        }
         if let parent {
             let drive = parent.driveID
             guard Self.validID(drive) else { throw SharePointFailure.invalidListing }

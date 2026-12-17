@@ -315,6 +315,7 @@
 		A10001000000000000000044 /* AgentDirectoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000044 /* AgentDirectoryModel.swift */; };
 		A10001000000000000000045 /* AgentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000045 /* AgentsView.swift */; };
 		B89EAE7CFFD25FE5B3665615 /* AgentToolsEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */; };
+		9AD7458CF999A87CFE13E006 /* AgentFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AC7458CF999A87CFE13E006 /* AgentFilesView.swift */; };
 		7C7839ABDA63B4826C77545A /* AgentAdvancedEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F24E94C78F64DC44C44EAF5 /* AgentAdvancedEditorView.swift */; };
 		554D6FD79964E581B0365ACA /* AgentActionEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1441B97B6401215A541168A /* AgentActionEditorView.swift */; };
 		A10001000000000000000046 /* AgentDirectoryModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000046 /* AgentDirectoryModelTests.swift */; };
@@ -689,6 +690,7 @@
 		B20001000000000000000044 /* AgentDirectoryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDirectoryModel.swift; sourceTree = "<group>"; };
 		B20001000000000000000045 /* AgentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsView.swift; sourceTree = "<group>"; };
 		BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolsEditorView.swift; sourceTree = "<group>"; };
+		1AC7458CF999A87CFE13E006 /* AgentFilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFilesView.swift; sourceTree = "<group>"; };
 		4F24E94C78F64DC44C44EAF5 /* AgentAdvancedEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAdvancedEditorView.swift; sourceTree = "<group>"; };
 		F1441B97B6401215A541168A /* AgentActionEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentActionEditorView.swift; sourceTree = "<group>"; };
 		B20001000000000000000046 /* AgentDirectoryModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDirectoryModelTests.swift; sourceTree = "<group>"; };
@@ -1347,6 +1349,7 @@
 				B20001000000000000000044 /* AgentDirectoryModel.swift */,
 				B20001000000000000000045 /* AgentsView.swift */,
 				BDF37313C8FAA4B941F408A3 /* AgentToolsEditorView.swift */,
+				1AC7458CF999A87CFE13E006 /* AgentFilesView.swift */,
 				4F24E94C78F64DC44C44EAF5 /* AgentAdvancedEditorView.swift */,
 				F1441B97B6401215A541168A /* AgentActionEditorView.swift */,
 			);
@@ -1792,6 +1795,7 @@
 				A10001000000000000000044 /* AgentDirectoryModel.swift in Sources */,
 				A10001000000000000000045 /* AgentsView.swift in Sources */,
 				B89EAE7CFFD25FE5B3665615 /* AgentToolsEditorView.swift in Sources */,
+				9AD7458CF999A87CFE13E006 /* AgentFilesView.swift in Sources */,
 				7C7839ABDA63B4826C77545A /* AgentAdvancedEditorView.swift in Sources */,
 				554D6FD79964E581B0365ACA /* AgentActionEditorView.swift in Sources */,
 				A10001000000000000000024 /* ProjectListModel.swift in Sources */,

@@ -46,7 +46,7 @@ struct ChatView: View {
 
     /// Copies the security-scoped file to a staging file in bounded chunks,
     /// abandoning the copy as soon as the ceiling is exceeded.
-    private static func boundedStagedCopy(of url: URL, limit: Int) throws -> URL {
+    nonisolated static func boundedStagedCopy(of url: URL, limit: Int) throws -> URL {
         let staging = FileManager.default.temporaryDirectory
             .appending(path: "LibreChatImports", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
