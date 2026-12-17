@@ -104,7 +104,6 @@ extension ChatModel {
         isStopping = false
         stopRequested = false
         activeOperationID = operationID
-        if comparison != nil { comparingOperationID = operationID }
 
         sendTask = Task { [weak self] in
             guard let self else { return }
@@ -164,7 +163,8 @@ extension ChatModel {
                 codeWorkspace: codeWorkspace,
                 comparison: comparison?.target
             ))
-            if operationID == comparingOperationID { comparison = nil }
+            guard activeOperationID == operationID else { return }
+            if case .settled = outcome { comparison = nil }
             switch outcome {
             case let .streaming(handle):
                 guard handle.profileID == profileID, handle.accountID == accountID else {
@@ -195,6 +195,10 @@ extension ChatModel {
                 // chat carries it from now on; a refused send leaves it undecided.
                 recordSubmittedCodeDecision(codeWorkspace)
                 activeGeneration = handle
+                if let target = comparison?.target {
+                    admittedComparison = (handle, target)
+                    comparison = nil
+                }
                 if stopRequested {
                     requestStop(handle, operationID: operationID)
                 }
@@ -413,6 +417,7 @@ extension ChatModel {
     func finishOperation(_ operationID: UUID) {
         guard activeOperationID == operationID else { return }
         activeOperationID = nil
+        admittedComparison = nil
         activeGeneration = nil
         optimisticUserID = nil
         optimisticAssistantID = nil

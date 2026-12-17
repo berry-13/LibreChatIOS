@@ -119,7 +119,7 @@ extension ChatModel {
         guard let response = snapshot.response else { return }
         // The text delta stream may omit agent attribution. Wait for
         // attributed content instead of presenting interleaved fragments.
-        if let comparingOperationID, comparingOperationID == activeOperationID,
+        if admittedComparison?.handle == snapshot.handle,
            response.responseAgents.isEmpty, !snapshot.state.isTerminal { return }
         preferredBranchFocusID = response.id
         preferredBranchFallbackID = response.parentMessageID

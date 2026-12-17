@@ -58,6 +58,28 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertNil(model.targetSwitchDisabledReason)
     }
 
+    func testResumedComparisonKeepsAgentApprovalAndWaitsForAttribution() {
+        let handle = GenerationHandle(
+            profileID: ServerProfileID(rawValue: "profile"), accountID: AccountID(rawValue: "account"),
+            clientRequestID: UUID(), streamID: "stream", conversationID: ConversationID(rawValue: "chat"),
+            generationCreatedAt: 1, protocolVersion: 2
+        )
+        let model = makeModel(
+            conversation: Conversation(id: handle.conversationID, title: "Compare",
+                                       target: ConversationTarget(endpoint: "openAI", model: "primary")),
+            profileID: handle.profileID, accountID: handle.accountID, repository: HydrationRepositoryDouble()
+        )
+        model.activeGeneration = handle
+        model.admittedComparison = (handle, ConversationTarget(endpoint: "agents", agentID: "agent_example"))
+        model.activeOperationID = UUID()
+        let fragment = branchMessage("mixed", parent: nil, conversationID: handle.conversationID)
+        model.apply(GenerationSnapshot(handle: handle, state: .streaming, response: fragment))
+        XCTAssertTrue(model.messages.isEmpty)
+        XCTAssertEqual(model.codeApprovalKey.addedAgentID, "agent_example")
+        model.activeGeneration = nil
+        XCTAssertNil(model.codeApprovalKey.addedAgentID)
+    }
+
     func testComparisonCarriesSecondTargetWithoutReplacingPrimary() async throws {
         let repository = HydrationRepositoryDouble()
         let primary = ConversationTarget(endpoint: "openAI", model: "primary")

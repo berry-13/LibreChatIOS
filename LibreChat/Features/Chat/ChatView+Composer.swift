@@ -8,7 +8,7 @@ import UIKit
 extension ChatView {
     @ViewBuilder
     private var comparisonStatus: some View {
-        if model.isStreaming, let operation = model.comparingOperationID, operation == model.activeOperationID {
+        if model.isStreaming, model.runningComparison != nil || model.comparison != nil {
             ProgressView("Comparing answers")
                 .controlSize(.small)
         } else if let comparison = model.comparison {

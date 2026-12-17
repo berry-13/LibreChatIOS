@@ -11,7 +11,7 @@ struct CodeApprovalKey: Hashable {
 
 extension ChatModel {
     var codeApprovalKey: CodeApprovalKey {
-        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget, addedAgentID: comparison?.target.agentID)
+        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget, addedAgentID: comparisonAgentID)
     }
 
     /// The approval mode the composer offers, from the mode the workspace
@@ -43,7 +43,7 @@ extension ChatModel {
     func loadCodeApproval() async {
         let conversation = conversation
         let target = thinkingTarget
-        let addedID = comparison?.target.agentID
+        let addedID = comparisonAgentID
         if target != codeApprovalTarget || addedID != codeComparisonAgentID {
             // The previous target's controls must not stay usable while this one resolves.
             codeContext = nil
@@ -53,7 +53,7 @@ extension ChatModel {
         }
         let context = await repository.codeComposerContext(for: conversation, addedAgentID: addedID)
         guard !Task.isCancelled, conversation.id == self.conversation.id, target == thinkingTarget,
-              addedID == comparison?.target.agentID else { return }
+              addedID == comparisonAgentID else { return }
         codeComparisonAgentID = addedID
         codeContext = context
         codeApprovalTarget = target
