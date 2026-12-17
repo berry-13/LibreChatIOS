@@ -69,8 +69,6 @@ final class MobileAuthProviderUITests: XCTestCase {
         let slug = provider.buttonName.lowercased().replacingOccurrences(of: " ", with: "-")
         let app = XCUIApplication()
         app.launchEnvironment["E2E_SERVER"] = serverAddress
-        // The email keyboard would cover the lowest provider button.
-        app.launchEnvironment["E2E_SKIP_AUTOFOCUS"] = "1"
         app.launch()
 
         let connect = element("connect-server", in: app)
@@ -235,7 +233,6 @@ final class MobileAuthMockIdPUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["E2E_SERVER"] = serverAddress
-        app.launchEnvironment["E2E_SKIP_AUTOFOCUS"] = "1"
         app.launch()
 
         let connect = element("connect-server", in: app)

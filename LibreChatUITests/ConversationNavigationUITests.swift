@@ -529,17 +529,14 @@ final class AuditUITests: XCTestCase {
         app.launchEnvironment["E2E_SERVER"] = "http://localhost:3080"
         app.launch()
         if app.buttons["connect-server"].waitForExistence(timeout: 6) {
-            let tutorial = app.otherElements["UIContinuousPathIntroductionView"].buttons["Continue"].firstMatch
-            if tutorial.waitForExistence(timeout: 3), tutorial.isHittable {
-                tutorial.tap()
-            }
             shot("setup")
             try tap("connect-server")
         }
         XCTAssertTrue(app.buttons["server-switch-button"].waitForExistence(timeout: 10))
-        shot("login-keyboard")
-        app.swipeDown()
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
         shot("login")
+        app.textFields.firstMatch.tap()
+        shot("login-keyboard")
         try tap("server-switch-button")
         shot("servers")
     }
