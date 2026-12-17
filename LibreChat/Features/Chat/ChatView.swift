@@ -114,10 +114,6 @@ struct ChatView: View {
     @State private var isJumpToLatestVisible = false
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
-    /// Live height of the message viewport (composer and keyboard already
-    /// excluded). The anchored dropdown cards read it to cap their fixed
-    /// height to the space actually visible above the composer.
-    @State var chatViewportHeight: CGFloat = 0
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -146,9 +142,8 @@ struct ChatView: View {
     @State var messageFeedbackSelection: MessageFeedbackSelection?
     @State private var pendingForkedConversation: LibreChatDomain.Conversation?
     @State var isShowingModelPicker = false
-    @State var isShowingPresetDropdown = false
     @State var isPickingPhoto = false
-    @State var presetCreationSelection: ChatPresetCreationSelection?
+    @State var presetSheet: ChatPresetSheet?
     @State var promptLibraryPresentation: PromptLibraryPresentation?
     @State var skillPickerPresentation: SkillPickerPresentation?
     @State var dictationPresentation: VoiceDictationPresentation?
@@ -406,7 +401,6 @@ struct ChatView: View {
                         executionCapabilities: model.executionCapabilities
                     )
                     Button {
-                        isShowingPresetDropdown = false
                         isShowingModelPicker = true
                         Task { await conversationListModel.loadTargets() }
                     } label: {
@@ -466,14 +460,7 @@ struct ChatView: View {
                 // sent. Both retire once the conversation exists.
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        withAnimation(.snappy(duration: 0.22)) {
-                            isShowingPresetDropdown = true
-                        }
-                        Task {
-                            async let presets: Void = conversationListModel.loadPresets(forceRefresh: true)
-                            async let targets: Void = conversationListModel.loadTargets()
-                            _ = await (presets, targets)
-                        }
+                        presetSheet = .picker
                     } label: {
                         Image(systemName: "square.stack.3d.up")
                     }
@@ -522,10 +509,7 @@ struct ChatView: View {
                     Menu("Conversation actions", systemImage: "ellipsis.circle") {
                         if conversationListModel.canUsePresets {
                             Button {
-                                Task { await conversationListModel.loadPresets(forceRefresh: true) }
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                                    isShowingPresetDropdown = true
-                                }
+                                presetSheet = .picker
                             } label: {
                                 Label("Presets", systemImage: "square.stack.3d.up")
                             }
@@ -568,7 +552,6 @@ struct ChatView: View {
             }
         }
         .sheet(isPresented: $isShowingModelPicker) { modelPicker }
-        .overlay(alignment: .top) { dropdownLayer }
         .overlay(alignment: .bottom) {
             // Transient notices (file-size rejections after compaction, …):
             // a self-dismissing toast capsule. These never become persistent
@@ -817,24 +800,7 @@ struct ChatView: View {
                 }
             )
         }
-        .sheet(item: $presetCreationSelection) { selection in
-            PresetCreationView(
-                target: selection.target,
-                save: { title, promptPrefix in
-                    try await conversationListModel.createPreset(
-                        title: title,
-                        promptPrefix: promptPrefix,
-                        reviewedTarget: selection.target
-                    )
-                },
-                saved: { _ in
-                    Task { await conversationListModel.loadPresets(forceRefresh: true) }
-                },
-                refreshAfterUnknown: {
-                    Task { await conversationListModel.loadPresets(forceRefresh: true) }
-                }
-            )
-        }
+        .sheet(item: $presetSheet) { presetPresentation($0) }
         .sheet(item: $promptLibraryPresentation) { _ in
             PromptLibraryView(
                 repository: repository,

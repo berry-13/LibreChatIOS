@@ -239,9 +239,6 @@ extension ChatView {
             }
         }
         .onPreferenceChange(ChatViewportHeightPreferenceKey.self) { height in
-            if chatViewportHeight != height {
-                chatViewportHeight = height
-            }
             scrollFollowController.updateViewportHeight(height)
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in

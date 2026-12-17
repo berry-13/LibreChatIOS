@@ -134,71 +134,52 @@ extension ChatView {
     }
 
     @ViewBuilder
-    var dropdownLayer: some View {
-        ZStack(alignment: .top) {
-            if isShowingPresetDropdown {
-                // Invisible tap-outside catcher: no background dim, matching
-                // ChatGPT, which leaves the page untouched behind its menus.
-                Rectangle()
-                    .fill(Color.clear)
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture { dismissDropdowns() }
-                    .accessibilityLabel("Close menu")
-                    .accessibilityAddTraits(.isButton)
-            }
-
-            if isShowingPresetDropdown {
-                PresetDropdownCard(
-                    presets: conversationListModel.availablePresets,
-                    isLoading: conversationListModel.isLoadingPresets,
-                    canSave: conversationListModel.canCreatePresets && currentCanvasOption != nil,
-                    maximumHeight: dropdownMaximumHeight,
-                    apply: { preset in
-                        dismissDropdowns()
-                        Task {
-                            guard let conversation = await conversationListModel.createConversation(
-                                title: preset.title,
-                                preset: preset
-                            ) else { return }
-                            // The include-and-replace path keeps list
-                            // reconciliation consistent with the pencil flow.
-                            onConversationForked(conversation)
-                        }
-                    },
-                    saveCurrent: {
-                        dismissDropdowns()
-                        if let option = currentCanvasOption {
-                            presetCreationSelection = ChatPresetCreationSelection(target: option)
-                        }
+    func presetPresentation(_ sheet: ChatPresetSheet) -> some View {
+        switch sheet {
+        case .picker:
+            NavigationStack {
+                PresetPickerView(model: conversationListModel, selectedPresetID: nil) { preset in
+                    Task {
+                        guard let conversation = await conversationListModel.createConversation(
+                            title: preset.title,
+                            preset: preset
+                        ) else { return }
+                        onConversationForked(conversation)
                     }
-                )
-                .transition(reduceMotion ? .opacity : dropdownCardTransition)
-                .offset(y: 6)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { presetSheet = nil }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Save current") {
+                            if let option = currentCanvasOption {
+                                presetSheet = .create(option)
+                            }
+                        }
+                        .disabled(!conversationListModel.canCreatePresets || currentCanvasOption == nil)
+                        .accessibilityIdentifier("preset-save-current")
+                    }
+                }
             }
-        }
-    }
-
-    /// Screen-aware ceiling for the anchored dropdown cards. The message
-    /// viewport already excludes the composer and the keyboard, so the cards
-    /// shrink (and their lists scroll) on reduced viewports instead of
-    /// overflowing past the composer.
-    private var dropdownMaximumHeight: CGFloat {
-        if chatViewportHeight > 0 {
-            return max(180, chatViewportHeight - 16)
-        }
-        // Before the first viewport measurement (loading states), fall back
-        // to a conservative fraction of the screen.
-        return min(320, UIScreen.main.bounds.height * 0.34)
-    }
-
-    private var dropdownCardTransition: AnyTransition {
-        .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
-    }
-
-    func dismissDropdowns() {
-        withAnimation(.easeIn(duration: 0.14)) {
-            isShowingPresetDropdown = false
+            .presentationDetents([.medium, .large])
+        case .create(let target):
+            PresetCreationView(
+                target: target,
+                save: { title, promptPrefix in
+                    try await conversationListModel.createPreset(
+                        title: title,
+                        promptPrefix: promptPrefix,
+                        reviewedTarget: target
+                    )
+                },
+                saved: { _ in
+                    Task { await conversationListModel.loadPresets(forceRefresh: true) }
+                },
+                refreshAfterUnknown: {
+                    Task { await conversationListModel.loadPresets(forceRefresh: true) }
+                }
+            )
         }
     }
 }

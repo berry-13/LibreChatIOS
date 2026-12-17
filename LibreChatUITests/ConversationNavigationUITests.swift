@@ -118,7 +118,7 @@ final class ConversationNavigationUITests: XCTestCase {
         let presetButton = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButton.waitForExistence(timeout: 5))
         presetButton.tap()
-        XCTAssertTrue(element("preset-dropdown", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("preset-picker", in: app).waitForExistence(timeout: 5))
         let research = app.buttons["preset-option-preset-fixture"]
         XCTAssertTrue(research.waitForExistence(timeout: 5))
         research.tap()
@@ -146,7 +146,7 @@ final class ConversationNavigationUITests: XCTestCase {
         let presetButton = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButton.waitForExistence(timeout: 5))
         presetButton.tap()
-        XCTAssertTrue(element("preset-dropdown", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("preset-picker", in: app).waitForExistence(timeout: 5))
         let saveSetup = app.buttons["preset-save-current"]
         XCTAssertTrue(saveSetup.waitForExistence(timeout: 3))
         saveSetup.tap()
@@ -170,9 +170,9 @@ final class ConversationNavigationUITests: XCTestCase {
         let presetButtonAgain = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButtonAgain.waitForExistence(timeout: 5))
         presetButtonAgain.tap()
-        XCTAssertTrue(element("preset-dropdown", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("preset-picker", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(
-            app.staticTexts["Native fixture preset"].waitForExistence(timeout: 8),
+            app.buttons["Native fixture preset"].waitForExistence(timeout: 8),
             "The saved preset should appear in the preset dropdown after refresh."
         )
     }
