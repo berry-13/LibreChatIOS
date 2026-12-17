@@ -527,3 +527,150 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(element("conversation-fork-sheet", in: app).waitForNonExistence(timeout: 3))
     }
 }
+
+@MainActor
+final class AuditUITests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.8)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "audit-\(name)"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    private func tap(_ id: String) throws {
+        let control = app.descendants(matching: .any).matching(identifier: id).firstMatch
+        guard control.waitForExistence(timeout: 8), control.isEnabled else {
+            shot("missing-\(name.filter { $0.isLetter }.lowercased())")
+            throw NSError(domain: id, code: 1)
+        }
+        control.tap()
+    }
+
+    private func drawer() throws {
+        app.launchArguments = ["-ui-test-fixtures"]
+        app.launch()
+        try tap("placeholder-open-sidebar")
+        XCTAssertTrue(app.buttons["conversation-fixture-conversation"].waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
+    private func chat() throws {
+        try drawer()
+        try tap("conversation-fixture-conversation")
+        XCTAssertTrue(app.buttons["execution-envelope"].waitForExistence(timeout: 8))
+    }
+
+    func test01Setup() throws {
+        app.launchEnvironment["E2E_SERVER"] = "http://localhost:3080"
+        app.launch()
+        if app.buttons["connect-server"].waitForExistence(timeout: 6) {
+            let tutorial = app.otherElements["UIContinuousPathIntroductionView"].buttons["Continue"].firstMatch
+            if tutorial.waitForExistence(timeout: 3), tutorial.isHittable {
+                tutorial.tap()
+            }
+            shot("setup")
+            try tap("connect-server")
+        }
+        XCTAssertTrue(app.buttons["server-switch-button"].waitForExistence(timeout: 10))
+        shot("login-keyboard")
+        app.swipeDown()
+        shot("login")
+        try tap("server-switch-button")
+        shot("servers")
+    }
+
+    func testDrawer() throws {
+        try drawer()
+        shot("list")
+        app.buttons["conversation-fixture-conversation"].press(forDuration: 1.2)
+        shot("row-menu")
+    }
+
+    func testSettings() throws {
+        try drawer()
+        try tap("account-menu-button")
+        shot("settings")
+        try tap("Agents")
+        shot("agents")
+        try tap("agent-create")
+        shot("agent-sheet")
+        try tap("agent-create-model")
+        shot("agent-model")
+    }
+
+    func testComposer() throws {
+        try chat()
+        shot("chat")
+        try tap("composer-draft")
+        shot("keyboard")
+        app.typeText("Could you explain this?\nHere is a second line.")
+        shot("draft")
+        try tap("attachment-menu")
+        shot("attachments-keyboard")
+    }
+
+    func testAttachments() throws {
+        try chat()
+        try tap("attachment-menu")
+        shot("attachments")
+        try tap("attach-existing-file")
+        shot("files")
+    }
+
+    func testModels() throws {
+        try chat()
+        try tap("execution-envelope")
+        shot("providers")
+        try tap("target-provider-endpoint:openAI")
+        shot("models")
+    }
+
+    func testCanvas() throws {
+        try chat()
+        try tap("chat-new-chat-button")
+        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 8))
+        shot("landing")
+        try tap("preset-picker-button")
+        shot("presets")
+        try tap("preset-save-current")
+        shot("save-preset")
+    }
+
+    func testConversation() throws {
+        try chat()
+        try tap("conversation-actions")
+        shot("actions")
+    }
+
+    func testMessage() throws {
+        try chat()
+        let author = app.otherElements["message-fixture-message-80"].staticTexts["Assistant"]
+        XCTAssertTrue(author.waitForExistence(timeout: 8))
+        author.press(forDuration: 1.2)
+        shot("message")
+        try tap("Regenerate response")
+        shot("regenerate")
+    }
+
+    func testLandingKeyboard() throws {
+        try chat()
+        try tap("chat-new-chat-button")
+        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 8))
+        try tap("composer-draft")
+        shot("landing-keyboard")
+        app.typeText("One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight")
+        shot("landing-long")
+        try tap("preset-picker-button")
+        shot("presets-short")
+    }
+
+    func testMenuSwitch() throws {
+        try chat()
+        try tap("attachment-menu")
+        try tap("execution-envelope")
+        shot("menu-switch")
+    }
+}
