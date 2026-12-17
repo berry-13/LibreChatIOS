@@ -24,8 +24,7 @@ public struct AgentOrchestration: Equatable, Sendable {
         self.otherEdges = otherEdges
     }
 
-    /// An agent's `subagents`, with fields this editor does not change
-    /// (`graphs`) carried through.
+    /// Retain the complete configuration across independent roster and team edits.
     public struct Subagents: Equatable, Sendable {
         public var raw: [String: JSONValue]
 
@@ -39,7 +38,10 @@ public struct AgentOrchestration: Equatable, Sendable {
 
         /// Turning it off keeps `enabled: false` and the roster, since the
         /// server ignores a missing field on update.
-        public mutating func setEnabled(_ enabled: Bool) {
+        public mutating func setEnabled(_ enabled: Bool, config: AgentOrchestrationConfig = .init()) {
+            if config.graphsEnabled, graphCount > 0, raw["graphsEnabled"]?.boolValue == nil {
+                raw["graphsEnabled"] = .bool(graphsActive(in: config))
+            }
             raw["enabled"] = .bool(enabled)
             raw["allowSelf"] = .bool(allowSelf)
             raw["agent_ids"] = .array(agentIds.map(JSONValue.string))
@@ -162,11 +164,14 @@ public struct AgentOrchestration: Equatable, Sendable {
 
 /// What the deployment allows the editor (`endpoints.agents`).
 public struct AgentOrchestrationConfig: Equatable, Sendable {
+    public var graphsEnabled = false
     public var subagentsEnabled: Bool
     public var maxSubagents: Int
     public var fileSharingEnabled: Bool
 
-    public init(subagentsEnabled: Bool = false, maxSubagents: Int = 10, fileSharingEnabled: Bool = false) {
+    public init(subagentsEnabled: Bool = false, maxSubagents: Int = 10, fileSharingEnabled: Bool = false,
+                graphsEnabled: Bool = false) {
+        self.graphsEnabled = graphsEnabled
         self.subagentsEnabled = subagentsEnabled
         self.maxSubagents = maxSubagents
         self.fileSharingEnabled = fileSharingEnabled
@@ -178,7 +183,8 @@ public struct AgentOrchestrationConfig: Equatable, Sendable {
         return AgentOrchestrationConfig(
             subagentsEnabled: capabilities.contains("subagents"),
             maxSubagents: agents["maxSubagents"]?.intValue ?? 10,
-            fileSharingEnabled: agents["fileSharing"]?.objectValue?["enabled"]?.boolValue == true
+            fileSharingEnabled: agents["fileSharing"]?.objectValue?["enabled"]?.boolValue == true,
+            graphsEnabled: capabilities.contains("subagent_graphs")
         )
     }
 }

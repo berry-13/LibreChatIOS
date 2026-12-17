@@ -21,8 +21,12 @@ public enum LibreChatAgentToolsAPI {
         )
     }
 
-    public static func updateTools(agentID: AgentID, tools: [String], artifacts: String? = nil) throws -> APIRequest<JSONValue> {
-        var body: [String: JSONValue] = ["tools": .array(tools.map(JSONValue.string))]
+    public static func updateTools(
+        agentID: AgentID, tools: [String], artifacts: String? = nil,
+        collaboration: [String: JSONValue] = [:]
+    ) throws -> APIRequest<JSONValue> {
+        var body = collaboration.filter { $0.key == "subagents" || $0.key == "edges" }
+        body["tools"] = .array(tools.map(JSONValue.string))
         if let artifacts { body["artifacts"] = .string(artifacts) }
         return try APIRequest(
             method: .patch,
