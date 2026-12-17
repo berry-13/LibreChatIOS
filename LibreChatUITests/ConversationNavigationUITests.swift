@@ -643,6 +643,10 @@ final class AuditUITests: XCTestCase {
     func testMenuSwitch() throws {
         try chat()
         try tap("attachment-menu")
+        let files = app.buttons["attach-file"]
+        XCTAssertTrue(files.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap()
+        XCTAssertTrue(files.waitForNonExistence(timeout: 5))
         try tap("execution-envelope")
         shot("menu-switch")
     }

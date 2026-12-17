@@ -148,23 +148,8 @@ extension ChatView {
                         .accessibilityIdentifier("composer-draft")
 
                     HStack(alignment: .center, spacing: 2) {
-                        Button {
-                            // A short spring reads as a subtle, responsive pop
-                            // on open and settles quickly on close. Opening
-                            // the attachment menu closes the model/preset
-                            // dropdowns, the two surfaces never stay open
-                            // together.
-                            if !isShowingAttachmentMenu {
-                                withAnimation(.easeIn(duration: 0.14)) {
-                                    isShowingTargetDropdown = false
-                                    isShowingPresetDropdown = false
-                                    targetDropdownProvider = nil
-                                }
-                            }
-                            withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
-                                isShowingAttachmentMenu.toggle()
-                            }
-                            isShowingSendActionsMenu = false
+                        Menu {
+                            composerMenuActions
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 23, weight: .regular))
@@ -173,13 +158,13 @@ extension ChatView {
                                 .contentShape(Rectangle())
                         }
                         .disabled(
-                            !(model.canStageAttachments
+                            !(hasResponseActions || model.canStageAttachments
                                 || (skillsAvailable && model.canPresentSkills)
                                 || (promptsAvailable && model.canEditDraft))
                         )
-                        .accessibilityLabel("Add to your message")
+                        .accessibilityLabel("Message actions")
                         .accessibilityHint(
-                            "Attach a photo or file, choose Skills, or open the prompt library."
+                            "Add content or manage a running response."
                         )
                         .accessibilityIdentifier("attachment-menu")
 
@@ -223,10 +208,6 @@ extension ChatView {
                         .animation(
                             reduceMotion ? nil : .smooth(duration: 0.18),
                             value: composerTrailingState
-                        )
-                        .simultaneousGesture(
-                            LongPressGesture(minimumDuration: 0.35)
-                                .onEnded { _ in showSendActionsMenu() }
                         )
                     }
                     .padding(.leading, 8)
@@ -284,10 +265,6 @@ extension ChatView {
         let sendFill = colorScheme == .dark ? Color.white : Color.black
         let sendGlyph = colorScheme == .dark ? Color.black : Color.white
         return Button {
-            if isHoldingForSendActions {
-                isHoldingForSendActions = false
-                return
-            }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             model.send()
         } label: {
@@ -312,10 +289,6 @@ extension ChatView {
 
     private var composerStopButton: some View {
         Button {
-            if isHoldingForSendActions {
-                isHoldingForSendActions = false
-                return
-            }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             model.stop()
         } label: {

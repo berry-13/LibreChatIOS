@@ -150,7 +150,6 @@ extension ChatView {
                     retry: { Task { await conversationListModel.loadTargets(forceRefresh: true) } },
                     start: { option in
                         dismissDropdowns()
-                        isShowingAttachmentMenu = false
                         startChat(with: option)
                     }
                 )

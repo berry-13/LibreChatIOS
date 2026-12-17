@@ -151,11 +151,7 @@ struct ChatView: View {
     /// cannot rebuild the list mid-animation.
     @State var targetDropdownProviders: [TargetProviderGroup] = []
     @State var isShowingPresetDropdown = false
-    @State var isShowingAttachmentMenu = false
-    @State var isShowingSendActionsMenu = false
-    /// Guards the button action from firing on release after the hold that
-    /// opened the send-actions menu.
-    @State var isHoldingForSendActions = false
+    @State var isPickingPhoto = false
     @Namespace private var targetDropdownGlassNamespace
     @State var presetCreationSelection: ChatPresetCreationSelection?
     @State var promptLibraryPresentation: PromptLibraryPresentation?
@@ -338,17 +334,6 @@ struct ChatView: View {
                     UIAccessibility.post(notification: .announcement, argument: "LibreChat response complete")
                 }
             }
-            .onChange(of: model.isStreaming) { _, streaming in
-                if !streaming, isShowingSendActionsMenu {
-                    closeSendActionsMenu()
-                }
-            }
-            .onChange(of: model.draft) { _, newDraft in
-                if newDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   isShowingSendActionsMenu {
-                    closeSendActionsMenu()
-                }
-            }
             .onChange(of: model.errorMessage) { _, message in
                 if let announcement = errorAnnouncementState.announcement(for: message) {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
@@ -513,11 +498,7 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         withAnimation(.snappy(duration: 0.22)) {
-                            // The dropdown cards and the preset card are
-                            // mutually exclusive with each other and with the
-                            // attachment menu.
                             isShowingTargetDropdown = false
-                            isShowingAttachmentMenu = false
                             isShowingPresetDropdown = true
                         }
                         Task {
@@ -576,7 +557,6 @@ struct ChatView: View {
                                 Task { await conversationListModel.loadPresets(forceRefresh: true) }
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
                                     isShowingTargetDropdown = false
-                                    isShowingAttachmentMenu = false
                                     isShowingPresetDropdown = true
                                 }
                             } label: {
@@ -621,41 +601,6 @@ struct ChatView: View {
             }
         }
         .overlay(alignment: .top) { dropdownLayer }
-        .overlay(alignment: .bottomLeading) {
-            if isShowingAttachmentMenu {
-                attachmentMenuCard
-                    .padding(.leading, 12)
-                    // Anchored low: the card's bottom edge tucks just under
-                    // the composer's control row so the + sits beneath the
-                    // menu, while every row (prompts included) stays clear of
-                    // the keyboard.
-                    .padding(.bottom, 0)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .scale(scale: 0.92, anchor: .bottomLeading))
-                    )
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if isShowingSendActionsMenu {
-                Rectangle()
-                    .fill(Color.clear)
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture { closeSendActionsMenu() }
-                    .accessibilityLabel("Close menu")
-
-                sendActionsMenuCard
-                    .padding(.trailing, 12)
-                    .padding(.bottom, 0)
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))
-                    )
-            }
-        }
         .overlay(alignment: .bottom) {
             // Transient notices (file-size rejections after compaction, …):
             // a self-dismissing toast capsule. These never become persistent
@@ -968,6 +913,7 @@ struct ChatView: View {
                 dismissButton: .default(Text("OK"))
             )
         }
+        .photosPicker(isPresented: $isPickingPhoto, selection: $photoItem, matching: .images)
         .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.data, .image, .pdf, .plainText]) { result in
             guard case let .success(url) = result else { return }
             Task {
