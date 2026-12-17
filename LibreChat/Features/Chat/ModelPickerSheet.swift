@@ -5,6 +5,7 @@ struct ModelPickerSheet: View {
     let providers: [TargetProviderGroup]
     let currentOptionID: ChatTargetOption.ID?
     let chatModel: ConversationListModel?
+    var title: String? = nil
     let select: @MainActor (ChatTargetOption) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -42,7 +43,7 @@ struct ModelPickerSheet: View {
                     .accessibilityIdentifier("target-dropdown")
                 }
             }
-            .navigationTitle(chatModel == nil ? "Choose model" : "Models and agents")
+            .navigationTitle(title ?? (chatModel == nil ? "Choose model" : "Models and agents"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

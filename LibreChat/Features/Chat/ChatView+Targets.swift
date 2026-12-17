@@ -110,6 +110,50 @@ extension ChatView {
         }
     }
 
+    @ViewBuilder
+    var comparisonButton: some View {
+        if comparisonAllowed {
+            Button("Compare next answer", systemImage: "rectangle.split.2x1") {
+                isChoosingComparison = true
+            }
+            .disabled(!model.canStartTurn || isOffline())
+        }
+    }
+
+    @ViewBuilder
+    var comparisonPicker: some View {
+        let options = conversationListModel.availableTargets.filter { option in
+            if case .resumableV2 = GenerationEndpointPolicy.route(for: option.target) { return true }
+            return false
+        }
+        if options.isEmpty {
+            NavigationStack {
+                if conversationListModel.isLoadingTargets {
+                    ProgressView("Loading comparison targets")
+                } else {
+                    ContentUnavailableView {
+                        Label("No comparison targets", systemImage: "rectangle.split.2x1")
+                    } actions: {
+                        Button("Try again") { Task { await conversationListModel.loadTargets(forceRefresh: true) } }
+                        Button("Cancel") { isChoosingComparison = false }
+                    }
+                }
+            }
+            .task { await conversationListModel.loadTargets() }
+        } else {
+            ModelPickerSheet(
+                providers: TargetProviderGroup.build(from: options),
+                currentOptionID: model.comparison?.id,
+                chatModel: nil,
+                title: "Compare next answer with"
+            ) { option in
+                isChoosingComparison = false
+                guard model.canStartTurn else { return }
+                model.comparison = option
+            }
+        }
+    }
+
     var modelPicker: some View {
         ModelPickerSheet(
             providers: TargetProviderGroup.build(from: conversationListModel.availableTargets),

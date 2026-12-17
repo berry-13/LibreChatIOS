@@ -6,11 +6,12 @@ import SwiftUI
 struct CodeApprovalKey: Hashable {
     let conversationID: ConversationID
     let target: ConversationTarget?
+    let addedAgentID: String?
 }
 
 extension ChatModel {
     var codeApprovalKey: CodeApprovalKey {
-        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget)
+        CodeApprovalKey(conversationID: conversation.id, target: thinkingTarget, addedAgentID: comparison?.target.agentID)
     }
 
     /// The approval mode the composer offers, from the mode the workspace
@@ -42,15 +43,18 @@ extension ChatModel {
     func loadCodeApproval() async {
         let conversation = conversation
         let target = thinkingTarget
-        if target != codeApprovalTarget {
+        let addedID = comparison?.target.agentID
+        if target != codeApprovalTarget || addedID != codeComparisonAgentID {
             // The previous target's controls must not stay usable while this one resolves.
             codeContext = nil
             codeApprovalTarget = nil
             codeStatuses = [:]
             codeContextPendingTarget = target
         }
-        let context = await repository.codeComposerContext(for: conversation)
-        guard !Task.isCancelled, conversation.id == self.conversation.id, target == thinkingTarget else { return }
+        let context = await repository.codeComposerContext(for: conversation, addedAgentID: addedID)
+        guard !Task.isCancelled, conversation.id == self.conversation.id, target == thinkingTarget,
+              addedID == comparison?.target.agentID else { return }
+        codeComparisonAgentID = addedID
         codeContext = context
         codeApprovalTarget = target
         codeContextPendingTarget = nil

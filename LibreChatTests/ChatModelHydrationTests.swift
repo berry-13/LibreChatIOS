@@ -58,6 +58,31 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertNil(model.targetSwitchDisabledReason)
     }
 
+    func testComparisonCarriesSecondTargetWithoutReplacingPrimary() async throws {
+        let repository = HydrationRepositoryDouble()
+        let primary = ConversationTarget(endpoint: "openAI", model: "primary")
+        let secondary = ConversationTarget(endpoint: "openAI", model: "secondary")
+        let model = makeModel(
+            conversation: Conversation(id: ConversationID(localDraftID: UUID()), title: "Compare", target: primary),
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository
+        )
+        await model.loadIfNeeded()
+        model.comparison = ChatTargetOption(id: "other", label: "Other", target: secondary)
+        model.draft = "Compare"
+        model.send()
+        await waitUntil { !model.isStreaming }
+        let requests = await repository.sentRequests()
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.conversation.target, primary)
+        XCTAssertEqual(request.comparison, secondary)
+        let agent = ConversationTarget(endpoint: "agents", agentID: "agent_example")
+        let data = try JSONEncoder().encode(AddedConversation(agent))
+        let fields = try JSONDecoder().decode([String: String].self, from: data)
+        XCTAssertEqual(fields, ["endpoint": "agents", "agent_id": "agent_example"])
+    }
+
     func testUnsentLocalDraftRemainsTargetSwitchableInPlace() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

@@ -19,7 +19,7 @@ extension ChatModel {
     @discardableResult
     func sendAppMessage(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canStartTurn, isCodeWorkspaceReady, !text.isEmpty else { return false }
+        guard comparison == nil, canStartTurn, isCodeWorkspaceReady, !text.isEmpty else { return false }
         startSend(text: text, fromComposer: false)
         return true
     }
@@ -104,6 +104,7 @@ extension ChatModel {
         isStopping = false
         stopRequested = false
         activeOperationID = operationID
+        if comparison != nil { comparingOperationID = operationID }
 
         sendTask = Task { [weak self] in
             guard let self else { return }
@@ -160,8 +161,10 @@ extension ChatModel {
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoningOverride: reasoning,
                 codeApprovalMode: codeApprovalMode,
-                codeWorkspace: codeWorkspace
+                codeWorkspace: codeWorkspace,
+                comparison: comparison?.target
             ))
+            if operationID == comparingOperationID { comparison = nil }
             switch outcome {
             case let .streaming(handle):
                 guard handle.profileID == profileID, handle.accountID == accountID else {

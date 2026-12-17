@@ -253,6 +253,9 @@ final class ChatModel {
     var recoverableSteerBatches: [RecoverableSteerBatch] = []
     var skillCatalog: SkillInvocationCatalog?
     var isLoadingSkills = false
+    var comparison: ChatTargetOption?
+    var comparingOperationID: UUID?
+    var codeComparisonAgentID: String?
     var selectedSkillNames: [String] = []
     /// The composer's thinking control for the current target; nil hides it.
     var thinkingSetting: ReasoningSetting?
