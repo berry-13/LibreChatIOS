@@ -568,8 +568,10 @@ final class AuditUITests: XCTestCase {
         shot("chat")
         try tap("open-sidebar-button")
         try tap("close-chats")
+        XCTAssertTrue(app.buttons["close-chats"].waitForNonExistence(timeout: 5))
         let history = app.scrollViews["chat-view-fixture-conversation"]
         XCTAssertTrue(history.waitForExistence(timeout: 5))
+        history.swipeDown()
         history.swipeDown()
         XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 5))
         shot("history")
