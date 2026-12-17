@@ -1,0 +1,69 @@
+import Foundation
+import LibreChatDomain
+import Testing
+@testable import LibreChatProtocol
+
+struct ChatParameterTests {
+    private func policy(
+        _ endpoint: String, _ model: String, config: JSONValue? = nil,
+        drops: JSONValue? = nil, spec: String? = nil
+    ) -> ChatParameterPolicy {
+        var startup = StartupConfigDTO()
+        startup.interface = .object(["parameters": .bool(true)])
+        startup.endpointsDropParamsMap = drops
+        startup.modelSpecs = .object(["enforce": .bool(true)])
+        return ChatParameterPolicy(
+            target: .init(endpoint: endpoint, model: model, spec: spec), startup: startup, endpoint: config
+        )
+    }
+
+    @Test func providerNamesAndModelExclusionsAreAppliedBeforeSending() {
+        let values: ChatParameters = [
+            "temperature": .number(1.5), "top_p": .number(0.7), "topP": .number(0.8),
+            "model": .text("untrusted"), "web_search": .flag(false)
+        ]
+        let drops: JSONValue = .object(["openAI": .object(["gpt-5": .array([.string("topP")])])])
+        let first = policy("openAI", "gpt-5", drops: drops)
+        #expect(first.filtered(values) == ["temperature": .number(1.5), "web_search": .flag(false)])
+        #expect(policy("openAI", "gpt-4", drops: drops).filtered(values)["top_p"] == .number(0.7))
+        let bedrock = policy("bedrock", "us.anthropic.claude-3-5-sonnet")
+        #expect(bedrock.filtered(values) == ["topP": .number(0.8)])
+        #expect(policy("openAI", "gpt-5", spec: "hidden").fields.isEmpty)
+    }
+
+    @Test func fixedSamplingAndBudgetBoundsFollowTheModel() {
+        let gemini = policy("google", "gemini-4-neon")
+        let values: ChatParameters = [
+            "thinkingLevel": .text("xhigh"), "thinkingBudget": .number(1000), "temperature": .number(1)
+        ]
+        #expect(gemini.filtered(values) == ["thinkingLevel": .text("xhigh")])
+        let pro = policy("google", "gemini-2.5-pro")
+        #expect(pro.filtered(["thinkingBudget": .number(127)]).isEmpty)
+        #expect(pro.filtered(["thinkingBudget": .number(-1)])["thinkingBudget"] == .number(-1))
+    }
+
+    @Test func customBudgetFloorPreservesAutomaticSelection() {
+        let config: JSONValue = .object(["customParams": .object(["paramDefinitions": .array([
+            .object(["key": .string("thinkingBudget"), "range": .object([
+                "min": .number(-1), "max": .number(10000), "positiveMin": .number(1024)
+            ])])
+        ])])])
+        let rules = policy("google", "gemini-2.5-pro", config: config)
+        #expect(rules.filtered(["thinkingBudget": .number(128)]).isEmpty)
+        #expect(rules.filtered(["thinkingBudget": .number(-1)])["thinkingBudget"] == .number(-1))
+        #expect(rules.filtered(["thinkingBudget": .number(1024)])["thinkingBudget"] == .number(1024))
+    }
+
+    @Test func customRangesCannotReintroduceDroppedKeys() {
+        let config: JSONValue = .object([
+            "type": .string("custom"),
+            "customParams": .object(["paramDefinitions": .array([
+                .object(["key": .string("temperature"), "range": .object(["max": .number(0.5)])]),
+                .object(["key": .string("top_p")])
+            ])])
+        ])
+        let rules = policy("Ollama", "local", config: config, drops: .object(["ollama": .array([.string("topP")])]))
+        #expect(rules.filtered(["temperature": .number(1), "top_p": .number(1)]).isEmpty)
+        #expect(rules.filtered(["temperature": .number(0.5)]) == ["temperature": .number(0.5)])
+    }
+}
