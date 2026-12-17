@@ -314,6 +314,7 @@ private struct SharePointChild: Hashable {
 }
 
 struct SharePointDirectoryView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let context: SharePointContext
     let repository: LibreChatRepository
     let directory: SharePointDirectory
@@ -326,11 +327,15 @@ struct SharePointDirectoryView: View {
         List {
             if directory != .organization {
                 Section {
-                    Picker("Shared", selection: $sharedScope) {
+                    let picker = Picker("Shared", selection: $sharedScope) {
                         Text("Libraries").tag(SharePointDirectory.libraries)
                         Text("OneDrive files").tag(SharePointDirectory.files)
                     }
-                    .pickerStyle(.segmented)
+                    if typeSize.isAccessibilitySize {
+                        picker.pickerStyle(.inline)
+                    } else {
+                        picker.pickerStyle(.segmented)
+                    }
                 } footer: {
                     Text("Search shows indexed content you can access, which may include your own files.")
                 }
@@ -368,7 +373,7 @@ private struct SharePointResults: View {
                 NavigationLink(value: result) {
                     VStack(alignment: .leading) {
                         Text(result.name)
-                        Text(result.path).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(result.path).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

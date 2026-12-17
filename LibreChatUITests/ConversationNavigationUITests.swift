@@ -710,6 +710,17 @@ final class ParityAuditUITests: XCTestCase {
                 let name = "\(size)-\(screen)-\(state)"
                 XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 12), name)
                 shot(name)
+                if screen == "queue", state == "ready" {
+                    let button = app.buttons["queued-message-turn"]
+                    if button.waitForExistence(timeout: 5) {
+                        button.tap()
+                        XCTAssertTrue(app.navigationBars["Message"].waitForExistence(timeout: 5))
+                        XCTAssertTrue(app.staticTexts["Review the quarterly delivery report"].exists)
+                        shot(name + "-detail")
+                    } else {
+                        XCTFail("Missing queued message")
+                    }
+                }
                 let longForm = ["parameters", "tools", "langfuse", "graph", "grants", "versions",
                                 "version", "subagents", "branch", "speech", "create"]
                 if (state == "ready" && longForm.contains(screen)) || screen == "sharepoint"

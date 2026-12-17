@@ -567,6 +567,7 @@ final class MessageReadAloudModel {
 }
 
 struct ReadAloudVoiceSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     let model: MessageReadAloudModel
     @State private var draftPreference: SpeechSynthesisVoicePreference?
@@ -656,7 +657,7 @@ struct ReadAloudVoiceSheet: View {
                 synchronizeDraft()
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .accessibilityIdentifier("read-aloud-voice-sheet")
     }
 

@@ -22,13 +22,15 @@ struct ComparisonStatus: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
-            Button("Remove comparison", systemImage: "xmark.circle.fill") {
-                remove()
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .labelStyle(.iconOnly)
-            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityLabel("Remove comparison")
         }
+        .padding(8)
+        .background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

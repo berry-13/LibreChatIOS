@@ -307,6 +307,9 @@ struct PromptManagementDetailView: View {
                     }
 
                     Section {
+                        if detail.versions.isEmpty {
+                            Text("No versions available").foregroundStyle(.secondary)
+                        }
                         ForEach(detail.versions) { version in
                             NavigationLink {
                                 PromptVersionView(
@@ -448,14 +451,18 @@ struct PromptManagementDetailView: View {
 }
 
 private struct PromptVersionRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let version: ManagedPromptVersion
     let isProduction: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading))
+                : AnyLayout(HStackLayout())
+            layout {
                 Text(version.kind == .chat ? "Chat prompt" : "Text prompt")
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 if isProduction {
                     Label("Production", systemImage: "checkmark.seal.fill")
                         .font(.caption)

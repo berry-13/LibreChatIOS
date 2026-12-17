@@ -125,6 +125,7 @@ struct MessageRow: View, Equatable {
         VStack(alignment: .leading, spacing: 6) {
             Divider()
             Text(agent).font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
             if let onBranch {
@@ -175,7 +176,7 @@ struct MessageRow: View, Equatable {
                         )
                     }
                 }
-                .frame(maxWidth: columns ? .infinity : nil, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

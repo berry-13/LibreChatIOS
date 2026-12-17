@@ -162,9 +162,8 @@ struct GraphEditor: View {
     }
 
     private func memberPicker(_ title: String, selection: Binding<String>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(graph.members, id: \.self) { id in Text(name(id)).tag(id) }
-        }
+        AgentSelectionMenu(title: title, selection: selection,
+                           options: graph.members.map { AgentReference(id: $0, name: name($0)) })
     }
 
     private var connections: some View {
@@ -176,7 +175,7 @@ struct GraphEditor: View {
                     VStack(alignment: .leading) {
                         Text(summary(edge.from) + " → " + summary(edge.to))
                         if !edge.prompt.isEmpty {
-                            Text(edge.prompt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(edge.prompt).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -233,5 +232,38 @@ struct GraphEditor: View {
 
     private func summary(_ ids: [String]) -> String {
         ids.isEmpty ? "Choose members" : ids.map(name).joined(separator: ", ")
+    }
+}
+
+/// Keep the entire selected name visible, even when two agents share a prefix.
+struct AgentSelectionMenu: View {
+    let title: String
+    @Binding var selection: String
+    let options: [AgentReference]
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) {
+                ForEach(options) { agent in
+                    Text(agent.name).tag(agent.id)
+                }
+            }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).foregroundStyle(.primary)
+                    Text(options.first { $0.id == selection }?.name ?? selection)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

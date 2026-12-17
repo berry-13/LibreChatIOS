@@ -77,8 +77,14 @@ struct LangfuseSettingsView: View {
                     Text("Unavailable").tag(status.initialDestination)
                 }
                 ForEach(status.destinations, id: \.key) { destination in
-                    Text("\(destination.key) (\(destination.baseUrl))").tag(destination.key)
+                    Text(destination.key).tag(destination.key)
                 }
+            }
+            if let destination = status.destinations.first(where: { $0.key == credentials.destination }) {
+                Text(destination.baseUrl)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             Group {
                 SecureField(status.configured ? "Replace public key" : "Public key", text: $credentials.publicKey)
@@ -249,6 +255,7 @@ struct LangfuseCatalog: View {
         }
         .disabled(loading)
         .navigationTitle("Langfuse prompts")
+        .navigationBarTitleDisplayMode(.inline)
         .task { if page == nil { await load(1) } }
         .onChange(of: [name, label, tag]) { _, _ in page = nil }
     }
@@ -288,6 +295,7 @@ struct LangfusePreview: View {
 
     var body: some View {
         List {
+            Text(item.name).font(.headline)
             Picker("Revision", selection: $version) {
                 Text("Production").tag(0)
                 ForEach(item.versions.sorted(by: >), id: \.self) { value in
@@ -304,7 +312,8 @@ struct LangfusePreview: View {
                 ProgressView("Loading revision")
             }
         }
-        .navigationTitle(item.name)
+        .navigationTitle("Prompt revision")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: version) {
             prompt = nil
             failed = false

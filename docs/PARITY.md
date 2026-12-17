@@ -63,6 +63,12 @@ The [stock authentication router](https://github.com/LibreChat-AI/LibreChat/blob
 
 The live check used an isolated test account on an `lc` worktree. Temporary project, agent, memory and preset records were deleted. No paid model calls, external identity providers, public sharing, external channels or production data were used. A successful empty catalog verifies the envelope only. Before releasing, exercise an authenticated device against a provider-enabled deployment, including token refresh, SSE reconnect and attachments.
 
+## Simulator previews
+
+Run **iOS UI audit** with the **parity** input to capture post-build-22 SwiftUI screens on iPhone and iPad in light and dark mode. Each device and appearance has an artifact with Large (`large`) and Accessibility Large (`ax`) captures. The audit uses local debug fixtures for loaded, empty, pending and failed states where those states apply. The `end` suffix identifies a second view after scrolling.
+
+These previews do not establish live parity. The workflow serves static sign-in configuration and cannot run the authenticated login, stream, persistence and sidebar test without a seeded LibreChat instance and a working provider. Verify Microsoft library search and file import with an Entra tenant, tracing and prompt sync with a Langfuse project, and microphone permissions, transcription and playback with configured speech services on a device.
+
 ## Configured speech check
 
 On December 17, 2026, an isolated HTTP test exercised the LibreChat speech routers and services at `b39bf4576b`. The route and audio service sources matched `65c6a93`. The test supplied a disposable user and speech configuration directly to the routers, with disk-backed multipart upload for transcription. Two local OpenAI-compatible endpoints ran Parakeet TDT 0.6B v3 and Flite. This bypassed login, deployment middleware and rate limits.
