@@ -145,14 +145,9 @@ struct ChatView: View {
     @State var conversationForkSelection: ConversationForkSelection?
     @State var messageFeedbackSelection: MessageFeedbackSelection?
     @State private var pendingForkedConversation: LibreChatDomain.Conversation?
-    @State var isShowingTargetDropdown = false
-    @State var targetDropdownProvider: TargetProviderGroup?
-    /// Snapshot taken when the dropdown opens so a background target refresh
-    /// cannot rebuild the list mid-animation.
-    @State var targetDropdownProviders: [TargetProviderGroup] = []
+    @State var isShowingModelPicker = false
     @State var isShowingPresetDropdown = false
     @State var isPickingPhoto = false
-    @Namespace private var targetDropdownGlassNamespace
     @State var presetCreationSelection: ChatPresetCreationSelection?
     @State var promptLibraryPresentation: PromptLibraryPresentation?
     @State var skillPickerPresentation: SkillPickerPresentation?
@@ -411,30 +406,9 @@ struct ChatView: View {
                         executionCapabilities: model.executionCapabilities
                     )
                     Button {
-                        // The trigger is a true toggle: tapping the pill while
-                        // the dropdown is open closes it without refetching
-                        // or reinitializing anything.
-                        if isShowingTargetDropdown {
-                            dismissDropdowns()
-                            return
-                        }
-                        targetDropdownProviders = TargetProviderGroup.build(
-                            from: conversationListModel.availableTargets
-                        )
-                        targetDropdownProvider = nil
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                            isShowingPresetDropdown = false
-                            isShowingTargetDropdown = true
-                        }
-                        // The cached catalog renders instantly; the network is
-                        // only consulted when nothing usable has been loaded
-                        // yet (first open, or a prior failure).
-                        if conversationListModel.targetCatalog == nil {
-                            Task {
-                                await conversationListModel.loadTargets(forceRefresh: true)
-                                refreshTargetDropdownSnapshot()
-                            }
-                        }
+                        isShowingPresetDropdown = false
+                        isShowingModelPicker = true
+                        Task { await conversationListModel.loadTargets() }
                     } label: {
                         HStack(spacing: 5) {
                             // The web header leads with the resolved brand
@@ -462,11 +436,6 @@ struct ChatView: View {
                         .frame(minHeight: 30)
                         .adaptiveInteractiveGlass(in: Capsule())
                         .contentShape(Capsule())
-                        .glassIdentity(
-                            "target-dropdown",
-                            in: targetDropdownGlassNamespace,
-                            active: !isShowingTargetDropdown
-                        )
                     }
                     .buttonStyle(.plain)
                     .disabled(!model.canStartNewChatWithAnotherTarget)
@@ -498,7 +467,6 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         withAnimation(.snappy(duration: 0.22)) {
-                            isShowingTargetDropdown = false
                             isShowingPresetDropdown = true
                         }
                         Task {
@@ -556,7 +524,6 @@ struct ChatView: View {
                             Button {
                                 Task { await conversationListModel.loadPresets(forceRefresh: true) }
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                                    isShowingTargetDropdown = false
                                     isShowingPresetDropdown = true
                                 }
                             } label: {
@@ -600,6 +567,7 @@ struct ChatView: View {
                 }
             }
         }
+        .sheet(isPresented: $isShowingModelPicker) { modelPicker }
         .overlay(alignment: .top) { dropdownLayer }
         .overlay(alignment: .bottom) {
             // Transient notices (file-size rejections after compaction, …):

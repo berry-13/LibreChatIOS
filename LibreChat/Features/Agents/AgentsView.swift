@@ -327,7 +327,7 @@ private struct BasicAgentCreationView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = BasicAgentCreationDraft()
-    @State private var isShowingModelDropdown = false
+    @State private var isShowingModelPicker = false
     /// No default model: a brand-new agent starts unselected and the user
     /// must choose one — the Create action stays disabled until then.
     @State private var selectedReview: BasicAgentModelReview?
@@ -352,10 +352,7 @@ private struct BasicAgentCreationView: View {
 
                 Section {
                     Button {
-                        // Trigger-as-toggle, matching the chat header's
-                        // selector; the dropdown presents as an anchored
-                        // popover, not a bottom drawer.
-                        isShowingModelDropdown.toggle()
+                        isShowingModelPicker = true
                     } label: {
                         HStack {
                             Text(selectedChoice?.label ?? "Choose a model")
@@ -369,9 +366,8 @@ private struct BasicAgentCreationView: View {
                     .accessibilityLabel("Model")
                     .accessibilityValue(selectedChoice?.label ?? "None selected")
                     .accessibilityIdentifier("agent-create-model")
-                    .popover(isPresented: $isShowingModelDropdown, arrowEdge: .bottom) {
-                        agentModelDropdown
-                            .presentationCompactAdaptation(.popover)
+                    .sheet(isPresented: $isShowingModelPicker) {
+                        agentModelPicker
                     }
                 } header: {
                     Text("Model")
@@ -458,19 +454,12 @@ private struct BasicAgentCreationView: View {
         }
     }
 
-    /// The chat header's unified provider/model dropdown, presented as an
-    /// anchored popover over the form. Same two-page navigation, same row
-    /// language, no Agent-Builder-specific bottom sheet.
-    private var agentModelDropdown: some View {
-        TargetDropdownCard(
+    private var agentModelPicker: some View {
+        ModelPickerSheet(
             providers: TargetProviderGroup.build(from: choicesAsOptions),
-            selectedProvider: $dropdownProvider,
             currentOptionID: selectedOptionID,
-            isLoading: false,
-            errorMessage: nil,
-            maximumHeight: 380,
-            retry: {},
-            start: { option in
+            chatModel: nil,
+            select: { option in
                 if let match = context.choices.first(
                     where: {
                         $0.review.provider == option.target.endpoint
@@ -479,13 +468,10 @@ private struct BasicAgentCreationView: View {
                 ) {
                     selectedReview = match.review
                 }
-                isShowingModelDropdown = false
+                isShowingModelPicker = false
             }
         )
-        .frame(width: 348, height: 380)
     }
-
-    @State private var dropdownProvider: TargetProviderGroup?
 
     private var choicesAsOptions: [ChatTargetOption] {
         context.choices.map { choice in
