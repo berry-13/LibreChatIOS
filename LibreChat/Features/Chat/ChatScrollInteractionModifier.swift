@@ -10,7 +10,7 @@ struct ChatScrollInteractionModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            dragAware(content)
+            content
                 .onScrollPhaseChange { _, phase in
                     switch phase {
                     case .tracking, .interacting, .decelerating:
