@@ -7,6 +7,7 @@ import UIKit
 struct AgentAPIKeysView: View {
     let repository: LibreChatRepository
 
+    @State private var grantsEnabled = false
     @State private var keys: [AgentAPIKey]?
     @State private var errorMessage: String?
     @State private var isCreating = false
@@ -23,18 +24,32 @@ struct AgentAPIKeysView: View {
                         Text("No API keys yet.").foregroundStyle(.secondary)
                     }
                     ForEach(keys) { key in
-                        AgentAPIKeyRow(key: key)
-                            .swipeActions {
-                                Button("Delete", role: .destructive) { pendingDeletion = key }
+                        Group {
+                            if grantsEnabled && key.bound != true {
+                                NavigationLink {
+                                    KeyGrantAgentsView(repository: repository, key: key)
+                                } label: {
+                                    AgentAPIKeyRow(key: key)
+                                }
+                                .accessibilityHint("Manage MCP access by agent")
+                            } else {
+                                AgentAPIKeyRow(key: key)
                             }
-                            .contextMenu {
-                                Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = key }
-                            }
+                        }
+                        .swipeActions {
+                            Button("Delete", role: .destructive) { pendingDeletion = key }
+                        }
+                        .contextMenu {
+                            Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = key }
+                        }
                     }
                 } else if errorMessage == nil {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             } footer: {
+                if grantsEnabled {
+                    Text("Choose a personal key to manage MCP access for each agent.")
+                }
                 Text("Keys run the agents you can use through LibreChat's agents API. Treat them like passwords.")
             }
 
@@ -79,7 +94,8 @@ struct AgentAPIKeysView: View {
         do {
             let fetched = try await repository.agentAPIKeys()
             guard revision == startedAt else { return }
-            keys = fetched
+            grantsEnabled = fetched.grants
+            keys = fetched.keys
             errorMessage = nil
         } catch is CancellationError {
             return
@@ -255,5 +271,259 @@ private struct RevealAgentAPIKeySheet: View {
             }
         }
         .interactiveDismissDisabled()
+    }
+}
+
+private struct KeyGrantAgentsView: View {
+    let repository: LibreChatRepository
+    let key: AgentAPIKey
+
+    @State private var agents: [KeyGrantAgent]?
+    @State private var query = ""
+    @State private var errorMessage: String?
+    @State private var attempt = 0
+    @State private var selection: KeyGrantAgent?
+
+    private var results: [KeyGrantAgent] {
+        (agents ?? []).filter {
+            query.isEmpty || $0.title.localizedStandardContains(query) || $0.id.localizedStandardContains(query)
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Key", value: key.name)
+            } footer: {
+                Text("Choose an agent to review which MCP tools it can use with this key. Agents without a grant cannot use MCP tools with this key.")
+            }
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                    Button("Try again") { attempt += 1 }
+                }
+            } else if let agents {
+                if agents.isEmpty {
+                    ContentUnavailableView("No eligible agents", systemImage: "person.crop.circle")
+                } else if results.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    Section("Agents") {
+                        ForEach(results) { agent in
+                            Button { selection = agent } label: {
+                                VStack(alignment: .leading) {
+                                    Text(agent.title)
+                                    if agent.title != agent.id {
+                                        Text(agent.id).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                ProgressView("Loading agents…")
+            }
+        }
+        .navigationTitle("MCP access")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: "Search agents")
+        .task(id: attempt) {
+            errorMessage = nil
+            do {
+                agents = try await repository.keyGrantAgents()
+            } catch {
+                if !Task.isCancelled { errorMessage = error.userFacingMessage }
+            }
+        }
+        .sheet(item: $selection) { agent in
+            KeyGrantSheet(repository: repository, key: key, agent: agent)
+        }
+    }
+}
+
+private struct KeyGrantSheet: View {
+    let repository: LibreChatRepository
+    let key: AgentAPIKey
+    let agent: KeyGrantAgent
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: KeyGrantDraft?
+    @State private var hours = "1"
+    @State private var attempt = 0
+    @State private var message: String?
+    @State private var failure: String?
+    @State private var saving = false
+    @State private var confirmingRevoke = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Key", value: key.name)
+                    LabeledContent("Agent", value: agent.title)
+                    if agent.title != agent.id {
+                        Text(agent.id).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let failure {
+                    Section {
+                        Label(failure, systemImage: "exclamationmark.triangle")
+                        Button("Reload access") { attempt += 1 }
+                    }
+                } else if let draft {
+                    grantSections(draft)
+                } else {
+                    ProgressView("Loading access…")
+                }
+            }
+            .disabled(saving)
+            .navigationTitle("MCP access")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }.disabled(saving)
+                }
+                if saving {
+                    ToolbarItem(placement: .primaryAction) { ProgressView() }
+                }
+            }
+            .task(id: attempt) { await load() }
+            .confirmationDialog("Revoke MCP access for \(agent.title) with \(key.name)?",
+                                isPresented: $confirmingRevoke, titleVisibility: .visible) {
+                Button("Revoke access", role: .destructive) { Task { await save(revoke: true) } }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+
+    @ViewBuilder
+    private func grantSections(_ draft: KeyGrantDraft) -> some View {
+        let grant = draft.grant
+        Section {
+            LabeledContent("Access", value: status(grant.state))
+            if let expires = grant.expiresAt, grant.state != .revoked {
+                LabeledContent("Expiration", value: expires.formatted(date: .abbreviated, time: .shortened))
+            }
+            if let message { Label(message, systemImage: "checkmark.circle") }
+            if grant.canRevoke {
+                Button("Revoke access", role: .destructive) { confirmingRevoke = true }
+            }
+        } footer: {
+            if grant.state == .changed {
+                Text("The agent or its tools changed. Review access before granting it again.")
+            } else if grant.offer == nil {
+                Text("This server has no new access to offer for this agent.")
+            }
+        }
+
+        ForEach(grant.targets) { target in
+            serverSection(target, draft: draft)
+        }
+        if let offer = grant.offer {
+            Section {
+                TextField("Hours", text: Binding(
+                    get: { hours },
+                    set: { value in
+                        hours = value
+                        self.draft?.hours = Int(value) ?? 0
+                        message = nil
+                    }
+                ))
+                .keyboardType(.numberPad)
+                Button("Grant access") { Task { await save(revoke: false) } }
+                    .disabled(!draft.canConfirm)
+            } header: {
+                Text("Duration in hours")
+            } footer: {
+                Text("Choose at least one tool and enter 1 to \(offer.maxLifetimeHours) hours. This replaces any previous grant. Unselected tools will be refused.")
+            }
+        }
+    }
+
+    private func serverSection(_ target: KeyMCPGrant.Target, draft: KeyGrantDraft) -> some View {
+        let resource = target.resource
+        let changed = draft.grant.changed[target.id] ?? []
+        return Section {
+            Text(resource.url).font(.subheadline).textSelection(.enabled)
+            DisclosureGroup("Connection details") {
+                LabeledContent("Credentials", value: resource.credentialMode.replacingOccurrences(of: "_", with: " "))
+                if let issuer = resource.issuer { LabeledContent("Issuer", value: issuer) }
+                if let audience = resource.audience { LabeledContent("Audience", value: audience) }
+                if !resource.scopes.isEmpty {
+                    LabeledContent("Scopes", value: resource.scopes.joined(separator: ", "))
+                }
+            }
+            if !changed.isEmpty {
+                Label("Review changes to \(changed.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+            }
+            if draft.grant.offer != nil {
+                ForEach(target.tools, id: \.self) { tool in
+                    Toggle(toolTitle(tool), isOn: Binding(
+                        get: { self.draft?.allowed[target.id]?.contains(tool) == true },
+                        set: { enabled in
+                            self.draft?.set(tool, on: target.id, enabled: enabled)
+                            message = nil
+                        }
+                    ))
+                }
+            } else {
+                ForEach(draft.grant.allowed[target.id] ?? [], id: \.self) { tool in
+                    Text(toolTitle(tool))
+                }
+            }
+        } header: {
+            Text(resource.serverName).textCase(nil)
+        }
+    }
+
+    private func toolTitle(_ tool: String) -> String {
+        tool == KeyGrantDraft.allTools ? "All tools on this server" : tool
+    }
+
+    private func status(_ state: KeyMCPGrant.State) -> String {
+        switch state {
+        case .missing: "No grant"
+        case .active: "Active"
+        case .expired: "Expired"
+        case .revoked: "Revoked"
+        case .changed: "Needs review"
+        case .unsupported: "Unavailable"
+        }
+    }
+
+    private func load() async {
+        failure = nil
+        draft = nil
+        hours = "1"
+        do {
+            let grant = try await repository.keyGrant(keyID: key.id, agentID: agent.id)
+            guard !Task.isCancelled else { return }
+            draft = KeyGrantDraft(grant: grant)
+        } catch {
+            if !Task.isCancelled { failure = error.userFacingMessage }
+        }
+    }
+
+    private func save(revoke: Bool) async {
+        guard !saving, let current = draft else { return }
+        saving = true
+        defer { saving = false }
+        message = nil
+        do {
+            if revoke {
+                try await repository.revokeKeyGrant(keyID: key.id, agentID: agent.id, grant: current.grant)
+                await load()
+            } else {
+                let updated = try await repository.confirmKeyGrant(keyID: key.id, agentID: agent.id, draft: current)
+                draft = KeyGrantDraft(grant: updated)
+                hours = "1"
+                message = "Access saved"
+            }
+        } catch {
+            draft = nil
+            failure = "The change could not be confirmed. Reload access before trying again."
+        }
     }
 }
