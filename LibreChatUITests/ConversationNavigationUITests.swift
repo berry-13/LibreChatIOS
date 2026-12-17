@@ -709,6 +709,9 @@ final class ParityAuditUITests: XCTestCase {
                 app.launch()
                 let name = "\(size)-\(screen)-\(state)"
                 XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 12), name)
+                if screen == "presets", state == "ready" {
+                    XCTAssertTrue(app.buttons["preset-option-preset-fixture"].waitForExistence(timeout: 8), name)
+                }
                 shot(name)
                 if screen == "queue", state == "ready" {
                     let button = app.buttons["queued-message-turn"]

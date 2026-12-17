@@ -579,6 +579,7 @@ struct ServerQueueStrip: View {
                                         .foregroundStyle(.primary)
                                         .lineLimit(3)
                                         .frame(maxWidth: 210, alignment: .leading)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())

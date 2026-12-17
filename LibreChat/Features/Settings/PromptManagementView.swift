@@ -351,7 +351,7 @@ struct PromptManagementDetailView: View {
                 }
             }
         }
-        .navigationTitle(detail?.group.name ?? "Prompt")
+        .navigationTitle(detail == nil ? "Prompt" : "Prompt details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {
