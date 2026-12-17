@@ -506,7 +506,7 @@ struct ResponseRegenerationSheet: View {
                     }
                 }
             }
-            .navigationTitle("Regenerate response")
+            .navigationTitle("New response")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
