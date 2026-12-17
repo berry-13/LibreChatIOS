@@ -88,3 +88,16 @@ extension ChatParameterTests {
         }
     }
 }
+
+extension ChatParameterTests {
+    @Test func contextLimitFollowsEditsResetAndDiscard() {
+        var chat = Conversation(id: .init(rawValue: "chat"), title: "Test", maxContextTokens: 4096)
+        chat.parameterEdits = ["maxContextTokens": .number(8192)]
+        #expect(chat.effectiveContextTokens == 8192)
+        chat.parameterEdits = [:]
+        #expect(chat.effectiveContextTokens == nil)
+        chat.discardParameterEdits()
+        #expect(!chat.hasPendingParameters)
+        #expect(chat.effectiveContextTokens == 4096)
+    }
+}

@@ -175,7 +175,7 @@ extension ChatView {
 extension ChatView {
     @ViewBuilder
     var parametersButton: some View {
-        if let parameterTarget, parameterTarget == model.thinkingTarget {
+        if model.thinkingTarget != nil && (parameterTarget == model.thinkingTarget || model.conversation.hasPendingParameters) {
             Button("Parameters", systemImage: "slider.horizontal.3") { isShowingParameters = true }
                 .disabled(isOffline() || model.isStreaming || model.activeGeneration != nil)
         }
@@ -183,7 +183,7 @@ extension ChatView {
 
     @ViewBuilder
     var parameterEditor: some View {
-        if let target = parameterTarget, target == model.thinkingTarget {
+        if let target = model.thinkingTarget {
             let conversation = model.conversation
             ChatParameterSheet(
                 repository: repository, target: target, conversation: conversation,
@@ -191,7 +191,11 @@ extension ChatView {
             ) { values in
                 guard model.conversation.id == conversation.id, model.thinkingTarget == target,
                       !model.isStreaming, model.activeGeneration == nil else { return }
-                model.conversation.parameterEdits = values
+                if let values {
+                    model.conversation.parameterEdits = values
+                } else {
+                    model.conversation.discardParameterEdits()
+                }
             }
             .id(conversation.id)
         }
@@ -203,7 +207,7 @@ private struct ChatParameterSheet: View {
     let target: ConversationTarget
     let conversation: LibreChatDomain.Conversation
     let onUnauthorized: @MainActor () async -> Void
-    let apply: (ChatParameters) -> Void
+    let apply: (ChatParameters?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var policy: ChatParameterPolicy?
@@ -218,7 +222,13 @@ private struct ChatParameterSheet: View {
                 if let policy, !policy.fields.isEmpty {
                     form(policy)
                 } else if policy != nil {
-                    ContentUnavailableView("No adjustable parameters", systemImage: "slider.horizontal.3")
+                    ContentUnavailableView {
+                        Label("No adjustable parameters", systemImage: "slider.horizontal.3")
+                    } description: {
+                        Text("This provider has no settings you can change.")
+                    } actions: {
+                        discardButton
+                    }
                 } else if let failure {
                     ContentUnavailableView {
                         Label("Parameters unavailable", systemImage: "exclamationmark.triangle")
@@ -226,6 +236,7 @@ private struct ChatParameterSheet: View {
                         Text(failure)
                     } actions: {
                         Button("Try again") { attempt += 1 }
+                        discardButton
                     }
                 } else {
                     ProgressView("Loading parameters…")
@@ -264,6 +275,16 @@ private struct ChatParameterSheet: View {
                     if error.isUnauthorized { await onUnauthorized() }
                     failure = error.userFacingMessage
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var discardButton: some View {
+        if conversation.hasPendingParameters {
+            Button("Discard parameter changes", role: .destructive) {
+                apply(nil)
+                dismiss()
             }
         }
     }

@@ -23,7 +23,7 @@ extension LibreChatRepository {
         let selection = LibreChatContextLimits.selection(
             target: target,
             conversationModel: conversation.model,
-            conversationMaxContextTokens: conversation.maxContextTokens,
+            conversationMaxContextTokens: conversation.effectiveContextTokens,
             agent: agent,
             startup: startupConfiguration,
             endpointsConfig: endpoints
