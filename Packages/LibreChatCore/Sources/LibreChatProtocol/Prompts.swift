@@ -16,6 +16,7 @@ public struct LibreChatPromptGroupDTO: Decodable, Equatable, Sendable {
     public var command: String?
     public var oneliner: String?
     public var category: String?
+    public var source: String?
     public var productionPrompt: LibreChatPromptProductionDTO?
     public var productionID: String?
     public var authorName: String?
@@ -25,7 +26,7 @@ public struct LibreChatPromptGroupDTO: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id = "_id"
         case name, numberOfGenerations, command, oneliner, category
-        case productionPrompt, productionID = "productionId", authorName, isPublic, updatedAt
+        case source, productionPrompt, productionID = "productionId", authorName, isPublic, updatedAt
     }
 
     public init(
@@ -62,6 +63,7 @@ public struct LibreChatPromptGroupDTO: Decodable, Equatable, Sendable {
         command = try? container.decodeIfPresent(String.self, forKey: .command)
         oneliner = try? container.decodeIfPresent(String.self, forKey: .oneliner)
         category = try? container.decodeIfPresent(String.self, forKey: .category)
+        source = try? container.decodeIfPresent(String.self, forKey: .source)
         productionPrompt = try? container.decodeIfPresent(LibreChatPromptProductionDTO.self, forKey: .productionPrompt)
         productionID = try? container.decodeIfPresent(String.self, forKey: .productionID)
         authorName = try? container.decodeIfPresent(String.self, forKey: .authorName)
@@ -92,12 +94,16 @@ public struct LibreChatPromptGroupDTO: Decodable, Equatable, Sendable {
         if let productionText, productionText.utf16.count > 100_000 {
             throw DTOMapperError.invalidField("promptGroup.productionPrompt.prompt")
         }
+        if let source, PromptSource(rawValue: source) == nil {
+            throw DTOMapperError.invalidField("promptGroup.source")
+        }
         return PromptTemplateGroup(
             id: groupID,
             name: name,
             summary: clean(oneliner),
             command: clean(command),
             category: clean(category),
+            source: source.flatMap(PromptSource.init(rawValue:)),
             productionText: productionText,
             authorName: clean(authorName),
             isPublic: isPublic == true,
@@ -416,6 +422,31 @@ public enum LibreChatPromptsAPI {
         )
     }
 
+    public static func version(id: String) throws -> APIRequest<LibreChatPromptVersionDTO> {
+        guard PromptVersionID(rawValue: id).isSafePathComponent else {
+            throw DTOMapperError.invalidField("prompt._id")
+        }
+        return APIRequest(path: "api/prompts/\(id)", pathComponents: ["api", "prompts", id])
+    }
+
+    public static func revisions(groupID: PromptGroupID) throws -> APIRequest<PromptRevisionsDTO> {
+        try validate(groupID)
+        return APIRequest(
+            path: "api/prompts/groups/\(groupID.rawValue)/revisions",
+            pathComponents: ["api", "prompts", "groups", groupID.rawValue, "revisions"]
+        )
+    }
+
+    public static func resolve(groupID: PromptGroupID, version: Int?) throws -> APIRequest<ResolvedPromptDTO> {
+        try validate(groupID)
+        if let version, version < 1 { throw DTOMapperError.invalidField("prompt.version") }
+        return APIRequest(
+            path: "api/prompts/groups/\(groupID.rawValue)/resolve",
+            pathComponents: ["api", "prompts", "groups", groupID.rawValue, "resolve"],
+            queryItems: version.map { [URLQueryItem(name: "version", value: String($0))] } ?? []
+        )
+    }
+
     public static func versions(
         groupID: PromptGroupID
     ) throws -> APIRequest<[LibreChatPromptVersionDTO]> {
@@ -577,4 +608,58 @@ public enum LibreChatPromptsAPI {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+public struct PromptRevision: Decodable, Hashable, Sendable {
+    public let source: PromptSource
+    public let version: Int
+    public let promptId: String?
+    public let isProduction: Bool?
+}
+
+public struct PromptRevisionsDTO: Decodable, Sendable {
+    let source: PromptSource
+    let groupId: String
+    let revisions: [PromptRevision]
+
+    public func choices(for group: PromptTemplateGroup) throws -> [PromptRevision] {
+        var seen = Set<Int>()
+        guard groupId == group.id.rawValue, source == group.source,
+              revisions.allSatisfy({ revision in
+                  guard revision.source == source, revision.version > 0,
+                        seen.insert(revision.version).inserted else { return false }
+                  switch source {
+                  case .native:
+                      guard let id = revision.promptId else { return false }
+                      return PromptVersionID(rawValue: id).isSafePathComponent
+                  case .langfuse:
+                      return revision.promptId == nil
+                  }
+              }) else { throw LibreChatProtocolError.invalidResponse }
+        return revisions
+    }
+}
+
+public struct ResolvedPromptDTO: Decodable, Sendable {
+    let source: PromptSource
+    let groupId: String
+    let prompt: String
+    let type: PromptTemplateKind
+    let version: Int?
+    let promptId: String?
+
+    public func text(for group: PromptTemplateGroup, version requested: Int?) throws -> String {
+        guard groupId == group.id.rawValue, source == group.source,
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              prompt.utf16.count <= 100_000 else { throw LibreChatProtocolError.invalidResponse }
+        switch source {
+        case .native:
+            guard requested == nil, let promptId, PromptVersionID(rawValue: promptId).isSafePathComponent
+            else { throw LibreChatProtocolError.invalidResponse }
+        case .langfuse:
+            guard type == .text, let version, version > 0, requested == nil || requested == version
+            else { throw LibreChatProtocolError.invalidResponse }
+        }
+        return prompt
+    }
 }

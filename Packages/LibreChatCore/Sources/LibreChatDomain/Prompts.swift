@@ -19,6 +19,10 @@ public struct PromptPermissions: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+public enum PromptSource: String, Codable, Hashable, Sendable {
+    case native, langfuse
+}
+
 /// View-safe metadata plus the current production text exposed by the ACL-
 /// filtered prompt-group directory. Raw author IDs and version history are not
 /// part of this read-and-insert slice.
@@ -28,6 +32,7 @@ public struct PromptTemplateGroup: Codable, Equatable, Hashable, Identifiable, S
     public var summary: String?
     public var command: String?
     public var category: String?
+    public var source: PromptSource?
     public var productionText: String?
     public var authorName: String?
     public var isPublic: Bool
@@ -39,6 +44,7 @@ public struct PromptTemplateGroup: Codable, Equatable, Hashable, Identifiable, S
         summary: String? = nil,
         command: String? = nil,
         category: String? = nil,
+        source: PromptSource? = nil,
         productionText: String? = nil,
         authorName: String? = nil,
         isPublic: Bool = false,
@@ -49,6 +55,7 @@ public struct PromptTemplateGroup: Codable, Equatable, Hashable, Identifiable, S
         self.summary = summary
         self.command = command
         self.category = category
+        self.source = source
         self.productionText = productionText
         self.authorName = authorName
         self.isPublic = isPublic
@@ -56,7 +63,7 @@ public struct PromptTemplateGroup: Codable, Equatable, Hashable, Identifiable, S
     }
 
     public var isInsertable: Bool {
-        productionText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        source != nil || productionText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 }
 

@@ -1,20 +1,25 @@
 import LibreChatDomain
+import LibreChatProtocol
 import SwiftUI
 
 struct PromptLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: PromptLibraryModel
     @State private var selectedGroup: PromptTemplateGroup?
+    private let repository: LibreChatRepository
+    private let onUnauthorized: @MainActor () async -> Void
     private let userName: String?
     private let insert: @MainActor (String) -> Void
 
     init(
-        repository: any PromptRepository,
+        repository: LibreChatRepository,
         userName: String?,
         isOffline: @escaping @MainActor () -> Bool,
         onUnauthorized: @escaping @MainActor () async -> Void,
         insert: @escaping @MainActor (String) -> Void
     ) {
+        self.repository = repository
+        self.onUnauthorized = onUnauthorized
         self.userName = userName
         self.insert = insert
         _model = State(initialValue: PromptLibraryModel(
@@ -65,7 +70,12 @@ struct PromptLibraryView: View {
             }
             .task(id: model.query) { await model.searchAfterDebounce() }
             .sheet(item: $selectedGroup) { group in
-                PromptInsertionSheet(group: group, userName: userName) { text in
+                PromptInsertionSheet(
+                    repository: repository,
+                    group: group,
+                    userName: userName,
+                    onUnauthorized: onUnauthorized
+                ) { text in
                     insert(text)
                     Task { await model.recordUsage(for: group.id) }
                 }
@@ -155,7 +165,9 @@ private struct PromptGroupRow: View {
                 if let authorName = group.authorName {
                     Text("By \(authorName)")
                 }
-                if !group.isInsertable {
+                if group.source == .langfuse {
+                    Text("Langfuse")
+                } else if !group.isInsertable {
                     Text("No production version")
                 }
             }
@@ -170,39 +182,61 @@ private struct PromptGroupRow: View {
 
 private struct PromptInsertionSheet: View {
     @Environment(\.dismiss) private var dismiss
+    let repository: LibreChatRepository
     let group: PromptTemplateGroup
     let userName: String?
+    let onUnauthorized: @MainActor () async -> Void
     let insert: @MainActor (String) -> Void
+
+    @State private var choices: [PromptRevision] = []
+    @State private var selection: PromptRevision?
+    @State private var choicesFailed = false
+    @State private var choicesAttempt = 0
+    @State private var loadID = UUID()
+    @State private var text: String?
+    @State private var variables: [PromptVariable] = []
     @State private var values: [PromptVariableID: String] = [:]
     @State private var failureMessage: String?
-    private let variables: [PromptVariable]
-    private let templateIsValid: Bool
-
-    init(
-        group: PromptTemplateGroup,
-        userName: String?,
-        insert: @escaping @MainActor (String) -> Void
-    ) {
-        self.group = group
-        self.userName = userName
-        self.insert = insert
-        if let text = group.productionText,
-           let parsed = try? PromptTemplateExpander.variables(in: text) {
-            variables = parsed
-            templateIsValid = true
-        } else {
-            variables = []
-            templateIsValid = false
-        }
-    }
 
     var body: some View {
         NavigationStack {
             Form {
+                if let source = group.source {
+                    Section {
+                        Picker("Version", selection: Binding<PromptRevision?>(
+                            get: { selection },
+                            set: { choice in
+                                guard choice != selection else { return }
+                                selection = choice
+                                resetPreview()
+                            }
+                        )) {
+                            Text("Production").tag(nil as PromptRevision?)
+                            ForEach(choices, id: \.version) { choice in
+                                Text(choice.isProduction == true
+                                     ? "Version \(choice.version) (production)"
+                                     : "Version \(choice.version)")
+                                    .tag(Optional(choice))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        if choicesFailed {
+                            Button("Retry version history") { choicesAttempt += 1 }
+                        }
+                    } header: {
+                        Text(source == .langfuse ? "Langfuse" : "LibreChat")
+                    }
+                    .task(id: choicesAttempt) { await loadChoices() }
+                }
+
                 Section("Preview") {
-                    Text(group.productionText ?? "")
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let text {
+                        Text(text)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if failureMessage == nil {
+                        ProgressView("Loading prompt…")
+                    }
                 }
 
                 if !variables.isEmpty {
@@ -228,18 +262,17 @@ private struct PromptInsertionSheet: View {
                     }
                 }
 
-                if !templateIsValid {
-                    Section {
-                        Label("This production prompt cannot be expanded safely.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                    }
-                } else if let failureMessage {
+                if let failureMessage {
                     Section {
                         Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
+                        if text == nil {
+                            Button("Try again") { resetPreview() }
+                        }
                     }
                 }
             }
+            .task(id: loadID) { await loadPreview() }
             .navigationTitle(group.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -257,8 +290,55 @@ private struct PromptInsertionSheet: View {
         }
     }
 
+    private func resetPreview() {
+        loadID = UUID()
+        text = nil
+        variables = []
+        values = [:]
+        failureMessage = nil
+    }
+
+    private func loadChoices() async {
+        choicesFailed = false
+        do {
+            let result = try await repository.promptRevisions(for: group)
+            guard !Task.isCancelled else { return }
+            choices = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else {
+                choicesFailed = true
+            }
+        }
+    }
+
+    private func loadPreview() async {
+        let request = loadID
+        do {
+            let result: String
+            if group.source == nil, let inline = group.productionText {
+                // Older servers only expose inline production text.
+                result = inline
+            } else {
+                result = try await repository.promptText(for: group, revision: selection)
+            }
+            guard !Task.isCancelled, request == loadID else { return }
+            variables = try PromptTemplateExpander.variables(in: result)
+            text = result
+        } catch {
+            guard !Task.isCancelled, request == loadID else { return }
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else {
+                failureMessage = error.userFacingMessage
+            }
+        }
+    }
+
     private var canInsert: Bool {
-        templateIsValid && variables.allSatisfy {
+        text != nil && variables.allSatisfy {
             values[$0.id]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         }
     }
@@ -271,7 +351,7 @@ private struct PromptInsertionSheet: View {
     }
 
     private func insertPrompt() {
-        guard let text = group.productionText else { return }
+        guard let text else { return }
         do {
             let expanded = try PromptTemplateExpander.expand(
                 text,

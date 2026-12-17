@@ -314,3 +314,45 @@ struct PromptsContractTests {
         return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 }
+
+extension PromptsContractTests {
+    @Test func langfuseGroupWithoutInlineTextResolvesOnlyTheRequestedVersion() throws {
+        let decoder = JSONDecoder()
+        let group = try decoder.decode(LibreChatPromptGroupDTO.self, from: Data(
+            #"{"_id":"507f1f77bcf86cd799439011","name":"Brief","source":"langfuse","productionPrompt":null}"#.utf8
+        )).domainModel()
+        #expect(group.isInsertable)
+        let request = try LibreChatPromptsAPI.resolve(groupID: group.id, version: 3)
+        #expect(request.path == "api/prompts/groups/507f1f77bcf86cd799439011/resolve")
+        #expect(request.queryItems == [URLQueryItem(name: "version", value: "3")])
+        let response = try decoder.decode(ResolvedPromptDTO.self, from: Data(
+            #"{"groupId":"507f1f77bcf86cd799439011","source":"langfuse","version":3,"type":"text","prompt":"Brief {{topic}}"}"#.utf8
+        ))
+        let text = try response.text(for: group, version: 3)
+        #expect(text == "Brief {{topic}}")
+        #expect(throws: LibreChatProtocolError.self) {
+            try response.text(for: group, version: 2)
+        }
+    }
+
+    @Test func nativeRevisionUsesItsOwnIDAndRejectsForeignGroups() throws {
+        var group = PromptTemplateGroup(
+            id: PromptGroupID(rawValue: "507f1f77bcf86cd799439011"), name: "Brief", source: .native
+        )
+        let response = try JSONDecoder().decode(PromptRevisionsDTO.self, from: Data(#"""
+        {"source":"native","groupId":"507f1f77bcf86cd799439011","revisions":[
+          {"source":"native","promptId":"507f1f77bcf86cd799439012","version":2,"isProduction":false}
+        ]}
+        """#.utf8))
+        let choices = try response.choices(for: group)
+        let id = try #require(choices.first?.promptId)
+        let request = try LibreChatPromptsAPI.version(id: id)
+        #expect(request.path == "api/prompts/507f1f77bcf86cd799439012")
+        group = PromptTemplateGroup(
+            id: PromptGroupID(rawValue: "507f1f77bcf86cd799439013"), name: "Other", source: .native
+        )
+        #expect(throws: LibreChatProtocolError.self) {
+            try response.choices(for: group)
+        }
+    }
+}
