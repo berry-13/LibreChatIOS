@@ -566,6 +566,15 @@ final class AuditUITests: XCTestCase {
     func testComposer() throws {
         try chat()
         shot("chat")
+        try tap("open-sidebar-button")
+        try tap("close-chats")
+        let history = app.scrollViews["chat-view-fixture-conversation"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        history.swipeDown()
+        XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 5))
+        shot("history")
+        try tap("jump-to-latest")
+        XCTAssertTrue(app.staticTexts["Fixture message 080"].waitForExistence(timeout: 5))
         try tap("composer-draft")
         shot("keyboard")
         app.typeText("Could you explain this?\nHere is a second line.")
