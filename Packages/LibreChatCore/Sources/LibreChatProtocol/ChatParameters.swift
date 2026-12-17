@@ -99,7 +99,8 @@ public struct ChatParameterPolicy: Equatable, Sendable {
                 let low = override["range"]?["min"]?.doubleValue ?? min
                 let high = override["range"]?["max"]?.doubleValue ?? max
                 guard low.isFinite, high.isFinite, low <= high else { return nil }
-                result.control = .number(min: low, max: high, integer: integer, positiveMin: positiveMin)
+                let floor = override["range"]?["positiveMin"]?.intValue ?? positiveMin
+                result.control = .number(min: low, max: high, integer: integer, positiveMin: floor)
             case .choice:
                 if let options = override["options"]?.arrayValue?.compactMap(\.stringValue) {
                     guard !options.isEmpty else { return nil }

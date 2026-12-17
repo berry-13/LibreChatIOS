@@ -42,6 +42,18 @@ struct ChatParameterTests {
         #expect(pro.filtered(["thinkingBudget": .number(-1)])["thinkingBudget"] == .number(-1))
     }
 
+    @Test func customBudgetFloorPreservesAutomaticSelection() {
+        let config: JSONValue = .object(["customParams": .object(["paramDefinitions": .array([
+            .object(["key": .string("thinkingBudget"), "range": .object([
+                "min": .number(-1), "max": .number(10000), "positiveMin": .number(1024)
+            ])])
+        ])])])
+        let rules = policy("google", "gemini-2.5-pro", config: config)
+        #expect(rules.filtered(["thinkingBudget": .number(128)]).isEmpty)
+        #expect(rules.filtered(["thinkingBudget": .number(-1)])["thinkingBudget"] == .number(-1))
+        #expect(rules.filtered(["thinkingBudget": .number(1024)])["thinkingBudget"] == .number(1024))
+    }
+
     @Test func customRangesCannotReintroduceDroppedKeys() {
         let config: JSONValue = .object([
             "type": .string("custom"),
