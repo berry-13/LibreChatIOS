@@ -281,3 +281,28 @@ extension LibreChatRepository {
         return text
     }
 }
+
+struct LangfuseContext: Equatable, Sendable {
+    let profile: ServerProfileID
+    let account: AccountID
+    let access: LangfuseAccess
+    let epoch: UInt64
+}
+
+extension LibreChatRepository {
+    func langfuseContext() -> LangfuseContext? {
+        guard let accountID, let access = LangfuseAccess(startupConfiguration) else { return nil }
+        return LangfuseContext(profile: profile.id, account: accountID, access: access, epoch: fileTransferEpoch)
+    }
+
+    func langfuse<Response>(_ request: APIRequest<Response>, in context: LangfuseContext) async throws -> Response {
+        guard context == langfuseContext() else { throw PromptManagementError.unavailable }
+        try Task.checkCancellation()
+        let operation: UUID? = request.method == .get ? nil : try beginPromptMutation()
+        defer { if let operation { finishPromptMutation(operation) } }
+        let response = try await runtime.restClient.send(request)
+        guard context == langfuseContext() else { throw PromptManagementError.unavailable }
+        try Task.checkCancellation()
+        return response
+    }
+}

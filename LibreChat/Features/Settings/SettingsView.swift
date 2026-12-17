@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var codeEnvironmentsAvailable = false
     @Environment(\.dismiss) private var dismiss
     @State private var insightsAvailable = false
+    @State private var langfuse: LangfuseContext?
 
     var body: some View {
         NavigationStack {
@@ -87,6 +88,18 @@ struct SettingsView: View {
                     }
                 }
 
+                if let langfuse, let repository = appModel.repository {
+                    Section("Integrations") {
+                        NavigationLink {
+                            LangfuseSettingsView(repository: repository, context: langfuse,
+                                                onUnauthorized: appModel.expireSessionCallback())
+                        } label: {
+                            Label("Langfuse", systemImage: "point.3.connected.trianglepath.dotted")
+                        }
+                        .disabled(appModel.isOffline)
+                    }
+                }
+
                 Section("Server") {
                     NavigationLink {
                         ServersSettingsPage(appModel: appModel, dismissing: { dismiss() })
@@ -114,6 +127,11 @@ struct SettingsView: View {
         }
         .onChange(of: appModel.phase) { _, phase in
             if phase != .signedIn { dismiss() }
+        }
+        .task(id: appModel.user) {
+            langfuse = nil
+            let current = await appModel.repository?.langfuseContext()
+            if !Task.isCancelled { langfuse = current }
         }
         .task(id: appModel.user?.role) {
             insightsAvailable = await appModel.repository?.insightsAvailable() ?? false

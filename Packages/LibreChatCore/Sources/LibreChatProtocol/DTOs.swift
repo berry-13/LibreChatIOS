@@ -1159,6 +1159,9 @@ public struct ActiveGenerationJobsDTO: Codable, Equatable, Sendable {
 }
 
 public struct StartupConfigDTO: Codable, Equatable, Sendable {
+    public var langfuseConnectionAccess: Bool?
+    public var langfusePromptSyncAccess: Bool?
+    public var langfusePromptManageAccess: Bool?
     public var sharePointFilePickerEnabled: Bool?
     public var sharePointBaseUrl: String?
     public var sharePointPickerSharePointScope: String?
