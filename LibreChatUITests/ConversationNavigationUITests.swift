@@ -567,9 +567,8 @@ final class AuditUITests: XCTestCase {
         app.launchEnvironment["E2E_SERVER"] = "http://localhost:3080"
         app.launch()
         if app.buttons["connect-server"].waitForExistence(timeout: 6) {
-            let tutorial = app.buttons["Continue"]
-            if tutorial.waitForExistence(timeout: 3), tutorial.isHittable,
-               tutorial.identifier != "connect-server" {
+            let tutorial = app.otherElements["UIContinuousPathIntroductionView"].buttons["Continue"].firstMatch
+            if tutorial.waitForExistence(timeout: 3), tutorial.isHittable {
                 tutorial.tap()
             }
             shot("setup")
