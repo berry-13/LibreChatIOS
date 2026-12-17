@@ -565,6 +565,11 @@ struct ServerQueueStrip: View {
                                 Text(title(for: turn.state))
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
+                                if turn.fileCount > 0 {
+                                    Label("\(turn.fileCount) attached", systemImage: "paperclip")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                                 Text(turn.text)
                                     .font(.caption)
                                     .foregroundStyle(.primary)

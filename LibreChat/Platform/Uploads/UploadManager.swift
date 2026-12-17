@@ -368,6 +368,7 @@ actor UploadManager: UploadRepository {
     }
 
     func cancel(id: UUID) async {
+        guard uploadsByID[id]?.queuedTurnRequestID == nil else { return }
         tasks[id]?.cancel()
         tasks[id] = nil
         guard var upload = uploadsByID[id] else { return }
@@ -427,6 +428,7 @@ actor UploadManager: UploadRepository {
                     accountID: accountID
                 )
             } else {
+                upload.queuedTurnRequestID = nil
                 upload.state = .attached
                 upload.conversationID = conversationID
                 uploadsByID[id] = upload
@@ -440,7 +442,7 @@ actor UploadManager: UploadRepository {
     /// Transfers complete uploads from the live composer into durable queue
     /// ownership. The server file hold remains active until that queue item is
     /// delivered or explicitly removed before admission.
-    func markQueued(ids: [UUID], conversationID: ConversationID) async throws {
+    func markQueued(ids: [UUID], conversationID: ConversationID, requestID: String? = nil) async throws {
         let unique = Array(Set(ids))
         guard unique.count == ids.count else {
             throw LibreChatProtocolError.invalidResponse
@@ -450,17 +452,23 @@ actor UploadManager: UploadRepository {
                   upload.profileID == profileID,
                   upload.accountID == accountID,
                   upload.conversationID == conversationID,
-                  (upload.state == .completed || upload.state == .queued),
+                  upload.state == .completed || (upload.state == .queued && upload.queuedTurnRequestID == requestID),
                   upload.remoteFile != nil else {
                 throw LibreChatProtocolError.invalidResponse
             }
         }
+        // Claim the batch before suspending so the observer cannot put
+        // the remaining files back in the composer between cache writes.
+        var claimed: [PendingUpload] = []
         for id in unique {
-            guard var upload = uploadsByID[id] else { continue }
-            guard upload.state != .queued else { continue }
+            guard var upload = uploadsByID[id], upload.state != .queued else { continue }
+            upload.queuedTurnRequestID = requestID
             upload.state = .queued
-            try await update(upload)
+            uploadsByID[id] = upload
+            claimed.append(upload)
         }
+        publish()
+        for upload in claimed { try await cache.save(upload: upload) }
         await scheduleUsageRenewal(immediate: true)
     }
 
@@ -474,10 +482,31 @@ actor UploadManager: UploadRepository {
                   upload.accountID == accountID,
                   upload.conversationID == conversationID,
                   upload.state == .queued else { continue }
+            upload.queuedTurnRequestID = nil
             upload.state = .completed
             try await update(upload)
         }
         await scheduleUsageRenewal(immediate: true)
+    }
+
+    func serverQueueOwners(in conversationID: ConversationID) -> Set<String> {
+        Set(uploadsByID.values.compactMap {
+            $0.conversationID == conversationID ? $0.queuedTurnRequestID : nil
+        })
+    }
+
+    /// The request ID owns these uploads. The same file can appear in
+    /// several drafts or turns, so a remote file ID alone is insufficient.
+    func settleServerUploads(requestID: String, conversationID: ConversationID, admitted: Bool) async throws {
+        let ids = uploadsByID.values.filter {
+            $0.conversationID == conversationID && $0.queuedTurnRequestID == requestID
+        }.map(\.id)
+        guard !ids.isEmpty else { return }
+        if admitted {
+            await markAttached(ids: ids, conversationID: conversationID)
+        } else {
+            try await markUnqueued(ids: ids, conversationID: conversationID)
+        }
     }
 
     private func performUpload(id: UUID) async {

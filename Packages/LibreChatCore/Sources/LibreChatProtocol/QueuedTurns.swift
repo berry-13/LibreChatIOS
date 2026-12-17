@@ -137,6 +137,7 @@ public enum LibreChatQueuedTurnsAPI {
             conversationID: conversationID,
             parentMessageID: parentMessageID,
             text: text,
+            fileIDs: object["files"]?.arrayValue?.compactMap { nonEmpty($0.objectValue?["file_id"]) },
             status: status,
             revision: revision,
             position: object["position"]?.intValue,

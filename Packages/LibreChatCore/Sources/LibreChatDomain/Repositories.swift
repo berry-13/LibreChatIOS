@@ -528,6 +528,9 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
     /// A file already in the user's library, attached by reference. Removing
     /// it from the composer must never delete the stored file.
     public var isExistingFile: Bool?
+    /// Present while a server queue request owns this upload, including
+    /// after a relaunch when the POST may have lost its acknowledgement.
+    public var queuedTurnRequestID: String?
 
     public init(
         id: UUID = UUID(),

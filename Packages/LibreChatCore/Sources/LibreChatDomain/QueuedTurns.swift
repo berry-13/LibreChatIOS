@@ -32,6 +32,7 @@ public struct QueuedTurnReceipt: Codable, Equatable, Hashable, Sendable {
     public var conversationID: String
     public var parentMessageID: String
     public var text: String
+    public var fileIDs: [String]?
     public var status: QueuedTurnStatus
     /// Immutable queue sequence (`revision` on the wire).
     public var revision: Int
@@ -55,6 +56,7 @@ public struct QueuedTurnReceipt: Codable, Equatable, Hashable, Sendable {
         conversationID: String,
         parentMessageID: String,
         text: String,
+        fileIDs: [String]? = nil,
         status: QueuedTurnStatus,
         revision: Int,
         position: Int? = nil,
@@ -76,6 +78,7 @@ public struct QueuedTurnReceipt: Codable, Equatable, Hashable, Sendable {
         self.conversationID = conversationID
         self.parentMessageID = parentMessageID
         self.text = text
+        self.fileIDs = fileIDs
         self.status = status
         self.revision = revision
         self.position = position
