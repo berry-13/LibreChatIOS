@@ -4,7 +4,7 @@ import SwiftUI
 
 struct PresetCreationView: View {
     let target: ChatTargetOption
-    let settings: ChatParameters
+    let loadSettings: @MainActor () async throws -> ChatParameters
     let save: @MainActor (String, String?, ChatParameters?) async throws -> PresetCreationOutcome
     let saved: @MainActor (ChatPreset) -> Void
     let refreshAfterUnknown: @MainActor () -> Void
@@ -12,7 +12,8 @@ struct PresetCreationView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = PresetCreationDraft()
     @State private var includeParameters = true
-    @State private var initialized = false
+    @State private var settings: ChatParameters = [:]
+    @State private var isLoading = true
 
     // LibreChat stores thinkingDisplay on the turn only.
     private var parameters: ChatParameters {
@@ -38,6 +39,9 @@ struct PresetCreationView: View {
                     Text("Files and tools are excluded from this preset.")
                 }
 
+                if isLoading {
+                    ProgressView("Checking current parameters…")
+                }
                 if !parameters.isEmpty || settings["thinkingDisplay"] != nil {
                     Section {
                         if !parameters.isEmpty {
@@ -102,10 +106,19 @@ struct PresetCreationView: View {
                     }
                 }
             }
-            .onAppear {
-                guard !initialized else { return }
-                initialized = true
-                if case let .text(prefix) = settings["promptPrefix"] { draft.promptPrefix = prefix }
+            .disabled(isLoading || isSaving)
+            .task {
+                guard isLoading else { return }
+                do {
+                    let loaded = try await loadSettings()
+                    guard !Task.isCancelled else { return }
+                    settings = loaded
+                    if case let .text(prefix) = loaded["promptPrefix"] { draft.promptPrefix = prefix }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    errorMessage = "Current parameters could not be checked. You can save the model without them."
+                }
+                isLoading = false
             }
             .navigationTitle("Save preset")
             .navigationBarTitleDisplayMode(.inline)
@@ -120,7 +133,7 @@ struct PresetCreationView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { submit() }
-                        .disabled(isSaving || isOutcomeUnknown || !draft.canSave)
+                        .disabled(isLoading || isSaving || isOutcomeUnknown || !draft.canSave)
                         .accessibilityIdentifier("preset-create-save")
                 }
             }

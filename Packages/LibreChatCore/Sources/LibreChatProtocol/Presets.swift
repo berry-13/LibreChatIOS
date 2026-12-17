@@ -355,3 +355,18 @@ private extension String {
         return value.isEmpty ? nil : value
     }
 }
+
+extension ChatParameterPolicy {
+    /// Match the instruction source used for generation. A Bedrock system
+    /// field is independent of the conversation's existing prompt prefix.
+    public func presetSettings(from chat: Conversation) -> ChatParameters {
+        var values = filtered(chat.parameterEdits ?? chat.savedParameters ?? [:])
+        let acceptsPrefix = fields.contains { $0.id == "promptPrefix" }
+        let separateSystem = fields.contains { $0.id == "system" }
+        if let prefix = chat.target?.promptPrefix,
+           separateSystem || (acceptsPrefix && chat.parameterEdits == nil) {
+            values["promptPrefix"] = .text(prefix)
+        }
+        return values
+    }
+}

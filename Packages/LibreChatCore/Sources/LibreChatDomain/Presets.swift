@@ -247,15 +247,12 @@ public enum PresetCreationError: LocalizedError, Equatable, Sendable {
 extension Conversation {
     /// Agent and assistant details can include provider settings that only
     /// their author can edit. A personal preset must not copy those fields.
-    public func presetSettings(for selection: ConversationTarget) -> ChatParameters {
+    public func hasPresetSettings(for selection: ConversationTarget) -> Bool {
         guard let target, target.hasSameParameterTarget(as: selection),
               selection.agentID == nil, selection.assistantID == nil,
               selection.model?.isEmpty == false,
               !["agents", "assistants", "azureAssistants"].contains(selection.endpointType ?? selection.endpoint)
-        else { return [:] }
-        if let parameterEdits { return parameterEdits }
-        var values = savedParameters ?? [:]
-        if let prefix = target.promptPrefix { values["promptPrefix"] = .text(prefix) }
-        return values
+        else { return false }
+        return parameterEdits != nil || savedParameters != nil || target.promptPrefix != nil
     }
 }

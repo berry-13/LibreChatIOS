@@ -2,7 +2,7 @@ import LibreChatDomain
 
 enum ChatPresetSheet: Identifiable {
     case picker
-    case create(ChatTargetOption, ChatParameters)
+    case create(ChatTargetOption, Conversation)
 
     var id: String {
         switch self {

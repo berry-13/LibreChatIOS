@@ -240,7 +240,7 @@ struct PresetContractTests {
         let agent = ConversationTarget(endpoint: "agents", model: "gpt-5", agentID: "agent_1")
         var conversation = Conversation(id: .init(rawValue: "chat"), title: "Chat", target: agent)
         conversation.savedParameters = ["temperature": .number(0.5)]
-        #expect(conversation.presetSettings(for: agent).isEmpty)
+        #expect(!conversation.hasPresetSettings(for: agent))
     }
 
     @Test func presetCreationRequiresAnExactParameterEcho() throws {

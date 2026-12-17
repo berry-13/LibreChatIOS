@@ -101,3 +101,16 @@ extension ChatParameterTests {
         #expect(chat.effectiveContextTokens == 4096)
     }
 }
+
+extension ChatParameterTests {
+    @Test func presetReviewKeepsIndependentInstructionsAndRemovesExcludedSettings() {
+        let target = ConversationTarget(endpoint: "bedrock", model: "anthropic.claude-3-5-sonnet", promptPrefix: "Brief")
+        var chat = Conversation(id: .init(rawValue: "chat"), title: "Test", target: target)
+        chat.parameterEdits = ["system": .text("Include examples"), "temperature": .number(0.5)]
+        let policy = policy("bedrock", "anthropic.claude-3-5-sonnet",
+                            drops: .object(["bedrock": .array([.string("temperature")])]))
+        #expect(policy.presetSettings(from: chat) == [
+            "system": .text("Include examples"), "promptPrefix": .text("Brief")
+        ])
+    }
+}

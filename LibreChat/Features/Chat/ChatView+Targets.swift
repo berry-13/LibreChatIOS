@@ -153,8 +153,7 @@ extension ChatView {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Save current") {
                             if let option = presetOption {
-                                let settings = model.conversation.presetSettings(for: option.target)
-                                presetSheet = .create(option, settings)
+                                presetSheet = .create(option, model.conversation)
                             }
                         }
                         .disabled(!conversationListModel.canCreatePresets || presetOption == nil)
@@ -163,10 +162,14 @@ extension ChatView {
                 }
             }
             .presentationDetents([.medium, .large])
-        case .create(let target, let settings):
+        case .create(let target, let conversation):
             PresetCreationView(
                 target: target,
-                settings: settings,
+                loadSettings: {
+                    guard conversation.hasPresetSettings(for: target.target) else { return [:] }
+                    let policy = try await repository.parameterPolicy(for: target.target)
+                    return policy.presetSettings(from: conversation)
+                },
                 save: { title, promptPrefix, parameters in
                     try await conversationListModel.createPreset(
                         title: title,
