@@ -46,7 +46,16 @@ struct SharePointPicker: View {
     var body: some View {
         NavigationStack {
             folder(nil)
-                .navigationDestination(for: SharePointItem.self) { item in folder(item) }
+                .navigationDestination(for: SharePointDirectory.self) { directory in
+                    panel(SharePointDirectoryView(context: context, repository: repository, directory: directory),
+                          title: directory == .organization ? "Organization" : "Shared", root: false)
+                }
+                .navigationDestination(for: SharePointLocation.self) { location in
+                    folder(nil, location: location)
+                }
+                .navigationDestination(for: SharePointChild.self) { child in
+                    folder(child.item, location: child.location)
+                }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
             switch result {
@@ -96,20 +105,25 @@ struct SharePointPicker: View {
         } message: { Text(error ?? "") }
     }
 
-    private func folder(_ item: SharePointItem?) -> some View {
-        SharePointFolder(
-            context: context, repository: repository, parent: item, address: address, selection: $selection,
-            openSite: { showingAddress = true }, openFiles: { importing = true }
+    private func folder(_ item: SharePointItem?, location: SharePointLocation? = nil) -> some View {
+        let view = SharePointFolder(
+            context: context, repository: repository, parent: item, address: location == nil ? address : "",
+            location: location, selection: $selection, openSite: { showingAddress = true }, openFiles: { importing = true }
         )
-            .id(address)
+        return panel(view.id(address), title: item?.name ?? location?.name ?? "SharePoint",
+                     root: item == nil && location == nil)
+    }
+
+    private func panel(_ content: some View, title: String, root: Bool) -> some View {
+        content
             .disabled(transfer != nil)
-            .navigationTitle(item?.name ?? "SharePoint")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if transfer != nil {
                         Button("Stop") { transfer?.cancel() }
-                    } else if item == nil {
+                    } else if root {
                         Button("Cancel") { dismiss() }
                     }
                 }
@@ -159,6 +173,7 @@ private struct SharePointFolder: View {
     let repository: LibreChatRepository
     let parent: SharePointItem?
     let address: String
+    let location: SharePointLocation?
     @Binding var selection: [SharePointItem]
     let openSite: () -> Void
     let openFiles: () -> Void
@@ -171,7 +186,15 @@ private struct SharePointFolder: View {
 
     var body: some View {
         List {
-            if parent == nil {
+            if parent == nil && location == nil {
+                Section {
+                    NavigationLink(value: SharePointDirectory.libraries) {
+                        Label("Shared", systemImage: "person.2")
+                    }
+                    NavigationLink(value: SharePointDirectory.organization) {
+                        Label("Organization", systemImage: "building.2")
+                    }
+                }
                 Section {
                     Button("Open site or OneDrive by URL", systemImage: "link", action: openSite)
                     Button("OneDrive in Files", systemImage: "folder", action: openFiles)
@@ -188,7 +211,7 @@ private struct SharePointFolder: View {
                 if entry.kind == .file {
                     fileRow(entry)
                 } else {
-                    NavigationLink(value: entry) {
+                    NavigationLink(value: SharePointChild(item: entry, location: location)) {
                         Label(entry.name, systemImage: entry.kind == .library ? "books.vertical" : "folder")
                     }
                 }
@@ -243,7 +266,7 @@ private struct SharePointFolder: View {
         failure = nil
         defer { loading = false }
         do {
-            let page = try await repository.sharePointPage(context, parent: parent, next: next, siteAddress: address)
+            let page = try await repository.sharePointPage(context, parent: parent, next: next, siteAddress: address, location: location)
             try Task.checkCancellation()
             var seen = Set(entries.map(\.id))
             entries += page.items.filter { seen.insert($0.id).inserted }
@@ -273,5 +296,100 @@ struct ImportedDocument: Sendable {
                         mime: values.contentType?.preferredMIMEType,
                         data: try Data(contentsOf: copy, options: .mappedIfSafe))
         }.value
+    }
+}
+
+private struct SharePointChild: Hashable {
+    let item: SharePointItem
+    let location: SharePointLocation?
+}
+
+private struct SharePointDirectoryView: View {
+    let context: SharePointContext
+    let repository: LibreChatRepository
+    let directory: SharePointDirectory
+    @State private var sharedScope = SharePointDirectory.libraries
+    @State private var text = ""
+    @State private var submitted = ""
+
+    var body: some View {
+        let scope = directory == .organization ? directory : sharedScope
+        List {
+            if directory != .organization {
+                Section {
+                    Picker("Shared", selection: $sharedScope) {
+                        Text("Libraries").tag(SharePointDirectory.libraries)
+                        Text("OneDrive files").tag(SharePointDirectory.files)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text("Search shows indexed content you can access, which may include your own files.")
+                }
+            }
+            SharePointResults(context: context, repository: repository, scope: scope, text: submitted)
+                .id(Search(scope: scope, text: submitted, epoch: context.epoch))
+        }
+        .searchable(text: $text, prompt: "Search titles")
+        .onSubmit(of: .search) { submitted = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .onChange(of: text) { _, value in
+            if value.isEmpty { submitted = "" }
+        }
+    }
+
+    private struct Search: Hashable {
+        let scope: SharePointDirectory
+        let text: String
+        let epoch: UInt64
+    }
+}
+
+private struct SharePointResults: View {
+    let context: SharePointContext
+    let repository: LibreChatRepository
+    let scope: SharePointDirectory
+    let text: String
+    @State private var results: [SharePointLocation] = []
+    @State private var start: Int? = 0
+    @State private var loading = false
+    @State private var failed = false
+
+    var body: some View {
+        Section {
+            ForEach(results) { result in
+                NavigationLink(value: result) {
+                    VStack(alignment: .leading) {
+                        Text(result.name)
+                        Text(result.path).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
+            if loading {
+                ProgressView("Searching SharePoint")
+            } else if failed {
+                Text("Couldn’t search SharePoint. Check your connection and permissions.")
+                Button("Try again") { Task { await load() } }
+            } else if start != nil {
+                Button("Load more") { Task { await load() } }
+            } else if results.isEmpty {
+                ContentUnavailableView("No results", systemImage: "magnifyingglass")
+            }
+        }
+        .task { if start == 0 && !failed { await load() } }
+    }
+
+    private func load() async {
+        guard let offset = start, !loading else { return }
+        loading = true
+        failed = false
+        defer { loading = false }
+        do {
+            let page = try await repository.sharePointDirectory(context, directory: scope, text: text, start: offset)
+            try Task.checkCancellation()
+            var seen = Set(results.map(\.id))
+            results += page.locations.filter { seen.insert($0.id).inserted }
+            start = page.next
+        } catch {
+            if !Task.isCancelled { failed = true }
+        }
     }
 }
