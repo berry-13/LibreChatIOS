@@ -442,10 +442,9 @@ struct AgentToolsEditorView: View {
     private func loadCollaboration() async {
         #if DEBUG
         if let audit = ParityAudit.current {
-            if !audit.empty {
-                collaborationConfig = .init(subagentsEnabled: true, graphsEnabled: true)
-                collaboration = audit.orchestration
-            }
+            collaborationConfig = .init(subagentsEnabled: true, graphsEnabled: true)
+            collaboration = audit.orchestration
+            if audit.empty { scope = .favorites }
             return
         }
         #endif

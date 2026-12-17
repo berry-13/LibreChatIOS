@@ -600,6 +600,8 @@ struct ParityPreview: View {
     let model: AppModel
     let repository: LibreChatRepository
     @State private var presented = false
+    @State private var presets: ConversationListModel?
+    @State private var reader: MessageReadAloudModel?
     private let target = ConversationTarget(endpoint: "openAI", model: "fixture-model-2")
     private let chatID = ConversationID(rawValue: "planning")
     private let agentID = AgentID(rawValue: "planner")
@@ -630,7 +632,16 @@ struct ParityPreview: View {
                 }
             }
         } else {
-            Color.clear.onAppear { presented = true }
+            Color.clear.onAppear {
+                if audit.screen == "presets" {
+                    presets = ConversationListModel(repository: repository, presetRepository: repository,
+                                                    isOffline: { false }, presetsEnabled: { true }, onUnauthorized: {})
+                } else if audit.screen == "speech" {
+                    reader = MessageReadAloudModel(profileID: profile.id, accountID: account,
+                                                   repository: repository, onUnauthorized: {})
+                }
+                presented = true
+            }
                 .sheet(isPresented: $presented) { screen }
         }
     }
@@ -677,10 +688,10 @@ struct ParityPreview: View {
                                conversation: .init(id: chatID, title: "Planning", target: target),
                                onUnauthorized: {}, apply: { _ in })
         case "presets":
-            NavigationStack {
-                PresetPickerView(model: .init(repository: repository, presetRepository: repository,
-                                              isOffline: { false }, presetsEnabled: { true }, onUnauthorized: {}),
-                                 selectedPresetID: nil, selected: { _ in })
+            if let presets {
+                NavigationStack {
+                    PresetPickerView(model: presets, selectedPresetID: nil, selected: { _ in })
+                }
             }
         case "create":
             PresetCreationView(target: .init(id: "planner", label: "Project planning assistant", target: target),
@@ -720,8 +731,7 @@ struct ParityPreview: View {
                 }
             }
         case "speech":
-            ReadAloudVoiceSheet(model: .init(profileID: profile.id, accountID: account,
-                                             repository: repository, onUnauthorized: {}))
+            if let reader { ReadAloudVoiceSheet(model: reader) }
         case "dictation":
             VoiceDictationSheet(profileID: profile.id, accountID: account, serverHost: "example.org",
                                 repository: repository, onUnauthorized: {}, onTranscript: { _ in })

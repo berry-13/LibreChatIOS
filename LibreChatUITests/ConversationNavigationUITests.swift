@@ -708,8 +708,12 @@ final class ParityAuditUITests: XCTestCase {
                 app.launchEnvironment["AUDIT_STATE"] = state
                 app.launch()
                 let name = "\(size)-\(screen)-\(state)"
+                XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 12), name)
                 shot(name)
-                if state == "ready", ["parameters", "tools", "langfuse", "graph", "grants", "versions"].contains(screen) {
+                let longForm = ["parameters", "tools", "langfuse", "graph", "grants", "versions",
+                                "version", "subagents", "branch", "speech", "create"]
+                if (state == "ready" && longForm.contains(screen)) || screen == "sharepoint"
+                    || (state == "error" && ["create", "version"].contains(screen)) {
                     app.swipeUp()
                     shot(name + "-end")
                 }
@@ -719,7 +723,7 @@ final class ParityAuditUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        Thread.sleep(forTimeInterval: 1.2)
+        Thread.sleep(forTimeInterval: 0.8)
         let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         image.name = "audit-\(name)"
         image.lifetime = .keepAlways

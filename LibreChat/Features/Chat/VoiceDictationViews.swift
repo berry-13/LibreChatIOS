@@ -64,6 +64,7 @@ final class VoiceDictationModel {
     func start() async {
         #if DEBUG
         if let audit = ParityAudit.current {
+            elapsed = 12
             if audit.failed {
                 phase = .failed(message: "Microphone access is off.", canRetryTranscription: false, offersSettings: true)
             } else {
