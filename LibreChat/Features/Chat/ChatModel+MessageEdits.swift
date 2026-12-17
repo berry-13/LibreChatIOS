@@ -29,6 +29,7 @@ extension ChatModel {
                   MessageTree(messages: history).isStructurallyValid else {
                 throw MessageEditPresentationError.invalidAuthoritativeHistory
             }
+            comparison = nil
             preferredBranchFocusID = id
             preferredBranchFallbackID = message.id
             installMessages(history)

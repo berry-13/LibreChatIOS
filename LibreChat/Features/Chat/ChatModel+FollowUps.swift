@@ -35,6 +35,7 @@ extension ChatModel {
     var canQueueFollowUp: Bool {
         guard canGenerateRemotely(),
               isStreaming,
+              !keepsComparing,
               selectedSkillNames.isEmpty,
               pendingReasoning == nil,
               !conversation.isTemporaryConversation,
@@ -52,6 +53,9 @@ extension ChatModel {
 
     var followUpQueueDisabledReason: String? {
         guard isStreaming else { return nil }
+        guard !keepsComparing else {
+            return "Queued messages use only one target. Send after both answers finish to keep comparing."
+        }
         guard selectedSkillNames.isEmpty else {
             return "Skills stay with the live composer. Send this selection after the current response finishes."
         }

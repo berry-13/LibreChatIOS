@@ -253,7 +253,12 @@ final class ChatModel {
     var recoverableSteerBatches: [RecoverableSteerBatch] = []
     var skillCatalog: SkillInvocationCatalog?
     var isLoadingSkills = false
-    var comparison: ChatTargetOption?
+    // A repeat choice belongs to this open chat and this target only. Never
+    // restore an extra recipient from a draft or a saved parallel answer.
+    var keepsComparing = false
+    var comparison: ChatTargetOption? {
+        didSet { keepsComparing = false }
+    }
     // A resumed stream gets a new operation ID but keeps its generation handle.
     var admittedComparison: (handle: GenerationHandle, target: ConversationTarget)?
     var runningComparison: ConversationTarget? {
