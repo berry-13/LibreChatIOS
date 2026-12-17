@@ -44,3 +44,63 @@ struct AgentAPIKeysContractTests {
         #expect(LibreChatRoleCapabilityMapper.applying(legacy, to: ServerCapabilities()).canUseAgentAPIKeys == false)
     }
 }
+
+extension AgentAPIKeysContractTests {
+    private func grant(revision: String? = nil) throws -> KeyMCPGrant {
+        let data = Data(#"""
+        {
+          "state":"changed","targets":[{
+            "resource":{"serverName":"docs","url":"https://example.org","credentialMode":"anonymous","scopes":[]},
+            "permittedTools":[{"tools":["sys__all__sys","read"]},{"tools":["read","write"]}]
+          }],
+          "allowed":{"docs":["sys__all__sys"]},"changed":{"docs":["write"]},
+          "offer":{"digest":"offer","maxLifetimeHours":3}
+        }
+        """#.utf8)
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["revision"] = revision
+        return try JSONDecoder().decode(KeyMCPGrant.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    @Test func changedToolsRequireANewChoiceEvenWithWholeServerAccess() throws {
+        var draft = KeyGrantDraft(grant: try grant(revision: "r1"))
+        #expect(draft.allowed["docs"] == Set(["read"]))
+        draft.set(KeyGrantDraft.allTools, on: "docs", enabled: true)
+        #expect(draft.allowed["docs"] == Set(["read", "write", KeyGrantDraft.allTools]))
+        draft.set("write", on: "docs", enabled: false)
+        #expect(draft.allowed["docs"] == Set(["read"]))
+        draft.set("read", on: "docs", enabled: false)
+        #expect(!draft.canConfirm)
+        draft.set("write", on: "docs", enabled: true)
+        draft.hours = 4
+        #expect(!draft.canConfirm)
+        draft.hours = 3
+        #expect(draft.canConfirm)
+    }
+
+    @Test func grantWritesBindToTheOfferAndStoredRevisionWithoutRetries() throws {
+        let api = LibreChatAgentAPIKeysAPI.self
+        #expect(api.grantAgents().path == "api/api-keys/agents")
+        let path = "api/api-keys/k1/agents/agent_a/mcp-consent"
+        let read = try api.grant(keyID: "k1", agentID: "agent_a")
+        #expect(read.path == path)
+        let draft = KeyGrantDraft(grant: try grant())
+        let create = try api.confirmGrant(keyID: "k1", agentID: "agent_a", draft: draft)
+        #expect(create.method == .post)
+        #expect(create.path == path)
+        #expect(create.retryPolicy == .never)
+        let data = try #require(create.body)
+        let body = try JSONDecoder().decode([String: JSONValue].self, from: data)
+        #expect(body["expectedRevision"] == .null)
+        #expect(body["offerDigest"] == .string("offer"))
+        #expect(body["allow"] == .object(["docs": .array([.string("read")])]))
+        #expect(body["lifetimeHours"] == .number(1))
+        let revoke = try api.revokeGrant(keyID: "k1", agentID: "agent_a", grant: grant(revision: "r1"))
+        #expect(revoke.method == .delete)
+        #expect(revoke.path == path)
+        #expect(revoke.retryPolicy == .never)
+        let bytes = try #require(revoke.body)
+        let payload = try JSONDecoder().decode([String: String].self, from: bytes)
+        #expect(payload == ["expectedRevision": "r1"])
+    }
+}
