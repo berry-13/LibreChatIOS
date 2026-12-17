@@ -15,7 +15,12 @@ extension ChatView {
             HStack {
                 VStack(alignment: .leading) {
                     Text("Compare with \(comparison.label)").font(.subheadline.weight(.medium))
-                    Text("Both targets receive your next message, files and chat history.")
+                    Toggle("Keep comparing", isOn: $model.keepsComparing)
+                        .font(.subheadline)
+                        .disabled(model.isStreaming)
+                    Text(model.keepsComparing
+                        ? "Both targets receive each new message, files and chat history while this chat is open."
+                        : "Both targets receive your next message, files and chat history.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

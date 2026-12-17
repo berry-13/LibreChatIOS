@@ -105,6 +105,39 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(fields, ["endpoint": "agents", "agent_id": "agent_example"])
     }
 
+    func testKeepingComparisonSurvivesPromotionUntilSwitchedBackToOneTurn() async {
+        let id = ConversationID(rawValue: "saved")
+        let primary = ConversationTarget(endpoint: "openAI", model: "primary")
+        let secondary = ConversationTarget(endpoint: "openAI", model: "secondary")
+        let repository = HydrationRepositoryDouble(
+            authoritativeConversations: [id: Conversation(id: id, title: "Saved", target: primary)],
+            messages: [ChatMessage(
+                id: MessageID(rawValue: "answer"), conversationID: id,
+                content: [.text("Answer")], author: .assistant(name: "Assistant")
+            )],
+            sendOutcome: .settled(conversationID: id)
+        )
+        let model = makeModel(
+            conversation: Conversation(id: ConversationID(localDraftID: UUID()), title: "New", target: primary),
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository
+        )
+        await model.loadIfNeeded()
+        model.comparison = ChatTargetOption(id: "other", label: "Other", target: secondary)
+        model.keepsComparing = true
+        for (turn, text) in ["First", "Second", "Last comparison", "Primary only"].enumerated() {
+            if turn == 2 { model.keepsComparing = false }
+            model.draft = text
+            model.send()
+            await waitUntil { !model.isStreaming }
+        }
+
+        let requests = await repository.sentRequests()
+        XCTAssertEqual(requests.map(\.comparison), [secondary, secondary, secondary, nil])
+        XCTAssertNil(model.comparison)
+    }
+
     func testUnsentLocalDraftRemainsTargetSwitchableInPlace() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

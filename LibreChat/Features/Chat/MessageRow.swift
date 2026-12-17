@@ -7,6 +7,8 @@ import UIKit
 /// rows entirely during streaming ticks — LibreChat-web memoizes rows the
 /// same way (`MemoizedMultiMessage` field comparators).
 struct MessageRow: View, Equatable {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let message: ChatMessage
     let onBranch: ((String) -> Void)?
     let isBranching: Bool
@@ -139,6 +141,45 @@ struct MessageRow: View, Equatable {
         }
     }
 
+    private func responsePanes(offsets: [Int]) -> some View {
+        let sections = message.responseSections
+        // Keep mixed or unattributed content in document order. Only two
+        // complete agent groups can share a row.
+        let columns = horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize
+            && sections.count == 2
+            && sections.allSatisfy { section in
+                guard let first = section.first else { return false }
+                return message.responseAgents[first] != nil
+            }
+        let layout = columns
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        return layout {
+            ForEach(sections, id: \.first) { section in
+                VStack(alignment: .leading, spacing: 10) {
+                    if let first = section.first, let agent = message.responseAgents[first] {
+                        responseHeading(agent)
+                    }
+                    ForEach(section, id: \.self) { index in
+                        MessageContentView(
+                            conversationID: message.conversationID,
+                            messageID: message.id,
+                            content: message.content[index],
+                            artifactDocumentOrderOffset: offsets[index],
+                            canEditArtifacts: canEditArtifacts,
+                            citationAttachments: message.citationAttachments,
+                            citationSelectionIDPrefix: "\(message.id.rawValue):\(index)",
+                            onCitationSelected: onCitationSelected,
+                            onArtifactSelected: onArtifactSelected,
+                            onGeneratedFileSelected: onGeneratedFileSelected
+                        )
+                    }
+                }
+                .frame(maxWidth: columns ? .infinity : nil, alignment: .leading)
+            }
+        }
+    }
+
     private var messageBody: some View {
         HStack(alignment: .top, spacing: 10) {
             if isUser { Spacer(minLength: 44) }
@@ -158,25 +199,7 @@ struct MessageRow: View, Equatable {
                 } else {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(message.responseSections, id: \.first) { section in
-                            if let first = section.first, let agent = message.responseAgents[first] {
-                                responseHeading(agent)
-                            }
-                            ForEach(section, id: \.self) { index in
-                                MessageContentView(
-                                    conversationID: message.conversationID,
-                                    messageID: message.id,
-                                    content: message.content[index],
-                                    artifactDocumentOrderOffset: scan.offsets[index],
-                                    canEditArtifacts: canEditArtifacts,
-                                    citationAttachments: message.citationAttachments,
-                                    citationSelectionIDPrefix: "\(message.id.rawValue):\(index)",
-                                    onCitationSelected: onCitationSelected,
-                                    onArtifactSelected: onArtifactSelected,
-                                    onGeneratedFileSelected: onGeneratedFileSelected
-                                )
-                            }
-                        }
+                        responsePanes(offsets: scan.offsets)
                         ForEach(
                             message.artifactCatalog.filter { !scan.visibleIdentities.contains($0.identity) },
                             id: \.identity

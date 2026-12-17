@@ -164,7 +164,7 @@ extension ChatModel {
                 comparison: comparison?.target
             ))
             guard activeOperationID == operationID else { return }
-            if case .settled = outcome { comparison = nil }
+            if case .settled = outcome, !keepsComparing { comparison = nil }
             switch outcome {
             case let .streaming(handle):
                 guard handle.profileID == profileID, handle.accountID == accountID else {
@@ -197,7 +197,7 @@ extension ChatModel {
                 activeGeneration = handle
                 if let target = comparison?.target {
                     admittedComparison = (handle, target)
-                    comparison = nil
+                    if !keepsComparing { comparison = nil }
                 }
                 if stopRequested {
                     requestStop(handle, operationID: operationID)
