@@ -45,8 +45,13 @@ public struct LibreChatPresetDTO: Decodable, Equatable, Sendable {
             unsupported.insert("endpoint")
         }
 
+        var parameters: ChatParameters = [:]
         for (key, value) in fields where !Self.nativelyHandledKeys.contains(key) {
-            if Self.isExecutionMeaningful(value) {
+            if key == "modelLabel" && (agentID != nil || assistantID != nil || model == nil) { continue }
+            if ChatParameterPolicy.allKeys.contains(key), let setting = ChatParameterValue(wire: value),
+               model != nil, agentID == nil, assistantID == nil {
+                parameters[key] = setting
+            } else if Self.isExecutionMeaningful(value) {
                 unsupported.insert(Self.safeSettingName(key))
             }
         }
@@ -75,7 +80,8 @@ public struct LibreChatPresetDTO: Decodable, Equatable, Sendable {
             order: order,
             modelLabel: modelLabel,
             target: target,
-            unsupportedSettings: unsupported.sorted()
+            unsupportedSettings: unsupported.sorted(),
+            parameters: parameters.isEmpty ? nil : parameters
         )
     }
 
@@ -117,7 +123,7 @@ public struct LibreChatPresetDTO: Decodable, Equatable, Sendable {
         "_id", "__v", "user", "tenantId", "createdAt", "updatedAt",
         "conversationId", "presetId", "title", "defaultPreset", "order",
         "endpoint", "endpointType", "model", "agent_id", "assistant_id",
-        "spec", "promptPrefix", "modelLabel", "chatGptLabel", "iconURL",
+        "spec", "promptPrefix", "chatGptLabel", "iconURL",
         "tags", "isArchived"
     ]
 
@@ -172,10 +178,9 @@ public enum LibreChatPresetsAPI {
             method: .post,
             path: "api/presets",
             pathComponents: ["api", "presets"],
-            body: PresetCreationBodyDTO(
-                presetID: request.presetID.rawValue,
-                title: request.title,
-                target: target
+            body: ParameterizedBody(
+                PresetCreationBodyDTO(presetID: request.presetID.rawValue, title: request.title, target: target),
+                parameters: request.parameters ?? [:]
             ),
             retryPolicy: .never
         )
@@ -200,6 +205,7 @@ public enum LibreChatPresetsAPI {
         guard preset.id == request.presetID,
               preset.title == request.title,
               preset.target == expectedTarget,
+              (preset.parameters ?? [:]) == (request.parameters ?? [:]),
               !preset.isDefault,
               preset.unsupportedSettings.isEmpty else {
             throw PresetCreationError.invalidResponse
@@ -347,5 +353,15 @@ private extension String {
     var trimmedNonempty: String? {
         let value = trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
+    }
+}
+
+extension ChatParameterPolicy {
+    public func presetSettings(from chat: Conversation) -> ChatParameters {
+        var values = filtered(chat.parameterEdits ?? chat.savedParameters ?? [:])
+        if let prefix = effectiveInstructions(target: chat.target, edits: chat.parameterEdits) {
+            values["promptPrefix"] = .text(prefix)
+        }
+        return values
     }
 }

@@ -125,6 +125,17 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         }
     }
 
+    /// Both generation and preset review use the target instructions unless
+    /// the editor actually controls that field. A reset on such an editor
+    /// deliberately clears it. Bedrock's system field is independent.
+    public func effectiveInstructions(target: ConversationTarget?, edits: ChatParameters?) -> String? {
+        guard let edits, let field = fields.first(where: { $0.id == "promptPrefix" }) else {
+            return target?.promptPrefix
+        }
+        guard let value = edits[field.id], field.accepts(value), case .text(let text) = value else { return nil }
+        return text
+    }
+
     public func filtered(_ values: ChatParameters) -> ChatParameters {
         var result: ChatParameters = [:]
         for field in fields {
@@ -146,9 +157,19 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         "bedrock-moonshot", "bedrock-moonshotai", "bedrock-zai"
     ]
 
-    public static let allKeys = Set(providers.flatMap {
-        schema($0, model: "claude-3-5-sonnet", config: .init(json: nil), reasoning: .unknown, regions: ["region"]).map(\.id)
-    })
+    public static let titles: [String: String] = {
+        var result: [String: String] = [:]
+        for provider in providers {
+            let fields = schema(
+                provider, model: "claude-3-5-sonnet", config: .init(json: nil),
+                reasoning: .unknown, regions: ["region"]
+            )
+            for field in fields { result[field.id] = field.title }
+        }
+        return result
+    }()
+
+    public static let allKeys = Set(titles.keys)
 
     private static func schema(
         _ family: String, model: String, config: EndpointReasoningConfig,

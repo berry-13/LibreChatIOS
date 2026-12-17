@@ -121,6 +121,17 @@ extension ChatView {
         }
     }
 
+    /// Instructions belong to the preset, not the catalog identity. A
+    /// conversation with its own prefix can still match a unique model.
+    private var presetOption: ChatTargetOption? {
+        if let currentCanvasOption { return currentCanvasOption }
+        guard let target = model.conversation.target else { return nil }
+        let matches = conversationListModel.availableTargets.filter {
+            target.hasSameParameterTarget(as: $0.target)
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     @ViewBuilder
     func presetPresentation(_ sheet: ChatPresetSheet) -> some View {
         switch sheet {
@@ -141,24 +152,30 @@ extension ChatView {
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button("Save current") {
-                            if let option = currentCanvasOption {
-                                presetSheet = .create(option)
+                            if let option = presetOption {
+                                presetSheet = .create(option, model.conversation)
                             }
                         }
-                        .disabled(!conversationListModel.canCreatePresets || currentCanvasOption == nil)
+                        .disabled(!conversationListModel.canCreatePresets || presetOption == nil)
                         .accessibilityIdentifier("preset-save-current")
                     }
                 }
             }
             .presentationDetents([.medium, .large])
-        case .create(let target):
+        case .create(let target, let conversation):
             PresetCreationView(
                 target: target,
-                save: { title, promptPrefix in
+                loadSettings: {
+                    guard conversation.hasPresetSettings(for: target.target) else { return [:] }
+                    let policy = try await repository.parameterPolicy(for: target.target)
+                    return policy.presetSettings(from: conversation)
+                },
+                save: { title, promptPrefix, parameters in
                     try await conversationListModel.createPreset(
                         title: title,
                         promptPrefix: promptPrefix,
-                        reviewedTarget: target
+                        reviewedTarget: target,
+                        parameters: parameters
                     )
                 },
                 saved: { _ in

@@ -48,8 +48,9 @@ struct PresetContractTests {
         let preset = try dto.domainModel()
 
         #expect(preset.unsupportedSettings == [
-            "presetOverride", "temperature", "tools", "unknownFuture", "web_search"
+            "presetOverride", "tools", "unknownFuture"
         ])
+        #expect(preset.parameters == ["temperature": .number(0.4), "web_search": .flag(false)])
         #expect(!preset.isNativelyRepresentable)
     }
 
@@ -235,9 +236,36 @@ struct PresetContractTests {
         }
     }
 
+    @Test func agentPresetExcludesInheritedProviderSettings() {
+        let agent = ConversationTarget(endpoint: "agents", model: "gpt-5", agentID: "agent_1")
+        var conversation = Conversation(id: .init(rawValue: "chat"), title: "Chat", target: agent)
+        conversation.savedParameters = ["temperature": .number(0.5)]
+        #expect(!conversation.hasPresetSettings(for: agent))
+    }
+
+    @Test func presetCreationRequiresAnExactParameterEcho() throws {
+        let target = ConversationTarget(endpoint: "openAI", model: "gpt-5")
+        let settings: ChatParameters = [
+            "temperature": .number(0.25), "stop": .stops(["end"]), "resendFiles": .flag(false)
+        ]
+        let request = try creationRequest(reviewedTarget: target, parameters: settings)
+        let catalog = catalog(for: request, target: target)
+        let api = try LibreChatPresetsAPI.create(request, validatingAgainst: catalog)
+        let data = try #require(api.body)
+        var echo = try JSONDecoder().decode(LibreChatPresetDTO.self, from: data)
+        let preset = try echo.domainModel()
+        #expect(preset.parameters == settings)
+        #expect(preset.isNativelyRepresentable)
+        echo.fields.removeValue(forKey: "resendFiles")
+        #expect(throws: PresetCreationError.invalidResponse) {
+            _ = try LibreChatPresetsAPI.confirmedCreation(from: echo, for: request, validatingAgainst: catalog)
+        }
+    }
+
     private func creationRequest(
         reviewedTarget: ConversationTarget,
-        promptPrefix: String? = nil
+        promptPrefix: String? = nil,
+        parameters: ChatParameters? = nil
     ) throws -> PresetCreationRequest {
         PresetCreationRequest(
             profileID: ServerProfileID(rawValue: "profile"),
@@ -249,7 +277,8 @@ struct PresetContractTests {
                 label: "GPT-5",
                 target: reviewedTarget
             )),
-            promptPrefix: promptPrefix
+            promptPrefix: promptPrefix,
+            parameters: parameters
         )
     }
 

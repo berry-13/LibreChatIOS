@@ -41,6 +41,16 @@ extension LibreChatRepository {
               accountID == requestedAccountID else {
             throw PresetCreationError.reviewedScopeMismatch
         }
+        if let values = request.parameters, !values.isEmpty {
+            let target = try request.validatedTarget(in: catalog)
+            let policy = try await parameterPolicy(for: target)
+            guard accountID == requestedAccountID, profile.id == requestedProfileID else {
+                throw PresetCreationError.reviewedScopeMismatch
+            }
+            guard policy.filtered(values) == values else {
+                throw LibreChatProtocolError.unsupported("Model settings changed. Review parameters before saving.")
+            }
+        }
         let createRequest = try LibreChatPresetsAPI.create(
             request,
             validatingAgainst: catalog

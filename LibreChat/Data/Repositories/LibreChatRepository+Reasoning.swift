@@ -106,7 +106,10 @@ extension LibreChatRepository {
         current: LibreChatDomain.Conversation
     ) async throws -> (prefix: String?, values: ChatParameters) {
         let edits = requested.parameterEdits
-        guard edits != nil || (current.savedParameters != nil && offersChatParameters(for: target)) else {
+        // Presets supply initial values, while instructions stay on the
+        // reviewed target even for providers that expose a separate system field.
+        let preset = current.id.isLocalDraft && current.savedParameters != nil
+        guard edits != nil || preset || (current.savedParameters != nil && offersChatParameters(for: target)) else {
             return (target.promptPrefix, [:])
         }
         if edits != nil, requested.target?.hasSameParameterTarget(as: target) != true {
@@ -115,17 +118,11 @@ extension LibreChatRepository {
         let policy = try await parameterPolicy(for: target)
         let values = edits ?? current.savedParameters ?? [:]
         var filtered = policy.filtered(values)
-        if edits != nil && filtered.keys != values.keys {
+        if (edits != nil || preset) && filtered.keys != values.keys {
             throw LibreChatProtocolError.unsupported("Model settings changed. Review parameters before sending.")
         }
-        var prefix = target.promptPrefix
-        if edits != nil && policy.fields.contains(where: { $0.id == "promptPrefix" }) {
-            if case let .text(value) = filtered.removeValue(forKey: "promptPrefix") {
-                prefix = value
-            } else {
-                prefix = nil
-            }
-        }
+        let prefix = policy.effectiveInstructions(target: target, edits: edits)
+        filtered.removeValue(forKey: "promptPrefix")
         return (prefix, filtered)
     }
 }
