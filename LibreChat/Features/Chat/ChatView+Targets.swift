@@ -91,19 +91,6 @@ extension ChatView {
         return model.executionSelectedAgentOrAssistant
     }
 
-    /// Large brand mark for the blank canvas.
-    @ViewBuilder
-    func canvasBrandIcon(for option: ChatTargetOption) -> some View {
-        EndpointBrandIcon(
-            endpoint: option.target.endpoint,
-            model: option.target.model,
-            iconURL: option.iconURL,
-            iconEndpoint: option.iconEndpoint,
-            size: 96
-        )
-        .accessibilityHidden(true)
-    }
-
     /// Starts a new chat with the chosen target, leaving this conversation
     /// unchanged.
     private func startChat(with option: ChatTargetOption) {

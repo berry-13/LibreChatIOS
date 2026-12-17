@@ -91,7 +91,8 @@ final class ConversationNavigationUITests: XCTestCase {
         let pencil = app.buttons["chat-new-chat-button"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
         pencil.tap()
-        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 5))
+        app.buttons["chat-options"].tap()
 
         let temporaryToggle = app.buttons["temporary-chat-button"]
         XCTAssertTrue(
@@ -99,8 +100,7 @@ final class ConversationNavigationUITests: XCTestCase {
             "The authenticated fixture role and interface policy should expose Temporary Chat."
         )
         temporaryToggle.tap()
-        let disabledState = app.buttons["Disable temporary chat"]
-        XCTAssertTrue(disabledState.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Temporary chat"].waitForExistence(timeout: 5))
     }
 
     func testPresetDropdownAppliesAPresetToANewUnsentChat() throws {
@@ -113,7 +113,8 @@ final class ConversationNavigationUITests: XCTestCase {
         let pencil = app.buttons["chat-new-chat-button"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
         pencil.tap()
-        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 5))
+        app.buttons["chat-options"].tap()
 
         let presetButton = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButton.waitForExistence(timeout: 5))
@@ -141,7 +142,8 @@ final class ConversationNavigationUITests: XCTestCase {
         let pencil = app.buttons["chat-new-chat-button"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
         pencil.tap()
-        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 5))
+        app.buttons["chat-options"].tap()
 
         let presetButton = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButton.waitForExistence(timeout: 5))
@@ -167,6 +169,7 @@ final class ConversationNavigationUITests: XCTestCase {
 
         XCTAssertTrue(element("preset-create-sheet", in: app).waitForNonExistence(timeout: 5))
         // The confirmed preset appears in the preset dropdown for the next new chat.
+        app.buttons["chat-options"].tap()
         let presetButtonAgain = app.buttons["preset-picker-button"]
         XCTAssertTrue(presetButtonAgain.waitForExistence(timeout: 5))
         presetButtonAgain.tap()
@@ -512,7 +515,7 @@ final class AuditUITests: XCTestCase {
     }
 
     private func openChats() throws {
-        app.launchArguments = ["-ui-test-fixtures"]
+        app.launchArguments.append("-ui-test-fixtures")
         app.launch()
         try tap("placeholder-open-sidebar")
         XCTAssertTrue(app.buttons["conversation-fixture-conversation"].waitForExistence(timeout: 8))
@@ -601,8 +604,10 @@ final class AuditUITests: XCTestCase {
     func testCanvas() throws {
         try chat()
         try tap("chat-new-chat-button")
-        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 8))
         shot("landing")
+        try tap("chat-options")
+        shot("landing-options")
         try tap("preset-picker-button")
         shot("presets")
         try tap("preset-save-current")
@@ -628,13 +633,44 @@ final class AuditUITests: XCTestCase {
     func testLandingKeyboard() throws {
         try chat()
         try tap("chat-new-chat-button")
-        XCTAssertTrue(app.buttons["temporary-chat-button"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 8))
         try tap("composer-draft")
         shot("landing-keyboard")
         app.typeText("One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight")
         shot("landing-long")
+        XCTAssertTrue(app.buttons["composer-send"].isHittable)
+        try tap("chat-options")
         try tap("preset-picker-button")
         shot("presets-short")
+    }
+
+    func testLandingAccessibility() throws {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchEnvironment["FIXTURE_LONG_NAME"] = "1"
+        try chat()
+        try tap("chat-new-chat-button")
+        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 8))
+        shot("landing-accessibility")
+        try tap("chat-options")
+        try tap("temporary-chat-button")
+        XCTAssertTrue(app.staticTexts["Temporary chat"].waitForExistence(timeout: 5))
+        shot("landing-temporary")
+        try tap("composer-draft")
+        app.typeText("One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight")
+        shot("landing-temporary-long")
+        let privacy = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No history")).firstMatch
+        XCTAssertTrue(privacy.exists)
+        let draft = app.descendants(matching: .any).matching(identifier: "composer-draft").firstMatch
+        XCTAssertLessThan(privacy.frame.maxY, draft.frame.minY)
+        XCTAssertTrue(app.buttons["composer-send"].isHittable)
+    }
+
+    func testOfflineLanding() throws {
+        app.launchArguments = ["-ui-test-fixtures", "-offline-fixture"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Reconnect to LibreChat to start a new chat."].waitForExistence(timeout: 8))
+        shot("landing-offline")
+        XCTAssertTrue(app.buttons["placeholder-open-sidebar"].isHittable)
     }
 
     func testMenuSwitch() throws {

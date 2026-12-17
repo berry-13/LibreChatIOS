@@ -41,6 +41,9 @@ extension AppModel {
         await runtime.protocolRuntime.authSession.setAuthenticated(fixture.session)
         do {
             try await accept(session: fixture.session, runtime: runtime, replacingAccount: false)
+            if ProcessInfo.processInfo.arguments.contains("-offline-fixture") {
+                authenticationState = .authenticatedOffline(fixture.session.user)
+            }
         } catch {
             authenticationState = .signedOut(fixture.profile.id)
             phase = .signedOut

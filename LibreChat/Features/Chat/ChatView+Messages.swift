@@ -18,6 +18,8 @@ extension ChatView {
                 Button("Try again") { Task { await model.reload() } }
                     .buttonStyle(.borderedProminent)
             }
+        case .loaded where model.messages.isEmpty && model.generationSnapshot == nil:
+            newChat
         default:
             messageList
         }
@@ -43,6 +45,61 @@ extension ChatView {
         )
     }
 
+    private var newChat: some View {
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 12) {
+                    if model.isShowingCache {
+                        Label("Showing saved messages", systemImage: "internaldrive")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if model.conversation.isTemporaryConversation {
+                        if isComposerFocused && needsCompactComposer {
+                            Text("Temporary chat\nNo history. Auto-deletes.")
+                                .font(.caption)
+                        } else {
+                            Text("Temporary chat")
+                                .font(.title2.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text("This chat won't appear in your history and will be deleted automatically.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        if !isComposerFocused {
+                            let option = currentCanvasOption
+                            EndpointBrandIcon(
+                                endpoint: option?.target.endpoint ?? model.conversation.target?.endpoint,
+                                model: option?.target.model ?? model.conversation.model,
+                                iconURL: option?.iconURL,
+                                iconEndpoint: option?.iconEndpoint,
+                                size: 44
+                            )
+                            .accessibilityHidden(true)
+                        }
+                        ViewThatFits(in: .horizontal) {
+                            Text(LibreChatGreeting.resolved(userName: promptUserName))
+                                .fixedSize()
+                            Text(LibreChatGreeting.resolved(userName: nil))
+                                .fixedSize()
+                            Text("Hello")
+                        }
+                        .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, minHeight: viewport.size.height)
+                .contentShape(Rectangle())
+                .onTapGesture { isComposerFocused = false }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }
+    }
+
     private var messageList: some View {
         ScrollView {
             LazyVStack(spacing: 24) {
@@ -52,49 +109,7 @@ extension ChatView {
                         .foregroundStyle(.secondary)
                 }
 
-                if model.messages.isEmpty {
-                    // The blank canvas brands itself with the selected
-                    // provider's or agent's own icon and greets with the
-                    // classic LibreChat-web schedule phrases, the model
-                    // name stays in the pill where it belongs. A temporary
-                    // canvas names its mode instead, so the privacy state is
-                    // legible without the removed banner.
-                    VStack(spacing: 18) {
-                        if model.conversation.isTemporaryConversation {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.system(size: 44, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .accessibilityHidden(true)
-                            Text("Temporary chat")
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(.primary)
-                            Text("This chat won't appear in your history and will be deleted automatically.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        } else if let option = currentCanvasOption {
-                            canvasBrandIcon(for: option)
-                            Text(LibreChatGreeting.resolved(userName: promptUserName))
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        } else {
-                            BrandIconSkeleton()
-                            Text(LibreChatGreeting.resolved(userName: promptUserName))
-                                .font(.system(size: 26, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    // The branding floats in the middle of the visible
-                    // canvas, like ChatGPT, instead of hugging the top.
-                    .containerRelativeFrame(.vertical)
-                    .accessibilityElement(children: .combine)
-                } else if !model.renderProjection.isStructurallyValid {
+                if !model.renderProjection.isStructurallyValid {
                     ContentUnavailableView(
                         "Conversation branches unavailable",
                         systemImage: "exclamationmark.triangle",
@@ -185,10 +200,6 @@ extension ChatView {
                     .equatable()
                 }
 
-                // The invisible scroll anchor only matters once there is a
-                // thread to scroll: on a blank canvas it would add rows and
-                // spacing on top of the full-height branding, making the
-                // view scrollable despite fitting the viewport.
                 if !model.messages.isEmpty {
                     Color.clear
                         .frame(height: 1)
@@ -197,10 +208,8 @@ extension ChatView {
                 }
             }
             .padding(.horizontal, 16)
-            // A blank canvas must exactly fill the viewport, no vertical
-            // padding, so the centered branding leaves nothing to scroll.
-            .padding(.top, model.messages.isEmpty ? 0 : 18)
-            .padding(.bottom, model.messages.isEmpty ? 0 : 12)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -220,8 +229,6 @@ extension ChatView {
                 }
             }
         )
-        // The empty canvas fits its viewport exactly, so it never rubber-bands.
-        .scrollBounceBehavior(model.messages.isEmpty ? .basedOnSize : .automatic)
         .modifier(ChatScrollInteractionModifier(
             began: { scrollFollowController.beginUserInteraction() },
             ended: { scrollFollowController.endUserInteraction() }

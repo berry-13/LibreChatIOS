@@ -68,7 +68,6 @@
 		A1000100000000000000000E /* ConversationListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000E /* ConversationListModel.swift */; };
 		A1000100000000000000000F /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000F /* ChatView.swift */; };
 		C96C935A8C35C044EF92B26F /* LibreChatGreeting.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC65A3A898B1280C6AF42F74 /* LibreChatGreeting.swift */; };
-		31B9DA36EC8A0EEF617AEB76 /* BrandIconSkeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3879F426532A63EFA11D2B9F /* BrandIconSkeleton.swift */; };
 		D9C33DAF53C6B4EF8A647845 /* SendButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65157A7CCF37CE0E7EEB0EF2 /* SendButtonStyle.swift */; };
 		B28EF21C00345F5A316DBEB6 /* GlassIdentityModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD8276325938DC9F20456D2 /* GlassIdentityModifier.swift */; };
 		6BFD339F67A39BBFE22B0868 /* SendButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22D6E36BF99605FC9FE6685 /* SendButton.swift */; };
@@ -443,7 +442,6 @@
 		B2000100000000000000000E /* ConversationListModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationListModel.swift; sourceTree = "<group>"; };
 		B2000100000000000000000F /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		EC65A3A898B1280C6AF42F74 /* LibreChatGreeting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibreChatGreeting.swift"; sourceTree = "<group>"; };
-		3879F426532A63EFA11D2B9F /* BrandIconSkeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrandIconSkeleton.swift"; sourceTree = "<group>"; };
 		65157A7CCF37CE0E7EEB0EF2 /* SendButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SendButtonStyle.swift"; sourceTree = "<group>"; };
 		CAD8276325938DC9F20456D2 /* GlassIdentityModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlassIdentityModifier.swift"; sourceTree = "<group>"; };
 		A22D6E36BF99605FC9FE6685 /* SendButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SendButton.swift"; sourceTree = "<group>"; };
@@ -949,7 +947,6 @@
 			children = (
 				B2000100000000000000000F /* ChatView.swift */,
 				EC65A3A898B1280C6AF42F74 /* LibreChatGreeting.swift */,
-				3879F426532A63EFA11D2B9F /* BrandIconSkeleton.swift */,
 				65157A7CCF37CE0E7EEB0EF2 /* SendButtonStyle.swift */,
 				CAD8276325938DC9F20456D2 /* GlassIdentityModifier.swift */,
 				A22D6E36BF99605FC9FE6685 /* SendButton.swift */,
@@ -1600,7 +1597,6 @@
 				A1000100000000000000002C /* BookmarksView.swift in Sources */,
 				A1000100000000000000000F /* ChatView.swift in Sources */,
 				C96C935A8C35C044EF92B26F /* LibreChatGreeting.swift in Sources */,
-				31B9DA36EC8A0EEF617AEB76 /* BrandIconSkeleton.swift in Sources */,
 				D9C33DAF53C6B4EF8A647845 /* SendButtonStyle.swift in Sources */,
 				B28EF21C00345F5A316DBEB6 /* GlassIdentityModifier.swift in Sources */,
 				6BFD339F67A39BBFE22B0868 /* SendButton.swift in Sources */,
