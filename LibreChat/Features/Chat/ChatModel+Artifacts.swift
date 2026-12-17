@@ -91,7 +91,7 @@ extension ChatModel {
             && generationSnapshot?.pendingInteraction == nil
             && activeOperationID == nil
             && respondingInteractionKey == nil
-            && messageEditOperation == nil
+            && !isMutatingMessage
             && messageFeedbackOperation == nil
             && artifactEditOperation == nil
             && promptResubmitOperation == nil

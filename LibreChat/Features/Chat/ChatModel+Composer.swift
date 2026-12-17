@@ -19,7 +19,7 @@ extension ChatModel {
             && isDraftLoaded
             && !isStreaming
             && activeGeneration == nil
-            && messageEditOperation == nil
+            && !isMutatingMessage
             && messageFeedbackOperation == nil
             && artifactEditOperation == nil
             && promptResubmitOperation == nil
@@ -142,7 +142,7 @@ extension ChatModel {
         guard uploads.isEmpty else {
             return "Remove or send this chat’s attachments before choosing another target."
         }
-        guard messageEditOperation == nil,
+        guard !isMutatingMessage,
               messageFeedbackOperation == nil,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil,

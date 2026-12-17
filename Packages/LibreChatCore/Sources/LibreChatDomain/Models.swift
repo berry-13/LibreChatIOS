@@ -616,6 +616,27 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
     /// Like `artifactCatalog`, this lives inside the existing Codable cache
     /// blob and does not add a persistence-schema column.
     public var editableTextCatalog: [EditableMessageText]
+    /// Rendered content offsets keyed to the exact server branch identifier.
+    public var responseAgents: [Int: String] = [:]
+
+    public var responseSections: [[Int]] {
+        guard !responseAgents.isEmpty else { return [Array(content.indices)] }
+        var sections: [[Int]] = []
+        var positions: [String: Int] = [:]
+        for index in content.indices {
+            if let agent = responseAgents[index] {
+                if let position = positions[agent] {
+                    sections[position].append(index)
+                } else {
+                    positions[agent] = sections.count
+                    sections.append([index])
+                }
+            } else {
+                sections.append([index])
+            }
+        }
+        return sections
+    }
     /// What the message contributes to the context meter; nil for messages
     /// cached before the meter existed.
     public var tokenUsage: MessageTokenUsage?
@@ -661,7 +682,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, reasoningOverride, citationAttachments, artifactCatalog, editableTextCatalog, tokenUsage
+        case id, conversationID, parentMessageID, content, author, model, endpoint, createdAt, isUnfinished, finishReason, feedback, manualSkills, quotes, reasoningOverride, citationAttachments, artifactCatalog, editableTextCatalog, responseAgents, tokenUsage
     }
 
     public init(from decoder: Decoder) throws {
@@ -682,6 +703,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         reasoningOverride = try? container.decodeIfPresent(ReasoningOverride.self, forKey: .reasoningOverride)
         citationAttachments = try container.decodeIfPresent([CitationAttachment].self, forKey: .citationAttachments) ?? []
         artifactCatalog = try container.decodeIfPresent([ParsedArtifact].self, forKey: .artifactCatalog) ?? []
+        responseAgents = try container.decodeIfPresent([Int: String].self, forKey: .responseAgents) ?? [:]
         editableTextCatalog = try container.decodeIfPresent([EditableMessageText].self, forKey: .editableTextCatalog) ?? []
         tokenUsage = try? container.decodeIfPresent(MessageTokenUsage.self, forKey: .tokenUsage)
     }
@@ -704,6 +726,7 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         try container.encodeIfPresent(reasoningOverride, forKey: .reasoningOverride)
         try container.encode(citationAttachments, forKey: .citationAttachments)
         try container.encode(artifactCatalog, forKey: .artifactCatalog)
+        if !responseAgents.isEmpty { try container.encode(responseAgents, forKey: .responseAgents) }
         try container.encode(editableTextCatalog, forKey: .editableTextCatalog)
         try container.encodeIfPresent(tokenUsage, forKey: .tokenUsage)
     }

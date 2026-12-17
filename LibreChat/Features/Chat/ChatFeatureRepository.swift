@@ -9,6 +9,7 @@ import LibreChatProtocol
 /// drafts, and pending interactions be exercised without constructing the
 /// concrete LibreChat transport/cache actor.
 protocol ChatFeatureRepository: ChatRepository, ConversationRepository, ConversationForkRepository, GenerationSteeringRepository, MessageEditingRepository, MessageFeedbackRepository, ArtifactRepository, GeneratedFileRepository, ChatFollowUpRepository, SpeechTranscriptionRepository, SpeechSynthesisRepository, SkillRepository, QueuedTurnRepository {
+    func branchResponse(_ source: ChatMessage, agentID: String, accountID: AccountID) async throws -> MessageID
     func respond(
         to interaction: PendingInteraction,
         handle: GenerationHandle,
@@ -34,6 +35,9 @@ protocol ChatFeatureRepository: ChatRepository, ConversationRepository, Conversa
 /// source-compatible. Production uses LibreChatRepository's exact v2
 /// implementation; an unimplemented feature boundary fails closed.
 extension ChatFeatureRepository {
+    func branchResponse(_ source: ChatMessage, agentID: String, accountID: AccountID) async throws -> MessageID {
+        throw CancellationError()
+    }
     func codeComposerContext(for conversation: LibreChatDomain.Conversation) async -> CodeComposerContext? { nil }
     func setCodeApprovalMode(_ mode: CodeApprovalMode, conversationID: ConversationID) async throws {}
     func rememberCodeApprovalMode(_ mode: CodeApprovalMode) async {}

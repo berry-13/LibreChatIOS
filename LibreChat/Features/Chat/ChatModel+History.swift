@@ -50,7 +50,7 @@ extension ChatModel {
     }
 
     func reload() async {
-        guard messageEditOperation == nil,
+        guard !isMutatingMessage,
               messageFeedbackOperation == nil,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil else { return }
@@ -149,7 +149,7 @@ extension ChatModel {
         _ messageID: MessageID,
         under parent: MessageTree.BranchParent
     ) {
-        guard messageEditOperation == nil,
+        guard !isMutatingMessage,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil else { return }
         let tree = messageTree

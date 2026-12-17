@@ -293,6 +293,8 @@ final class ChatModel {
     var generatedFilePreviewPollingCoordinator: GeneratedFilePreviewPollingCoordinator?
     var activeGeneration: GenerationHandle?
     var activeOperationID: UUID?
+    var branchingMessageID: MessageID?
+    var isMutatingMessage: Bool { branchingMessageID != nil || isSavingMessageEdit }
     var messageEditOperation: MessageEditOperationKey?
     var messageFeedbackOperation: MessageFeedbackOperationKey?
     var artifactEditOperation: ArtifactEditOperationKey?
@@ -645,6 +647,7 @@ private extension ChatMessage {
               content.count == previous.content.count,
               citationAttachments == previous.citationAttachments,
               artifactCatalog == previous.artifactCatalog,
+              responseAgents == previous.responseAgents,
               editableTextCatalog == previous.editableTextCatalog
         else { return false }
         for (newPart, oldPart) in zip(content, previous.content) {

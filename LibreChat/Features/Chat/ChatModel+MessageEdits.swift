@@ -5,6 +5,47 @@ import LibreChatProtocol
 import OSLog
 
 extension ChatModel {
+    func canBranchResponse(_ message: ChatMessage) -> Bool {
+        guard !message.responseAgents.isEmpty, case .assistant = message.author,
+              message.isUnfinished != true, !Self.isUnsavedMessageID(message.id),
+              message.conversationID == conversation.id, !conversation.id.isLocalDraft,
+              state == .loaded, historyState == .authoritative, hasValidMessageTree,
+              !isMutatingMessage, messageFeedbackOperation == nil, !isStreaming,
+              !isStopping, !isRespondingToInteraction, activeGeneration == nil,
+              activeOperationID == nil, promptResubmitOperation == nil,
+              responseRegenerationOperation == nil, followUpOperation == nil else { return false }
+        return visibleMessages.contains(message)
+    }
+
+    func branchResponse(_ message: ChatMessage, agentID: String) async {
+        guard canBranchResponse(message), message.responseAgents.values.contains(agentID) else { return }
+        branchingMessageID = message.id
+        defer { branchingMessageID = nil }
+        do {
+            let id = try await repository.branchResponse(message, agentID: agentID, accountID: accountID)
+            guard conversation.id == message.conversationID else { return }
+            let history = try await repository.messages(conversationID: message.conversationID)
+            guard conversation.id == message.conversationID else { return }
+            guard !messages.contains(where: { $0.id == id }),
+                  history.contains(where: { $0.id == id && $0.parentMessageID == message.parentMessageID }),
+                  history.contains(where: { $0.id == message.id }) else {
+                throw MessageEditPresentationError.invalidAuthoritativeHistory
+            }
+            preferredBranchFocusID = id
+            preferredBranchFallbackID = message.id
+            installMessages(history)
+            errorMessage = nil
+        } catch {
+            guard conversation.id == message.conversationID else { return }
+            if error.isUnauthorized {
+                await handleUnauthorizedHydrationFailure(error)
+                return
+            }
+            historyState = .notCurrent
+            errorMessage = "Couldn’t confirm the new branch. Refresh the conversation before trying again."
+        }
+    }
+
     /// Returns edit actions only for exact text coordinates on the currently
     /// visible authoritative branch. Rendered indexes are never converted back
     /// into server content indexes here.
@@ -17,7 +58,7 @@ extension ChatModel {
               !isRespondingToInteraction,
               activeGeneration == nil,
               activeOperationID == nil,
-              messageEditOperation == nil,
+              !isMutatingMessage,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil,
               hasValidMessageTree,
@@ -63,7 +104,7 @@ extension ChatModel {
         _ selection: MessageTextEditSelection,
         text: String
     ) async throws -> MessageEditResolution {
-        guard messageEditOperation == nil else {
+        guard !isMutatingMessage else {
             throw MessageEditPresentationError.operationInProgress
         }
         guard let current = editableMessageTextSelections(for: selection.coordinate.messageID)
