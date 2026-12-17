@@ -658,6 +658,10 @@ final class AuditUITests: XCTestCase {
         try tap("composer-draft")
         app.typeText("One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight")
         shot("landing-temporary-long")
+        let privacy = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No history")).firstMatch
+        XCTAssertTrue(privacy.exists)
+        let draft = app.descendants(matching: .any).matching(identifier: "composer-draft").firstMatch
+        XCTAssertLessThan(privacy.frame.maxY, draft.frame.minY)
         XCTAssertTrue(app.buttons["composer-send"].isHittable)
     }
 

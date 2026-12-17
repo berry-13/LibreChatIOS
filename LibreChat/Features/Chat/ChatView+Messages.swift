@@ -55,12 +55,17 @@ extension ChatView {
                             .foregroundStyle(.secondary)
                     }
                     if model.conversation.isTemporaryConversation {
-                        Text("Temporary chat")
-                            .font(.title2.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
-                        Text("This chat won't appear in your history and will be deleted automatically.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        if isComposerFocused && needsCompactComposer {
+                            Text("Temporary chat\nNo history. Auto-deletes.")
+                                .font(.caption)
+                        } else {
+                            Text("Temporary chat")
+                                .font(.title2.weight(.semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text("This chat won't appear in your history and will be deleted automatically.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
                         if !isComposerFocused {
                             let option = currentCanvasOption

@@ -281,6 +281,10 @@ struct ChatView: View {
         ))
     }
 
+    var needsCompactComposer: Bool {
+        verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
+    }
+
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.

@@ -137,7 +137,7 @@ extension ChatView {
                     let promptsAvailable = canUsePrompts()
 
                     TextField("Message", text: $model.draft, axis: .vertical)
-                        .lineLimit(1...(verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize ? 2 : 8))
+                        .lineLimit(1...(needsCompactComposer ? 2 : 8))
                         .textFieldStyle(.plain)
                         .focused($isComposerFocused)
                         .onChange(of: model.draft) { model.draftChanged() }
