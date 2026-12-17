@@ -259,3 +259,76 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         return fields
     }
 }
+
+extension ChatParameterValue {
+    public init?(wire: JSONValue) {
+        switch wire {
+        case .bool(let value): self = .flag(value)
+        case .string(let value): self = .text(value)
+        case .number(let value): self = .number(value)
+        case .array(let array):
+            let stops = array.compactMap(\.stringValue)
+            guard stops.count == array.count else { return nil }
+            self = .stops(stops)
+        default: return nil
+        }
+    }
+}
+
+/// Keep list projections light. Only a full conversation read can supply
+/// parameter values for another turn.
+public struct ConversationDetailDTO: Decodable, Sendable {
+    private let conversation: LibreChatConversationDTO
+    private let values: ChatParameters
+
+    public init(from decoder: Decoder) throws {
+        conversation = try LibreChatConversationDTO(from: decoder)
+        let container = try decoder.container(keyedBy: ParameterKey.self)
+        var settings: ChatParameters = [:]
+        for key in container.allKeys where key.stringValue != "promptPrefix" {
+            if let value = try? container.decode(ChatParameterValue.self, forKey: key) {
+                settings[key.stringValue] = value
+            }
+        }
+        values = settings
+    }
+
+    public func domainModel() throws -> Conversation {
+        var result = try conversation.domainModel()
+        if !values.isEmpty { result.savedParameters = values }
+        return result
+    }
+}
+
+private struct ParameterKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init?(intValue: Int) { nil }
+    init?(stringValue: String) {
+        guard ChatParameterPolicy.allKeys.contains(stringValue) else { return nil }
+        self.stringValue = stringValue
+    }
+}
+
+/// LibreChat expects settings beside the routing fields. A parameter must
+/// never be able to replace a message, key, conversation or endpoint.
+public struct ParameterizedBody<Base: Encodable & Sendable>: Encodable, Sendable {
+    private let base: Base
+    private let parameters: ChatParameters
+
+    public init(_ base: Base, parameters: ChatParameters) {
+        self.base = base
+        self.parameters = parameters
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try base.encode(to: encoder)
+        var container = encoder.container(keyedBy: ParameterKey.self)
+        for (name, value) in parameters {
+            guard let key = ParameterKey(stringValue: name), name != "promptPrefix" else {
+                throw LibreChatProtocolError.encoding("Unsupported parameter.")
+            }
+            try container.encode(value, forKey: key)
+        }
+    }
+}

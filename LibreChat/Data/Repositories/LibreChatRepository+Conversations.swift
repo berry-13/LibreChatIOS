@@ -110,7 +110,7 @@ extension LibreChatRepository {
         // path components keeps a hostile value ('/', '.', '..') from
         // splitting or normalizing it during chat and mutation
         // reconciliation. `path` remains the classification label.
-        let request = APIRequest<LibreChatConversationDTO>(
+        let request = APIRequest<ConversationDetailDTO>(
             path: "api/convos/\(id.rawValue)",
             pathComponents: ["api", "convos", id.rawValue],
             retryPolicy: .idempotent(maximumAttempts: 2)

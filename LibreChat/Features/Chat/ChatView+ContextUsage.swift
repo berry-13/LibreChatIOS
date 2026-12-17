@@ -80,7 +80,7 @@ extension ChatView {
             conversationID: model.conversation.id,
             target: model.thinkingTarget,
             model: model.conversation.model,
-            maxContextTokens: model.conversation.maxContextTokens,
+            maxContextTokens: model.conversation.effectiveContextTokens,
             policyRevision: serverPolicyRevision()
         )
     }
