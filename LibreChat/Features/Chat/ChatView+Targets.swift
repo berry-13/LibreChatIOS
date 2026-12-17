@@ -142,7 +142,12 @@ extension ChatView {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Save current") {
                             if let option = currentCanvasOption {
-                                presetSheet = .create(option)
+                                var settings = model.conversation.parameterEdits
+                                    ?? model.conversation.savedParameters ?? [:]
+                                if model.conversation.parameterEdits == nil, let prefix = model.conversation.target?.promptPrefix {
+                                    settings["promptPrefix"] = .text(prefix)
+                                }
+                                presetSheet = .create(option, settings)
                             }
                         }
                         .disabled(!conversationListModel.canCreatePresets || currentCanvasOption == nil)
@@ -151,14 +156,16 @@ extension ChatView {
                 }
             }
             .presentationDetents([.medium, .large])
-        case .create(let target):
+        case .create(let target, let settings):
             PresetCreationView(
                 target: target,
-                save: { title, promptPrefix in
+                settings: settings,
+                save: { title, promptPrefix, parameters in
                     try await conversationListModel.createPreset(
                         title: title,
                         promptPrefix: promptPrefix,
-                        reviewedTarget: target
+                        reviewedTarget: target,
+                        parameters: parameters
                     )
                 },
                 saved: { _ in

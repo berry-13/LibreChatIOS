@@ -646,7 +646,8 @@ final class ConversationListModel {
     func createPreset(
         title: String,
         promptPrefix: String?,
-        reviewedTarget: ChatTargetOption
+        reviewedTarget: ChatTargetOption,
+        parameters: ChatParameters? = nil
     ) async throws -> PresetCreationOutcome {
         guard !isSavingPreset else {
             throw LibreChatProtocolError.unsupported("A preset is already being saved.")
@@ -681,7 +682,8 @@ final class ConversationListModel {
             presetID: PresetID(rawValue: UUID().uuidString),
             title: title,
             reviewedTarget: try PresetTargetReview(option: currentTarget),
-            promptPrefix: promptPrefix
+            promptPrefix: promptPrefix,
+            parameters: parameters
         )
 
         isSavingPreset = true
@@ -758,9 +760,14 @@ final class ConversationListModel {
         if let promptPrefix = presetTarget.promptPrefix {
             executionTarget.promptPrefix = promptPrefix
         }
+        var edits = preset.parameters
+        if let instructions = executionTarget.promptPrefix, edits != nil {
+            edits?["promptPrefix"] = .text(instructions)
+        }
         return await createUnsentCanvas(
             title: title,
             target: executionTarget,
+            parameters: edits,
             rememberOptionID: option.id,
             isTemporary: isTemporary
         )
@@ -803,6 +810,7 @@ final class ConversationListModel {
     private func createUnsentCanvas(
         title: String,
         target: ConversationTarget,
+        parameters: ChatParameters? = nil,
         rememberOptionID: ChatTargetOption.ID,
         projectID: ProjectID? = nil,
         isTemporary: Bool = false
@@ -816,6 +824,7 @@ final class ConversationListModel {
                 isTemporary: isTemporary
             )
             canvas.projectID = projectID
+            canvas.parameterEdits = parameters
             registerUnsentCanvas(canvas)
             if canvas.id.isLocalDraft, let catalog = targetCatalog {
                 await repository.rememberRecentChatTargetOptionID(

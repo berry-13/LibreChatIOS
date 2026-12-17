@@ -3,12 +3,21 @@ import SwiftUI
 
 struct PresetCreationView: View {
     let target: ChatTargetOption
-    let save: @MainActor (String, String?) async throws -> PresetCreationOutcome
+    let settings: ChatParameters
+    let save: @MainActor (String, String?, ChatParameters?) async throws -> PresetCreationOutcome
     let saved: @MainActor (ChatPreset) -> Void
     let refreshAfterUnknown: @MainActor () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = PresetCreationDraft()
+    @State private var includeParameters = true
+    @State private var initialized = false
+
+    // LibreChat stores thinkingDisplay on the turn only.
+    private var parameters: ChatParameters {
+        settings.filter { $0.key != "promptPrefix" && $0.key != "thinkingDisplay" }
+    }
+
     @State private var isSaving = false
     @State private var isOutcomeUnknown = false
     @State private var errorMessage: String?
@@ -25,7 +34,26 @@ struct PresetCreationView: View {
                 } header: {
                     Text("Preset")
                 } footer: {
-                    Text("Only this reviewed model or agent is saved. Files, tools, sampling controls, and hidden provider settings are not copied.")
+                    Text("Files and tools are excluded from this preset.")
+                }
+
+                if !parameters.isEmpty || settings["thinkingDisplay"] != nil {
+                    Section {
+                        if !parameters.isEmpty {
+                            Toggle("Include current parameters", isOn: $includeParameters)
+                            if includeParameters {
+                                ForEach(parameters.keys.sorted(), id: \.self) { key in
+                                    if let value = parameters[key] {
+                                        LabeledContent(key, value: display(value))
+                                    }
+                                }
+                            }
+                        }
+                    } footer: {
+                        if settings["thinkingDisplay"] != nil {
+                            Text("The server does not store thinking display in presets.")
+                        }
+                    }
                 }
 
                 Section {
@@ -73,6 +101,11 @@ struct PresetCreationView: View {
                     }
                 }
             }
+            .onAppear {
+                guard !initialized else { return }
+                initialized = true
+                if case let .text(prefix) = settings["promptPrefix"] { draft.promptPrefix = prefix }
+            }
             .navigationTitle("Save preset")
             .navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier("preset-create-sheet")
@@ -99,13 +132,25 @@ struct PresetCreationView: View {
         }
     }
 
+    private func display(_ value: ChatParameterValue) -> String {
+        switch value {
+        case .flag(let enabled): enabled ? "On" : "Off"
+        case .number(let number): number.formatted()
+        case .text(let text): text.isEmpty ? "Auto" : text
+        case .stops(let stops): stops.joined(separator: ", ")
+        }
+    }
+
     private func submit() {
         guard !isSaving, !isOutcomeUnknown, draft.canSave else { return }
         isSaving = true
         errorMessage = nil
         Task {
             do {
-                let outcome = try await save(draft.normalizedTitle, draft.normalizedPromptPrefix)
+                let outcome = try await save(
+                    draft.normalizedTitle, draft.normalizedPromptPrefix,
+                    includeParameters && !parameters.isEmpty ? parameters : nil
+                )
                 isSaving = false
                 switch outcome {
                 case let .confirmed(preset):

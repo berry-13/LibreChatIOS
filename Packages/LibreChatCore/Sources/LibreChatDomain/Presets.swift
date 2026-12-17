@@ -14,6 +14,7 @@ public struct ChatPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var modelLabel: String?
     public var target: ConversationTarget?
     public var unsupportedSettings: [String]
+    public var parameters: ChatParameters?
 
     public init(
         id: PresetID,
@@ -22,7 +23,8 @@ public struct ChatPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
         order: Double? = nil,
         modelLabel: String? = nil,
         target: ConversationTarget? = nil,
-        unsupportedSettings: [String] = []
+        unsupportedSettings: [String] = [],
+        parameters: ChatParameters? = nil
     ) {
         self.id = id
         self.title = title
@@ -31,6 +33,7 @@ public struct ChatPreset: Codable, Equatable, Hashable, Identifiable, Sendable {
         self.modelLabel = modelLabel
         self.target = target
         self.unsupportedSettings = unsupportedSettings
+        self.parameters = parameters
     }
 
     public var isNativelyRepresentable: Bool {
@@ -154,6 +157,7 @@ public struct PresetCreationRequest: Codable, Equatable, Hashable, Sendable {
     public let title: String
     public let reviewedTarget: PresetTargetReview
     public let promptPrefix: String?
+    public let parameters: ChatParameters?
 
     public init(
         profileID: ServerProfileID,
@@ -161,7 +165,8 @@ public struct PresetCreationRequest: Codable, Equatable, Hashable, Sendable {
         presetID: PresetID,
         title: String,
         reviewedTarget: PresetTargetReview,
-        promptPrefix: String? = nil
+        promptPrefix: String? = nil,
+        parameters: ChatParameters? = nil
     ) {
         self.profileID = profileID
         self.accountID = accountID
@@ -169,6 +174,7 @@ public struct PresetCreationRequest: Codable, Equatable, Hashable, Sendable {
         self.title = title
         self.reviewedTarget = reviewedTarget
         self.promptPrefix = promptPrefix
+        self.parameters = parameters
     }
 
     /// Fails closed if the account/profile changed or the freshly authorized
