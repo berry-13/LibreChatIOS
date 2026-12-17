@@ -66,11 +66,7 @@ struct ConversationListView: View {
             .padding(.trailing, 20)
             .padding(.bottom, 24)
         }
-        // The panel carries no wordmark of its own; the list, search, and
-        // floating controls fill it edge to edge. (The navigation bar is
-        // never hidden via toolbar modifiers here, hiding it desyncs List
-        // row hit-testing while the drawer animates.)
-        .navigationTitle("")
+        .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
         .onChange(of: searchModel.scope) { _, _ in searchModel.scopeChanged() }
