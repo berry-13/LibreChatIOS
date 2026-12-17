@@ -1163,6 +1163,7 @@ public struct StartupConfigDTO: Codable, Equatable, Sendable {
     public var endpoints: JSONValue?
     public var interface: JSONValue?
     public var modelSpecs: JSONValue?
+    public var endpointsDropParamsMap: JSONValue?
     public var buildInfo: JSONValue?
     public var speech: JSONValue?
     public var mcpServers: JSONValue?

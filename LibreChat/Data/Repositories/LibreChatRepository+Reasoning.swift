@@ -55,20 +55,10 @@ extension LibreChatRepository {
             isAgent: isAgent,
             config: config,
             modelReasoning: modelReasoning,
-            blockedKeys: Self.specLockedReasoningKeys(startup: startup, spec: target.spec)
+            blockedKeys: ChatParameterPolicy.exclusions(
+                startup: startup, endpoint: provider,
+                provider: config.defaultParamsEndpoint ?? config.type ?? provider, model: model, spec: target.spec
+            )
         )
-    }
-
-    /// With model specs enforced, a key the spec's preset sets cannot be
-    /// overridden; a spec the config hides may set any of them.
-    static func specLockedReasoningKeys(startup: StartupConfigDTO, spec: String?) -> Set<String>? {
-        let specs = startup.modelSpecs?.objectValue
-        guard specs?["enforce"]?.boolValue == true else { return nil }
-        let entry = specs?["list"]?.arrayValue?.first { $0["name"]?.stringValue == spec }
-        if let preset = entry?["preset"]?.objectValue {
-            return Set(preset.keys)
-        }
-        guard let spec, !spec.isEmpty else { return nil }
-        return Set(ReasoningKey.allCases.map(\.rawValue))
     }
 }
