@@ -75,9 +75,8 @@
 		6BFD339F67A39BBFE22B0868 /* SendButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22D6E36BF99605FC9FE6685 /* SendButton.swift */; };
 		06A3543FECA13865B007FAEF /* AttachmentMenuRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75051B1C985F79CE37A2EA96 /* AttachmentMenuRow.swift */; };
 		C7963B02BC1091B9FBF2DB4D /* ChatRenameAndDeletePresentations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 040732E81384D81E8E677AEB /* ChatRenameAndDeletePresentations.swift */; };
-		FEAAF45222BD9511C60291DD /* PresetDropdownCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADF477AFDDAA27B07B8D5360 /* PresetDropdownCard.swift */; };
 		C9270221A857D1F814E06480 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 834AA780C6713EECB71878CE /* ModelPickerSheet.swift */; };
-		2CF07888466356820A6E5D66 /* ChatPresetCreationSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C565ADD6E461A999D956BD1B /* ChatPresetCreationSelection.swift */; };
+		2CF07888466356820A6E5D66 /* ChatPresetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C565ADD6E461A999D956BD1B /* ChatPresetSheet.swift */; };
 		CAE5A865EA6F41850A767608 /* ChatViewportHeightPreferenceKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58AAC9ABF28ADBB160412A44 /* ChatViewportHeightPreferenceKey.swift */; };
 		DD28FB40A106332EA7A1B11C /* ChatBottomOffsetPreferenceKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0838D486589848C96D3CE0ED /* ChatBottomOffsetPreferenceKey.swift */; };
 		FF1C96FD181D35D526A593DF /* ChatScrollInteractionModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97BBDED2FD744DFC1203F3B1 /* ChatScrollInteractionModifier.swift */; };
@@ -452,9 +451,8 @@
 		A22D6E36BF99605FC9FE6685 /* SendButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SendButton.swift"; sourceTree = "<group>"; };
 		75051B1C985F79CE37A2EA96 /* AttachmentMenuRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttachmentMenuRow.swift"; sourceTree = "<group>"; };
 		040732E81384D81E8E677AEB /* ChatRenameAndDeletePresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatRenameAndDeletePresentations.swift"; sourceTree = "<group>"; };
-		ADF477AFDDAA27B07B8D5360 /* PresetDropdownCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PresetDropdownCard.swift"; sourceTree = "<group>"; };
 		834AA780C6713EECB71878CE /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelPickerSheet.swift"; sourceTree = "<group>"; };
-		C565ADD6E461A999D956BD1B /* ChatPresetCreationSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatPresetCreationSelection.swift"; sourceTree = "<group>"; };
+		C565ADD6E461A999D956BD1B /* ChatPresetSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatPresetSheet.swift"; sourceTree = "<group>"; };
 		58AAC9ABF28ADBB160412A44 /* ChatViewportHeightPreferenceKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatViewportHeightPreferenceKey.swift"; sourceTree = "<group>"; };
 		0838D486589848C96D3CE0ED /* ChatBottomOffsetPreferenceKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatBottomOffsetPreferenceKey.swift"; sourceTree = "<group>"; };
 		97BBDED2FD744DFC1203F3B1 /* ChatScrollInteractionModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatScrollInteractionModifier.swift"; sourceTree = "<group>"; };
@@ -960,9 +958,8 @@
 				A22D6E36BF99605FC9FE6685 /* SendButton.swift */,
 				75051B1C985F79CE37A2EA96 /* AttachmentMenuRow.swift */,
 				040732E81384D81E8E677AEB /* ChatRenameAndDeletePresentations.swift */,
-				ADF477AFDDAA27B07B8D5360 /* PresetDropdownCard.swift */,
 				834AA780C6713EECB71878CE /* ModelPickerSheet.swift */,
-				C565ADD6E461A999D956BD1B /* ChatPresetCreationSelection.swift */,
+				C565ADD6E461A999D956BD1B /* ChatPresetSheet.swift */,
 				58AAC9ABF28ADBB160412A44 /* ChatViewportHeightPreferenceKey.swift */,
 				0838D486589848C96D3CE0ED /* ChatBottomOffsetPreferenceKey.swift */,
 				97BBDED2FD744DFC1203F3B1 /* ChatScrollInteractionModifier.swift */,
@@ -1613,9 +1610,8 @@
 				6BFD339F67A39BBFE22B0868 /* SendButton.swift in Sources */,
 				06A3543FECA13865B007FAEF /* AttachmentMenuRow.swift in Sources */,
 				C7963B02BC1091B9FBF2DB4D /* ChatRenameAndDeletePresentations.swift in Sources */,
-				FEAAF45222BD9511C60291DD /* PresetDropdownCard.swift in Sources */,
 				C9270221A857D1F814E06480 /* ModelPickerSheet.swift in Sources */,
-				2CF07888466356820A6E5D66 /* ChatPresetCreationSelection.swift in Sources */,
+				2CF07888466356820A6E5D66 /* ChatPresetSheet.swift in Sources */,
 				CAE5A865EA6F41850A767608 /* ChatViewportHeightPreferenceKey.swift in Sources */,
 				DD28FB40A106332EA7A1B11C /* ChatBottomOffsetPreferenceKey.swift in Sources */,
 				FF1C96FD181D35D526A593DF /* ChatScrollInteractionModifier.swift in Sources */,
