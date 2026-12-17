@@ -503,7 +503,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show conversations")
-                .accessibilityHint("Opens the chat list sidebar.")
+                .accessibilityHint("Opens the conversation list.")
                 .accessibilityIdentifier("open-sidebar-button")
             }
             if model.messages.isEmpty {
