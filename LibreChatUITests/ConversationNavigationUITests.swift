@@ -33,65 +33,27 @@ final class ConversationNavigationUITests: XCTestCase {
         let row = app.buttons["conversation-fixture-conversation"]
         XCTAssertTrue(
             row.waitForExistence(timeout: 5),
-            "The drawer should reveal the conversation list."
+            "Chats should show the conversation list."
         )
         XCTAssertTrue(
             waitUntilEnabledAndHittable(row, timeout: 5),
-            "Sidebar rows must be tappable once the drawer settles."
+            "Chat rows must be tappable."
         )
-        // Let the opening spring finish so taps land on the settled layer.
-        Thread.sleep(forTimeInterval: 0.6)
         return app
     }
 
-
-    func testSidebarDrawerInteractionAndLayout() throws {
+    func testClosingChatsPreservesTheCurrentConversation() throws {
         continueAfterFailure = false
         let app = launchFixtureApp()
-
-        // The drawer is open from launchFixtureApp; the row must be usable.
-        let row = app.buttons["conversation-fixture-conversation"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.isHittable, "Sidebar rows must be directly tappable.")
-
-        let openShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        openShot.name = "drawer-open"
-        openShot.lifetime = .keepAlways
-        add(openShot)
-
-        row.tap()
-        XCTAssertTrue(
-            app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 5),
-            "Selecting a row must mount the conversation as the main page."
-        )
-
-        let chatShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        chatShot.name = "chat-after-select"
-        chatShot.lifetime = .keepAlways
-        add(chatShot)
-
-        // Reopen via the hamburger and capture the dimmed-page state.
+        app.buttons["conversation-fixture-conversation"].tap()
         let opener = app.buttons["open-sidebar-button"]
-        XCTAssertTrue(opener.waitForExistence(timeout: 3))
+        XCTAssertTrue(opener.waitForExistence(timeout: 5))
         opener.tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-
-        let reopenedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        reopenedShot.name = "drawer-reopened"
-        reopenedShot.lifetime = .keepAlways
-        add(reopenedShot)
-
-        // Tapping the dimmed page closes the drawer without changing chats.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        XCTAssertTrue(
-            app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3),
-            "Closing the drawer must keep the same conversation mounted."
-        )
-
-        let closedShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        closedShot.name = "drawer-closed"
-        closedShot.lifetime = .keepAlways
-        add(closedShot)
+        let done = app.buttons["close-chats"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Fixture message 080"].waitForExistence(timeout: 5))
     }
 
     func testTargetDropdownStartsANewChatFromTheProviderPages() throws {
@@ -549,7 +511,7 @@ final class AuditUITests: XCTestCase {
         control.tap()
     }
 
-    private func drawer() throws {
+    private func openChats() throws {
         app.launchArguments = ["-ui-test-fixtures"]
         app.launch()
         try tap("placeholder-open-sidebar")
@@ -558,7 +520,7 @@ final class AuditUITests: XCTestCase {
     }
 
     private func chat() throws {
-        try drawer()
+        try openChats()
         try tap("conversation-fixture-conversation")
         XCTAssertTrue(app.buttons["execution-envelope"].waitForExistence(timeout: 8))
     }
@@ -582,15 +544,15 @@ final class AuditUITests: XCTestCase {
         shot("servers")
     }
 
-    func testDrawer() throws {
-        try drawer()
+    func testChats() throws {
+        try openChats()
         shot("list")
         app.buttons["conversation-fixture-conversation"].press(forDuration: 1.2)
         shot("row-menu")
     }
 
     func testSettings() throws {
-        try drawer()
+        try openChats()
         try tap("account-menu-button")
         shot("settings")
         try tap("Agents")
@@ -604,6 +566,15 @@ final class AuditUITests: XCTestCase {
     func testComposer() throws {
         try chat()
         shot("chat")
+        try tap("open-sidebar-button")
+        try tap("close-chats")
+        let history = app.scrollViews["chat-view-fixture-conversation"]
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        history.swipeDown()
+        XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 5))
+        shot("history")
+        try tap("jump-to-latest")
+        XCTAssertTrue(app.staticTexts["Fixture message 080"].waitForExistence(timeout: 5))
         try tap("composer-draft")
         shot("keyboard")
         app.typeText("Could you explain this?\nHere is a second line.")
