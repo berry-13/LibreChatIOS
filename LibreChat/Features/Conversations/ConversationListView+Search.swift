@@ -4,16 +4,6 @@ import SwiftUI
 extension ConversationListView {
     @ViewBuilder
     var searchResults: some View {
-        Picker("Search in", selection: $searchModel.scope) {
-            ForEach(SearchModel.Scope.allCases) { scope in
-                Text(scope.rawValue).tag(scope)
-            }
-        }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("search-scope-picker")
-        .listRowBackground(Color.clear)
-        .accessibilityHint("Choose whether to search conversation titles or message content.")
-
         if case .searching = searchModel.state {
             HStack(spacing: 10) {
                 ProgressView()

@@ -1,12 +1,7 @@
 import LibreChatDomain
 import SwiftUI
 
-/// Liquid-glass floating account button, anchored bottom-trailing on the
-/// conversation list. Shows the account avatar when the server provides one
-/// (monogram fallback) and opens Settings directly, the quick-destinations
-/// dropdown (Agents, Projects, Files, Archived, Bookmarks) now lives under
-/// Settings, alongside the session actions.
-struct AccountFloatingButton: View {
+struct AccountToolbarButton: View {
     let appModel: AppModel
     let action: @MainActor () -> Void
 
@@ -16,11 +11,8 @@ struct AccountFloatingButton: View {
     var body: some View {
         Button(action: action) {
             accountIcon
-                .frame(width: 48, height: 48)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .adaptiveInteractiveGlass(in: Circle())
         .accessibilityLabel("Account and settings")
         .accessibilityHint("Opens Settings.")
         .accessibilityIdentifier("account-menu-button")

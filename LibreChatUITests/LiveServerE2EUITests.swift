@@ -141,7 +141,7 @@ final class LiveServerE2EUITests: XCTestCase {
         sidebarOpener.tap()
         waitExists(element("sidebar-panel", in: app), 6, "Sidebar panel missing.")
         waitExists(
-            element("conversation-search-field", in: app),
+            app.searchFields.firstMatch,
             6,
             "Conversation search field missing in sidebar."
         )
