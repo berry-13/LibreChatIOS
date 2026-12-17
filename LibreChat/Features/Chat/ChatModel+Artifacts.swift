@@ -9,7 +9,7 @@ extension ChatModel {
     /// graph. A paused/reconnecting generation still owns the conversation
     /// even when no token is currently streaming.
     func canEditArtifacts(in messageID: MessageID) -> Bool {
-        guard artifactEditingEnvironmentIsIdle,
+        guard historyMutationIsIdle,
               let message = selectedPersistedAssistantMessage(id: messageID),
               !message.artifactCatalog.isEmpty else { return false }
         var identities = Set<ArtifactIdentity>()
@@ -20,7 +20,7 @@ extension ChatModel {
 
     func editArtifact(_ artifact: ParsedArtifact, updatedContent: String) async throws {
         guard artifactEditOperation == nil,
-              artifactEditingEnvironmentIsIdle else {
+              historyMutationIsIdle else {
             throw ArtifactEditError.unavailable
         }
         let persistedArtifact = try exactPersistedArtifactForEditing(artifact)
@@ -78,7 +78,7 @@ extension ChatModel {
         }
     }
 
-    private var artifactEditingEnvironmentIsIdle: Bool {
+    var historyMutationIsIdle: Bool {
         state == .loaded
             && routingState == .authoritative
             && historyState == .authoritative

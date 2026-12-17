@@ -9,11 +9,8 @@ extension ChatModel {
         guard !message.responseAgents.isEmpty, case .assistant = message.author,
               message.isUnfinished != true, !Self.isUnsavedMessageID(message.id),
               message.conversationID == conversation.id, !conversation.id.isLocalDraft,
-              state == .loaded, historyState == .authoritative, hasValidMessageTree,
-              !isMutatingMessage, messageFeedbackOperation == nil, !isStreaming,
-              !isStopping, !isRespondingToInteraction, activeGeneration == nil,
-              activeOperationID == nil, promptResubmitOperation == nil,
-              responseRegenerationOperation == nil, followUpOperation == nil else { return false }
+              historyMutationIsIdle, canGenerateRemotely(),
+              activeFollowUpItems.isEmpty, serverQueuedTurns.isEmpty else { return false }
         return visibleMessages.contains(message)
     }
 
@@ -28,7 +25,8 @@ extension ChatModel {
             guard conversation.id == message.conversationID else { return }
             guard !messages.contains(where: { $0.id == id }),
                   history.contains(where: { $0.id == id && $0.parentMessageID == message.parentMessageID }),
-                  history.contains(where: { $0.id == message.id }) else {
+                  history.contains(where: { $0.id == message.id }),
+                  MessageTree(messages: history).isStructurallyValid else {
                 throw MessageEditPresentationError.invalidAuthoritativeHistory
             }
             preferredBranchFocusID = id

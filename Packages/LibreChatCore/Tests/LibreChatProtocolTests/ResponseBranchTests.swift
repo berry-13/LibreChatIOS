@@ -6,7 +6,8 @@ import Testing
 @Test func branchUsesServerAttributionAfterFilteringAndCacheRoundTrip() throws {
     let data = Data("""
     {"messageId":"answer","conversationId":"thread","parentMessageId":"prompt","content":[
-        {"type":"text","agentId":"missing"},
+        {"type":"text","agentId":"missing","groupId":1},
+        {"type":"","agentId":"waiting","groupId":1},
         {"type":"think","think":"plan","agentId":"second","groupId":1},
         {"type":"text","text":"one","agentId":"first","groupId":1},
         {"type":"text","text":"two","agentId":"second","groupId":1}

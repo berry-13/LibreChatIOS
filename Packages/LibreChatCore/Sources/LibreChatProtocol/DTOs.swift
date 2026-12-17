@@ -662,8 +662,11 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
         var mappedContent: [MessageContent] = []
         var agents: [Int: String] = [:]
         for part in content ?? [] {
+            let parallel = part.objectValue?["groupId"]?.intValue != nil
+            // Empty parallel placeholders only establish a pending web column.
+            if parallel, part.objectValue?["type"]?.stringValue?.nonEmpty == nil { continue }
             guard let rendered = Self.domainPart(part) else { continue }
-            if isCreatedByUser != true, let agent = part.objectValue?["agentId"]?.stringValue?.nonEmpty {
+            if parallel, isCreatedByUser != true, let agent = part.objectValue?["agentId"]?.stringValue?.nonEmpty {
                 agents[mappedContent.count] = agent
             }
             mappedContent.append(rendered)
