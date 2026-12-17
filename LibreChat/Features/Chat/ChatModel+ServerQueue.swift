@@ -19,6 +19,8 @@ struct ServerQueuedTurn: Identifiable, Equatable {
     let id: String
     let text: String
     var state: State
+    var pendingFileCount = 0
+    var fileCount: Int { receipt?.fileIDs?.count ?? pendingFileCount }
 
     var receipt: QueuedTurnReceipt? {
         if case let .held(receipt) = state { return receipt }
@@ -41,7 +43,7 @@ extension ChatModel {
     /// Queues the draft with the server, as the web does whenever the run's
     /// lineage is known. A server without queued turns gets the follow-up
     /// back in the local queue.
-    func queueDraftOnServer(text: String, source: FollowUpSourceContext) {
+    func queueDraftOnServer(text: String, source: FollowUpSourceContext, attachments: [FollowUpQueuedAttachment]) {
         guard let createdAt = source.handle.generationCreatedAt else { return }
         let requestID = UUID().uuidString.lowercased()
         // Holding the queue action serializes enqueues, so a fallback to
@@ -54,7 +56,11 @@ extension ChatModel {
             kind: .enqueueDraft(source: source.handle)
         )
         followUpOperation = operation
-        serverQueuedTurns.append(ServerQueuedTurn(id: requestID, text: text, state: .sending))
+        serverQueuedTurns.append(ServerQueuedTurn(
+            id: requestID, text: text, state: .sending, pendingFileCount: attachments.count
+        ))
+        let uploadIDs = attachments.map(\.uploadID)
+        uploads.removeAll { uploadIDs.contains($0.id) }
         draftTask?.cancel()
         draftTask = nil
         draft = ""
@@ -64,6 +70,7 @@ extension ChatModel {
             parentMessageID: source.userMessageID.rawValue,
             clientRequestID: requestID,
             text: text,
+            files: attachments.map { QueuedTurnFileReference(fileID: $0.file.id) },
             expectedPredecessorCreatedAt: createdAt
         )
         Task { [weak self] in
@@ -71,14 +78,30 @@ extension ChatModel {
             defer {
                 if followUpOperation == operation { followUpOperation = nil }
             }
+            if !uploadIDs.isEmpty {
+                do {
+                    guard let uploadManager else { throw LibreChatProtocolError.invalidResponse }
+                    try await uploadManager.markQueued(
+                        ids: uploadIDs, conversationID: conversationID, requestID: requestID
+                    )
+                } catch {
+                    await settleFiles(requestID, in: conversationID)
+                    serverQueuedTurns.removeAll { $0.id == requestID }
+                    restoreUnqueuedText(text, reason: "Check the attachments before trying again.")
+                    return
+                }
+            }
             do {
                 let receipt = try await repository.enqueueQueuedTurn(request)
+                guard receipt.clientRequestID == requestID, receipt.conversationID == conversationID.rawValue
+                else { throw QueuedTurnFailure.uncertain }
                 guard conversation.id == conversationID else { return }
-                applyQueuedTurnReceipts([receipt])
+                await applyQueuedTurnReceipts([receipt])
                 // The saved draft keeps the text until the server holds it,
                 // so a relaunch mid-request cannot lose the follow-up.
                 if draft.isEmpty { await repository.saveDraft("", conversationID: conversationID) }
             } catch QueuedTurnFailure.unsupported {
+                await settleFiles(requestID, in: conversationID)
                 guard conversation.id == conversationID else { return }
                 serverQueueUnsupported = true
                 serverQueuedTurns.removeAll { $0.id == requestID }
@@ -93,11 +116,12 @@ extension ChatModel {
                     text: text,
                     source: source,
                     target: target,
-                    queuedAttachments: [],
+                    queuedAttachments: attachments,
                     ownsDraft: false
                 )
                 return
             } catch let QueuedTurnFailure.rejected(_, message) {
+                await settleFiles(requestID, in: conversationID)
                 // Nothing was committed: the text goes back to the composer.
                 serverQueuedTurns.removeAll { $0.id == requestID }
                 restoreUnqueuedText(text, reason: message)
@@ -116,15 +140,21 @@ extension ChatModel {
         guard !serverQueueUnsupported, !conversation.id.isLocalDraft,
               !conversation.isTemporaryConversation else { return }
         let conversationID = conversation.id
+        let owners = await uploadManager?.serverQueueOwners(in: conversationID) ?? []
+        let restored = owners.subtracting(serverQueuedTurns.map(\.id))
         do {
             let receipts = try await repository.queuedTurns(
                 conversationID: conversationID,
-                knownRequestIDs: serverQueuedTurns.map(\.id)
+                knownRequestIDs: Array(restored) + serverQueuedTurns.map(\.id)
             )
             guard conversation.id == conversationID else { return }
-            applyQueuedTurnReceipts(receipts)
+            for id in restored.subtracting(receipts.map(\.clientRequestID)) {
+                await settleFiles(id, in: conversationID)
+            }
+            await applyQueuedTurnReceipts(receipts, restored: restored)
             startServerQueuePolling()
         } catch QueuedTurnFailure.unsupported {
+            for id in restored { await settleFiles(id, in: conversationID) }
             serverQueueUnsupported = true
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
@@ -141,7 +171,7 @@ extension ChatModel {
             guard let self else { return }
             do {
                 let updated = try await repository.cancelQueuedTurn(id: receipt.queuedTurnID)
-                applyQueuedTurnReceipts([updated])
+                await applyQueuedTurnReceipts([updated])
                 if updated.status == .claimed || updated.status == .admitted {
                     errorMessage = "This message was already sent and can no longer be cancelled."
                 }
@@ -152,18 +182,32 @@ extension ChatModel {
         }
     }
 
+    private func settleFiles(_ id: String, in chat: ConversationID, admitted: Bool = false) async {
+        do {
+            try await uploadManager?.settleServerUploads(requestID: id, conversationID: chat, admitted: admitted)
+        } catch {
+            errorMessage = "Couldn’t update the queued attachments. Refresh the chat to try again."
+        }
+    }
+
     /// Folds the server's receipts into the rows this client holds.
-    func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt]) {
+    func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt], restored: Set<String> = []) async {
         for receipt in receipts where receipt.conversationID == conversation.id.rawValue {
+            if [.admitted, .dead, .cancelled].contains(receipt.status) {
+                let chat = conversation.id
+                await settleFiles(receipt.clientRequestID, in: chat, admitted: receipt.status == .admitted)
+                guard conversation.id == chat else { return }
+            }
             if let index = serverQueuedTurns.firstIndex(where: { $0.id == receipt.clientRequestID }) {
                 serverQueuedTurns[index].state = .held(receipt)
-            } else if receipt.isSettling {
-                // Queued from another device or tab: show it too.
+            } else if receipt.isSettling || restored.contains(receipt.clientRequestID) {
+                // A failed turn restored from upload ownership needs its text
+                // back too. Never import another device’s historical failures.
                 serverQueuedTurns.append(ServerQueuedTurn(id: receipt.clientRequestID, text: receipt.text, state: .held(receipt)))
             }
         }
         for dead in serverQueuedTurns where dead.receipt?.status == .dead {
-            restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage)
+            if draft != dead.text { restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage) }
         }
         serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
     }
@@ -191,9 +235,10 @@ extension ChatModel {
                     // queue restarts: either way it will never be sent.
                     for turn in serverQueuedTurns where asked.contains(turn.id) && !known.contains(turn.id) {
                         serverQueuedTurns.removeAll { $0.id == turn.id }
+                        await settleFiles(turn.id, in: conversationID)
                         restoreUnqueuedText(turn.text)
                     }
-                    applyQueuedTurnReceipts(receipts)
+                    await applyQueuedTurnReceipts(receipts)
                     await attachAdmittedQueuedTurn()
                 } catch {
                     if error.isUnauthorized {

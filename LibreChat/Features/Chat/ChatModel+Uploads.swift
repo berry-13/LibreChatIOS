@@ -89,6 +89,7 @@ extension ChatModel {
                 let queueOwned = self.queueOwnedUploadIDs
                 self.uploads = uploads.filter {
                     $0.conversationID == self.conversation.id
+                        && $0.queuedTurnRequestID == nil
                         && $0.state != .attached
                         && $0.state != .cancelled
                         && !queueOwned.contains($0.id)

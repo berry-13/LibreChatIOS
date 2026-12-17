@@ -18,6 +18,13 @@ struct QueuedTurnsContractTests {
         #expect(body?["expectedPredecessorCreatedAt"] == .number(42))
         #expect(body?["priority"] == nil && body?["files"] == nil)
 
+        let attachment = try LibreChatQueuedTurnsAPI.enqueue(QueuedTurnRequest(
+            conversationID: "c", parentMessageID: "p", clientRequestID: "r", text: "read",
+            files: [QueuedTurnFileReference(fileID: "server-file")]
+        ))
+        let payload = try JSONDecoder().decode(JSONValue.self, from: try #require(attachment.body))
+        #expect(payload.objectValue?["files"] == .array([.object(["file_id": .string("server-file")])]))
+
         let reasoning = try #require(ReasoningOverride(key: .effort, value: .level("high")))
         let versioned = try LibreChatQueuedTurnsAPI.enqueue(QueuedTurnRequest(
             conversationID: "c", parentMessageID: "p", clientRequestID: "r", text: "next", reasoningOverride: reasoning
@@ -39,7 +46,7 @@ struct QueuedTurnsContractTests {
         {"revision": 3, "capability": {"supported": true, "durability": "durable", "protocolVersion": 2},
          "queuedTurns": [
           {"queuedTurnId": "q1", "clientRequestId": "r1", "conversationId": "c", "parentMessageId": "p", "text": "hi",
-           "status": "claimed", "revision": 1, "position": 0, "generationCreatedAt": 1700, "failure": {"code": "ADMISSION_INDETERMINATE"},
+           "files": [{"file_id":"server-file"}], "status": "claimed", "revision": 1, "position": 0, "generationCreatedAt": 1700, "failure": {"code": "ADMISSION_INDETERMINATE"},
            "steer": {"steerId": "s", "clientSteerId": "cs", "owned": true}, "createdAt": "t", "updatedAt": "t"},
           {"queuedTurnId": "q2", "clientRequestId": "r2", "conversationId": "c", "text": "no parent",
            "status": "queued", "revision": 2, "createdAt": "t", "updatedAt": "t"}
@@ -49,6 +56,7 @@ struct QueuedTurnsContractTests {
         #expect(listed.capability == .supported(durable: true, protocolVersion: 2))
         #expect(listed.receipts.map(\.queuedTurnID) == ["q1"])
         let receipt = try #require(listed.receipts.first)
+        #expect(receipt.fileIDs == ["server-file"])
         #expect(receipt.generationCreatedAt == 1700 && receipt.steer?.owned == true)
         #expect(!receipt.isSettling)
 

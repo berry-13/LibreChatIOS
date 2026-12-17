@@ -18,6 +18,7 @@ extension ChatModel {
         state == .loaded
             && isDraftLoaded
             && !isStreaming
+            && followUpOperation == nil
             && activeGeneration == nil
             && !isMutatingMessage
             && messageFeedbackOperation == nil
