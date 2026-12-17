@@ -121,14 +121,8 @@ extension LibreChatRepository {
         if (edits != nil || preset) && filtered.keys != values.keys {
             throw LibreChatProtocolError.unsupported("Model settings changed. Review parameters before sending.")
         }
-        var prefix = target.promptPrefix
-        if edits != nil && policy.fields.contains(where: { $0.id == "promptPrefix" }) {
-            if case let .text(value) = filtered.removeValue(forKey: "promptPrefix") {
-                prefix = value
-            } else {
-                prefix = nil
-            }
-        }
+        let prefix = policy.effectiveInstructions(target: target, edits: edits)
+        filtered.removeValue(forKey: "promptPrefix")
         return (prefix, filtered)
     }
 }

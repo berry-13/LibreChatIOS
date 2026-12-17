@@ -125,6 +125,17 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         }
     }
 
+    /// Both generation and preset review use the target instructions unless
+    /// the editor actually controls that field. A reset on such an editor
+    /// deliberately clears it. Bedrock's system field is independent.
+    public func effectiveInstructions(target: ConversationTarget?, edits: ChatParameters?) -> String? {
+        guard let edits, let field = fields.first(where: { $0.id == "promptPrefix" }) else {
+            return target?.promptPrefix
+        }
+        guard let value = edits[field.id], field.accepts(value), case .text(let text) = value else { return nil }
+        return text
+    }
+
     public func filtered(_ values: ChatParameters) -> ChatParameters {
         var result: ChatParameters = [:]
         for field in fields {

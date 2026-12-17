@@ -103,6 +103,15 @@ extension ChatParameterTests {
 }
 
 extension ChatParameterTests {
+    @Test func instructionResetOnlyClearsAnEditablePrefix() {
+        let target = ConversationTarget(endpoint: "openAI", model: "gpt-5", promptPrefix: "Brief")
+        let hidden = policy("openAI", "gpt-5", drops: .object(["openAI": .array([.string("promptPrefix")])]))
+        let editable = policy("openAI", "gpt-5")
+        #expect(hidden.effectiveInstructions(target: target, edits: [:]) == "Brief")
+        #expect(editable.effectiveInstructions(target: target, edits: [:]) == nil)
+        #expect(editable.effectiveInstructions(target: target, edits: nil) == "Brief")
+    }
+
     @Test func presetReviewKeepsIndependentInstructionsAndRemovesExcludedSettings() {
         let target = ConversationTarget(endpoint: "bedrock", model: "anthropic.claude-3-5-sonnet", promptPrefix: "Brief")
         var chat = Conversation(id: .init(rawValue: "chat"), title: "Test", target: target)
