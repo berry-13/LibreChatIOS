@@ -209,6 +209,29 @@ final class PromptRepositoryWireTests: XCTestCase {
         XCTAssertEqual(PromptURLProtocolStub.requestIndex, 2)
     }
 
+    func testPreviewLoadsLegacyNativeRevisionWithoutType() async throws {
+        let group = PromptTemplateGroup(id: groupID, name: "Brief", source: .native)
+        PromptURLProtocolStub.handler = { request, index in
+            if index == 0 {
+                XCTAssertEqual(request.url?.path, "/subpath/api/prompts/groups/507f1f77bcf86cd799439011/revisions")
+                return (Self.response(request, status: 200), Data(#"""
+                {"source":"native","groupId":"507f1f77bcf86cd799439011","revisions":[
+                  {"source":"native","promptId":"507f1f77bcf86cd799439012","version":1,"isProduction":true}
+                ]}
+                """#.utf8))
+            }
+            XCTAssertEqual(request.url?.path, "/subpath/api/prompts/507f1f77bcf86cd799439012")
+            return (Self.response(request, status: 200), Data(#"""
+            {"_id":"507f1f77bcf86cd799439012","groupId":"507f1f77bcf86cd799439011","prompt":"First draft"}
+            """#.utf8))
+        }
+        let repository = try await makeRepository()
+        let choices = try await repository.promptRevisions(for: group)
+        let revision = try XCTUnwrap(choices.first)
+        let preview = try await repository.promptText(for: group, revision: revision)
+        XCTAssertEqual(preview, "First draft")
+    }
+
     func testManagementDetailReadsExactGroupAndVersionSet() async throws {
         let groupID = groupID
         let productionVersionID = productionVersionID

@@ -266,8 +266,10 @@ extension LibreChatRepository {
         if let revision, revision.source == .native {
             // The resolve endpoint only accepts numbered versions for Langfuse.
             guard let id = revision.promptId else { throw PromptManagementError.invalidResponse }
-            let match = try await runtime.restClient.send(LibreChatPromptsAPI.version(id: id))
+            var match = try await runtime.restClient.send(LibreChatPromptsAPI.version(id: id))
             guard match.id == id else { throw PromptManagementError.invalidResponse }
+            // Exact reads return the stored fields. Match the production resolver for legacy records.
+            if match.type == nil { match.type = PromptTemplateKind.text.rawValue }
             text = try match.domainModel(expectedGroupID: group.id).text
         } else {
             let response = try await runtime.restClient.send(
