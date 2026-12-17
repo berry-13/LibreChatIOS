@@ -3,6 +3,19 @@ import LibreChatDomain
 import LibreChatProtocol
 
 extension LibreChatRepository {
+    func branchResponse(_ source: ChatMessage, agentID: String, accountID: AccountID) async throws -> MessageID {
+        guard try activeAccountID() == accountID else { throw MessageEditError.accountMismatch }
+        guard !source.conversationID.isLocalDraft, source.responseAgents.values.contains(agentID),
+              case .assistant = source.author else { throw DTOMapperError.invalidField("agentId") }
+        let request = try LibreChatMessagesAPI.branch(messageID: source.id, agentID: agentID)
+        let saved = try await runtime.restClient.send(request).domainModel()
+        guard try activeAccountID() == accountID,
+              saved.id != source.id, saved.conversationID == source.conversationID,
+              saved.parentMessageID == source.parentMessageID,
+              case .assistant = saved.author else { throw DTOMapperError.invalidField("branch") }
+        return saved.id
+    }
+
     func saveMessageEdit(_ edit: MessageEditRequest) async throws -> MessageEditResult {
         try validateMessageEdit(edit)
         let request = try LibreChatMessagesAPI.update(

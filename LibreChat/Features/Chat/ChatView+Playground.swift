@@ -40,7 +40,7 @@ extension ChatView {
     }
 
     func playgroundInsertAction(for message: ChatMessage) -> (() -> Void)? {
-        guard isPlaygroundActive, !model.isStreaming,
+        guard isPlaygroundActive, !model.isStreaming, !model.isMutatingMessage,
               !message.id.rawValue.hasPrefix("local-"),
               !playgroundCovered.contains(message.id.rawValue) else { return nil }
         return { playgroundInsertSelection = PlaygroundInsertSelection(parentMessageID: message.id) }

@@ -8,6 +8,8 @@ import UIKit
 /// same way (`MemoizedMultiMessage` field comparators).
 struct MessageRow: View, Equatable {
     let message: ChatMessage
+    let onBranch: ((String) -> Void)?
+    let isBranching: Bool
     let isStreaming: Bool
     let onCitationSelected: (CitationSheetSelection) -> Void
     let onArtifactSelected: (ArtifactWorkspaceSelection) -> Void
@@ -36,6 +38,8 @@ struct MessageRow: View, Equatable {
         onCitationSelected: @escaping (CitationSheetSelection) -> Void,
         onArtifactSelected: @escaping (ArtifactWorkspaceSelection) -> Void,
         onGeneratedFileSelected: @escaping (GeneratedFileSheetSelection) -> Void,
+        onBranch: ((String) -> Void)? = nil,
+        isBranching: Bool = false,
         messageEditSelections: [MessageTextEditSelection] = [],
         onMessageEditSelected: @escaping (MessageTextEditSelection) -> Void = { _ in },
         promptResubmitSelection: PromptResubmitSelection? = nil,
@@ -53,6 +57,8 @@ struct MessageRow: View, Equatable {
         allowsArtifactEditing: Bool = true,
         onPlaygroundInsert: (() -> Void)? = nil
     ) {
+        self.onBranch = onBranch
+        self.isBranching = isBranching
         self.message = message
         self.isStreaming = isStreaming
         self.onCitationSelected = onCitationSelected
@@ -113,6 +119,26 @@ struct MessageRow: View, Equatable {
         }
     }
 
+    private func responseHeading(_ agent: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            Text(agent).font(.subheadline.weight(.semibold))
+                .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
+            if let onBranch {
+                Button {
+                    onBranch(agent)
+                } label: {
+                    Label("Branch from this answer", systemImage: "arrow.triangle.branch")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("Creates a separate response in this chat using only this answer.")
+            } else if isBranching {
+                ProgressView("Creating branch")
+            }
+        }
+    }
+
     private var messageBody: some View {
         HStack(alignment: .top, spacing: 10) {
             if isUser { Spacer(minLength: 44) }
@@ -132,19 +158,24 @@ struct MessageRow: View, Equatable {
                 } else {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(message.content.enumerated()), id: \.offset) { index, content in
-                            MessageContentView(
-                                conversationID: message.conversationID,
-                                messageID: message.id,
-                                content: content,
-                                artifactDocumentOrderOffset: scan.offsets[index],
-                                canEditArtifacts: canEditArtifacts,
-                                citationAttachments: message.citationAttachments,
-                                citationSelectionIDPrefix: "\(message.id.rawValue):\(index)",
-                                onCitationSelected: onCitationSelected,
-                                onArtifactSelected: onArtifactSelected,
-                                onGeneratedFileSelected: onGeneratedFileSelected
-                            )
+                        ForEach(message.responseSections, id: \.first) { section in
+                            if let first = section.first, let agent = message.responseAgents[first] {
+                                responseHeading(agent)
+                            }
+                            ForEach(section, id: \.self) { index in
+                                MessageContentView(
+                                    conversationID: message.conversationID,
+                                    messageID: message.id,
+                                    content: message.content[index],
+                                    artifactDocumentOrderOffset: scan.offsets[index],
+                                    canEditArtifacts: canEditArtifacts,
+                                    citationAttachments: message.citationAttachments,
+                                    citationSelectionIDPrefix: "\(message.id.rawValue):\(index)",
+                                    onCitationSelected: onCitationSelected,
+                                    onArtifactSelected: onArtifactSelected,
+                                    onGeneratedFileSelected: onGeneratedFileSelected
+                                )
+                            }
                         }
                         ForEach(
                             message.artifactCatalog.filter { !scan.visibleIdentities.contains($0.identity) },
@@ -363,6 +394,8 @@ struct MessageRow: View, Equatable {
 extension MessageRow {
     nonisolated static func == (lhs: MessageRow, rhs: MessageRow) -> Bool {
         lhs.message == rhs.message
+            && (lhs.onBranch == nil) == (rhs.onBranch == nil)
+            && lhs.isBranching == rhs.isBranching
             && lhs.isStreaming == rhs.isStreaming
             && lhs.messageEditSelections == rhs.messageEditSelections
             && lhs.promptResubmitSelection == rhs.promptResubmitSelection

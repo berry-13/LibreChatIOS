@@ -14,7 +14,7 @@ extension ChatModel {
     var canShareSelectedBranch: Bool {
         !conversation.id.isLocalDraft
             && !isStreaming
-            && messageEditOperation == nil
+            && !isMutatingMessage
             && messageFeedbackOperation == nil
             && promptResubmitOperation == nil
             && responseRegenerationOperation == nil
@@ -30,7 +30,7 @@ extension ChatModel {
               !conversation.id.isLocalDraft,
               !isStreaming,
               activeGeneration == nil,
-              messageEditOperation == nil,
+              !isMutatingMessage,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil,
               steeringOperation == nil,

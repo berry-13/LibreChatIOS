@@ -372,6 +372,29 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, "LibreChat returned generation ownership for another server account.")
     }
 
+    func testCreatedBranchFocusDoesNotOverrideLaterSiblingSelection() async {
+        let id = ConversationID(rawValue: "chat")
+        let root = branchMessage("root", parent: nil, conversationID: id, user: true)
+        var source = branchMessage("parallel", parent: "root", conversationID: id)
+        source.responseAgents = [0: "a", 1: "b"]
+        let conversation = Conversation(
+            id: id, title: "Compare", target: ConversationTarget(endpoint: "openAI", model: "fixture")
+        )
+        let repository = HydrationRepositoryDouble(
+            authoritativeConversations: [id: conversation], messages: [root, source]
+        )
+        let model = makeModel(
+            conversation: conversation, profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"), repository: repository
+        )
+        await model.loadIfNeeded()
+        await model.branchResponse(source, agentID: "b")
+        XCTAssertEqual(model.visibleMessages.last?.id.rawValue, "branch-b")
+        model.selectSibling(source.id, under: .message(root.id))
+        await model.reload()
+        XCTAssertEqual(model.visibleMessages.last?.id, source.id)
+    }
+
     func testSelectedBranchProjectionControlsVisibleHistorySendParentAndShareTarget() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")
@@ -771,7 +794,16 @@ final class ChatModelHydrationTests: XCTestCase {
 private actor HydrationRepositoryDouble: ChatFeatureRepository {
     private let authoritativeConversations: [ConversationID: Conversation]
     private let cachedMessageValues: [ChatMessage]
-    private let messageValues: [ChatMessage]
+    private var messageValues: [ChatMessage]
+
+    func branchResponse(_ source: ChatMessage, agentID: String, accountID: AccountID) async throws -> MessageID {
+        let branch = ChatMessage(
+            id: MessageID(rawValue: "branch-\(agentID)"), conversationID: source.conversationID,
+            parentMessageID: source.parentMessageID, content: [.text("selected")], author: source.author
+        )
+        messageValues.append(branch)
+        return branch.id
+    }
     private let conversationError: LibreChatProtocolError?
     private let messagesError: LibreChatProtocolError?
     private let sendOutcome: ChatSendOutcome?

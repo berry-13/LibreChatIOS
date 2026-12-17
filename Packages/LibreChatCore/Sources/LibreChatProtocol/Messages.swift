@@ -96,6 +96,15 @@ private struct MessageUpdateBodyDTO: Encodable, Sendable {
 }
 
 public enum LibreChatMessagesAPI {
+    public static func branch(messageID: MessageID, agentID: String) throws -> APIRequest<LibreChatMessageDTO> {
+        try APIRequest(
+            method: .post,
+            path: "api/messages/branch",
+            body: ["messageId": messageID.rawValue, "agentId": agentID],
+            retryPolicy: .never
+        )
+    }
+
     /// Constructs the pinned feedback mutation. Clearing deliberately omits
     /// `feedback`, matching the web client's JSON `{}` request and the
     /// server's `feedback == null` clearing semantics.

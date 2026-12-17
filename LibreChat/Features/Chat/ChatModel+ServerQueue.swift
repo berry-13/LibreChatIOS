@@ -221,7 +221,7 @@ extension ChatModel {
     private func attachAdmittedQueuedTurn() async {
         // Idle means no reply is streaming: recovery can leave a finished
         // operation installed, which must not block the successor.
-        guard !isStreaming, !serverQueueSuspended,
+        guard !isStreaming, !isMutatingMessage, !serverQueueSuspended,
               let turn = serverQueuedTurns.first(where: { $0.receipt?.status == .admitted }),
               let createdAt = turn.receipt?.generationCreatedAt else { return }
         let conversationID = conversation.id
@@ -231,7 +231,7 @@ extension ChatModel {
         } catch {
             return
         }
-        guard conversation.id == conversationID, !isStreaming, !serverQueueSuspended else { return }
+        guard conversation.id == conversationID, !isStreaming, !isMutatingMessage, !serverQueueSuspended else { return }
         serverQueuedTurns.removeAll { $0.id == turn.id }
         guard let snapshot, owns(snapshot.handle) else {
             // The run already ended: its turn is in history.

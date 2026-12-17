@@ -659,7 +659,18 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
             throw DTOMapperError.missingRequiredField("message.conversationId")
         }
 
-        var mappedContent = Self.domainContent(from: content ?? [])
+        var mappedContent: [MessageContent] = []
+        var agents: [Int: String] = [:]
+        for part in content ?? [] {
+            let parallel = part.objectValue?["groupId"]?.intValue != nil
+            // Empty parallel placeholders only establish a pending web column.
+            if parallel, part.objectValue?["type"]?.stringValue?.nonEmpty == nil { continue }
+            guard let rendered = Self.domainPart(part) else { continue }
+            if parallel, isCreatedByUser != true, let agent = part.objectValue?["agentId"]?.stringValue?.nonEmpty {
+                agents[mappedContent.count] = agent
+            }
+            mappedContent.append(rendered)
+        }
         if mappedContent.isEmpty, let text, !text.isEmpty {
             mappedContent.append(.text(text))
         }
@@ -699,7 +710,7 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
             .assistant(name: sender?.nonEmpty ?? "Assistant")
         }
 
-        return ChatMessage(
+        var message = ChatMessage(
             id: MessageID(rawValue: messageID),
             conversationID: resolvedConversationID,
             parentMessageID: parentMessageID.map { MessageID(rawValue: $0) },
@@ -735,6 +746,8 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
                 quotes: quotes
             )
         )
+        if Set(agents.values).count > 1 { message.responseAgents = agents }
+        return message
     }
 
     /// Preserves the exact coordinates accepted by
@@ -817,84 +830,86 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
     }
 
     public static func domainContent(from content: [JSONValue]) -> [MessageContent] {
-        return content.compactMap { part in
-            guard let object = part.objectValue else {
-                return .unsupported(kind: "non_object_content")
-            }
-            let type = object["type"]?.stringValue ?? "unknown"
-            switch type {
-            case "text", "text_delta", "output_text":
-                return object["text"]?.textValue().map(MessageContent.text)
-                    ?? object["content"]?.textValue().map(MessageContent.text)
-            case "think", "reasoning", "reasoning_content":
-                return object["think"]?.textValue().map(MessageContent.reasoning)
-                    ?? object["text"]?.textValue().map(MessageContent.reasoning)
-                    ?? object["content"]?.textValue().map(MessageContent.reasoning)
-            case "summary":
-                let text = object["content"]?.textValue()
-                    ?? object["text"]?.textValue()
-                    ?? object["summary"]?.textValue()
-                    ?? "Summary"
-                return .summary(MessageSummaryContent(
-                    text: text,
-                    tokenCount: object["token_count"]?.intValue ?? object["tokenCount"]?.intValue,
-                    model: object["model"]?.stringValue,
-                    provider: object["provider"]?.stringValue,
-                    isInProgress: object["is_summarizing"]?.boolValue
-                        ?? object["isSummarizing"]?.boolValue
-                        ?? false
-                ))
-            case "code":
-                guard let code = object["code"]?.stringValue ?? object["text"]?.stringValue else { return nil }
-                return .code(CodeContent(language: object["language"]?.stringValue, code: code))
-            case "image", "image_url":
-                let image = object["image_url"]
-                guard let rawURL = object["url"]?.stringValue
-                    ?? image?.stringValue
-                    ?? image?.objectValue?["url"]?.stringValue,
-                      let url = URL(string: rawURL) else { return .unsupported(kind: type) }
-                return .image(url, alternativeText: object["alt"]?.stringValue)
-            case "image_file":
-                let fileValue = object["image_file"] ?? part
-                guard let data = try? JSONEncoder().encode(fileValue),
-                      let file = try? JSONDecoder().decode(LibreChatFileDTO.self, from: data).domainModel(
-                        fallbackFilename: "Image"
-                      ) else { return .unsupported(kind: type) }
-                return .file(file)
-            case "video_url":
-                guard let url = mediaURL(from: object, nestedKey: "video_url") else {
-                    return .unsupported(kind: type)
-                }
-                return .video(url, alternativeText: object["alt"]?.stringValue)
-            case "input_audio", "audio":
-                guard let url = mediaURL(from: object, nestedKey: "input_audio") else {
-                    return .unsupported(kind: type)
-                }
-                return .audio(url, transcript: object["transcript"]?.stringValue)
-            case "tool_call", "tool_result":
-                return .tool(toolCall(from: object, fallbackType: type))
-            case "activity_label", "agent_update", "on_agent_update", "on_subagent_update", "steer":
-                let label = object["label"]?.stringValue
-                    ?? object["text"]?.textValue()
-                    ?? object["name"]?.stringValue
-                    ?? (type.contains("agent") ? "Agent activity" : "Activity")
-                return .activity(MessageActivityContent(
-                    id: object["id"]?.stringValue
-                        ?? object["run_id"]?.stringValue
-                        ?? object["agent_id"]?.stringValue
-                        ?? "\(type):\(label)",
-                    label: label,
-                    status: object["status"]?.stringValue,
-                    isPending: object["pending"]?.boolValue ?? false,
-                    agentID: object["agent_id"]?.stringValue ?? object["agentId"]?.stringValue
-                ))
-            case "error":
-                return .error(errorContent(from: part) ?? MessageErrorContent(
-                    message: "LibreChat reported an error."
-                ))
-            default:
+        content.compactMap(domainPart)
+    }
+
+    private static func domainPart(_ part: JSONValue) -> MessageContent? {
+        guard let object = part.objectValue else {
+            return .unsupported(kind: "non_object_content")
+        }
+        let type = object["type"]?.stringValue ?? "unknown"
+        switch type {
+        case "text", "text_delta", "output_text":
+            return object["text"]?.textValue().map(MessageContent.text)
+                ?? object["content"]?.textValue().map(MessageContent.text)
+        case "think", "reasoning", "reasoning_content":
+            return object["think"]?.textValue().map(MessageContent.reasoning)
+                ?? object["text"]?.textValue().map(MessageContent.reasoning)
+                ?? object["content"]?.textValue().map(MessageContent.reasoning)
+        case "summary":
+            let text = object["content"]?.textValue()
+                ?? object["text"]?.textValue()
+                ?? object["summary"]?.textValue()
+                ?? "Summary"
+            return .summary(MessageSummaryContent(
+                text: text,
+                tokenCount: object["token_count"]?.intValue ?? object["tokenCount"]?.intValue,
+                model: object["model"]?.stringValue,
+                provider: object["provider"]?.stringValue,
+                isInProgress: object["is_summarizing"]?.boolValue
+                    ?? object["isSummarizing"]?.boolValue
+                    ?? false
+            ))
+        case "code":
+            guard let code = object["code"]?.stringValue ?? object["text"]?.stringValue else { return nil }
+            return .code(CodeContent(language: object["language"]?.stringValue, code: code))
+        case "image", "image_url":
+            let image = object["image_url"]
+            guard let rawURL = object["url"]?.stringValue
+                ?? image?.stringValue
+                ?? image?.objectValue?["url"]?.stringValue,
+                  let url = URL(string: rawURL) else { return .unsupported(kind: type) }
+            return .image(url, alternativeText: object["alt"]?.stringValue)
+        case "image_file":
+            let fileValue = object["image_file"] ?? part
+            guard let data = try? JSONEncoder().encode(fileValue),
+                  let file = try? JSONDecoder().decode(LibreChatFileDTO.self, from: data).domainModel(
+                    fallbackFilename: "Image"
+                  ) else { return .unsupported(kind: type) }
+            return .file(file)
+        case "video_url":
+            guard let url = mediaURL(from: object, nestedKey: "video_url") else {
                 return .unsupported(kind: type)
             }
+            return .video(url, alternativeText: object["alt"]?.stringValue)
+        case "input_audio", "audio":
+            guard let url = mediaURL(from: object, nestedKey: "input_audio") else {
+                return .unsupported(kind: type)
+            }
+            return .audio(url, transcript: object["transcript"]?.stringValue)
+        case "tool_call", "tool_result":
+            return .tool(toolCall(from: object, fallbackType: type))
+        case "activity_label", "agent_update", "on_agent_update", "on_subagent_update", "steer":
+            let label = object["label"]?.stringValue
+                ?? object["text"]?.textValue()
+                ?? object["name"]?.stringValue
+                ?? (type.contains("agent") ? "Agent activity" : "Activity")
+            return .activity(MessageActivityContent(
+                id: object["id"]?.stringValue
+                    ?? object["run_id"]?.stringValue
+                    ?? object["agent_id"]?.stringValue
+                    ?? "\(type):\(label)",
+                label: label,
+                status: object["status"]?.stringValue,
+                isPending: object["pending"]?.boolValue ?? false,
+                agentID: object["agent_id"]?.stringValue ?? object["agentId"]?.stringValue
+            ))
+        case "error":
+            return .error(errorContent(from: part) ?? MessageErrorContent(
+                message: "LibreChat reported an error."
+            ))
+        default:
+            return .unsupported(kind: type)
         }
     }
 

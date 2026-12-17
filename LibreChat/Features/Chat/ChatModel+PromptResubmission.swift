@@ -151,7 +151,7 @@ extension ChatModel {
               !isRespondingToInteraction,
               activeGeneration == nil,
               activeOperationID == nil,
-              messageEditOperation == nil,
+              !isMutatingMessage,
               uploads.isEmpty,
               generationSnapshot?.pendingInteraction == nil,
               hasValidMessageTree,

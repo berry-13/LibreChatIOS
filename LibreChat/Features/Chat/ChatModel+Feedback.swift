@@ -12,7 +12,7 @@ extension ChatModel {
               !conversation.id.isLocalDraft,
               !isStreaming,
               activeGeneration == nil,
-              messageEditOperation == nil,
+              !isMutatingMessage,
               messageFeedbackOperation == nil,
               promptResubmitOperation == nil,
               responseRegenerationOperation == nil,

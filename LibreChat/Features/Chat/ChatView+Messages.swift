@@ -3,6 +3,13 @@ import LibreChatDomain
 import SwiftUI
 
 extension ChatView {
+    private func branchAction(for message: ChatMessage) -> ((String) -> Void)? {
+        guard model.canBranchResponse(message) else { return nil }
+        return { agent in
+            Task { await model.branchResponse(message, agentID: agent) }
+        }
+    }
+
     @ViewBuilder
     var chatStateContent: some View {
         switch model.state {
@@ -128,6 +135,8 @@ extension ChatView {
                                 onCitationSelected: { citationSelection = $0 },
                                 onArtifactSelected: { artifactSelection = $0 },
                                 onGeneratedFileSelected: { generatedFileSelection = $0 },
+                                onBranch: branchAction(for: entry.message),
+                                isBranching: model.branchingMessageID == entry.message.id,
                                 messageEditSelections: model.editableMessageTextSelections(
                                     for: entry.message.id
                                 ),
