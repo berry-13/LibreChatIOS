@@ -369,6 +369,16 @@ struct AgentAdvancedEditorView: View {
         if let marketplace {
             config = marketplace.config
             install(marketplace.draft)
+            #if DEBUG
+            if let audit = ParityAudit.current {
+                agents = audit.agents
+                if !audit.loading {
+                    agentsState = audit.failed ? .failed : .loaded
+                    targetsState = audit.failed ? .failed : .loaded
+                }
+                return
+            }
+            #endif
             await loadAgents()
             if marketplace.tool == .handoffs { await loadTargets() }
             return

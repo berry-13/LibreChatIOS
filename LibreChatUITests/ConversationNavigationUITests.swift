@@ -684,3 +684,45 @@ final class AuditUITests: XCTestCase {
         shot("menu-switch")
     }
 }
+
+/// Opt-in screenshots. A fresh fixture process prevents state leaking from
+/// one form to another, including Dynamic Type and transient failures.
+@MainActor
+final class ParityAuditUITests: XCTestCase {
+    func testLarge() { capture("large", category: "UICTContentSizeCategoryL") }
+    func testAccessibilityLarge() { capture("ax", category: "UICTContentSizeCategoryAccessibilityL") }
+
+    private func capture(_ size: String, category: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-fixtures", "-UIPreferredContentSizeCategoryName", category]
+        let remote = ["versions", "grants", "parameters", "presets", "create", "sharepoint", "shared",
+                      "organization", "onedrive", "tools", "handoffs", "subagents", "graphs", "speech", "langfuse"]
+        for state in ["ready", "loading", "empty", "error"] {
+            var screens = remote
+            if state != "empty" { screens += ["version", "dictation"] }
+            if state == "ready" || state == "empty" { screens.append("graph") }
+            if state == "ready" || state == "loading" { screens.append("answers") }
+            if state == "loading" || state == "error" { screens.append("queue") }
+            for screen in screens {
+                app.launchEnvironment["AUDIT_SCREEN"] = screen
+                app.launchEnvironment["AUDIT_STATE"] = state
+                app.launch()
+                let name = "\(size)-\(screen)-\(state)"
+                shot(name)
+                if state == "ready", ["parameters", "tools", "langfuse", "graph", "grants", "versions"].contains(screen) {
+                    app.swipeUp()
+                    shot(name + "-end")
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    private func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 1.2)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "audit-\(name)"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

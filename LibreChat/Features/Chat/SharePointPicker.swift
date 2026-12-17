@@ -262,6 +262,15 @@ private struct SharePointFolder: View {
 
     private func load() async {
         guard !loading else { return }
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            loaded = !loading
+            if audit.failed { failure = "Couldn’t open this library. Check your connection and SharePoint permissions." }
+            else if !loading && !audit.empty { entries = audit.libraries }
+            return
+        }
+        #endif
         loading = true
         failure = nil
         defer { loading = false }
@@ -304,11 +313,11 @@ private struct SharePointChild: Hashable {
     let location: SharePointLocation?
 }
 
-private struct SharePointDirectoryView: View {
+struct SharePointDirectoryView: View {
     let context: SharePointContext
     let repository: LibreChatRepository
     let directory: SharePointDirectory
-    @State private var sharedScope = SharePointDirectory.libraries
+    @State var sharedScope = SharePointDirectory.libraries
     @State private var text = ""
     @State private var submitted = ""
 
@@ -379,6 +388,15 @@ private struct SharePointResults: View {
 
     private func load() async {
         guard let offset = start, !loading else { return }
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            failed = audit.failed
+            start = nil
+            if !loading && !failed && !audit.empty { results = audit.locations(scope, site: context.site) }
+            return
+        }
+        #endif
         loading = true
         failed = false
         defer { loading = false }

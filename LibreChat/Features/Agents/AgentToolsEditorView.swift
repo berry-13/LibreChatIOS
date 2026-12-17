@@ -60,9 +60,21 @@ struct AgentToolsEditorView: View {
         hasToolChanges || (originalCollaboration.map { $0 != collaboration } ?? false)
     }
 
+    @ViewBuilder private var editorContent: some View {
+        #if DEBUG
+        if let audit = ParityAudit.current, !audit.failed && !audit.loading {
+            marketplace
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
-            content
+            editorContent
                 .navigationTitle("Tools")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -428,6 +440,15 @@ struct AgentToolsEditorView: View {
     }
 
     private func loadCollaboration() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if !audit.empty {
+                collaborationConfig = .init(subagentsEnabled: true, graphsEnabled: true)
+                collaboration = audit.orchestration
+            }
+            return
+        }
+        #endif
         guard originalCollaboration == nil else { return }
         collaborationFailed = false
         do {
@@ -446,6 +467,9 @@ struct AgentToolsEditorView: View {
     }
 
     private func loadServers() async {
+        #if DEBUG
+        if ParityAudit.current != nil { return }
+        #endif
         groups = []
         serverError = nil
         guard appModel.canBrowseMCPConnections else { return }
@@ -566,6 +590,15 @@ struct AgentToolsEditorView: View {
     }
 
     private func load() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if audit.failed { loadError = audit.failure }
+            else if !audit.loading && !audit.empty {
+                catalog = [.init(key: "documents", name: "Project document search", detail: "Find shared project references.")]
+            }
+            return
+        }
+        #endif
         loadError = nil
         do {
             async let catalogTask = repository.agentToolCatalog()

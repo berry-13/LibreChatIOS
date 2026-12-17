@@ -263,7 +263,7 @@ extension ChatView {
     }
 }
 
-private struct ChatParameterSheet: View {
+struct ChatParameterSheet: View {
     let repository: LibreChatRepository
     let target: ConversationTarget
     let conversation: LibreChatDomain.Conversation
@@ -318,6 +318,19 @@ private struct ChatParameterSheet: View {
                 }
             }
             .task(id: attempt) {
+                #if DEBUG
+                if let audit = ParityAudit.current {
+                    if audit.failed { failure = audit.failure }
+                    else if !audit.loading {
+                        policy = ChatParameterPolicy(target: target, startup: audit.startup, endpoint: nil)
+                        if !audit.empty {
+                            values = ["temperature": .number(0.5), "max_tokens": .number(4096)]
+                            numbers = ["temperature": "0.5", "max_tokens": "4096"]
+                        }
+                    }
+                    return
+                }
+                #endif
                 failure = nil
                 do {
                     let loaded = try await repository.parameterPolicy(for: target)

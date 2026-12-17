@@ -342,7 +342,7 @@ private struct KeyGrantAgentsView: View {
     }
 }
 
-private struct KeyGrantSheet: View {
+struct KeyGrantSheet: View {
     let repository: LibreChatRepository
     let key: AgentAPIKey
     let agent: KeyGrantAgent
@@ -497,6 +497,13 @@ private struct KeyGrantSheet: View {
         failure = nil
         draft = nil
         hours = "1"
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if audit.failed { failure = audit.failure }
+            else if !audit.loading { draft = audit.grant }
+            return
+        }
+        #endif
         do {
             let grant = try await repository.keyGrant(keyID: key.id, agentID: agent.id)
             guard !Task.isCancelled else { return }

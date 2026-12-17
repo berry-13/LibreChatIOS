@@ -62,6 +62,16 @@ final class VoiceDictationModel {
     var canStop: Bool { phase == .recording && elapsed >= VoiceCaptureSession.minimumDuration }
 
     func start() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if audit.failed {
+                phase = .failed(message: "Microphone access is off.", canRetryTranscription: false, offersSettings: true)
+            } else {
+                phase = audit.loading ? .transcribing : .recording
+            }
+            return
+        }
+        #endif
         await discardCapture()
         phase = .preparing
         elapsed = 0

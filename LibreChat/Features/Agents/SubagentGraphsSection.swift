@@ -87,7 +87,7 @@ struct SubagentGraphsSection: View {
     }
 }
 
-private struct GraphEditor: View {
+struct GraphEditor: View {
     @State var graph: SubagentGraph
     let agents: [AgentReference]
     let commit: (SubagentGraph) -> String?

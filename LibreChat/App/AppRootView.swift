@@ -38,6 +38,18 @@ struct AppRootView: View {
         return model.selectedServer.map { !UniversalChatLink.matches($0.baseURL) } ?? true
     }
 
+    @ViewBuilder private var signedInContent: some View {
+        #if DEBUG
+        if let audit = ParityAudit.current, let repository = model.repository {
+            ParityPreview(audit: audit, model: model, repository: repository)
+        } else {
+            SignedInRootView(appModel: model, pendingLink: $pendingLink)
+        }
+        #else
+        SignedInRootView(appModel: model, pendingLink: $pendingLink)
+        #endif
+    }
+
     var body: some View {
         ZStack {
             AppBackground()
@@ -61,7 +73,7 @@ struct AppRootView: View {
                 if model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active) {
                     AppLockView(appModel: model)
                 } else {
-                    SignedInRootView(appModel: model, pendingLink: $pendingLink)
+                    signedInContent
                         .id(
                             "\(model.selectedServer?.id.rawValue ?? "")|"
                                 + "\(model.selectedServer?.accountIdentifier?.rawValue ?? "")|"

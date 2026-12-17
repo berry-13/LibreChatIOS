@@ -269,7 +269,7 @@ struct PromptManagementView: View {
     }
 }
 
-private struct PromptManagementDetailView: View {
+struct PromptManagementDetailView: View {
     let repository: any PromptRepository & PromptManagementRepository
     let groupID: PromptGroupID
     let onUnauthorized: @MainActor () async -> Void
@@ -402,6 +402,14 @@ private struct PromptManagementDetailView: View {
     }
 
     private func load() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            isLoading = audit.loading
+            if audit.failed { errorMessage = audit.failure }
+            else if !audit.loading { detail = audit.prompt }
+            return
+        }
+        #endif
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -469,7 +477,7 @@ private struct PromptVersionRow: View {
     }
 }
 
-private struct PromptVersionView: View {
+struct PromptVersionView: View {
     let version: ManagedPromptVersion
     let isProduction: Bool
     let isPromoting: Bool

@@ -134,6 +134,17 @@ struct LangfuseSettingsView: View {
     }
 
     private func run(_ action: Action) async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            busy = audit.loading
+            if audit.failed { failure = audit.failure }
+            else if !audit.loading {
+                status = audit.status
+                credentials = LangfuseCredentials(destination: audit.status.initialDestination)
+            }
+            return
+        }
+        #endif
         guard !busy else { return }
         busy = true
         defer { busy = false }

@@ -130,6 +130,19 @@ final class MessageReadAloudModel {
     }
 
     func loadVoiceChoices(force: Bool = false) async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if audit.loading { voiceCatalogState = .loading }
+            else if audit.failed { voiceCatalogState = .failed(message: audit.failure) }
+            else {
+                voiceCatalogState = .loaded(
+                    voices: audit.empty ? [] : [.init(id: "Clear narration"), .init(id: "English conversational voice")],
+                    serverPreferredVoice: audit.empty ? nil : "Clear narration"
+                )
+            }
+            return
+        }
+        #endif
         if !force, case .loaded = voiceCatalogState { return }
         guard !isSavingVoicePreference else { return }
         voiceCatalogState = .loading

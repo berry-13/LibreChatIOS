@@ -2,6 +2,10 @@ name: iOS UI audit
 on:
   workflow_dispatch:
     inputs:
+      parity:
+        type: boolean
+        default: false
+        description: Capture post-build-22 features on iPhone and iPad at Large and Accessibility Large
       supplemental:
         type: boolean
         default: false
@@ -15,6 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        device: ${{ fromJSON(inputs.parity && '["phone","pad"]' || '["phone"]') }}
         appearance: [light, dark]
     steps:
       - uses: actions/checkout@v5
@@ -24,7 +29,9 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.6.app
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name == "iPhone 17 Pro"))[0].udid')
+          device="iPhone 17 Pro"
+          if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
+          id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
           xcrun simctl bootstatus "$id" -b
           xcrun simctl ui "$id" appearance ${{ matrix.appearance }}
           echo "UDID=$id" >> "$GITHUB_ENV"
@@ -35,7 +42,9 @@ jobs:
         run: |
           python3 -m http.server 3080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/mock" &
           tests=(-only-testing:LibreChatUITests/AuditUITests)
-          if [[ "${{ inputs.supplemental }}" == true ]]; then
+          if [[ "${{ inputs.parity }}" == true ]]; then
+            tests=(-only-testing:LibreChatUITests/ParityAuditUITests)
+          elif [[ "${{ inputs.supplemental }}" == true ]]; then
             tests=(-only-testing:LibreChatUITests/AuditUITests/test01Setup
                    -only-testing:LibreChatUITests/AuditUITests/testLandingKeyboard
                    -only-testing:LibreChatUITests/AuditUITests/testMenuSwitch)
@@ -57,7 +66,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: audit-${{ matrix.appearance }}
+          name: audit-${{ matrix.appearance }}${{ matrix.device == 'pad' && '-pad' || '' }}
           path: shots
           if-no-files-found: error
           retention-days: 7
