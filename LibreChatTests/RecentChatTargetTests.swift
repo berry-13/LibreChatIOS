@@ -281,7 +281,7 @@ final class RecentChatTargetTests: XCTestCase {
         XCTAssertEqual(model.conversations.map(\.id), [assigned.id])
     }
 
-    func testReviewedPresetAppliesExactAuthorizedTargetAndPromptOnlyToFreshDraft() async {
+    func testReviewedPresetAppliesAuthorizedTargetAndParametersToFreshDraft() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")
         let option = ChatTargetOption(
@@ -303,7 +303,8 @@ final class RecentChatTargetTests: XCTestCase {
                 endpoint: "openAI",
                 model: "gpt-5",
                 promptPrefix: "Use primary sources."
-            )
+            ),
+            parameters: ["temperature": .number(0.5)]
         )
         let conversationRepository = RecentTargetConversationRepository(catalog: catalog)
         let presetRepository = RecentPresetRepository(snapshot: PresetLibrarySnapshot(
@@ -326,7 +327,8 @@ final class RecentChatTargetTests: XCTestCase {
         let createdTarget = await conversationRepository.lastCreatedTarget()
         let events = await conversationRepository.recordedEvents()
 
-        XCTAssertNotNil(created)
+        XCTAssertEqual(created?.savedParameters, ["temperature": .number(0.5)])
+        XCTAssertNil(created?.parameterEdits)
         XCTAssertEqual(createdTarget, ConversationTarget(
             endpoint: "openAI",
             model: "gpt-5",

@@ -760,14 +760,10 @@ final class ConversationListModel {
         if let promptPrefix = presetTarget.promptPrefix {
             executionTarget.promptPrefix = promptPrefix
         }
-        var edits = preset.parameters
-        if let instructions = executionTarget.promptPrefix, edits != nil {
-            edits?["promptPrefix"] = .text(instructions)
-        }
         return await createUnsentCanvas(
             title: title,
             target: executionTarget,
-            parameters: edits,
+            parameters: preset.parameters,
             rememberOptionID: option.id,
             isTemporary: isTemporary
         )
@@ -824,7 +820,7 @@ final class ConversationListModel {
                 isTemporary: isTemporary
             )
             canvas.projectID = projectID
-            canvas.parameterEdits = parameters
+            canvas.savedParameters = parameters
             registerUnsentCanvas(canvas)
             if canvas.id.isLocalDraft, let catalog = targetCatalog {
                 await repository.rememberRecentChatTargetOptionID(
