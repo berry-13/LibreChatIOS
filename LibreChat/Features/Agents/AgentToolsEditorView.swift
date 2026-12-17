@@ -498,8 +498,8 @@ struct AgentToolsEditorView: View {
             saveError = "This agent's tools could not be refreshed. Close Tools and open it again before saving."
         }
         if let serverTools {
-            original = original?.rebasingActions(onto: serverTools)
-            selection = selection.rebasingActions(onto: serverTools)
+            original = original?.rebasingActions(onto: serverTools, servers: serverKeys)
+            selection = selection.rebasingActions(onto: serverTools, servers: serverKeys)
         }
         if let refreshed = try? await repository.agentActions(agentID: agentID) {
             actions = refreshed

@@ -101,10 +101,13 @@ public struct AgentToolSelection: Equatable, Sendable {
     /// After an action is saved or deleted the server owns the action tools:
     /// unsaved choices for every other tool stay, as the web's
     /// `mergeDirtyToolsWithServerActions` keeps them.
-    public func rebasingActions(onto serverTools: [String]) -> AgentToolSelection {
+    public func rebasingActions(onto serverTools: [String], servers: AgentMCPToolSet? = nil) -> AgentToolSelection {
+        func isAction(_ key: String) -> Bool {
+            servers?.owner(of: key) == nil && Self.isActionTool(key)
+        }
         var copy = self
-        copy.tools = tools.filter { !Self.isActionTool($0) }
-        for tool in serverTools where Self.isActionTool(tool) && !copy.tools.contains(tool) {
+        copy.tools = tools.filter { !isAction($0) }
+        for tool in serverTools where isAction(tool) && !copy.tools.contains(tool) {
             copy.tools.append(tool)
         }
         return copy
@@ -204,12 +207,21 @@ public struct AgentMCPToolSet: Sendable {
         return "server_\(abs(Int(hash)))"
     }
 
-    public func owner(of token: String) -> String? {
-        guard !reserved.contains(token), !AgentToolSelection.isActionTool(token) else { return nil }
-        if token.hasPrefix("mcp_"), let exact = owners[String(token.dropFirst(4))] { return exact }
-        if owners[token] == token { return token }
-        guard let suffix = suffixes.first(where: { token.hasSuffix("_mcp_" + $0) }) else { return nil }
-        return owners[suffix]
+    private func split(_ token: String) -> (server: String, tool: String?)? {
+        guard !reserved.contains(token) else { return nil }
+        if token.hasPrefix("mcp_"), let exact = owners[String(token.dropFirst(4))] { return (exact, nil) }
+        if owners[token] == token { return (token, nil) }
+        guard let suffix = suffixes.first(where: { token.hasSuffix("_mcp_" + $0) }),
+              let owner = owners[suffix] else { return nil }
+        // A server or tool name may itself contain the action delimiter.
+        return (owner, String(token.dropLast(5 + suffix.count)))
+    }
+
+    public func owner(of token: String) -> String? { split(token)?.server }
+
+    private func toolName(_ key: String, on server: String) -> String? {
+        guard let entry = split(key), entry.server == server else { return nil }
+        return entry.tool
     }
 
     public func contains(_ server: String, in selection: AgentToolSelection) -> Bool {
@@ -217,20 +229,28 @@ public struct AgentMCPToolSet: Sendable {
     }
 
     public func includes(_ key: String, on server: String, in selection: AgentToolSelection) -> Bool {
-        selection.contains(key) || selection.contains("sys__all__sys_mcp_" + server)
+        guard let name = toolName(key, on: server) else { return false }
+        return selection.tools.contains {
+            let item = toolName($0, on: server)
+            return item == name || item == "sys__all__sys"
+        }
     }
 
     /// Expanding a wildcard into explicit tools makes a single exclusion
     /// effective. The server marker keeps an empty selection attached.
     public func setTool(_ key: String, on server: String, tools: [String], enabled: Bool, in selection: inout AgentToolSelection) {
-        guard owner(of: key) == server, tools.contains(key) else { return }
+        guard let name = toolName(key, on: server), tools.contains(key) else { return }
         selection.add("sys__server__sys_mcp_" + server)
-        let wildcard = "sys__all__sys_mcp_" + server
-        if selection.contains(wildcard) {
-            selection.remove(wildcard)
+        let wildcards = selection.tools.filter { toolName($0, on: server) == "sys__all__sys" }
+        if !wildcards.isEmpty {
+            for wildcard in wildcards { selection.remove(wildcard) }
             for tool in tools where owner(of: tool) == server { selection.add(tool) }
         }
-        if enabled { selection.add(key) } else { selection.remove(key) }
+        if enabled {
+            selection.add(key)
+        } else {
+            for token in selection.tools where toolName(token, on: server) == name { selection.remove(token) }
+        }
     }
 
     public func set(_ server: String, tools: [String], enabled: Bool, in selection: inout AgentToolSelection) {

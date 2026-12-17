@@ -103,6 +103,20 @@ struct AgentToolsContractTests {
         #expect(selection.tools == ["sys__server__sys_mcp_docs"])
     }
 
+    @Test func normalizedWildcardAndActionLikeServerNamesUseTheSameOwner() {
+        let keys = AgentMCPToolSet(names: ["my docs_action_prod"])
+        let server = "my docs_action_prod"
+        let key = "read_mcp_my_docs_action_prod"
+        var selection = AgentToolSelection(tools: ["sys__all__sys_mcp_my_docs_action_prod"])
+        #expect(keys.includes(key, on: server, in: selection))
+        keys.setTool(key, on: server, tools: [key], enabled: false, in: &selection)
+        #expect(selection.tools == ["sys__server__sys_mcp_my docs_action_prod"])
+        selection = selection.rebasingActions(onto: [], servers: keys)
+        #expect(keys.contains(server, in: selection))
+        keys.set(server, tools: [], enabled: false, in: &selection)
+        #expect(selection.tools.isEmpty)
+    }
+
     @Test func requestScopedServersRequireConfigurationAndAuthorization() throws {
         var config = LibreChatMCPServerDTO()
         config.requestScoped = true
