@@ -126,7 +126,11 @@ extension ChatModel {
                 skillCatalogError = SkillInvocationError.targetChanged.localizedDescription
             }
         }
+        let edits = authoritative.target.flatMap { target in
+            conversation.target?.hasSameParameterTarget(as: target) == true ? conversation.parameterEdits : nil
+        }
         conversation = authoritative
+        conversation.parameterEdits = edits
         routingState = .authoritative
         // The server's copy settles a workspace decision whose confirming read
         // failed, as a full reload does on the web. A read still in flight

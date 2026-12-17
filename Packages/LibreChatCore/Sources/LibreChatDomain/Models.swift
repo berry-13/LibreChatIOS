@@ -314,6 +314,9 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     public var lastSeenAt: Date?
     /// The conversation's own context limit (`maxContextTokens`), when set.
     public var maxContextTokens: Double?
+    /// Nil follows the server. An empty edit explicitly resets the current chat.
+    public var parameterEdits: ChatParameters?
+    public var savedParameters: ChatParameters?
     /// The web's `isCodeConversation`: it ran against an attached code
     /// workspace, so it can have a pull request. Nil when an older list
     /// replica did not say; the sidebar still asks for those.

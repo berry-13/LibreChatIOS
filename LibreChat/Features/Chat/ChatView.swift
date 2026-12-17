@@ -142,6 +142,8 @@ struct ChatView: View {
     @State var messageFeedbackSelection: MessageFeedbackSelection?
     @State private var pendingForkedConversation: LibreChatDomain.Conversation?
     @State var isShowingModelPicker = false
+    @State var isShowingParameters = false
+    @State var parameterTarget: ConversationTarget?
     @State var isPickingPhoto = false
     @State var presetSheet: ChatPresetSheet?
     @State var promptLibraryPresentation: PromptLibraryPresentation?
@@ -432,6 +434,7 @@ struct ChatView: View {
             if model.messages.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Chat options", systemImage: "ellipsis.circle") {
+                        parametersButton
                         Button("Presets", systemImage: "square.stack.3d.up") {
                             presetSheet = .picker
                         }
@@ -473,6 +476,7 @@ struct ChatView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Conversation actions", systemImage: "ellipsis.circle") {
+                        parametersButton
                         if conversationListModel.canUsePresets {
                             Button {
                                 presetSheet = .picker
@@ -650,7 +654,15 @@ struct ChatView: View {
 
     private var messagePresentations: some View {
         AnyView(conversationPresentations)
-        .task(id: model.thinkingTarget) { await model.loadThinkingSetting() }
+        .task(id: model.thinkingTarget) {
+            let target = model.thinkingTarget
+            parameterTarget = nil
+            await model.loadThinkingSetting()
+            if let target, await repository.offersChatParameters(for: target),
+               !Task.isCancelled, target == model.thinkingTarget {
+                parameterTarget = target
+            }
+        }
         .task(id: model.codeApprovalKey) { await model.loadCodeApproval() }
         .task(id: model.codeStatusKey) { await model.loadCodeStatuses() }
         .sheet(isPresented: $isShowingCodeWorkspace) {
@@ -766,6 +778,7 @@ struct ChatView: View {
                 }
             )
         }
+        .sheet(isPresented: $isShowingParameters) { parameterEditor }
         .sheet(item: $presetSheet) { presetPresentation($0) }
         .sheet(item: $promptLibraryPresentation) { _ in
             PromptLibraryView(

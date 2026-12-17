@@ -67,3 +67,24 @@ struct ChatParameterTests {
         #expect(rules.filtered(["temperature": .number(0.5)]) == ["temperature": .number(0.5)])
     }
 }
+
+extension ChatParameterTests {
+    @Test func savedSettingsRoundTripBesideGenerationFieldsWithoutCopyingRouting() throws {
+        let json = Data(#"""
+        {"conversationId":"c1","endpoint":"openAI","model":"gpt-5","temperature":0.4,
+         "stop":["done"],"resendFiles":false,"unknown":true}
+        """#.utf8)
+        let detail = try JSONDecoder().decode(ConversationDetailDTO.self, from: json).domainModel()
+        let settings = try #require(detail.savedParameters)
+        #expect(settings == ["temperature": .number(0.4), "stop": .stops(["done"]), "resendFiles": .flag(false)])
+        struct Base: Encodable { let conversationId = "c1" }
+        let bytes = try JSONEncoder().encode(ParameterizedBody(Base(), parameters: settings))
+        let wire = try JSONDecoder().decode(JSONValue.self, from: bytes)
+        #expect(wire["conversationId"] == .string("c1"))
+        #expect(wire["resendFiles"] == .bool(false))
+        #expect(wire["stop"] == .array([.string("done")]))
+        #expect(throws: LibreChatProtocolError.self) {
+            try JSONEncoder().encode(ParameterizedBody(Base(), parameters: ["conversationId": .text("other")]))
+        }
+    }
+}

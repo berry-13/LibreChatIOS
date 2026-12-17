@@ -27,3 +27,11 @@ public enum ChatParameterValue: Codable, Hashable, Sendable {
 }
 
 public typealias ChatParameters = [String: ChatParameterValue]
+
+extension ConversationTarget {
+    /// Edits apply only while the same provider, model and spec are selected.
+    public func hasSameParameterTarget(as other: ConversationTarget) -> Bool {
+        endpoint == other.endpoint && endpointType == other.endpointType && model == other.model
+            && spec == other.spec && agentID == other.agentID && assistantID == other.assistantID
+    }
+}

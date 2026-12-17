@@ -272,6 +272,11 @@ extension LibreChatRepository {
         if isTemporary {
             await registerTemporaryConversation(recoveryConversationID)
         }
+        let settings = try await generationParameters(
+            for: target, requested: request.conversation, current: fullConversation
+        )
+        guard request.profileID == profile.id, request.accountID == accountID else { throw CancellationError() }
+        try Task.checkCancellation()
         let payload = GenerationStartRequest(
             text: request.text,
             sender: "User",
@@ -290,7 +295,7 @@ extension LibreChatRepository {
             agentID: target.agentID,
             assistantID: target.assistantID,
             spec: target.spec,
-            promptPrefix: target.promptPrefix,
+            promptPrefix: settings.prefix,
             ephemeralAgent: target.ephemeralAgent.map {
                 GenerationEphemeralAgentRequest(
                     $0,
@@ -324,7 +329,7 @@ extension LibreChatRepository {
             path: "api/agents/chat",
             pathComponents: ["api", "agents", "chat", endpointPathComponent],
             headers: [Self.generationProtocolHeader: String(Self.generationProtocolVersion)],
-            body: payload,
+            body: ParameterizedBody(payload, parameters: settings.values),
             retryPolicy: .never
         )
 

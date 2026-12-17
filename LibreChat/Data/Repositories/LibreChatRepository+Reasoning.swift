@@ -62,3 +62,70 @@ extension LibreChatRepository {
         )
     }
 }
+
+extension LibreChatRepository {
+    func offersChatParameters(for target: ConversationTarget) -> Bool {
+        startupConfiguration?.interface?["parameters"]?.boolValue == true
+            && target.model?.isEmpty == false && target.agentID == nil && target.assistantID == nil
+            && !["agents", "assistants", "azureAssistants"].contains(target.endpointType ?? target.endpoint)
+    }
+
+    /// Read the authenticated deployment policy again before committing
+    /// settings. A picker opened before a policy change cannot bypass it.
+    func parameterPolicy(for target: ConversationTarget) async throws -> ChatParameterPolicy {
+        let account = try activeAccountID()
+        let server = profile.id
+        async let config = runtime.restClient.send(APIRequest<StartupConfigDTO>(path: "api/config"))
+        async let catalog = runtime.restClient.send(APIRequest<JSONValue>(path: "api/endpoints"))
+        let (startup, endpoints) = try await (config, catalog)
+        guard let endpoint = endpoints[target.endpoint], endpoint.objectValue != nil else {
+            throw LibreChatProtocolError.unsupported("This model provider is no longer available.")
+        }
+        let settings = EndpointReasoningConfig(json: endpoint)
+        var reasoning = ModelReasoning.unknown
+        if settings.usesReasoningCapabilities, let model = target.model {
+            let response = try? await runtime.restClient.send(
+                LibreChatReasoningCapabilitiesAPI.capabilities(endpoint: target.endpoint)
+            )
+            reasoning = ModelReasoning.lookup(response?.capabilities, endpoint: target.endpoint, model: model)
+        }
+        var webSearch = false
+        if let role = activeUserRole, !role.isEmpty {
+            let access = try? await runtime.restClient.send(LibreChatRolesAPI.get(roleName: role))
+            webSearch = access?.permissions?.webSearch?.use == true
+        }
+        guard accountID == account, profile.id == server else { throw CancellationError() }
+        return ChatParameterPolicy(
+            target: target, startup: startup, endpoint: endpoint, reasoning: reasoning,
+            webSearchAllowed: webSearch
+        )
+    }
+
+    func generationParameters(
+        for target: ConversationTarget, requested: LibreChatDomain.Conversation,
+        current: LibreChatDomain.Conversation
+    ) async throws -> (prefix: String?, values: ChatParameters) {
+        let edits = requested.parameterEdits
+        guard edits != nil || (current.savedParameters != nil && offersChatParameters(for: target)) else {
+            return (target.promptPrefix, [:])
+        }
+        if edits != nil, requested.target?.hasSameParameterTarget(as: target) != true {
+            throw LibreChatProtocolError.unsupported("The model changed. Review its parameters before sending.")
+        }
+        let policy = try await parameterPolicy(for: target)
+        let values = edits ?? current.savedParameters ?? [:]
+        var filtered = policy.filtered(values)
+        if edits != nil && filtered.keys != values.keys {
+            throw LibreChatProtocolError.unsupported("Model settings changed. Review parameters before sending.")
+        }
+        var prefix = target.promptPrefix
+        if edits != nil && policy.fields.contains(where: { $0.id == "promptPrefix" }) {
+            if case let .text(value) = filtered.removeValue(forKey: "promptPrefix") {
+                prefix = value
+            } else {
+                prefix = nil
+            }
+        }
+        return (prefix, filtered)
+    }
+}

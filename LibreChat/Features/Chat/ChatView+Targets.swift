@@ -1,5 +1,6 @@
 import DesignKit
 import LibreChatDomain
+import LibreChatProtocol
 import SwiftUI
 import UIKit
 
@@ -168,5 +169,210 @@ extension ChatView {
                 }
             )
         }
+    }
+}
+
+extension ChatView {
+    @ViewBuilder
+    var parametersButton: some View {
+        if let parameterTarget, parameterTarget == model.thinkingTarget {
+            Button("Parameters", systemImage: "slider.horizontal.3") { isShowingParameters = true }
+                .disabled(isOffline() || model.isStreaming || model.activeGeneration != nil)
+        }
+    }
+
+    @ViewBuilder
+    var parameterEditor: some View {
+        if let target = parameterTarget, target == model.thinkingTarget {
+            let conversation = model.conversation
+            ChatParameterSheet(
+                repository: repository, target: target, conversation: conversation,
+                onUnauthorized: onUnauthorized
+            ) { values in
+                guard model.conversation.id == conversation.id, model.thinkingTarget == target,
+                      !model.isStreaming, model.activeGeneration == nil else { return }
+                model.conversation.parameterEdits = values
+            }
+            .id(conversation.id)
+        }
+    }
+}
+
+private struct ChatParameterSheet: View {
+    let repository: LibreChatRepository
+    let target: ConversationTarget
+    let conversation: LibreChatDomain.Conversation
+    let onUnauthorized: @MainActor () async -> Void
+    let apply: (ChatParameters) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var policy: ChatParameterPolicy?
+    @State private var values: ChatParameters = [:]
+    @State private var numbers: [String: String] = [:]
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let policy, !policy.fields.isEmpty {
+                    form(policy)
+                } else if policy != nil {
+                    ContentUnavailableView("No adjustable parameters", systemImage: "slider.horizontal.3")
+                } else if let failure {
+                    ContentUnavailableView {
+                        Label("Parameters unavailable", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(failure)
+                    } actions: {
+                        Button("Try again") { attempt += 1 }
+                    }
+                } else {
+                    ProgressView("Loading parameters…")
+                }
+            }
+            .navigationTitle("Parameters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if let policy, !policy.fields.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Apply") {
+                            apply(policy.filtered(values))
+                            dismiss()
+                        }
+                        .disabled(policy.fields.contains { !valid($0) })
+                    }
+                }
+            }
+            .task(id: attempt) {
+                failure = nil
+                do {
+                    let loaded = try await repository.parameterPolicy(for: target)
+                    guard !Task.isCancelled else { return }
+                    var initial = conversation.savedParameters ?? [:]
+                    if let prefix = target.promptPrefix { initial["promptPrefix"] = .text(prefix) }
+                    values = loaded.filtered(conversation.parameterEdits ?? initial)
+                    for (key, value) in values {
+                        if case let .number(n) = value {
+                            numbers[key] = n.formatted(.number.grouping(.never).precision(.fractionLength(0...12)))
+                        }
+                    }
+                    policy = loaded
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    if error.isUnauthorized { await onUnauthorized() }
+                    failure = error.userFacingMessage
+                }
+            }
+        }
+    }
+
+    private func form(_ policy: ChatParameterPolicy) -> some View {
+        Form {
+            Section {
+                LabeledContent("Model", value: target.model ?? target.endpoint)
+                Button("Reset to defaults") {
+                    values.removeAll()
+                    numbers.removeAll()
+                    stopFields = nil
+                }
+                .disabled(values.isEmpty && numbers.isEmpty)
+            } footer: {
+                Text("Changes apply to this chat starting with your next message. Leave fields blank to use provider defaults. A thinking level chosen in the composer takes priority for that turn.")
+            }
+            ForEach(policy.fields) { field in
+                Section {
+                    control(field)
+                } header: {
+                    switch field.control {
+                    case .number, .text, .stops: Text(field.title)
+                    default: EmptyView()
+                    }
+                } footer: {
+                    if !valid(field) {
+                        Text("Check this value before applying.").foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func valid(_ field: ChatParameter) -> Bool {
+        if let value = values[field.id] { return field.accepts(value) }
+        return numbers[field.id, default: ""].isEmpty
+    }
+
+    @ViewBuilder
+    private func control(_ field: ChatParameter) -> some View {
+        let key = field.id
+        switch field.control {
+        case .toggle:
+            Picker(field.title, selection: $values[key]) {
+                Text("Default").tag(nil as ChatParameterValue?)
+                Text("On").tag(Optional(ChatParameterValue.flag(true)))
+                Text("Off").tag(Optional(ChatParameterValue.flag(false)))
+            }
+        case .choice(let options):
+            Picker(field.title, selection: $values[key]) {
+                Text("Default").tag(nil as ChatParameterValue?)
+                ForEach(options, id: \.self) { option in
+                    Text(option.isEmpty ? "Auto" : option.replacingOccurrences(of: "_", with: " ").capitalized)
+                        .tag(Optional(ChatParameterValue.text(option)))
+                }
+            }
+        case let .number(low, high, integer, floor):
+            TextField("Default", text: Binding(
+                get: { numbers[key] ?? "" },
+                set: { text in
+                    numbers[key] = text
+                    let separator = Locale.current.decimalSeparator ?? "."
+                    let normalized = text.replacingOccurrences(of: separator, with: ".")
+                    values[key] = Double(normalized).map(ChatParameterValue.number)
+                }
+            ))
+            .keyboardType(low < 0 ? .numbersAndPunctuation : (integer ? .numberPad : .decimalPad))
+            .accessibilityLabel(field.title)
+            if let floor, floor > 0 {
+                Text("Auto (−1) or \(floor) to \(high.formatted())").font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text("\(low.formatted()) to \(high.formatted())").font(.footnote).foregroundStyle(.secondary)
+            }
+        case .text:
+            TextField(field.title, text: Binding(
+                get: {
+                    if case let .text(value) = values[key] { return value }
+                    return ""
+                },
+                set: { values[key] = $0.isEmpty ? nil : .text($0) }
+            ), axis: .vertical)
+            .lineLimit(key == "modelLabel" ? 1...1 : 3...12)
+        case .stops:
+            ForEach(0..<4, id: \.self) { index in
+                TextField("Sequence \(index + 1)", text: Binding(
+                    get: { stops[index] },
+                    set: { text in
+                        var updated = stops
+                        updated[index] = text
+                        stopFields = updated
+                        let selected = updated.filter { !$0.isEmpty }
+                        values[key] = selected.isEmpty ? nil : .stops(selected)
+                    }
+                ), axis: .vertical)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            }
+        }
+    }
+
+    @State private var stopFields: [String]?
+
+    private var stops: [String] {
+        if let stopFields { return stopFields }
+        if case let .stops(list) = values["stop"] {
+            return list + Array(repeating: "", count: 4 - list.count)
+        }
+        return Array(repeating: "", count: 4)
     }
 }
