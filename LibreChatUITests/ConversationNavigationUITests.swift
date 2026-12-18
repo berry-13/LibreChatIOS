@@ -724,7 +724,7 @@ final class ParityAuditUITests: XCTestCase {
                         XCTFail("Missing queued message")
                     }
                 }
-                let longForm = ["parameters", "tools", "langfuse", "graph", "grants", "versions",
+                let longForm = ["answers", "parameters", "tools", "langfuse", "graph", "grants", "versions",
                                 "version", "subagents", "branch", "speech", "create"]
                 if (state == "ready" && longForm.contains(screen)) || screen == "sharepoint"
                     || (state == "error" && ["create", "version"].contains(screen)) {
