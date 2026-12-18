@@ -13,6 +13,7 @@ struct AgentToolsEditorView: View {
     let onUnauthorized: @MainActor () async -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var catalog: [AgentToolPlugin] = []
     @State private var capabilities: [AgentCapability] = []
     @State private var favorites: Set<ToolFavorite> = []
@@ -60,9 +61,21 @@ struct AgentToolsEditorView: View {
         hasToolChanges || (originalCollaboration.map { $0 != collaboration } ?? false)
     }
 
+    @ViewBuilder private var editorContent: some View {
+        #if DEBUG
+        if let audit = ParityAudit.current, !audit.failed && !audit.loading {
+            marketplace
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
-            content
+            editorContent
                 .navigationTitle("Tools")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -238,10 +251,14 @@ struct AgentToolsEditorView: View {
     private var marketplace: some View {
         List {
             Section {
-                Picker("Filter", selection: $scope) {
+                let filter = Picker("Filter", selection: $scope) {
                     ForEach(MarketplaceScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                if typeSize.isAccessibilitySize {
+                    filter.pickerStyle(.menu)
+                } else {
+                    filter.pickerStyle(.segmented)
+                }
                 Picker("Type", selection: $kind) {
                     ForEach(MarketplaceKind.allCases, id: \.self) { type in
                         if type != .mcp || appModel.canBrowseMCPConnections {
@@ -267,9 +284,9 @@ struct AgentToolsEditorView: View {
                 }
             }
         }
-        .navigationTitle("Tools marketplace")
+        .navigationTitle(typeSize.isAccessibilitySize ? "Marketplace" : "Tools marketplace")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search tools and servers")
+        .searchable(text: $searchText, prompt: typeSize.isAccessibilitySize ? "Search" : "Search tools and servers")
     }
 
     @ViewBuilder private var marketplaceEntries: some View {
@@ -428,6 +445,14 @@ struct AgentToolsEditorView: View {
     }
 
     private func loadCollaboration() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            collaborationConfig = .init(subagentsEnabled: true, graphsEnabled: true)
+            collaboration = audit.orchestration
+            if audit.empty { scope = .favorites }
+            return
+        }
+        #endif
         guard originalCollaboration == nil else { return }
         collaborationFailed = false
         do {
@@ -446,6 +471,9 @@ struct AgentToolsEditorView: View {
     }
 
     private func loadServers() async {
+        #if DEBUG
+        if ParityAudit.current != nil { return }
+        #endif
         groups = []
         serverError = nil
         guard appModel.canBrowseMCPConnections else { return }
@@ -489,6 +517,8 @@ struct AgentToolsEditorView: View {
         } label: {
             Image(systemName: starred ? "star.fill" : "star")
                 .foregroundStyle(starred ? Color.yellow : Color.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .disabled(pendingFavorites.contains(ToolFavorite(kind: kind, itemID: id)))
@@ -511,61 +541,90 @@ struct AgentToolsEditorView: View {
         }
     }
 
-    private func row(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
-        HStack(spacing: 12) {
+    @ViewBuilder private func row(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
+        let actions = HStack {
             favoriteButton(.tool, plugin.key, name: plugin.name)
-            AsyncImage(url: plugin.iconURL) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                Image(systemName: "wrench.and.screwdriver")
-                    .foregroundStyle(.secondary)
+            Spacer()
+            pluginAction(plugin, isAdded: isAdded)
+        }
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                pluginDescription(plugin, isAdded: isAdded)
+                actions
             }
-            .frame(width: 28, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(plugin.name)
-                if let detail = plugin.detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(.caption)
+        } else {
+            HStack(spacing: 8) {
+                favoriteButton(.tool, plugin.key, name: plugin.name)
+                AsyncImage(url: plugin.iconURL) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    Image(systemName: "wrench.and.screwdriver")
                         .foregroundStyle(.secondary)
                 }
-                if plugin.needsSetup {
-                    Text(isAdded ? "Uses your credentials" : "Needs your credentials")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
-            }
-            Spacer(minLength: 8)
-            if isAdded {
-                Menu {
-                    if plugin.needsSetup {
-                        Button("Update credentials", systemImage: "key") { credentialTarget = plugin }
-                    }
-                    Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                        selection.remove(plugin.key)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .imageScale(.large)
-                }
-                .accessibilityLabel("Options for \(plugin.name)")
-            } else {
-                Button("Add") {
-                    if plugin.needsSetup {
-                        credentialTarget = plugin
-                    } else {
-                        selection.add(plugin.key)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Add \(plugin.name)")
+                .frame(width: 28, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .accessibilityHidden(true)
+                pluginDescription(plugin, isAdded: isAdded)
+                Spacer(minLength: 4)
+                pluginAction(plugin, isAdded: isAdded)
             }
         }
     }
 
+    private func pluginDescription(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(plugin.name)
+            if let detail = plugin.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if plugin.needsSetup {
+                Text(isAdded ? "Uses your credentials" : "Needs your credentials")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    @ViewBuilder private func pluginAction(_ plugin: AgentToolPlugin, isAdded: Bool) -> some View {
+        if isAdded {
+            Menu {
+                if plugin.needsSetup {
+                    Button("Update credentials", systemImage: "key") { credentialTarget = plugin }
+                }
+                Button("Remove", systemImage: "minus.circle", role: .destructive) {
+                    selection.remove(plugin.key)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .imageScale(.large)
+            }
+            .accessibilityLabel("Options for \(plugin.name)")
+        } else {
+            Button("Add") {
+                if plugin.needsSetup {
+                    credentialTarget = plugin
+                } else {
+                    selection.add(plugin.key)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel("Add \(plugin.name)")
+        }
+    }
+
     private func load() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            if audit.failed { loadError = audit.failure }
+            else if !audit.loading && !audit.empty {
+                catalog = [.init(key: "documents", name: "Project document search", detail: "Find shared project references.")]
+            }
+            return
+        }
+        #endif
         loadError = nil
         do {
             async let catalogTask = repository.agentToolCatalog()

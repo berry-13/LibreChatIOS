@@ -62,6 +62,17 @@ final class VoiceDictationModel {
     var canStop: Bool { phase == .recording && elapsed >= VoiceCaptureSession.minimumDuration }
 
     func start() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            elapsed = 12
+            if audit.failed {
+                phase = .failed(message: "Microphone access is off.", canRetryTranscription: false, offersSettings: true)
+            } else {
+                phase = audit.loading ? .transcribing : .recording
+            }
+            return
+        }
+        #endif
         await discardCapture()
         phase = .preparing
         elapsed = 0
@@ -304,6 +315,7 @@ struct VoiceDictationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: VoiceDictationModel
     private let serverHost: String
     private let onTranscript: @MainActor (String) -> Void
@@ -329,14 +341,24 @@ struct VoiceDictationSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 22) {
-                Spacer(minLength: 8)
-                phaseIcon
-                phaseContent
-                Spacer(minLength: 8)
-                controls
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 22) {
+                        Spacer(minLength: 8)
+                        phaseIcon
+                        phaseContent
+                        Spacer(minLength: 8)
+                        controls
+                            .tint(.blue)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: proxy.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(24)
             .navigationTitle("Dictate message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -348,7 +370,7 @@ struct VoiceDictationSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(model.phase == .transcribing)
         .task { await model.start() }
         .onChange(of: scenePhase) { _, phase in
@@ -434,6 +456,7 @@ struct VoiceDictationSheet: View {
                 transcribeCapturedAudio(retry: false)
             } label: {
                 Label("Stop and transcribe", systemImage: "stop.fill")
+                        .lineLimit(nil)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

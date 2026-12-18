@@ -76,7 +76,7 @@ struct AgentAdvancedEditorView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(marketplace?.tool.title ?? "Advanced Settings")
+                .navigationTitle(marketplace?.tool == .graphs ? "Graphs" : (marketplace?.tool.title ?? "Advanced Settings"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -229,7 +229,7 @@ struct AgentAdvancedEditorView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name(of: handoff.target))
                         if !handoff.description.isEmpty {
-                            Text(handoff.description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(handoff.description).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -252,17 +252,14 @@ struct AgentAdvancedEditorView: View {
                 Text("\(edited.handoffs.count) / \(AgentOrchestration.maxHandoffs)")
             }
         } footer: {
-            Text("Configure agents that this agent can transfer conversations to when specific expertise is needed. Each handoff creates a transfer tool that enables seamless routing to specialist agents with context.")
+            Text("Choose which agents or presets can take over this conversation with its history.")
         }
     }
 
     private func handoffDetail(_ handoff: Binding<AgentOrchestration.Handoff>) -> some View {
         Form {
-            Picker("Agent", selection: handoff.target) {
-                ForEach(handoffOptions(keeping: handoff.wrappedValue.target)) { option in
-                    Text(option.name).tag(option.id)
-                }
-            }
+            AgentSelectionMenu(title: "Agent", selection: handoff.target,
+                               options: handoffOptions(keeping: handoff.wrappedValue.target))
             Section("Handoff description") {
                 TextField("Transfer to data analyst for statistical analysis", text: handoff.description, axis: .vertical)
             }
@@ -278,7 +275,7 @@ struct AgentAdvancedEditorView: View {
                 }
             }
         }
-        .navigationTitle(name(of: handoff.wrappedValue.target))
+        .navigationTitle("Handoff")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -369,6 +366,16 @@ struct AgentAdvancedEditorView: View {
         if let marketplace {
             config = marketplace.config
             install(marketplace.draft)
+            #if DEBUG
+            if let audit = ParityAudit.current {
+                agents = audit.agents
+                if !audit.loading {
+                    agentsState = audit.failed ? .failed : .loaded
+                    targetsState = audit.failed ? .failed : .loaded
+                }
+                return
+            }
+            #endif
             await loadAgents()
             if marketplace.tool == .handoffs { await loadTargets() }
             return

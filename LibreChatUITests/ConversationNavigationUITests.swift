@@ -684,3 +684,63 @@ final class AuditUITests: XCTestCase {
         shot("menu-switch")
     }
 }
+
+/// Opt-in screenshots. A fresh fixture process prevents state leaking from
+/// one form to another, including Dynamic Type and transient failures.
+@MainActor
+final class ParityAuditUITests: XCTestCase {
+    func testLarge() { capture("large", category: "UICTContentSizeCategoryL") }
+    func testAccessibilityLarge() { capture("ax", category: "UICTContentSizeCategoryAccessibilityL") }
+
+    private func capture(_ size: String, category: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-fixtures", "-UIPreferredContentSizeCategoryName", category]
+        let remote = ["catalog", "grant-agents", "versions", "grants", "parameters", "presets", "create", "sharepoint", "shared",
+                      "organization", "onedrive", "tools", "handoffs", "subagents", "graphs", "speech", "langfuse"]
+        for state in ["ready", "loading", "empty", "error"] {
+            var screens = remote
+            if state != "empty" { screens += ["version", "dictation", "queue", "revision"] }
+            if state == "ready" || state == "empty" { screens.append("graph") }
+            if state == "ready" || state == "loading" { screens.append("answers") }
+            if state == "ready" { screens += ["branch", "add-version"] }
+            for screen in screens {
+                app.launchEnvironment["AUDIT_SCREEN"] = screen
+                app.launchEnvironment["AUDIT_STATE"] = state
+                app.launch()
+                let name = "\(size)-\(screen)-\(state)"
+                XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 12), name)
+                if screen == "presets", state == "ready" {
+                    XCTAssertTrue(app.buttons["preset-option-preset-fixture"].waitForExistence(timeout: 8), name)
+                }
+                shot(name)
+                if screen == "queue", state == "ready" {
+                    let button = app.buttons["queued-message-turn"]
+                    if button.waitForExistence(timeout: 5) {
+                        button.tap()
+                        XCTAssertTrue(app.navigationBars["Message"].waitForExistence(timeout: 5))
+                        XCTAssertTrue(app.staticTexts["Review the quarterly delivery report"].exists)
+                        shot(name + "-detail")
+                    } else {
+                        XCTFail("Missing queued message")
+                    }
+                }
+                let longForm = ["answers", "parameters", "tools", "langfuse", "graph", "grants", "versions",
+                                "version", "subagents", "branch", "speech", "create"]
+                if (state == "ready" && longForm.contains(screen)) || screen == "sharepoint"
+                    || (state == "error" && ["create", "version"].contains(screen)) {
+                    app.swipeUp()
+                    shot(name + "-end")
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    private func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.8)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "audit-\(name)"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

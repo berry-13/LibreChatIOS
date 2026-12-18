@@ -77,8 +77,14 @@ struct LangfuseSettingsView: View {
                     Text("Unavailable").tag(status.initialDestination)
                 }
                 ForEach(status.destinations, id: \.key) { destination in
-                    Text("\(destination.key) (\(destination.baseUrl))").tag(destination.key)
+                    Text(destination.key).tag(destination.key)
                 }
+            }
+            if let destination = status.destinations.first(where: { $0.key == credentials.destination }) {
+                Text(destination.baseUrl)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             Group {
                 SecureField(status.configured ? "Replace public key" : "Public key", text: $credentials.publicKey)
@@ -134,6 +140,17 @@ struct LangfuseSettingsView: View {
     }
 
     private func run(_ action: Action) async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            busy = audit.loading
+            if audit.failed { failure = audit.failure }
+            else if !audit.loading {
+                status = audit.status
+                credentials = LangfuseCredentials(destination: audit.status.initialDestination)
+            }
+            return
+        }
+        #endif
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -184,7 +201,7 @@ struct LangfuseSettingsView: View {
     }
 }
 
-private struct LangfuseCatalog: View {
+struct LangfuseCatalog: View {
     let repository: LibreChatRepository
     let context: LangfuseContext
     let onUnauthorized: @MainActor () async -> Void
@@ -238,11 +255,20 @@ private struct LangfuseCatalog: View {
         }
         .disabled(loading)
         .navigationTitle("Langfuse prompts")
+        .navigationBarTitleDisplayMode(.inline)
         .task { if page == nil { await load(1) } }
         .onChange(of: [name, label, tag]) { _, _ in page = nil }
     }
 
     private func load(_ number: Int) async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            failed = audit.failed
+            if !loading && !failed { page = audit.catalog }
+            return
+        }
+        #endif
         guard !loading else { return }
         loading = true
         defer { loading = false }
@@ -258,7 +284,7 @@ private struct LangfuseCatalog: View {
     }
 }
 
-private struct LangfusePreview: View {
+struct LangfusePreview: View {
     let repository: LibreChatRepository
     let context: LangfuseContext
     let item: LangfusePage.Item
@@ -269,6 +295,7 @@ private struct LangfusePreview: View {
 
     var body: some View {
         List {
+            Text(item.name).font(.headline)
             Picker("Revision", selection: $version) {
                 Text("Production").tag(0)
                 ForEach(item.versions.sorted(by: >), id: \.self) { value in
@@ -285,10 +312,18 @@ private struct LangfusePreview: View {
                 ProgressView("Loading revision")
             }
         }
-        .navigationTitle(item.name)
+        .navigationTitle("Prompt revision")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: version) {
             prompt = nil
             failed = false
+            #if DEBUG
+            if let audit = ParityAudit.current {
+                failed = audit.failed
+                if !audit.loading && !failed { prompt = audit.revision }
+                return
+            }
+            #endif
             let requested = version
             do {
                 let request = LangfuseAPI.prompt(item.name, version: requested == 0 ? nil : requested)

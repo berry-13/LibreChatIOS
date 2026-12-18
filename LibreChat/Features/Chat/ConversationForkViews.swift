@@ -87,11 +87,11 @@ struct ConversationForkSheet: View {
                 Section {
                     Label("Original conversation stays unchanged", systemImage: "checkmark.shield")
                     Label("Copies the selected path through this message", systemImage: "arrow.triangle.branch")
-                    Label("Creates fresh conversation and message identities", systemImage: "sparkles")
+                    Label("Gives the new chat its own history", systemImage: "sparkles")
                 } header: {
                     Text("Create branched chat")
                 } footer: {
-                    Text("LibreChat does not provide an idempotency key for this operation. The app submits it once and never retries an uncertain result automatically.")
+                    Text("To avoid creating duplicate chats, the app sends this request only once.")
                 }
 
                 switch submissionState {
@@ -109,7 +109,7 @@ struct ConversationForkSheet: View {
                     Section {
                         HStack {
                             ProgressView()
-                            Text("Creating once…")
+                            Text("Creating chat…")
                         }
                         .accessibilityElement(children: .combine)
                     }

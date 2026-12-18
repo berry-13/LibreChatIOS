@@ -269,7 +269,7 @@ struct PromptManagementView: View {
     }
 }
 
-private struct PromptManagementDetailView: View {
+struct PromptManagementDetailView: View {
     let repository: any PromptRepository & PromptManagementRepository
     let groupID: PromptGroupID
     let onUnauthorized: @MainActor () async -> Void
@@ -307,6 +307,9 @@ private struct PromptManagementDetailView: View {
                     }
 
                     Section {
+                        if detail.versions.isEmpty {
+                            Text("No versions available").foregroundStyle(.secondary)
+                        }
                         ForEach(detail.versions) { version in
                             NavigationLink {
                                 PromptVersionView(
@@ -348,7 +351,7 @@ private struct PromptManagementDetailView: View {
                 }
             }
         }
-        .navigationTitle(detail?.group.name ?? "Prompt")
+        .navigationTitle(detail == nil ? "Prompt" : "Prompt details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {
@@ -402,6 +405,14 @@ private struct PromptManagementDetailView: View {
     }
 
     private func load() async {
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            isLoading = audit.loading
+            if audit.failed { errorMessage = audit.failure }
+            else if !audit.loading { detail = audit.prompt }
+            return
+        }
+        #endif
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -440,14 +451,18 @@ private struct PromptManagementDetailView: View {
 }
 
 private struct PromptVersionRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let version: ManagedPromptVersion
     let isProduction: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading))
+                : AnyLayout(HStackLayout())
+            layout {
                 Text(version.kind == .chat ? "Chat prompt" : "Text prompt")
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 if isProduction {
                     Label("Production", systemImage: "checkmark.seal.fill")
                         .font(.caption)
@@ -469,7 +484,7 @@ private struct PromptVersionRow: View {
     }
 }
 
-private struct PromptVersionView: View {
+struct PromptVersionView: View {
     let version: ManagedPromptVersion
     let isProduction: Bool
     let isPromoting: Bool
@@ -570,7 +585,7 @@ private struct PromptCreateView: View {
     }
 }
 
-private struct PromptAddVersionView: View {
+struct PromptAddVersionView: View {
     let groupID: PromptGroupID
     let add: @MainActor (AddPromptVersionInput) async throws -> ManagedPromptVersion
     @Environment(\.dismiss) private var dismiss

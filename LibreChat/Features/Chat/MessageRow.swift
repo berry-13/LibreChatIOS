@@ -125,13 +125,15 @@ struct MessageRow: View, Equatable {
         VStack(alignment: .leading, spacing: 6) {
             Divider()
             Text(agent).font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
             if let onBranch {
                 Button {
                     onBranch(agent)
                 } label: {
-                    Label("Branch from this answer", systemImage: "arrow.triangle.branch")
+                    Label("Branch here", systemImage: "arrow.triangle.branch")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityHint("Creates a separate response in this chat using only this answer.")
@@ -175,7 +177,8 @@ struct MessageRow: View, Equatable {
                         )
                     }
                 }
-                .frame(maxWidth: columns ? .infinity : nil, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: !message.responseAgents.isEmpty)
+                .frame(maxWidth: message.responseAgents.isEmpty ? nil : .infinity, alignment: .leading)
             }
         }
     }

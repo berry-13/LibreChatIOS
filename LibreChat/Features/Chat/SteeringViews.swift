@@ -547,6 +547,7 @@ struct RecoverableSteerStrip: View {
 /// the local queue. A held turn cancels on the server; a refused one is
 /// only dismissed.
 struct ServerQueueStrip: View {
+    @State private var detail: ServerQueuedTurn?
     let turns: [ServerQueuedTurn]
     let cancel: (ServerQueuedTurn) -> Void
 
@@ -561,21 +562,31 @@ struct ServerQueueStrip: View {
                                 .foregroundStyle(tint(for: turn.state))
                                 .accessibilityHidden(true)
 
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(title(for: turn.state))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                if turn.fileCount > 0 {
-                                    Label("\(turn.fileCount) attached", systemImage: "paperclip")
-                                        .font(.caption2)
+                            Button {
+                                detail = turn
+                            } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(title(for: turn.state))
+                                        .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.secondary)
+                                    if turn.fileCount > 0 {
+                                        Label("\(turn.fileCount) attached", systemImage: "paperclip")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(turn.text)
+                                        .font(.caption)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(3)
                                 }
-                                Text(turn.text)
-                                    .font(.caption)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: 190, alignment: .leading)
+                                .frame(width: 210, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Shows the full queued message.")
+                            .accessibilityIdentifier("queued-message-\(turn.id)")
 
                             if let label = cancelLabel(for: turn.state) {
                                 Button {
@@ -584,8 +595,8 @@ struct ServerQueueStrip: View {
                                     Image(systemName: "xmark")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.secondary)
-                                        .frame(width: 24, height: 24)
-                                        .contentShape(Circle())
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(label)
@@ -597,17 +608,35 @@ struct ServerQueueStrip: View {
                         .frame(minHeight: 40)
                         .background(
                             Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
-                            in: Capsule()
+                            in: RoundedRectangle(cornerRadius: 22)
                         )
-                        .adaptiveGlass(in: Capsule())
+                        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 22))
                         .accessibilityElement(children: .contain)
                         .accessibilityHint(hint(for: turn.state) ?? "")
                     }
                 }
                 .padding(.vertical, 2)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Queued messages")
             .accessibilityIdentifier("server-queue")
+            .sheet(item: $detail) { turn in
+                NavigationStack {
+                    ScrollView {
+                        Text(turn.text)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    }
+                    .navigationTitle("Message")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { detail = nil }
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -1,4 +1,5 @@
 #if DEBUG
+import SwiftUI
 import Foundation
 import LibreChatDomain
 import LibreChatProtocol
@@ -93,6 +94,7 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
+        if request.url?.path == "/api/presets", ParityAudit.current?.loading == true { return }
         let payload = UITestFixtureResponse.payload(for: request)
         let response = HTTPURLResponse(
             url: request.url ?? URL(string: "https://ui-test.invalid")!,
@@ -127,6 +129,10 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
+        if path == "/api/presets", let audit = ParityAudit.current {
+            if audit.empty { return success([]) }
+            if audit.failed { return Payload(statusCode: 503, data: Data()) }
+        }
         // Library deletion moves the file to Trash; the trashed file leaves
         // the catalog, which the app verifies afterwards.
         if request.httpMethod == "POST", path.hasPrefix("/api/files/trash/") {
@@ -434,6 +440,323 @@ private enum UITestFixtureResponse {
                 ]]
                 if let created { rows.insert(created, at: 0) }
                 return ["data": rows, "has_more": false]
+            }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+/// Only reachable in the process-local fixture runtime. No microphone,
+/// Microsoft account, or external provider is needed for these previews.
+struct ParityAudit: Sendable {
+    let screen: String
+    let state: String
+    var loading: Bool { state == "loading" }
+    var empty: Bool { state == "empty" }
+    var failed: Bool { state == "error" }
+    let failure = "Couldn’t reach the server. Check your connection and try again."
+
+    static let current: Self? = {
+        let process = ProcessInfo.processInfo
+        guard process.arguments.contains("-ui-test-fixtures"),
+              let screen = process.environment["AUDIT_SCREEN"] else { return nil }
+        return Self(screen: screen, state: process.environment["AUDIT_STATE"] ?? "ready")
+    }()
+
+    var startup: StartupConfigDTO {
+        var config = decode(StartupConfigDTO.self, """
+        {"interface":{"parameters":true},"sharePointFilePickerEnabled":true,
+         "sharePointBaseUrl":"https://demo.sharepoint.com",
+         "sharePointPickerSharePointScope":"https://demo.sharepoint.com/AllSites.Read"}
+        """)
+        config.langfuseConnectionAccess = true
+        config.langfusePromptSyncAccess = true
+        config.langfusePromptManageAccess = true
+        return config
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T {
+        // A broken fixture must fail the capture instead of showing an empty page.
+        try! JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
+    var prompt: PromptManagementDetail {
+        let group = PromptGroupID(rawValue: "planning")
+        let current = PromptVersionID(rawValue: "current")
+        return PromptManagementDetail(group: .init(
+            id: group, name: "Quarterly project planning", summary: "Review delivery dates and milestones.",
+            category: "Planning", productionVersionID: current
+        ), versions: empty ? [] : [
+            .init(id: current, groupID: group, text: "Summarize the next milestones.", kind: .text, createdAt: .now),
+            .init(id: .init(rawValue: "prior"), groupID: group,
+                  text: "List the decisions needed for {{project}} before the next quarterly review.",
+                  kind: .text, createdAt: .now.addingTimeInterval(-86400))
+        ])
+    }
+
+    var grant: KeyGrantDraft {
+        let json = empty ? #"{"state":"missing","targets":[],"allowed":{},"changed":{}}"# : """
+        {"state":"changed","targets":[{
+          "resource":{"serverName":"docs","url":"https://example.org","credentialMode":"anonymous","scopes":[]},
+          "permittedTools":[{"tools":["sys__all__sys","read","write_project_documents"]}]
+        }],"allowed":{"docs":["read"]},"changed":{"docs":["write_project_documents"]},
+        "offer":{"digest":"offer","maxLifetimeHours":3}}
+        """
+        return KeyGrantDraft(grant: decode(KeyMCPGrant.self, json))
+    }
+
+    var grantAgent: KeyGrantAgent {
+        decode(KeyGrantAgent.self, #"{"id":"planner","name":"Project planning assistant"}"#)
+    }
+
+    var catalog: LangfusePage {
+        if empty { return decode(LangfusePage.self, #"{"items":[],"meta":{"page":1,"totalPages":1}}"#) }
+        return decode(LangfusePage.self, """
+        {"items":[{"name":"Quarterly planning","type":"text","versions":[1,2],
+        "labels":["production"],"tags":["project"]}],"meta":{"page":1,"totalPages":2}}
+        """)
+    }
+
+    var revision: LangfusePrompt {
+        decode(LangfusePrompt.self, """
+        {"name":"Quarterly planning","version":2,"labels":["production"],
+        "prompt":"List the deadlines for each project in the attached report."}
+        """)
+    }
+
+    var turn: ServerQueuedTurn {
+        let text = "Review the quarterly delivery report"
+        let receipt = QueuedTurnReceipt(
+            queuedTurnID: "turn", clientRequestID: "request", conversationID: "planning",
+            parentMessageID: "answer", text: text, fileIDs: ["one", "two", "three"],
+            status: .queued, revision: 1, position: 1, createdAt: "", updatedAt: ""
+        )
+        return .init(id: "turn", text: text,
+                     state: failed ? .rejected(message: failure) : (loading ? .sending : .held(receipt)),
+                     pendingFileCount: 3)
+    }
+
+    var status: LangfuseStatus {
+        decode(LangfuseStatus.self, """
+        {"configured":\(!empty),"enabled":\(!empty),"destination":"eu",
+         "destinations":[{"key":"eu","baseUrl":"https://example.org"}],
+         "promptSync":{"available":true,"enabled":\(!empty)}}
+        """)
+    }
+
+    var libraries: [SharePointItem] {
+        let data = Data(#"{"value":[{"id":"work","name":"Project documents and meeting minutes"},{"id":"team","name":"Team"}]}"#.utf8)
+        return try! SharePointPage(data: data, parent: nil).items
+    }
+
+    func locations(_ directory: SharePointDirectory, site: SharePointSite) -> [SharePointLocation] {
+        let path = directory == .files ? "demo-my.sharepoint.com/personal/user_demo_com/Plan.docx"
+            : "demo.sharepoint.com/sites/Plan"
+        let data = Data("""
+        {"PrimaryQueryResult":{"RelevantResults":{"TotalRows":1,"Table":{"Rows":[
+          {"Cells":[{"Key":"Title","Value":"Quarterly planning and delivery schedule"},
+            {"Key":"Path","Value":"https://\(path)"},
+            {"Key":"SiteId","Value":"10000000-1111-2222-3333-444444444444"},
+            {"Key":"WebId","Value":"20000000-1111-2222-3333-444444444444"},
+            {"Key":"ListId","Value":"30000000-1111-2222-3333-444444444444"},
+            {"Key":"ListItemID","Value":"12"}]}
+        ]}}}}
+        """.utf8)
+        return try! SharePointDirectoryPage(data: data, directory: directory, start: 0, tenant: site).locations
+    }
+
+    var agents: [AgentReference] {
+        empty ? [] : [.init(id: "research", name: "Market research and analysis"),
+                      .init(id: "review", name: "Editorial review")]
+    }
+
+    var graph: SubagentGraph {
+        var graph = SubagentGraph()
+        if empty { return graph }
+        graph.name = "Research and verification"
+        graph.type = "research"
+        graph.members = agents.map(\.id)
+        graph.entry = "research"
+        graph.result = "review"
+        var edge = SubagentGraph.Edge()
+        edge.from = ["research"]
+        edge.to = ["review"]
+        graph.edges = [edge]
+        return graph
+    }
+
+    var orchestration: AgentOrchestration {
+        if empty { return .init() }
+        return .init(subagents: .init(raw: [
+            "enabled": .bool(true), "graphsEnabled": .bool(true), "graphs": .array([graph.payload]),
+            "agent_ids": .array(agents.map { .string($0.id) })
+        ]), handoffs: [.init(source: "planner", target: "research")])
+    }
+}
+
+struct ParityPreview: View {
+    let audit: ParityAudit
+    let model: AppModel
+    let repository: LibreChatRepository
+    @State private var presented = false
+    @State private var presets: ConversationListModel
+    @State private var reader: MessageReadAloudModel
+
+    init(audit: ParityAudit, model: AppModel, repository: LibreChatRepository) {
+        self.audit = audit
+        self.model = model
+        self.repository = repository
+        _presets = State(initialValue: ConversationListModel(
+            repository: repository, presetRepository: repository, isOffline: { false },
+            presetsEnabled: { true }, onUnauthorized: {}
+        ))
+        _reader = State(initialValue: MessageReadAloudModel(
+            profileID: UITestFixture.standard.profile.id, accountID: UITestFixture.standard.session.user.id,
+            repository: repository, onUnauthorized: {}
+        ))
+    }
+
+    private let target = ConversationTarget(endpoint: "openAI", model: "fixture-model-2")
+    private let chatID = ConversationID(rawValue: "planning")
+    private let agentID = AgentID(rawValue: "planner")
+    private var profile: ServerProfile { UITestFixture.standard.profile }
+    private var account: AccountID { UITestFixture.standard.session.user.id }
+
+    var body: some View {
+        if audit.screen == "answers" || audit.screen == "queue" {
+            NavigationStack {
+                ScrollView {
+                    if audit.screen == "answers" {
+                        BranchSiblingControl(entry: .init(
+                            parent: .root, message: answer, siblings: [answer, alternate], selectedIndex: 0
+                        ), select: { _ in })
+                        MessageRow(message: answer, isStreaming: false, onCitationSelected: { _ in },
+                                   onArtifactSelected: { _ in }, onGeneratedFileSelected: { _ in },
+                                   onBranch: audit.loading ? nil : { _ in }, isBranching: audit.loading)
+                            .padding(.horizontal)
+                    }
+                }
+                .navigationTitle("Planning")
+                .navigationBarTitleDisplayMode(.inline)
+                .safeAreaInset(edge: .bottom) {
+                    if audit.screen == "queue" {
+                        ServerQueueStrip(turns: [audit.turn], cancel: { _ in }).padding()
+                    } else {
+                        ComparisonStatus(name: "Market research and analysis", keep: .constant(true), remove: {})
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(uiColor: .systemBackground))
+                    }
+                }
+            }
+        } else {
+            Color.clear.onAppear { presented = true }
+                .sheet(isPresented: $presented) { screen }
+        }
+    }
+
+    private var alternate: ChatMessage {
+        ChatMessage(id: .init(rawValue: "alternate"), conversationID: chatID,
+                    content: [.text("Check the budget.")], author: .assistant(name: "Planner"))
+    }
+
+    private var answer: ChatMessage {
+        var message = ChatMessage(id: .init(rawValue: "answer"), conversationID: chatID,
+                                  content: [.text("Start with the project timeline."), .text("First, confirm the budget.")],
+                                  author: .assistant(name: "Planner"))
+        message.responseAgents = [0: "Market research and analysis", 1: "Editorial review"]
+        return message
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch audit.screen {
+        case "branch":
+            ConversationForkSheet(selection: .init(profileID: profile.id, accountID: account,
+                                                   sourceConversationID: chatID, targetMessage: answer),
+                                  submit: { _ in throw CancellationError() }, completed: { _ in })
+        case "add-version":
+            PromptAddVersionView(groupID: audit.prompt.group.id, add: { _ in throw CancellationError() })
+        case "grant-agents":
+            NavigationStack {
+                KeyGrantAgentsView(repository: repository, key: .init(id: "audit", name: "Planning", keyPrefix: "demo"))
+            }
+        case "versions":
+            NavigationStack {
+                PromptManagementDetailView(repository: repository, groupID: audit.prompt.group.id, onUnauthorized: {})
+            }
+        case "version":
+            NavigationStack {
+                PromptVersionView(version: audit.prompt.versions[1], isProduction: false,
+                                  isPromoting: audit.loading, isOutcomeUnknown: audit.failed, promote: {})
+            }
+        case "grants":
+            KeyGrantSheet(repository: repository, key: .init(id: "audit", name: "Planning", keyPrefix: "demo"),
+                          agent: audit.grantAgent)
+        case "parameters":
+            ChatParameterSheet(repository: repository, target: target,
+                               conversation: .init(id: chatID, title: "Planning", target: target),
+                               onUnauthorized: {}, apply: { _ in })
+        case "presets":
+            NavigationStack {
+                PresetPickerView(model: presets, selectedPresetID: nil, selected: { _ in })
+            }
+        case "create":
+            PresetCreationView(target: .init(id: "planner", label: "Project planning assistant", target: target),
+                               loadSettings: {
+                                   if audit.loading { try await Task.sleep(for: .seconds(60)) }
+                                   if audit.failed { throw URLError(.notConnectedToInternet) }
+                                   return audit.empty ? [:] : ["temperature": .number(0.5), "max_tokens": .number(4096)]
+                               }, save: { _, _, _ in throw CancellationError() }, saved: { _ in }, refreshAfterUnknown: {})
+        case "tools":
+            AgentToolsEditorView(appModel: model, agentID: agentID, agentName: "Planner",
+                                 repository: repository, onUnauthorized: {})
+        case "graph":
+            GraphEditor(graph: audit.graph, agents: audit.agents, commit: { _ in nil })
+        case "handoffs", "subagents", "graphs":
+            AgentAdvancedEditorView(agentID: agentID, repository: repository, onUnauthorized: {}, marketplace: .init(
+                tool: audit.screen == "graphs" ? .graphs : (audit.screen == "handoffs" ? .handoffs : .subagents),
+                config: .init(subagentsEnabled: true, fileSharingEnabled: true, graphsEnabled: true),
+                draft: audit.orchestration, apply: { _ in }
+            ))
+        default:
+            integrations
+        }
+    }
+
+    @ViewBuilder private var integrations: some View {
+        switch audit.screen {
+        case "langfuse", "catalog", "revision":
+            let context = LangfuseContext(profile: profile.id, account: account,
+                                          access: LangfuseAccess(audit.startup)!, baseURL: profile.baseURL)
+            NavigationStack {
+                if audit.screen == "catalog" {
+                    LangfuseCatalog(repository: repository, context: context, onUnauthorized: {})
+                } else if audit.screen == "revision" {
+                    LangfusePreview(repository: repository, context: context, item: audit.catalog.items[0], onUnauthorized: {})
+                } else {
+                    LangfuseSettingsView(repository: repository, context: context, onUnauthorized: {})
+                }
+            }
+        case "speech":
+            ReadAloudVoiceSheet(model: reader)
+        case "dictation":
+            VoiceDictationSheet(profileID: profile.id, accountID: account, serverHost: "example.org",
+                                repository: repository, onUnauthorized: {}, onTranscript: { _ in })
+        default:
+            let context = SharePointContext(site: SharePointSite(configuration: audit.startup, provider: "openid")!,
+                                            profileID: profile.id, accountID: account, epoch: 0)
+            if audit.screen == "sharepoint" {
+                SharePointPicker(context: context, repository: repository, receive: { _, _, _ in })
+            } else {
+                let organization = audit.screen == "organization"
+                NavigationStack {
+                    SharePointDirectoryView(context: context, repository: repository,
+                                            directory: organization ? .organization : .libraries,
+                                            sharedScope: audit.screen == "onedrive" ? .files : .libraries)
+                        .navigationTitle(organization ? "Organization" : "Shared")
+                        .navigationBarTitleDisplayMode(.inline)
+                }
             }
         }
     }

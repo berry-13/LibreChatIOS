@@ -12,9 +12,10 @@ struct BranchSiblingControl: View {
                 select(entry.siblings[entry.selectedIndex - 1].id)
             } label: {
                 Image(systemName: "chevron.left")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(entry.selectedIndex == 0)
-            .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel("Previous branch")
 
             Text("\(entry.selectedIndex + 1) / \(entry.siblings.count)")
@@ -28,9 +29,10 @@ struct BranchSiblingControl: View {
                 select(entry.siblings[entry.selectedIndex + 1].id)
             } label: {
                 Image(systemName: "chevron.right")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(entry.selectedIndex == entry.siblings.count - 1)
-            .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel("Next branch")
         }
         .buttonStyle(.borderless)

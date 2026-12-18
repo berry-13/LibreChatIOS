@@ -262,6 +262,15 @@ private struct SharePointFolder: View {
 
     private func load() async {
         guard !loading else { return }
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            loaded = !loading
+            if audit.failed { failure = "Couldn’t open this library. Check your connection and SharePoint permissions." }
+            else if !loading && !audit.empty { entries = audit.libraries }
+            return
+        }
+        #endif
         loading = true
         failure = nil
         defer { loading = false }
@@ -304,11 +313,12 @@ private struct SharePointChild: Hashable {
     let location: SharePointLocation?
 }
 
-private struct SharePointDirectoryView: View {
+struct SharePointDirectoryView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let context: SharePointContext
     let repository: LibreChatRepository
     let directory: SharePointDirectory
-    @State private var sharedScope = SharePointDirectory.libraries
+    @State var sharedScope = SharePointDirectory.libraries
     @State private var text = ""
     @State private var submitted = ""
 
@@ -317,11 +327,15 @@ private struct SharePointDirectoryView: View {
         List {
             if directory != .organization {
                 Section {
-                    Picker("Shared", selection: $sharedScope) {
+                    let picker = Picker("Shared", selection: $sharedScope) {
                         Text("Libraries").tag(SharePointDirectory.libraries)
                         Text("OneDrive files").tag(SharePointDirectory.files)
                     }
-                    .pickerStyle(.segmented)
+                    if typeSize.isAccessibilitySize {
+                        picker.pickerStyle(.inline)
+                    } else {
+                        picker.pickerStyle(.segmented)
+                    }
                 } footer: {
                     Text("Search shows indexed content you can access, which may include your own files.")
                 }
@@ -359,7 +373,7 @@ private struct SharePointResults: View {
                 NavigationLink(value: result) {
                     VStack(alignment: .leading) {
                         Text(result.name)
-                        Text(result.path).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(result.path).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -379,6 +393,15 @@ private struct SharePointResults: View {
 
     private func load() async {
         guard let offset = start, !loading else { return }
+        #if DEBUG
+        if let audit = ParityAudit.current {
+            loading = audit.loading
+            failed = audit.failed
+            start = nil
+            if !loading && !failed && !audit.empty { results = audit.locations(scope, site: context.site) }
+            return
+        }
+        #endif
         loading = true
         failed = false
         defer { loading = false }
