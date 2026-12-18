@@ -30,7 +30,6 @@ struct ComparisonStatus: View {
             .accessibilityLabel("Remove comparison")
         }
         .padding(8)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -270,6 +269,11 @@ extension ChatView {
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .background {
+            if model.comparison != nil || model.runningComparison != nil {
+                Color(uiColor: .systemBackground)
+            }
+        }
     }
 
     // MARK: - Composer trailing state

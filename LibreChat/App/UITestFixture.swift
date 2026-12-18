@@ -634,6 +634,7 @@ struct ParityPreview: View {
                         MessageRow(message: answer, isStreaming: false, onCitationSelected: { _ in },
                                    onArtifactSelected: { _ in }, onGeneratedFileSelected: { _ in },
                                    onBranch: audit.loading ? nil : { _ in }, isBranching: audit.loading)
+                            .padding(.horizontal)
                     }
                 }
                 .navigationTitle("Planning")
@@ -642,7 +643,10 @@ struct ParityPreview: View {
                     if audit.screen == "queue" {
                         ServerQueueStrip(turns: [audit.turn], cancel: { _ in }).padding()
                     } else {
-                        ComparisonStatus(name: "Market research and analysis", keep: .constant(true), remove: {}).padding()
+                        ComparisonStatus(name: "Market research and analysis", keep: .constant(true), remove: {})
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(uiColor: .systemBackground))
                     }
                 }
             }

@@ -578,9 +578,9 @@ struct ServerQueueStrip: View {
                                         .font(.caption)
                                         .foregroundStyle(.primary)
                                         .lineLimit(3)
-                                        .frame(maxWidth: 210, alignment: .leading)
-                                        .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .frame(width: 210, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                             }
@@ -617,6 +617,7 @@ struct ServerQueueStrip: View {
                 }
                 .padding(.vertical, 2)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Queued messages")
             .accessibilityIdentifier("server-queue")
             .sheet(item: $detail) { turn in
