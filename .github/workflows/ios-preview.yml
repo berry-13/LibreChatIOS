@@ -2,6 +2,10 @@ name: iOS UI audit
 on:
   workflow_dispatch:
     inputs:
+      schedules:
+        type: boolean
+        default: false
+        description: Check schedules on iPhone and iPad at Large and Accessibility Large
       parity:
         type: boolean
         default: false
@@ -19,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(inputs.parity && '["phone","pad"]' || '["phone"]') }}
+        device: ${{ fromJSON((inputs.parity || inputs.schedules) && '["phone","pad"]' || '["phone"]') }}
         appearance: [light, dark]
     steps:
       - uses: actions/checkout@v5
@@ -42,7 +46,9 @@ jobs:
         run: |
           python3 -m http.server 3080 --bind 127.0.0.1 --directory "$RUNNER_TEMP/mock" &
           tests=(-only-testing:LibreChatUITests/AuditUITests)
-          if [[ "${{ inputs.parity }}" == true ]]; then
+          if [[ "${{ inputs.schedules }}" == true ]]; then
+            tests=(-only-testing:LibreChatUITests/ScheduleAuditUITests)
+          elif [[ "${{ inputs.parity }}" == true ]]; then
             tests=(-only-testing:LibreChatUITests/ParityAuditUITests)
           elif [[ "${{ inputs.supplemental }}" == true ]]; then
             tests=(-only-testing:LibreChatUITests/AuditUITests/test01Setup

@@ -49,6 +49,7 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
     public var temporaryChat: LibreChatUsePermissionDTO?
     public var skills: LibreChatSkillPermissionsDTO?
     public var projects: LibreChatProjectPermissionsDTO?
+    public var schedules: SchedulePermissionsDTO?
     public var remoteAgents: LibreChatUsePermissionDTO?
     public var fileSearch: LibreChatUsePermissionDTO?
     public var webSearch: LibreChatUsePermissionDTO?
@@ -80,6 +81,7 @@ public struct LibreChatRolePermissionsDTO: Decodable, Equatable, Sendable {
         case temporaryChat = "TEMPORARY_CHAT"
         case skills = "SKILLS"
         case projects = "PROJECTS"
+        case schedules = "SCHEDULES"
         case remoteAgents = "REMOTE_AGENTS"
         case fileSearch = "FILE_SEARCH"
         case webSearch = "WEB_SEARCH"

@@ -744,3 +744,67 @@ final class ParityAuditUITests: XCTestCase {
         add(image)
     }
 }
+
+@MainActor
+final class ScheduleAuditUITests: XCTestCase {
+    func testSchedules() {
+        let app = launch("ready")
+        let row = app.buttons["schedule-digest"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        capture("list")
+        row.tap()
+        let run = app.buttons["Run now"]
+        XCTAssertTrue(run.waitForExistence(timeout: 5))
+        capture("details")
+        run.tap()
+        let confirm = app.buttons["Start run"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["Run started."].waitForExistence(timeout: 8))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Run history"].tap()
+        XCTAssertTrue(app.staticTexts["Success"].waitForExistence(timeout: 8))
+        capture("history")
+    }
+
+    func testReader() {
+        let app = launch("reader", large: true)
+        let row = app.buttons["schedule-digest"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        capture("large")
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Run now"].exists)
+        XCTAssertFalse(app.buttons["Disable schedule"].exists)
+        capture("reader")
+    }
+
+    func testStates() {
+        for (state, label) in [("empty", "No schedules"), ("error", "Couldn’t load schedules."),
+                               ("loading", "Loading schedules")] {
+            let app = launch(state)
+            let item = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label))
+            XCTAssertTrue(item.firstMatch.waitForExistence(timeout: 12))
+            capture(state)
+            app.terminate()
+        }
+    }
+
+    private func launch(_ state: String, large: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-test-fixtures", "-UIPreferredContentSizeCategoryName",
+                               large ? "UICTContentSizeCategoryAccessibilityL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["AUDIT_SCREEN"] = "schedules"
+        app.launchEnvironment["AUDIT_STATE"] = state
+        app.launch()
+        return app
+    }
+
+    private func capture(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.8)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "audit-schedules-\(name)"
+        image.lifetime = .keepAlways
+        add(image)
+    }
+}

@@ -4,13 +4,19 @@ import LibreChatProtocol
 
 extension LibreChatRepository {
     func discoverCapabilities(authenticated: Bool = false) async throws -> CompatibilityResult {
+        // A refresh revokes the old projection even if the config read fails.
+        // Another discovery or account activation invalidates this generation.
+        let discovery = UUID()
+        scheduleDiscovery = discovery
+        scheduleContext = nil
+        var schedules: ScheduleContext?
         let request = APIRequest<StartupConfigDTO>(
             path: "api/config",
             authorization: authenticated ? .bearer : .none,
             retryPolicy: .idempotent(maximumAttempts: 2)
         )
         let config = try await runtime.restClient.send(request)
-        startupConfiguration = config
+        if discovery == scheduleDiscovery { startupConfiguration = config }
         var result = CapabilityDetector().detect(
             startup: config,
             authenticated: authenticated
@@ -58,6 +64,14 @@ extension LibreChatRepository {
                 let role = try await runtime.restClient.send(
                     LibreChatRolesAPI.get(roleName: roleName)
                 )
+                if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
+                   LibreChatSchedulesAPI.available(config: config),
+                   role.permissions?.schedules?.use == true {
+                    schedules = ScheduleContext(
+                        profile: profile.id, account: accountID, role: roleName,
+                        canManage: role.permissions?.schedules?.create == true
+                    )
+                }
                 result.capabilities = LibreChatRoleCapabilityMapper.applying(
                     role,
                     to: result.capabilities
@@ -101,6 +115,7 @@ extension LibreChatRepository {
                 result.capabilities.speechCapabilities = nil
             }
         }
+        if discovery == scheduleDiscovery { scheduleContext = schedules }
         profile.capabilities = result.capabilities
         try? await cache.save(profile: profile)
         return result

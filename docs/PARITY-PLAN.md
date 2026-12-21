@@ -54,7 +54,7 @@ MCP Apps render server-provided HTML in a sandbox. Whether iOS hosts them in a w
 
 ## Stage 4: automations and integrations
 
-Held until the web Integrations redesign is merged on LibreChat dev (the settings tab is open upstream as #20182). Then: schedules and runs (`/schedules`, runs, stream, pause, stop and MCP consent), agent events and response review (`/agents/events/*`, `/agents/responses/:id/*`), and Discord and Slack setup (`/channels/*`, `/agents/:id/channels`), split as the merged web code suggests.
+The Integrations redesign merged into LibreChat dev in #20182. Settings now supports browsing schedules and activity, opening chats, running a schedule and enabling or disabling it. Remaining work includes authoring, deletion, live runs and consent (`/schedules`, runs, stream, pause, stop and MCP consent), agent events and response review (`/agents/events/*`, `/agents/responses/:id/*`), and Discord and Slack setup (`/channels/*`, `/agents/:id/channels`), split as the merged web code suggests.
 
 ## Stage 5: insights, traces, code environments and administration
 

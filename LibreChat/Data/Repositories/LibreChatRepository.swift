@@ -25,6 +25,9 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var activeStreamTasks: [GenerationHandle: Task<Void, Never>] = [:]
     var steeringControlLanes: [GenerationHandle: SteeringControlLane] = [:]
     var fileTransferEpoch: UInt64 = 0
+    var scheduleDiscovery = UUID()
+    var scheduleContext: ScheduleContext?
+    var scheduleMutation: UUID?
     var startupConfiguration: StartupConfigDTO?
     var conversationSynchronizationIDs: Set<ConversationID>?
     var nextConversationSynchronizationCursor: String?
@@ -63,6 +66,9 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
         activeUserRole = account.role
         activeUserProvider = account.provider
         startupConfiguration = nil
+        scheduleDiscovery = UUID()
+        scheduleContext = nil
+        scheduleMutation = nil
         profile.accountIdentifier = account.id
         conversationSynchronizationIDs = nil
         nextConversationSynchronizationCursor = nil
@@ -83,6 +89,9 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
         if namespaceChanged {
             activeUserProvider = nil
             startupConfiguration = nil
+            scheduleDiscovery = UUID()
+            scheduleContext = nil
+            scheduleMutation = nil
             temporaryConversationIDs.removeAll()
             promptMutationID = nil
             presetMutationID = nil
