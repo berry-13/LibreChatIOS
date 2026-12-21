@@ -771,8 +771,12 @@ final class ScheduleAuditUITests: XCTestCase {
         capture("edit")
         let toggle = app.switches["Enabled"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        toggle.tap()
-        XCTAssertTrue(app.buttons["Save"].isEnabled)
+        // SwiftUI exposes the whole form row as a switch. Hit the trailing
+        // control itself, since the text at the center does not toggle it.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        capture("edited")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Discard changes"].waitForExistence(timeout: 5))
         app.buttons["Discard changes"].tap()
