@@ -47,6 +47,18 @@ public struct ScheduleDraft: Equatable, Sendable {
         strict = schedule?.mcpStrict ?? false
     }
 
+    public mutating func selectWorkspace(environment: String, root: String, owners: [String]?) {
+        var choices = workspaces ?? []
+        let previous = choices.first { $0.environmentId == environment }
+        guard previous?.workspaceId != root else { return }
+        choices.removeAll { $0.environmentId == environment }
+        let agents = previous?.agentIds ?? owners
+        choices.append(.init(environmentId: environment, workspaceId: root,
+                             agentIds: agents?.isEmpty == false ? agents : nil))
+        workspaces = choices
+        authorization = nil
+    }
+
     private func trimmed(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -60,7 +72,7 @@ public struct ScheduleDraft: Equatable, Sendable {
                   authorization.workspaces == workspaces, authorization.originalID == original?.id else {
                 return "Review tool access for this agent and workspace."
             }
-        } else if workspaces != nil || changedRoots {
+        } else if workspaces != nil && changedRoots {
             return "Confirm access for this workspace change."
         }
         if agent.isEmpty { return "Choose an agent." }

@@ -13,6 +13,22 @@ struct SchedulesTests {
         return try #require(data.schedules.first)
     }
 
+    @Test func changingAndRemovingRoots() throws {
+        let limits = try JSONDecoder().decode(ScheduleLimitsDTO.self, from: Data(#"{"codeWorkspaces":true}"#.utf8))
+        let item = try list(#""enabled":false,"codeWorkspaces":[{"environmentId":"m","workspaceId":"w","checkout":"isolated","additionalWorkspaceIds":["x"]}]"#)
+        var draft = ScheduleDraft(item, limits: limits)
+        draft.selectWorkspace(environment: "m", root: "w", owners: [])
+        #expect(draft.workspaces == item.codeWorkspaces)
+        draft.selectWorkspace(environment: "m", root: "y", owners: [])
+        #expect(draft.workspaces?.first?.agentIds == nil)
+        #expect(draft.problem(original: item, limits: limits) != nil)
+        draft.agent = "another"
+        draft.workspaces = nil
+        let request = try draft.request(original: item, limits: limits, requestID: UUID())
+        let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.body))
+        #expect(body["codeWorkspaces"] == .null)
+    }
+
     @Test func availabilityAndRole() throws {
         for setting: JSONValue? in [nil, .null, .bool(false), .string("true"), .object(["use": .bool(false)])] {
             #expect(!LibreChatSchedulesAPI.available(setting))

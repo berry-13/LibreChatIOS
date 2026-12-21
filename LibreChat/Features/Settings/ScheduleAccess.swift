@@ -205,12 +205,7 @@ struct ScheduleWorkspaces: View {
                         if machine.workspaces.isEmpty { Text("No workspaces available.") }
                         ForEach(machine.workspaces) { root in
                             Button {
-                                var choices = draft.workspaces ?? []
-                                let previous = choices.first { $0.environmentId == machine.id }
-                                choices.removeAll { $0.environmentId == machine.id }
-                                choices.append(CodeWorkspaceSelection(environmentId: machine.id, workspaceId: root.id,
-                                    agentIds: previous?.agentIds ?? machine.selectionOwners))
-                                draft.workspaces = choices
+                                draft.selectWorkspace(environment: machine.id, root: root.id, owners: machine.selectionOwners)
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(root.displayName)
