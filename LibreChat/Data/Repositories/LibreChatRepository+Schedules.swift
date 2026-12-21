@@ -127,7 +127,7 @@ extension LibreChatRepository {
                         reducer.apply(event)
                         if case .failed = event.event { throw LibreChatProtocolError.invalidResponse }
                     }
-                    if let text = reducer.snapshot.response?.plainText { await update(text) }
+                    if response == nil, let text = reducer.snapshot.response?.plainText { await update(text) }
                     if reducer.snapshot.state.isTerminal || raw?["final"]?.boolValue == true {
                         if response != nil { throw LibreChatProtocolError.invalidResponse }
                         return nil
@@ -147,6 +147,8 @@ extension LibreChatRepository {
                             headers: headers.merging(pause.headers(chat: chat, approval: true)) { _, new in new },
                             body: body, retryPolicy: .never)
                         _ = try await runtime.restClient.send(resume)
+                        try checkSchedules(context)
+                        await update(reducer.snapshot.response?.plainText ?? "")
                     }
                 }
                 throw LibreChatProtocolError.invalidResponse
