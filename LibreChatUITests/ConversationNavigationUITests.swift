@@ -759,6 +759,18 @@ final class ScheduleAuditUITests: XCTestCase {
         capture("create-end")
     }
 
+    func testScheduleAccess() {
+        let app = launch("ready")
+        let row = app.buttons["schedule-digest"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.tap()
+        let access = app.buttons["Background access"]
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        access.tap()
+        XCTAssertTrue(app.switches["Read calendar"].firstMatch.waitForExistence(timeout: 8))
+        capture("access")
+    }
+
     func testEditSchedule() {
         let app = launch("ready")
         let row = app.buttons["schedule-digest"]
