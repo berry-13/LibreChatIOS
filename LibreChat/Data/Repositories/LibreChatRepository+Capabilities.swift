@@ -11,6 +11,7 @@ extension LibreChatRepository {
         )
         let config = try await runtime.restClient.send(request)
         startupConfiguration = config
+        scheduleContext = nil
         var result = CapabilityDetector().detect(
             startup: config,
             authenticated: authenticated
@@ -58,6 +59,14 @@ extension LibreChatRepository {
                 let role = try await runtime.restClient.send(
                     LibreChatRolesAPI.get(roleName: roleName)
                 )
+                if let accountID, roleName == activeUserRole,
+                   LibreChatSchedulesAPI.available(config.interface?["schedules"]),
+                   role.permissions?.schedules?.use == true {
+                    scheduleContext = ScheduleContext(
+                        profile: profile.id, account: accountID, role: roleName,
+                        canManage: role.permissions?.schedules?.create == true
+                    )
+                }
                 result.capabilities = LibreChatRoleCapabilityMapper.applying(
                     role,
                     to: result.capabilities

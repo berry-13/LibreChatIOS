@@ -94,7 +94,7 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
-        if request.url?.path == "/api/presets", ParityAudit.current?.loading == true { return }
+        if ["/api/presets", "/api/schedules"].contains(request.url?.path ?? ""), ParityAudit.current?.loading == true { return }
         let payload = UITestFixtureResponse.payload(for: request)
         let response = HTTPURLResponse(
             url: request.url ?? URL(string: "https://ui-test.invalid")!,
@@ -129,6 +129,33 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
+        if path.hasPrefix("/api/schedules"), let audit = ParityAudit.current {
+            if audit.failed { return Payload(statusCode: 503, data: Data()) }
+            if path == "/api/schedules/runs" {
+                return success(["runs": [
+                    ["id": "run", "scheduleId": "digest", "scheduledFor": "2026-12-21T08:30:00Z",
+                     "status": "success", "durationMs": 25400, "conversationId": "planning"],
+                    ["id": "previous", "scheduleId": "deleted", "scheduledFor": "2026-12-18T07:15:00Z",
+                     "status": "skipped_overlap"]
+                ]])
+            }
+            if path == "/api/schedules/digest/run" {
+                return success(["status": "started", "scheduleId": "digest", "conversationId": "planning"])
+            }
+            let digest: [String: Any] = [
+                "id": "digest", "name": "Morning briefing", "enabled": true, "configRevision": 3,
+                "agent_id": "planner", "prompt": "Summarize deadlines for the product launch.",
+                "cadence": ["frequency": "weekdays", "hour": 9, "minute": 30], "timezone": "Europe/Rome",
+                "target": "new", "nextRunAt": "2026-12-22T08:30:00.000Z", "runCount": 17, "failureCount": 0,
+                "lastRun": ["status": "success", "firedAt": "2026-12-21T08:30:00Z", "conversationId": "planning"]
+            ]
+            var weekly = digest
+            weekly["id"] = "weekly"
+            weekly["name"] = "Friday project review and planning for next week"
+            weekly["cadence"] = ["frequency": "weekly", "hour": 15, "minute": 0, "daysOfWeek": [5]]
+            weekly["enabled"] = false
+            return success(["schedules": audit.empty ? [] : [digest, weekly]])
+        }
         if path == "/api/presets", let audit = ParityAudit.current {
             if audit.empty { return success([]) }
             if audit.failed { return Payload(statusCode: 503, data: Data()) }
@@ -198,6 +225,7 @@ private enum UITestFixtureResponse {
                     "agents": ["type": "agents", "name": "Agents"]
                 ],
                 "interface": [
+                    "schedules": ParityAudit.current?.screen == "schedules",
                     "modelSelect": true,
                     "presets": true,
                     "temporaryChat": true,
@@ -208,6 +236,7 @@ private enum UITestFixtureResponse {
             success([
                 "name": "USER",
                 "permissions": [
+                    "SCHEDULES": ["USE": true, "CREATE": ParityAudit.current?.state != "reader"],
                     "TEMPORARY_CHAT": ["USE": true],
                     "AGENTS": ["USE": true, "CREATE": true]
                 ]
@@ -671,6 +700,13 @@ struct ParityPreview: View {
 
     @ViewBuilder private var screen: some View {
         switch audit.screen {
+        case "schedules":
+            NavigationStack {
+                SchedulesView(repository: repository,
+                              context: ScheduleContext(profile: profile.id, account: account, role: "USER",
+                                                       canManage: audit.state != "reader"),
+                              onUnauthorized: {}, openConversation: { _ in })
+            }
         case "branch":
             ConversationForkSheet(selection: .init(profileID: profile.id, accountID: account,
                                                    sourceConversationID: chatID, targetMessage: answer),

@@ -17,6 +17,7 @@ struct SettingsView: View {
     var includeConversation: ((LibreChatDomain.Conversation) -> Void)? = nil
     @State private var codeEnvironmentsAvailable = false
     @Environment(\.dismiss) private var dismiss
+    @State private var schedules: ScheduleContext?
     @State private var insightsAvailable = false
     @State private var langfuse: LangfuseContext?
 
@@ -129,6 +130,10 @@ struct SettingsView: View {
             if phase != .signedIn { dismiss() }
         }
         .task(id: appModel.user) {
+            schedules = nil
+            let access = await appModel.repository?.scheduleContext
+            guard !Task.isCancelled else { return }
+            schedules = access
             langfuse = nil
             let current = await appModel.repository?.langfuseContext()
             if !Task.isCancelled { langfuse = current }
@@ -144,6 +149,22 @@ struct SettingsView: View {
     private var chatsAndContentSection: some View {
         if let repository = appModel.repository {
             Section("Chats and content") {
+                if let schedules, schedules.account == appModel.user?.id,
+                   schedules.profile == appModel.selectedServer?.id, schedules.role == appModel.user?.role {
+                    NavigationLink {
+                        SchedulesView(repository: repository, context: schedules,
+                                      onUnauthorized: appModel.expireSessionCallback(),
+                                      openConversation: openConversation.map { open in
+                            { conversation in
+                                open(conversation)
+                                dismiss()
+                            }
+                        })
+                    } label: {
+                        Label("Schedules", systemImage: "calendar.badge.clock")
+                    }
+                    .disabled(appModel.isOffline)
+                }
                 if appModel.canBrowseAgents, let listModel = conversationListModel {
                     NavigationLink {
                         AgentsView(

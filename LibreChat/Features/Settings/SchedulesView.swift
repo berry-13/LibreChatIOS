@@ -1,0 +1,360 @@
+import LibreChatDomain
+import LibreChatProtocol
+import SwiftUI
+
+struct SchedulesView: View {
+    let repository: LibreChatRepository
+    let context: ScheduleContext
+    let onUnauthorized: @MainActor () async -> Void
+    let openConversation: ((LibreChatDomain.Conversation) -> Void)?
+
+    @State private var schedules: [ScheduleDTO]?
+    @State private var loading = false
+    @State private var failed = false
+
+    var body: some View {
+        List {
+            NavigationLink {
+                ScheduleActivityView(parent: self, names: names)
+            } label: {
+                Label("Run history", systemImage: "clock.arrow.circlepath")
+            }
+            if failed {
+                Section {
+                    Text("Couldn’t load schedules.")
+                    Button("Try again") { Task { await load() } }
+                }
+            } else if let schedules {
+                if schedules.isEmpty {
+                    ContentUnavailableView("No schedules", systemImage: "calendar",
+                                           description: Text("Schedules you create on the web will appear here."))
+                } else {
+                    Section("Schedules") {
+                        ForEach(schedules) { schedule in
+                            NavigationLink {
+                                ScheduleDetail(parent: self, initial: schedule)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(schedule.name).font(.headline)
+                                    Text(schedule.recurrence).foregroundStyle(.secondary)
+                                    if !(schedule.inFlight ?? []).isEmpty {
+                                        Label("Running", systemImage: "play.circle")
+                                    } else if !schedule.enabled {
+                                        Label("Disabled", systemImage: "pause.circle")
+                                    } else if let next = schedule.nextRunAt {
+                                        Text("Next run \(instant(next))")
+                                    } else {
+                                        Label("Enabled", systemImage: "checkmark.circle")
+                                    }
+                                }
+                                .font(.subheadline)
+                                .padding(.vertical, 4)
+                            }
+                            .accessibilityIdentifier("schedule-\(schedule.id)")
+                        }
+                    }
+                }
+            } else {
+                ProgressView("Loading schedules")
+            }
+        }
+        .navigationTitle("Schedules")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private var names: [String: String] {
+        Dictionary((schedules ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            schedules = try await repository.schedules(LibreChatSchedulesAPI.list(), in: context).schedules
+            failed = false
+        } catch {
+            if error.isUnauthorized { await onUnauthorized() }
+            else if !Task.isCancelled { failed = true }
+        }
+    }
+}
+
+private struct ScheduleDetail: View {
+    let parent: SchedulesView
+    let initial: ScheduleDTO
+    @State private var current: ScheduleDTO?
+    @State private var pending: Command?
+    @State private var busy = false
+    @State private var stale = false
+    @State private var message: String?
+    @State private var startedChat: String?
+
+    private enum Command: String, Identifiable {
+        case run = "Run now"
+        case enable = "Enable schedule"
+        case disable = "Disable schedule"
+        var id: String { rawValue }
+
+        var explanation: String {
+            switch self {
+            case .run: "This starts another run and may use credits. Check run history first if a previous request was interrupted."
+            case .enable: "This agent will run automatically at the scheduled times."
+            case .disable: "Future automatic runs will stop. A run already in progress can still finish."
+            }
+        }
+    }
+
+    private var schedule: ScheduleDTO { current ?? initial }
+
+    var body: some View {
+        List {
+            Section {
+                Text(schedule.name).font(.title2.bold())
+                Label(schedule.enabled ? "Enabled" : "Disabled",
+                      systemImage: schedule.enabled ? "checkmark.circle" : "pause.circle")
+                if !schedule.enabled, let reason = schedule.disabledReason {
+                    Text(readable(reason)).foregroundStyle(.secondary)
+                }
+                if let message { Text(message).foregroundStyle(.secondary) }
+                if busy { ProgressView("Updating schedule") }
+                if stale {
+                    Button("Refresh schedule") { Task { await perform(nil) } }
+                } else if parent.context.canManage {
+                    Button("Run now") { pending = .run }
+                        .disabled(!schedule.canRun)
+                    if schedule.configRevision != nil {
+                        Button(schedule.enabled ? "Disable schedule" : "Enable schedule") {
+                            pending = schedule.enabled ? .disable : .enable
+                        }
+                    }
+                }
+            }
+            .disabled(busy)
+
+            Section("Timing") {
+                Text(schedule.recurrence)
+                if schedule.enabled, let next = schedule.nextRunAt {
+                    Text("Next run \(instant(next))")
+                }
+            }
+            Section("Instructions") {
+                Text(schedule.prompt).textSelection(.enabled)
+                Text("Agent \(schedule.agent_id)").font(.footnote).foregroundStyle(.secondary)
+                if schedule.target == "fixed" {
+                    Text("Continue in the same chat")
+                    ScheduleChatButton(parent: parent, id: schedule.targetConversationId)
+                } else {
+                    Text("Start a new chat for each run")
+                }
+                if schedule.hasMCPConsent == true { Text("MCP access granted") }
+                if schedule.mcpStrict == true { Text("Requires all MCP servers to be available") }
+                if schedule.codeWorkspaces != nil { Text("Uses a code workspace") }
+            }
+            if !activeChats.isEmpty {
+                Section("Started runs") {
+                    ForEach(activeChats, id: \.self) { id in
+                        ScheduleChatButton(parent: parent, id: id)
+                    }
+                }
+            }
+            Section("Activity") {
+                if let last = schedule.lastRun {
+                    Text(readable(last.status)).font(.headline)
+                    Text(instant(last.firedAt)).foregroundStyle(.secondary)
+                    ScheduleChatButton(parent: parent, id: last.conversationId)
+                }
+                LabeledContent("Runs", value: String(schedule.runCount))
+                LabeledContent("Failures", value: String(schedule.failureCount))
+            }
+        }
+        .navigationTitle("Schedule")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await perform(nil) }
+        .confirmationDialog(schedule.name, isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), titleVisibility: .visible, presenting: pending) { command in
+            Button(command == .run ? "Start run" : command.rawValue) { Task { await perform(command) } }
+        } message: { command in
+            Text(command.explanation)
+        }
+    }
+
+    private var activeChats: [String] {
+        let ids = (schedule.inFlight ?? []).map(\.conversationId)
+        if let startedChat, !ids.contains(startedChat) { return [startedChat] + ids }
+        return ids
+    }
+
+    private func perform(_ command: Command?) async {
+        guard !busy, command == nil || (!stale && parent.context.canManage) else { return }
+        busy = true
+        message = nil
+        defer { busy = false }
+        do {
+            switch command {
+            case .run:
+                startedChat = nil
+                let response = try await parent.repository.schedules(
+                    LibreChatSchedulesAPI.run(schedule), in: parent.context)
+                guard response.scheduleId == initial.id, response.status == "started" else {
+                    throw LibreChatProtocolError.invalidResponse
+                }
+                startedChat = response.conversationId
+                message = "Run started."
+            case .enable, .disable:
+                let enabled = command == .enable
+                let updated = try await parent.repository.schedules(
+                    LibreChatSchedulesAPI.setEnabled(enabled, for: schedule), in: parent.context)
+                guard updated.id == initial.id, updated.enabled == enabled else {
+                    throw LibreChatProtocolError.invalidResponse
+                }
+                current = updated
+            case nil:
+                startedChat = nil
+            }
+            // Only the list carries in-flight chats, including simultaneous runs.
+            let list = try await parent.repository.schedules(LibreChatSchedulesAPI.list(), in: parent.context)
+            guard let fresh = list.schedules.first(where: { $0.id == initial.id }) else {
+                stale = true
+                message = "This schedule is no longer available."
+                return
+            }
+            current = fresh
+            stale = false
+        } catch {
+            stale = true
+            if error.isUnauthorized { await parent.onUnauthorized() }
+            else if command == .run {
+                message = startedChat == nil
+                    ? "Couldn’t confirm the run. Check run history before starting another."
+                    : "Run started. Refresh to see the latest status."
+            } else {
+                message = "Couldn’t verify this schedule. Refresh to check for changes."
+            }
+        }
+    }
+}
+
+private struct ScheduleActivityView: View {
+    let parent: SchedulesView
+    let names: [String: String]
+    @State private var history: ScheduleActivityDTO?
+    @State private var loading = false
+    @State private var failure: String?
+    @State private var retryCursor: String?
+
+    var body: some View {
+        List {
+            if let history {
+                if history.runs.isEmpty {
+                    ContentUnavailableView("No runs yet", systemImage: "clock")
+                }
+                ForEach(history.runs) { run in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(names[run.scheduleId] ?? "Schedule unavailable").font(.headline)
+                        Text(readable(run.status))
+                        Text(instant(run.firedAt ?? run.scheduledFor))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if let duration = run.durationMs {
+                            Text(Duration.milliseconds(duration).formatted(.units(allowed: [.hours, .minutes, .seconds])))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        ScheduleChatButton(parent: parent, id: run.conversationId)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if loading {
+                ProgressView("Loading activity")
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { Task { await load(before: retryCursor) } }
+            } else if let next = history?.next, !next.isEmpty {
+                Button("Load earlier runs") { Task { await load(before: next) } }
+            }
+        }
+        .navigationTitle("Run history")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task { if history == nil { await load() } }
+    }
+
+    private func load(before: String? = nil) async {
+        guard !loading else { return }
+        loading = true
+        failure = nil
+        defer { loading = false }
+        do {
+            let page = try await parent.repository.schedules(
+                LibreChatSchedulesAPI.activity(before: before), in: parent.context)
+            history = before == nil ? page : history?.appending(page)
+        } catch {
+            if error.isUnauthorized { await parent.onUnauthorized() }
+            else if !Task.isCancelled {
+                retryCursor = before
+                failure = "Couldn’t load run history."
+            }
+        }
+    }
+}
+
+private struct ScheduleChatButton: View {
+    let parent: SchedulesView
+    let id: String?
+    @State private var opening = false
+    @State private var failed = false
+
+    var body: some View {
+        if let id, !id.isEmpty, let open = parent.openConversation {
+            Button("Open chat", systemImage: "bubble.left") { opening = true }
+                .buttonStyle(.borderless)
+                .disabled(opening)
+                .task(id: opening) {
+                    guard opening else { return }
+                    defer { opening = false }
+                    failed = false
+                    do {
+                        let chat = try await parent.repository.scheduleChat(id, in: parent.context)
+                        if !Task.isCancelled { open(chat) }
+                    } catch {
+                        if error.isUnauthorized { await parent.onUnauthorized() }
+                        else if !Task.isCancelled { failed = true }
+                    }
+                }
+            if failed { Text("Couldn’t open this chat.").font(.footnote) }
+        }
+    }
+}
+
+private func instant(_ raw: String) -> String {
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions.insert(.withFractionalSeconds)
+    guard let date = parser.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return raw }
+    return date.formatted(date: .abbreviated, time: .shortened)
+}
+
+private func readable(_ code: String) -> String {
+    code.replacingOccurrences(of: "_", with: " ").capitalized
+}
+
+private extension ScheduleDTO {
+    var recurrence: String {
+        if let cron = cadence.expression { return "Cron \(cron) · \(timezone)" }
+        guard let minute = cadence.minute, let hour = cadence.hour else { return timezone }
+        if cadence.frequency == "hourly" {
+            return String(format: "Every hour at :%02d · %@", minute, timezone)
+        }
+        var label = readable(cadence.frequency)
+        if cadence.frequency == "weekly" {
+            let days = cadence.daysOfWeek ?? []
+            let symbols = Calendar.current.weekdaySymbols
+            label = (days.isEmpty ? [1] : days).compactMap {
+                symbols.indices.contains($0) ? symbols[$0] : nil
+            }.joined(separator: ", ")
+        }
+        return String(format: "%@ at %02d:%02d · %@", label, hour, minute, timezone)
+    }
+}
