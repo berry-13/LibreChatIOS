@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 
 public struct SchedulePermissionsDTO: Decodable, Equatable, Sendable {
     public let use: Bool?
@@ -52,7 +53,7 @@ public struct ScheduleDTO: Decodable, Identifiable, Sendable {
     public let runCount: Int
     public let failureCount: Int
     public let configRevision: Int?
-    public let codeWorkspaces: [JSONValue]?
+    public let codeWorkspaces: [CodeWorkspaceSelection]?
     public let hasMCPConsent: Bool?
     public let mcpStrict: Bool?
 
