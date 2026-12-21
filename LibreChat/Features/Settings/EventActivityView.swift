@@ -1,0 +1,123 @@
+import LibreChatDomain
+import LibreChatProtocol
+import SwiftUI
+
+struct EventActivityView: View {
+    let repository: LibreChatRepository
+    let context: EventContext
+    let onUnauthorized: @MainActor () async -> Void
+    let openConversation: ((LibreChatDomain.Conversation) -> Void)?
+
+    @State private var subscriptions = false
+    @State private var items: [AgentSubscriptions.Item] = []
+    @State private var activity: [AgentEventActivity] = []
+    @State private var next: String?
+    @State private var loading = true
+    @State private var failed = false
+    @State private var retryCursor: String?
+    @State private var generation = UUID()
+    @State private var opening: String?
+    @State private var chatFailed = false
+
+    var body: some View {
+        List {
+            Picker("Show", selection: $subscriptions) {
+                Text("Activity").tag(false)
+                Text("Subscriptions").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if subscriptions {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.events.joined(separator: ", ")).font(.headline)
+                        Text(item.agentId).foregroundStyle(.secondary)
+                        Text(item.prompt).textSelection(.enabled)
+                        if let reason = item.suspended?.reason {
+                            Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
+                        } else {
+                            Text(item.enabled ? "Enabled" : "Disabled").font(.footnote)
+                        }
+                    }
+                }
+            } else {
+                ForEach(activity) { event in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(event.label ?? event.type).font(.headline)
+                        if event.label != nil { Text(event.type) }
+                        if let actor = event.actor { Text(actor) }
+                        if let date = try? Date(event.receivedAt, strategy: .iso8601.time(includingFractionalSeconds: true)) {
+                            Text(date, format: .dateTime).foregroundStyle(.secondary)
+                        } else { Text(event.receivedAt).foregroundStyle(.secondary) }
+                        Text((event.run?.status ?? event.outcome).replacingOccurrences(of: "_", with: " ").capitalized)
+                        if let reason = event.run?.reason ?? event.reason {
+                            Text(reason.replacingOccurrences(of: "_", with: " ")).font(.footnote)
+                        }
+                        if let chat = event.run?.conversationId, !chat.isEmpty, openConversation != nil {
+                            Button("Open chat", systemImage: "bubble.left") { opening = chat }
+                                .buttonStyle(.borderless)
+                                .disabled(opening != nil)
+                        }
+                    }
+                }
+            }
+            if loading {
+                ProgressView("Loading…")
+            } else if failed {
+                Button("Couldn’t load events. Try again") { Task { await load(before: retryCursor) } }
+            } else if subscriptions ? items.isEmpty : activity.isEmpty && next == nil {
+                ContentUnavailableView(subscriptions ? "No subscriptions" : "No events yet", systemImage: "bolt.horizontal.circle")
+            } else if let next, !subscriptions {
+                Button("Load earlier events") { Task { await load(before: next) } }
+            }
+        }
+        .navigationTitle("Agent events")
+        .refreshable { await load(before: nil) }
+        .task(id: subscriptions) {
+            opening = nil
+            items = []
+            activity = []
+            next = nil
+            await load(before: nil)
+        }
+        .task(id: opening) {
+            guard let opening else { return }
+            defer { if self.opening == opening { self.opening = nil } }
+            do {
+                let chat = try await repository.eventChat(opening, in: context)
+                if !Task.isCancelled { openConversation?(chat) }
+            } catch {
+                if Task.isCancelled { return }
+                if error.isUnauthorized { await onUnauthorized() }
+                else { chatFailed = true }
+            }
+        }
+        .alert("Couldn’t open this chat.", isPresented: $chatFailed) { Button("OK") {} }
+    }
+
+    private func load(before: String?) async {
+        let id = UUID()
+        generation = id
+        loading = true
+        failed = false
+        defer { if id == generation { loading = false } }
+        do {
+            if subscriptions {
+                let result = try await repository.readEvents(AgentEventsAPI.subscriptions(), in: context)
+                guard generation == id else { return }
+                items = result.subscriptions
+            } else {
+                let result = try await repository.readEvents(AgentEventsAPI.activity(before: before), in: context)
+                guard generation == id else { return }
+                if before == nil { activity = [] }
+                var seen = Set(activity.map(\.id))
+                activity += result.activity.filter { seen.insert($0.id).inserted }
+                next = result.next == before || result.next?.isEmpty == true ? nil : result.next
+            }
+        } catch {
+            guard generation == id, !Task.isCancelled else { return }
+            retryCursor = before
+            failed = true
+            if error.isUnauthorized { await onUnauthorized() }
+        }
+    }
+}

@@ -224,6 +224,7 @@
 		87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */; };
 		3B9C1B2C0C532A5A35164C47 /* RolePermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E98E585152972B2D968335D8 /* RolePermissionsView.swift */; };
 		7BA952CF0081224D331A1B82 /* LangfuseSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CF952CF0081224D331A1B82 /* LangfuseSettingsView.swift */; };
+		267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2C0DC37A90271121702E84 /* EventActivityView.swift */; };
 		75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */; };
 		17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */; };
 		9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */; };
@@ -607,6 +608,7 @@
 		E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullRequestAccountSection.swift; sourceTree = "<group>"; };
 		E98E585152972B2D968335D8 /* RolePermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RolePermissionsView.swift; sourceTree = "<group>"; };
 		8CF952CF0081224D331A1B82 /* LangfuseSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LangfuseSettingsView.swift; sourceTree = "<group>"; };
+		1A2C0DC37A90271121702E84 /* EventActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventActivityView.swift; sourceTree = "<group>"; };
 		4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulesView.swift; sourceTree = "<group>"; };
 		EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditor.swift; sourceTree = "<group>"; };
 		6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleAccess.swift; sourceTree = "<group>"; };
@@ -1274,6 +1276,7 @@
 				E74FE1664AAB911876318AA5 /* PullRequestAccountSection.swift */,
 				E98E585152972B2D968335D8 /* RolePermissionsView.swift */,
 				8CF952CF0081224D331A1B82 /* LangfuseSettingsView.swift */,
+				1A2C0DC37A90271121702E84 /* EventActivityView.swift */,
 				4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */,
 				EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */,
 				6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */,
@@ -1780,6 +1783,7 @@
 				87B43CC1DC7E54B549413CE2 /* PullRequestAccountSection.swift in Sources */,
 				3B9C1B2C0C532A5A35164C47 /* RolePermissionsView.swift in Sources */,
 				7BA952CF0081224D331A1B82 /* LangfuseSettingsView.swift in Sources */,
+				267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */,
 				75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */,
 				17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */,
 				9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */,
