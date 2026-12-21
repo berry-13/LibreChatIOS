@@ -16,6 +16,7 @@ struct ScheduleEditor: View {
     @State private var ambiguous = false
     @State private var conflict = false
     @State private var failure: String?
+    @State private var chatTitle = ""
     @State private var agents: [ChatAgentSummary] = []
     @State private var projects: [ChatProject] = []
     @State private var agentError = false
@@ -55,6 +56,29 @@ struct ScheduleEditor: View {
                     }
                     timing
                     instructions
+                    Section {
+                        NavigationLink {
+                            ScheduleFiles(parent: parent, selection: $draft.files)
+                        } label: {
+                            LabeledContent("Files", value: String(draft.files.count))
+                        }
+                    }
+                    if original == nil && parent.limits?.fixed == true {
+                        Section {
+                            NavigationLink {
+                                ScheduleDestination(parent: parent, draft: $draft, title: $chatTitle)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text("Chat destination")
+                                    Text(draft.chat.isEmpty ? "New chat on every run" : chatTitle)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(draft.agent.isEmpty)
+                        } footer: {
+                            Text("Choose a chat with a previous reply for this agent and project. The destination cannot change after saving.")
+                        }
+                    }
                     if parent.canUseProjects || pinned || parent.limits?.requireProject == true {
                         destination
                     }
@@ -167,7 +191,7 @@ struct ScheduleEditor: View {
         } header: {
             Text("Project for results")
         } footer: {
-            Text(fixed ? "Uses a fixed existing chat." : "New chat on every run")
+            if fixed || !draft.chat.isEmpty { Text("Uses a fixed existing chat.") }
         }
     }
 
@@ -349,5 +373,118 @@ private struct ScheduleChoices: View {
             }
         }
         .accessibilityAddTraits(selection == id ? .isSelected : [])
+    }
+}
+
+private struct ScheduleDestination: View {
+    let parent: SchedulesView
+    @Binding var draft: ScheduleDraft
+    @Binding var title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var rows: [(String, String)] = []
+    @State private var next: String?
+    @State private var loading = true
+    @State private var failed = false
+
+    var body: some View {
+        List {
+            choice("", "New chat on every run")
+            ForEach(rows, id: \.0) { id, name in choice(id, name) }
+            if loading { ProgressView("Loading chats") }
+            else if failed { Button("Couldn’t load chats. Try again") { Task { await load() } } }
+            else if next != nil { Button("Load more") { Task { await load() } } }
+            else if rows.isEmpty { Text("No eligible chats for this agent and project.") }
+        }
+        .navigationTitle("Chat destination")
+        .task { if rows.isEmpty { await load() } }
+    }
+
+    private func choice(_ id: String, _ name: String) -> some View {
+        Button {
+            draft.chat = id
+            title = name
+            dismiss()
+        } label: {
+            HStack {
+                Text(name)
+                Spacer()
+                if draft.chat == id { Image(systemName: "checkmark") }
+            }
+        }
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let page = try await parent.repository.schedules(
+                ScheduleChatPage.page(project: draft.project, cursor: next), in: parent.context)
+            var seen = Set(rows.map(\.0))
+            rows += page.choices(agent: draft.agent, project: draft.project).filter { seen.insert($0.0).inserted }
+            next = page.nextCursor == next ? nil : page.nextCursor
+            failed = false
+        } catch {
+            if error.isUnauthorized { await parent.onUnauthorized() }
+            failed = true
+        }
+    }
+}
+
+private struct ScheduleFiles: View {
+    let parent: SchedulesView
+    @Binding var selection: [String]
+    @State private var items: [FileLibraryItem] = []
+    @State private var loading = true
+    @State private var failed = false
+    @State private var search = ""
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(selection, id: \.self) { id in
+                    Button(role: .destructive) {
+                        selection.removeAll { $0 == id }
+                    } label: {
+                        Label(items.first { $0.id == id }?.file.filename ?? id, systemImage: "minus.circle")
+                    }
+                    .accessibilityHint("Remove from this schedule")
+                }
+            } header: {
+                Text("Selected (\(selection.count) of 10)")
+            } footer: {
+                Text("The server retains selected files for use on future runs.")
+            }
+            Section("File library") {
+                if loading { ProgressView("Loading files") }
+                else if failed { Button("Couldn’t load files. Try again") { Task { await load() } } }
+                else if items.isEmpty { Text("No files in your library.") }
+                ForEach(items.filter {
+                    !selection.contains($0.id) && (search.isEmpty || $0.file.filename.localizedCaseInsensitiveContains(search))
+                }) { item in
+                    Button {
+                        if selection.count < 10 && !selection.contains(item.id) { selection.append(item.id) }
+                    } label: {
+                        Label(item.file.filename, systemImage: "plus.circle")
+                    }
+                    .disabled(selection.count >= 10)
+                }
+            }
+        }
+        .navigationTitle("Files")
+        .searchable(text: $search)
+        .task { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        do {
+            let files = try await parent.repository.schedules(LibreChatFilesAPI.catalog(), in: parent.context)
+            items = LibreChatFileCatalogMapper.snapshot(from: files).items
+            failed = false
+        } catch {
+            if error.isUnauthorized { await parent.onUnauthorized() }
+            failed = true
+        }
     }
 }

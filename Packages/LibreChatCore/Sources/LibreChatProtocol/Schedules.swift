@@ -38,6 +38,7 @@ public struct ScheduleDTO: Decodable, Identifiable, Sendable {
     public let name: String
     public let prompt: String
     public let agent_id: String
+    public let file_ids: [String]?
     public let timezone: String
     public let cadence: Cadence
     public let enabled: Bool
