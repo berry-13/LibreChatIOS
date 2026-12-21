@@ -434,6 +434,7 @@ private struct FixedRunReview: View {
     @State private var available = false
     @State private var submitting = false
     @State private var stopping = false
+    @State private var stopRequested = false
     @State private var confirmStop = false
     @State private var operation = UUID()
     @State private var submission: Submission?
@@ -467,6 +468,7 @@ private struct FixedRunReview: View {
                         .disabled(stopping || submitting)
                 }
                 Button("Check status") {
+                    stopRequested = false
                     submission = nil
                     operation = UUID()
                 }
@@ -505,19 +507,27 @@ private struct FixedRunReview: View {
                 }
             }
             status = proposed == nil ? "Running" : "Resuming…"
-            try await parent.repository.followFixedRun(run, in: parent.context, pause: proposed?.pause,
+            let interruption = try await parent.repository.followFixedRun(run, in: parent.context, pause: proposed?.pause,
                 resolutions: proposed?.decisions, answer: proposed?.answer, answers: proposed?.answers) { output in
                 guard operation == id else { return }
+                text = output
+                guard !stopRequested else { return }
                 submitting = false
                 available = true
-                text = output
                 status = "Running"
             }
             guard operation == id else { return }
+            if let interruption {
+                guard !stopRequested else { return }
+                pause = interruption
+                available = true
+                status = "Waiting for your response"
+                return
+            }
             available = false
             status = "Run ended. Open the chat for the saved result."
         } catch {
-            guard operation == id, !Task.isCancelled else { return }
+            guard operation == id, !Task.isCancelled, !stopRequested else { return }
             status = "Run status unavailable. Check again or open the chat."
             if error.isUnauthorized { await parent.onUnauthorized() }
         }
@@ -529,6 +539,7 @@ private struct FixedRunReview: View {
         defer { stopping = false }
         do {
             try await parent.repository.stopFixedRun(run, in: parent.context)
+            stopRequested = true
             available = false
             pause = nil
             status = "Stop requested."
