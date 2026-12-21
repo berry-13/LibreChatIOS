@@ -50,3 +50,19 @@ extension LibreChatRepository {
         }
     }
 }
+
+extension LibreChatRepository {
+    func scheduleAgents(_ context: ScheduleContext, cursor: String?) async throws -> ChatAgentPage {
+        try checkSchedules(context)
+        let page = try await agents(cursor: cursor, limit: 50)
+        try checkSchedules(context)
+        return page
+    }
+
+    func scheduleProjects(_ context: ScheduleContext, cursor: String?) async throws -> ChatProjectPage {
+        try checkSchedules(context)
+        let page = try await projects(options: .init(cursor: cursor, limit: 50))
+        try checkSchedules(context)
+        return page
+    }
+}

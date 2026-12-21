@@ -1,0 +1,121 @@
+import Foundation
+
+public struct ScheduleLimitsDTO: Decodable, Sendable {
+    public let maxPerUser: Int?
+    public let projectId: String?
+    public let requireProject: Bool?
+    public let minIntervalMinutes: Int?
+    public let placeholders: Bool?
+    public let mcpConsent: Bool?
+}
+
+public struct ScheduleDeletionDTO: Decodable, Sendable {
+    public let id: String
+}
+
+public struct ScheduleDraft: Equatable, Sendable {
+    public var name: String
+    public var prompt: String
+    public var agent: String
+    public var project: String
+    public var frequency: String
+    public var hour: Int
+    public var minute: Int
+    public var days: Set<Int>
+    public var cron: String
+    public var zone: String
+    public var enabled: Bool
+    public var strict: Bool
+
+    public init(_ schedule: ScheduleDTO?, limits: ScheduleLimitsDTO?) {
+        name = schedule?.name ?? ""
+        prompt = schedule?.prompt ?? ""
+        agent = schedule?.agent_id ?? ""
+        project = limits?.projectId ?? schedule?.chatProjectId ?? ""
+        frequency = schedule?.cadence.frequency ?? "daily"
+        hour = schedule?.cadence.hour ?? 9
+        minute = schedule?.cadence.minute ?? 0
+        days = Set(schedule?.cadence.daysOfWeek ?? [1])
+        cron = schedule?.cadence.expression ?? ""
+        zone = schedule?.timezone ?? TimeZone.current.identifier
+        enabled = schedule?.enabled ?? true
+        strict = schedule?.mcpStrict ?? false
+    }
+
+    private func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    public func problem(original: ScheduleDTO?, limits: ScheduleLimitsDTO?) -> String? {
+        if !(1...256).contains(trimmed(name).utf16.count) { return "Enter a name up to 256 characters." }
+        if agent.isEmpty { return "Choose an agent." }
+        if !(1...32000).contains(trimmed(prompt).utf16.count) { return "Enter a prompt up to 32,000 characters." }
+        if project.isEmpty && limits?.requireProject == true && (original == nil || enabled) {
+            return "Choose a project for results."
+        }
+        guard TimeZone(identifier: zone) != nil else { return "Choose a time zone." }
+        if frequency == "cron" {
+            return (1...256).contains(trimmed(cron).utf16.count) ? nil : "Enter a cron expression up to 256 characters."
+        }
+        guard ["hourly", "daily", "weekdays", "weekly"].contains(frequency),
+              (0...23).contains(hour), (0...59).contains(minute) else { return "Choose a valid time." }
+        if frequency == "weekly" && (days.isEmpty || !days.isSubset(of: Set(0...6))) {
+            return "Choose at least one weekday."
+        }
+        if frequency == "hourly", let floor = limits?.minIntervalMinutes, floor > 60 {
+            return "Runs must be at least \(floor) minutes apart."
+        }
+        return nil
+    }
+
+    private var cadence: JSONValue {
+        if frequency == "cron" {
+            return .object(["frequency": .string(frequency), "expression": .string(trimmed(cron))])
+        }
+        var values: [String: JSONValue] = [
+            "frequency": .string(frequency), "hour": .number(Double(frequency == "hourly" ? 0 : hour)), "minute": .number(Double(minute))
+        ]
+        if frequency == "weekly" {
+            values["daysOfWeek"] = .array(days.sorted().map { .number(Double($0)) })
+        }
+        return .object(values)
+    }
+
+    public func request(original: ScheduleDTO?, limits: ScheduleLimitsDTO?, requestID: UUID) throws -> APIRequest<ScheduleDTO> {
+        guard problem(original: original, limits: limits) == nil,
+              limits?.projectId == nil || limits?.projectId == project else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        var fields: [String: JSONValue] = [:]
+        let previous = original.map { ScheduleDraft($0, limits: limits) }
+        if previous?.name != name { fields["name"] = .string(trimmed(name)) }
+        if previous?.prompt != prompt { fields["prompt"] = .string(trimmed(prompt)) }
+        if previous?.agent != agent { fields["agent_id"] = .string(agent) }
+        if previous?.zone != zone { fields["timezone"] = .string(zone) }
+        if previous?.cadence != cadence { fields["cadence"] = cadence }
+        if previous?.enabled != enabled { fields["enabled"] = .bool(enabled) }
+        if previous?.strict != strict { fields["mcpStrict"] = .bool(strict) }
+        if limits?.projectId == nil, previous?.project != project, original != nil || !project.isEmpty {
+            fields["chatProjectId"] = project.isEmpty ? .null : .string(project)
+        }
+        if let original {
+            guard !fields.isEmpty, original.codeWorkspaces == nil,
+                  original.target != "fixed" || (previous?.agent == agent && previous?.project == project) else {
+                throw LibreChatProtocolError.invalidResponse
+            }
+            if let revision = original.configRevision { fields["expectedConfigRevision"] = .number(Double(revision)) }
+            return try APIRequest(method: .patch, path: "api/schedules/\(original.id)",
+                                  pathComponents: ["api", "schedules", original.id], body: fields, retryPolicy: .never)
+        }
+        fields["target"] = .string("new")
+        fields["clientRequestId"] = .string(requestID.uuidString)
+        return try APIRequest(path: "api/schedules", body: fields, retryPolicy: .never)
+    }
+}
+
+extension LibreChatSchedulesAPI {
+    public static func delete(_ item: ScheduleDTO) -> APIRequest<ScheduleDeletionDTO> {
+        APIRequest(method: .delete, path: "api/schedules/\(item.id)",
+                   pathComponents: ["api", "schedules", item.id], retryPolicy: .never)
+    }
+}

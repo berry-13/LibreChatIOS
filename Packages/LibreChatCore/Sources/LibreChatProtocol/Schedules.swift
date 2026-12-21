@@ -12,6 +12,7 @@ public struct SchedulePermissionsDTO: Decodable, Equatable, Sendable {
 
 public struct ScheduleListDTO: Decodable, Sendable {
     public let schedules: [ScheduleDTO]
+    public let limits: ScheduleLimitsDTO?
 }
 
 public struct ScheduleDTO: Decodable, Identifiable, Sendable {
@@ -42,6 +43,7 @@ public struct ScheduleDTO: Decodable, Identifiable, Sendable {
     public let enabled: Bool
     public let target: String
     public let targetConversationId: String?
+    public let chatProjectId: String?
     public let nextRunAt: String?
     public let disabledReason: String?
     public let lastRun: LastRun?

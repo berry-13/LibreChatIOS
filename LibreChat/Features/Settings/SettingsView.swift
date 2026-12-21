@@ -163,7 +163,7 @@ struct SettingsView: View {
                 if let schedules, schedules.account == appModel.user?.id,
                    schedules.profile == appModel.selectedServer?.id, schedules.role == appModel.user?.role {
                     NavigationLink {
-                        SchedulesView(repository: repository, context: schedules,
+                        SchedulesView(repository: repository, context: schedules, canUseProjects: appModel.canUseProjects,
                                       onUnauthorized: appModel.expireSessionCallback(),
                                       openConversation: openConversation.map { open in
                             { conversation in

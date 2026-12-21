@@ -129,6 +129,9 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
+        if path == "/api/projects", ParityAudit.current?.screen == "schedules" {
+            return success(["projects": [["_id": "launch", "name": "Product launch", "conversationCount": 2]]])
+        }
         if path.hasPrefix("/api/schedules"), let audit = ParityAudit.current {
             if audit.failed { return Payload(statusCode: 503, data: Data()) }
             if path == "/api/schedules/runs" {
@@ -144,7 +147,7 @@ private enum UITestFixtureResponse {
             }
             let digest: [String: Any] = [
                 "id": "digest", "name": "Morning briefing", "enabled": true, "configRevision": 3,
-                "agent_id": "planner", "prompt": "Summarize deadlines for the product launch.",
+                "agent_id": "agent_fixture_existing", "chatProjectId": "launch", "prompt": "Summarize deadlines for the product launch.",
                 "cadence": ["frequency": "weekdays", "hour": 9, "minute": 30], "timezone": "Europe/Rome",
                 "target": "new", "nextRunAt": "2026-12-22T08:30:00.000Z", "runCount": 17, "failureCount": 0,
                 "lastRun": ["status": "success", "firedAt": "2026-12-21T08:30:00Z", "conversationId": "planning"]
@@ -154,7 +157,8 @@ private enum UITestFixtureResponse {
             weekly["name"] = "Friday project review and planning for next week"
             weekly["cadence"] = ["frequency": "weekly", "hour": 15, "minute": 0, "daysOfWeek": [5]]
             weekly["enabled"] = false
-            return success(["schedules": audit.empty ? [] : [digest, weekly]])
+            return success(["schedules": audit.empty ? [] : [digest, weekly],
+                            "limits": ["placeholders": true, "minIntervalMinutes": 60, "maxPerUser": 10]])
         }
         if path == "/api/presets", let audit = ParityAudit.current {
             if audit.empty { return success([]) }
@@ -704,7 +708,7 @@ struct ParityPreview: View {
             NavigationStack {
                 SchedulesView(repository: repository,
                               context: ScheduleContext(profile: profile.id, account: account, role: "USER",
-                                                       canManage: audit.state != "reader"),
+                                                       canManage: audit.state != "reader"), canUseProjects: true,
                               onUnauthorized: {}, openConversation: { _ in })
             }
         case "branch":

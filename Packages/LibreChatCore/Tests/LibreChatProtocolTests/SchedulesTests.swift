@@ -77,3 +77,65 @@ struct SchedulesTests {
         #expect(merged.next == nil)
     }
 }
+
+extension SchedulesTests {
+    @Test func createRequestKeepsIdentityAndSortedWeekdays() throws {
+        var draft = ScheduleDraft(nil, limits: nil)
+        draft.name = " Morning "
+        draft.agent = "agent"
+        draft.prompt = "Brief me on {{date}}"
+        draft.frequency = "weekly"
+        draft.days = [6, 1]
+        draft.project = "launch"
+        draft.zone = "Europe/Rome"
+        let key = UUID()
+        let create = try draft.request(original: nil, limits: nil, requestID: key)
+        #expect(create.method == .post)
+        #expect(create.retryPolicy == .never)
+        let body = try #require(create.body)
+        let value = try JSONDecoder().decode(JSONValue.self, from: body)
+        #expect(value["name"] == .string("Morning"))
+        #expect(value["chatProjectId"] == .string("launch"))
+        #expect(value["clientRequestId"] == .string(key.uuidString))
+        #expect(value["cadence"]?["daysOfWeek"] == .array([.number(1), .number(6)]))
+        #expect(value["target"] == .string("new"))
+    }
+
+    @Test func editPreservesUnrelatedFieldsAndDeleteHasNoRetry() throws {
+        let job = try list(#""enabled":true,"configRevision":9,"chatProjectId":"project""#)
+        var draft = ScheduleDraft(job, limits: nil)
+        draft.project = ""
+        draft.prompt = "Changed"
+        let patch = try draft.request(original: job, limits: nil, requestID: UUID())
+        let body = try #require(patch.body)
+        let json = try JSONDecoder().decode(JSONValue.self, from: body)
+        #expect(json == .object(["prompt": .string("Changed"), "chatProjectId": .null,
+                                 "expectedConfigRevision": .number(9)]))
+        let delete = LibreChatSchedulesAPI.delete(job)
+        #expect(delete.method == .delete)
+        #expect(delete.pathComponents == ["api", "schedules", "job/1"])
+        #expect(delete.retryPolicy == .never)
+        let reply = try JSONDecoder().decode(ScheduleDeletionDTO.self, from: Data(#"{"id":"job/1"}"#.utf8))
+        #expect(reply.id == job.id)
+    }
+
+    @Test func draftLimitsAndRequiredProject() throws {
+        let limits = try JSONDecoder().decode(ScheduleLimitsDTO.self, from:
+            Data(#"{"requireProject":true,"minIntervalMinutes":90}"#.utf8))
+        var draft = ScheduleDraft(nil, limits: limits)
+        draft.name = String(repeating: "🌊", count: 128)
+        draft.prompt = "Summary"
+        draft.agent = "agent"
+        #expect(draft.problem(original: nil, limits: limits) != nil)
+        draft.project = "launch"
+        #expect(draft.problem(original: nil, limits: limits) == nil)
+        draft.name += "A"
+        #expect(draft.problem(original: nil, limits: limits) != nil)
+        draft.name = "Briefing"
+        draft.frequency = "weekly"
+        draft.days = []
+        #expect(draft.problem(original: nil, limits: limits) != nil)
+        draft.frequency = "hourly"
+        #expect(draft.problem(original: nil, limits: limits) != nil)
+    }
+}
