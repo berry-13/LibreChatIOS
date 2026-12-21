@@ -2,6 +2,7 @@ import Foundation
 import LibreChatDomain
 
 public struct ScheduleLimitsDTO: Decodable, Sendable {
+    public let fixed: Bool?
     public let maxPerUser: Int?
     public let projectId: String?
     public let requireProject: Bool?
@@ -20,8 +21,10 @@ public struct ScheduleDraft: Equatable, Sendable {
     public var authorization: ScheduleAuthorization?
     public var name: String
     public var prompt: String
-    public var agent: String
-    public var project: String
+    public var agent: String { didSet { if agent != oldValue { chat = "" } } }
+    public var project: String { didSet { if project != oldValue { chat = "" } } }
+    public var chat = ""
+    public var files: [String]
     public var frequency: String
     public var hour: Int
     public var minute: Int
@@ -33,6 +36,7 @@ public struct ScheduleDraft: Equatable, Sendable {
 
     public init(_ schedule: ScheduleDTO?, limits: ScheduleLimitsDTO?) {
         workspaces = schedule?.codeWorkspaces
+        files = schedule?.file_ids ?? []
         name = schedule?.name ?? ""
         prompt = schedule?.prompt ?? ""
         agent = schedule?.agent_id ?? ""
@@ -75,6 +79,12 @@ public struct ScheduleDraft: Equatable, Sendable {
         } else if workspaces != nil && changedRoots {
             return "Confirm access for this workspace change."
         }
+        if !chat.isEmpty && (original != nil || limits?.fixed != true || UUID(uuidString: chat) == nil) {
+            return "Choose an eligible chat."
+        }
+        if files.count > 10 || Set(files).count != files.count || files.contains("") {
+            return "Choose up to ten different files."
+        }
         if agent.isEmpty { return "Choose an agent." }
         if !(1...32000).contains(trimmed(prompt).utf16.count) { return "Enter a prompt up to 32,000 characters." }
         if project.isEmpty && limits?.requireProject == true && (original == nil || enabled) {
@@ -115,6 +125,9 @@ public struct ScheduleDraft: Equatable, Sendable {
         }
         var fields: [String: JSONValue] = [:]
         let previous = original.map { ScheduleDraft($0, limits: limits) }
+        if previous?.files != files, original != nil || !files.isEmpty {
+            fields["file_ids"] = .array(files.map(JSONValue.string))
+        }
         if previous?.name != name { fields["name"] = .string(trimmed(name)) }
         if previous?.prompt != prompt { fields["prompt"] = .string(trimmed(prompt)) }
         if previous?.agent != agent { fields["agent_id"] = .string(agent) }
@@ -138,7 +151,8 @@ public struct ScheduleDraft: Equatable, Sendable {
             return try APIRequest(method: .patch, path: "api/schedules/\(original.id)",
                                   pathComponents: ["api", "schedules", original.id], body: fields, retryPolicy: .never)
         }
-        fields["target"] = .string("new")
+        fields["target"] = .string(chat.isEmpty ? "new" : "fixed")
+        if !chat.isEmpty { fields["targetConversationId"] = .string(chat) }
         fields["clientRequestId"] = .string(requestID.uuidString)
         return try APIRequest(path: "api/schedules", body: fields, retryPolicy: .never)
     }
@@ -148,5 +162,39 @@ extension LibreChatSchedulesAPI {
     public static func delete(_ item: ScheduleDTO) -> APIRequest<ScheduleDeletionDTO> {
         APIRequest(method: .delete, path: "api/schedules/\(item.id)",
                    pathComponents: ["api", "schedules", item.id], retryPolicy: .never)
+    }
+}
+
+public struct ScheduleChatPage: Decodable, Sendable {
+    public struct Row: Decodable, Sendable {
+        public let conversationId: String?
+        public let title: String?
+        public let agent_id: String?
+        public let chatProjectId: String?
+        public let endpoint: String?
+        public let expiredAt: JSONValue?
+        public let retentionDeadline: JSONValue?
+        public let isTemporary: Bool?
+    }
+
+    public let conversations: [Row]
+    public let nextCursor: String?
+
+    public func choices(agent: String, project: String) -> [(String, String)] {
+        conversations.compactMap { row in
+            guard row.agent_id == agent, row.endpoint == "agents", row.expiredAt == nil,
+                  row.retentionDeadline == nil, row.isTemporary != true,
+                  (row.chatProjectId ?? "") == project, let id = row.conversationId,
+                  UUID(uuidString: id) != nil else { return nil }
+            return (id, row.title ?? "Untitled")
+        }
+    }
+
+    public static func page(project: String, cursor: String?) -> APIRequest<Self> {
+        var query = [URLQueryItem(name: "endpoints", value: "agents"),
+                     URLQueryItem(name: "isArchived", value: "false"),
+                     URLQueryItem(name: "projectId", value: project.isEmpty ? "unassigned" : project)]
+        if let cursor { query.append(.init(name: "cursor", value: cursor)) }
+        return APIRequest(path: "api/convos", queryItems: query)
     }
 }
