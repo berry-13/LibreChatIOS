@@ -5,9 +5,12 @@ import SwiftUI
 struct SchedulesView: View {
     let repository: LibreChatRepository
     let context: ScheduleContext
+    var canUseProjects = false
     let onUnauthorized: @MainActor () async -> Void
     let openConversation: ((LibreChatDomain.Conversation) -> Void)?
 
+    @State private var creating = false
+    @State private(set) var limits: ScheduleLimitsDTO?
     @State private var schedules: [ScheduleDTO]?
     @State private var loading = false
     @State private var failed = false
@@ -60,6 +63,17 @@ struct SchedulesView: View {
         }
         .navigationTitle("Schedules")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if context.canManage, let schedules, !failed {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New schedule", systemImage: "plus") { creating = true }
+                        .disabled(loading || schedules.count >= (limits?.maxPerUser ?? Int.max))
+                }
+            }
+        }
+        .sheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
+            ScheduleEditor(parent: self, original: nil) { _ in }
+        }
         .refreshable { await load() }
         .task { await load() }
     }
@@ -73,7 +87,9 @@ struct SchedulesView: View {
         loading = true
         defer { loading = false }
         do {
-            schedules = try await repository.schedules(LibreChatSchedulesAPI.list(), in: context).schedules
+            let page = try await repository.schedules(LibreChatSchedulesAPI.list(), in: context)
+            schedules = page.schedules
+            limits = page.limits
             failed = false
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
@@ -85,6 +101,8 @@ struct SchedulesView: View {
 private struct ScheduleDetail: View {
     let parent: SchedulesView
     let initial: ScheduleDTO
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
     @State private var current: ScheduleDTO?
     @State private var pending: Command?
     @State private var busy = false
@@ -94,14 +112,16 @@ private struct ScheduleDetail: View {
 
     private enum Command: String, Identifiable {
         case run = "Run now"
-        case enable = "Enable schedule"
-        case disable = "Disable schedule"
+        case enable = "Turn on"
+        case disable = "Turn off"
+        case delete = "Delete schedule"
         var id: String { rawValue }
 
         var explanation: String {
             switch self {
             case .run: "This starts another run and may use credits. Check run history first if a previous request was interrupted."
             case .enable: "This agent will run automatically at the scheduled times."
+            case .delete: "This stops future runs and requests cancellation of active runs. You can’t undo this."
             case .disable: "Future automatic runs will stop. A run already in progress can still finish."
             }
         }
@@ -123,9 +143,15 @@ private struct ScheduleDetail: View {
                 if stale {
                     Button("Refresh schedule") { Task { await perform(nil) } }
                 } else if parent.context.canManage {
-                    Button("Run now") { pending = .run }
+                    if schedule.codeWorkspaces == nil {
+                        Button("Edit schedule", systemImage: "pencil") { editing = true }
+                    } else {
+                        Text("Edit schedules with code workspaces on the web.").font(.footnote)
+                    }
+                    Button("Run now", systemImage: "play.circle") { pending = .run }
                         .disabled(!schedule.canRun)
-                    Button(schedule.enabled ? "Disable schedule" : "Enable schedule") {
+                    Button(schedule.enabled ? "Turn off" : "Turn on",
+                           systemImage: schedule.enabled ? "pause.fill" : "play.fill") {
                         pending = schedule.enabled ? .disable : .enable
                     }
                 }
@@ -167,6 +193,20 @@ private struct ScheduleDetail: View {
                 LabeledContent("Runs", value: String(schedule.runCount))
                 LabeledContent("Failures", value: String(schedule.failureCount))
             }
+            if parent.context.canManage && !stale {
+                Section {
+                    Button("Delete schedule", systemImage: "trash", role: .destructive) { pending = .delete }
+                        .disabled(busy)
+                }
+            }
+        }
+        .sheet(isPresented: $editing) {
+            ScheduleEditor(parent: parent, original: schedule) { updated in
+                current = updated
+                startedChat = nil
+                message = "Changes saved."
+                Task { await perform(nil) }
+            }
         }
         .navigationTitle("Schedule")
         .navigationBarTitleDisplayMode(.inline)
@@ -174,7 +214,8 @@ private struct ScheduleDetail: View {
         .confirmationDialog(schedule.name, isPresented: Binding(
             get: { pending != nil }, set: { if !$0 { pending = nil } }
         ), titleVisibility: .visible, presenting: pending) { command in
-            Button(command == .run ? "Start run" : command.rawValue) { Task { await perform(command) } }
+            Button(command == .run ? "Start run" : command.rawValue,
+                   role: command == .delete ? .destructive : nil) { Task { await perform(command) } }
         } message: { command in
             Text(command.explanation)
         }
@@ -193,6 +234,12 @@ private struct ScheduleDetail: View {
         defer { busy = false }
         do {
             switch command {
+            case .delete:
+                let result = try await parent.repository.schedules(
+                    LibreChatSchedulesAPI.delete(schedule), in: parent.context)
+                guard result.id == schedule.id else { throw LibreChatProtocolError.invalidResponse }
+                dismiss()
+                return
             case .run:
                 startedChat = nil
                 let response = try await parent.repository.schedules(

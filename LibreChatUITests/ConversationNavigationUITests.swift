@@ -747,6 +747,42 @@ final class ParityAuditUITests: XCTestCase {
 
 @MainActor
 final class ScheduleAuditUITests: XCTestCase {
+    func testNewSchedule() {
+        let app = launch("empty")
+        let create = app.buttons["New schedule"]
+        XCTAssertTrue(create.waitForExistence(timeout: 12))
+        create.tap()
+        XCTAssertTrue(app.navigationBars["New schedule"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        capture("create")
+        app.swipeUp()
+        capture("create-end")
+    }
+
+    func testEditSchedule() {
+        let app = launch("ready")
+        let row = app.buttons["schedule-digest"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.tap()
+        let edit = app.buttons["Edit schedule"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit schedule"].waitForExistence(timeout: 5))
+        capture("edit")
+        let toggle = app.switches["Enabled"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // SwiftUI exposes the whole form row as a switch. Hit the trailing
+        // control itself, since the text at the center does not toggle it.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -26, dy: 0)).tap()
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        capture("edited")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Discard changes"].waitForExistence(timeout: 5))
+        app.buttons["Discard changes"].tap()
+        XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
+    }
+
     func testSchedules() {
         let app = launch("ready")
         let row = app.buttons["schedule-digest"]
@@ -775,7 +811,8 @@ final class ScheduleAuditUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Run now"].exists)
-        XCTAssertFalse(app.buttons["Disable schedule"].exists)
+        XCTAssertFalse(app.buttons["Turn off"].exists)
+        XCTAssertFalse(app.buttons["Edit schedule"].exists)
         capture("reader")
     }
 
