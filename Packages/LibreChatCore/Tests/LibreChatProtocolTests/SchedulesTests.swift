@@ -19,6 +19,9 @@ struct SchedulesTests {
         }
         #expect(LibreChatSchedulesAPI.available(.bool(true)))
         #expect(LibreChatSchedulesAPI.available(.object([:])))
+        let blocked = Data(#"{"automationsUnavailable":"clustered","interface":{"schedules":true}}"#.utf8)
+        let config = try JSONDecoder().decode(StartupConfigDTO.self, from: blocked)
+        #expect(!LibreChatSchedulesAPI.available(config: config))
         let data = Data(#"{"permissions":{"SCHEDULES":{"USE":true,"CREATE":false}}}"#.utf8)
         let role = try JSONDecoder().decode(LibreChatRoleDTO.self, from: data)
         #expect(role.permissions?.schedules?.use == true)
@@ -44,11 +47,12 @@ struct SchedulesTests {
         #expect(started.conversationId == "chat")
     }
 
-    @Test func refusesUnversionedEditsAndUnavailableRuns() throws {
+    @Test func legacyToggleAndUnavailableRuns() throws {
         let item = try list(#""enabled":false,"codeWorkspaces":[]"#)
-        #expect(throws: LibreChatProtocolError.invalidResponse) {
-            try LibreChatSchedulesAPI.setEnabled(true, for: item)
-        }
+        let patch = try LibreChatSchedulesAPI.setEnabled(true, for: item)
+        let body = try #require(patch.body)
+        let json = try JSONDecoder().decode(JSONValue.self, from: body)
+        #expect(json == .object(["enabled": .bool(true)]))
         #expect(throws: LibreChatProtocolError.invalidResponse) {
             try LibreChatSchedulesAPI.run(item)
         }

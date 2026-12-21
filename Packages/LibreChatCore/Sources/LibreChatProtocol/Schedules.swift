@@ -95,7 +95,11 @@ public struct ScheduleStartedDTO: Decodable, Sendable {
 }
 
 public enum LibreChatSchedulesAPI {
-    public static func available(_ setting: JSONValue?) -> Bool {
+    public static func available(config: StartupConfigDTO?) -> Bool {
+        config?.automationsUnavailable != "clustered" && available(config?.interface?["schedules"])
+    }
+
+    static func available(_ setting: JSONValue?) -> Bool {
         switch setting {
         case .bool(true): true
         case let .object(options): options["use"] == nil || options["use"] == .bool(true)
@@ -114,16 +118,16 @@ public enum LibreChatSchedulesAPI {
     }
 
     public static func setEnabled(_ enabled: Bool, for schedule: ScheduleDTO) throws -> APIRequest<ScheduleDTO> {
-        guard let revision = schedule.configRevision, revision >= 0 else {
+        if let revision = schedule.configRevision, revision < 0 {
             throw LibreChatProtocolError.invalidResponse
         }
         struct Change: Encodable, Sendable {
             let enabled: Bool
-            let expectedConfigRevision: Int
+            let expectedConfigRevision: Int?
         }
         return try APIRequest(method: .patch, path: "api/schedules/\(schedule.id)",
                               pathComponents: ["api", "schedules", schedule.id],
-                              body: Change(enabled: enabled, expectedConfigRevision: revision),
+                              body: Change(enabled: enabled, expectedConfigRevision: schedule.configRevision),
                               retryPolicy: .never)
     }
 

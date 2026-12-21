@@ -1159,6 +1159,7 @@ public struct ActiveGenerationJobsDTO: Codable, Equatable, Sendable {
 }
 
 public struct StartupConfigDTO: Codable, Equatable, Sendable {
+    public var automationsUnavailable: String?
     public var langfuseConnectionAccess: Bool?
     public var langfusePromptSyncAccess: Bool?
     public var langfusePromptManageAccess: Bool?

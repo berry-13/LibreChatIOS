@@ -17,6 +17,13 @@ struct SettingsView: View {
     var includeConversation: ((LibreChatDomain.Conversation) -> Void)? = nil
     @State private var codeEnvironmentsAvailable = false
     @Environment(\.dismiss) private var dismiss
+    private struct SchedulePolicyKey: Equatable {
+        let account: AccountID?
+        let profile: ServerProfileID?
+        let role: String?
+        let refreshing: Bool
+    }
+
     @State private var schedules: ScheduleContext?
     @State private var insightsAvailable = false
     @State private var langfuse: LangfuseContext?
@@ -129,11 +136,15 @@ struct SettingsView: View {
         .onChange(of: appModel.phase) { _, phase in
             if phase != .signedIn { dismiss() }
         }
-        .task(id: appModel.user) {
+        .task(id: SchedulePolicyKey(account: appModel.user?.id, profile: appModel.selectedServer?.id,
+                                    role: appModel.user?.role, refreshing: appModel.isRefreshingServerPolicy)) {
             schedules = nil
+            guard !appModel.isRefreshingServerPolicy else { return }
             let access = await appModel.repository?.scheduleContext
             guard !Task.isCancelled else { return }
             schedules = access
+        }
+        .task(id: appModel.user) {
             langfuse = nil
             let current = await appModel.repository?.langfuseContext()
             if !Task.isCancelled { langfuse = current }

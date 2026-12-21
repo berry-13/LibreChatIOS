@@ -42,7 +42,7 @@ struct SchedulesView: View {
                                     } else if !schedule.enabled {
                                         Label("Disabled", systemImage: "pause.circle")
                                     } else if let next = schedule.nextRunAt {
-                                        Text("Next run \(instant(next))")
+                                        Text("Next run \(instant(next, zone: schedule.timezone))")
                                     } else {
                                         Label("Enabled", systemImage: "checkmark.circle")
                                     }
@@ -125,10 +125,8 @@ private struct ScheduleDetail: View {
                 } else if parent.context.canManage {
                     Button("Run now") { pending = .run }
                         .disabled(!schedule.canRun)
-                    if schedule.configRevision != nil {
-                        Button(schedule.enabled ? "Disable schedule" : "Enable schedule") {
-                            pending = schedule.enabled ? .disable : .enable
-                        }
+                    Button(schedule.enabled ? "Disable schedule" : "Enable schedule") {
+                        pending = schedule.enabled ? .disable : .enable
                     }
                 }
             }
@@ -137,7 +135,7 @@ private struct ScheduleDetail: View {
             Section("Timing") {
                 Text(schedule.recurrence)
                 if schedule.enabled, let next = schedule.nextRunAt {
-                    Text("Next run \(instant(next))")
+                    Text("Next run \(instant(next, zone: schedule.timezone))")
                 }
             }
             Section("Instructions") {
@@ -163,7 +161,7 @@ private struct ScheduleDetail: View {
             Section("Activity") {
                 if let last = schedule.lastRun {
                     Text(readable(last.status)).font(.headline)
-                    Text(instant(last.firedAt)).foregroundStyle(.secondary)
+                    Text(instant(last.firedAt, zone: schedule.timezone)).foregroundStyle(.secondary)
                     ScheduleChatButton(parent: parent, id: last.conversationId)
                 }
                 LabeledContent("Runs", value: String(schedule.runCount))
@@ -329,15 +327,27 @@ private struct ScheduleChatButton: View {
     }
 }
 
-private func instant(_ raw: String) -> String {
+private func instant(_ raw: String, zone: String? = nil) -> String {
     let parser = ISO8601DateFormatter()
     parser.formatOptions.insert(.withFractionalSeconds)
     guard let date = parser.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return raw }
-    return date.formatted(date: .abbreviated, time: .shortened)
+    let formatter = DateFormatter()
+    formatter.timeZone = zone.flatMap { TimeZone(identifier: $0) } ?? .current
+    formatter.setLocalizedDateFormatFromTemplate("yMMMdjmz")
+    return formatter.string(from: date)
 }
 
 private func readable(_ code: String) -> String {
-    code.replacingOccurrences(of: "_", with: " ").capitalized
+    switch code {
+    case "skipped_overlap": "Skipped because another run was active"
+    case "skipped_balance": "Skipped due to insufficient balance"
+    case "skipped_cap": "Skipped because the hourly limit was reached"
+    case "requires_action": "Needs your attention"
+    case "mcp_reauth_required": "Reconnect the MCP server on the web"
+    case "mcp_configuration_missing": "MCP configuration missing"
+    case "mcp_permission_denied": "MCP access denied"
+    default: code.replacingOccurrences(of: "_", with: " ").capitalized
+    }
 }
 
 private extension ScheduleDTO {

@@ -14,7 +14,7 @@ extension LibreChatRepository {
         try Task.checkCancellation()
         guard context == scheduleContext, profile.id == context.profile,
               accountID == context.account, activeUserRole == context.role,
-              LibreChatSchedulesAPI.available(startupConfiguration?.interface?["schedules"])
+              LibreChatSchedulesAPI.available(config: startupConfiguration)
         else { throw CancellationError() }
     }
 
@@ -40,8 +40,13 @@ extension LibreChatRepository {
 
     func scheduleChat(_ id: String, in context: ScheduleContext) async throws -> LibreChatDomain.Conversation {
         try checkSchedules(context)
-        let chat = try await conversation(id: ConversationID(rawValue: id))
-        try checkSchedules(context)
-        return chat
+        do {
+            let chat = try await conversation(id: ConversationID(rawValue: id))
+            try checkSchedules(context)
+            return chat
+        } catch {
+            try checkSchedules(context)
+            throw error
+        }
     }
 }
