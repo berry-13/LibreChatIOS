@@ -9,6 +9,8 @@ extension LibreChatRepository {
         let discovery = UUID()
         scheduleDiscovery = discovery
         scheduleContext = nil
+        eventContext = nil
+        var events: EventContext?
         var schedules: ScheduleContext?
         let request = APIRequest<StartupConfigDTO>(
             path: "api/config",
@@ -65,6 +67,10 @@ extension LibreChatRepository {
                     LibreChatRolesAPI.get(roleName: roleName)
                 )
                 if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
+                   AgentEventsAPI.available(config: config, role: role) {
+                    events = EventContext(profile: profile.id, account: accountID, role: roleName)
+                }
+                if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
                    LibreChatSchedulesAPI.available(config: config),
                    role.permissions?.schedules?.use == true {
                     schedules = ScheduleContext(
@@ -115,9 +121,41 @@ extension LibreChatRepository {
                 result.capabilities.speechCapabilities = nil
             }
         }
-        if discovery == scheduleDiscovery { scheduleContext = schedules }
+        if discovery == scheduleDiscovery {
+            scheduleContext = schedules
+            eventContext = events
+        }
         profile.capabilities = result.capabilities
         try? await cache.save(profile: profile)
+        return result
+    }
+}
+
+struct EventContext: Equatable, Sendable {
+    let profile: ServerProfileID
+    let account: AccountID
+    let role: String
+}
+
+extension LibreChatRepository {
+    private func checkEvents(_ context: EventContext) throws {
+        try Task.checkCancellation()
+        guard context == eventContext, profile.id == context.profile, accountID == context.account,
+              activeUserRole == context.role else { throw CancellationError() }
+    }
+
+    func readEvents<T>(_ request: APIRequest<T>, in context: EventContext) async throws -> T {
+        try checkEvents(context)
+        guard request.method == .get else { throw LibreChatProtocolError.invalidResponse }
+        let result = try await runtime.restClient.send(request)
+        try checkEvents(context)
+        return result
+    }
+
+    func eventChat(_ id: String, in context: EventContext) async throws -> LibreChatDomain.Conversation {
+        try checkEvents(context)
+        let result = try await conversation(id: ConversationID(rawValue: id))
+        try checkEvents(context)
         return result
     }
 }
