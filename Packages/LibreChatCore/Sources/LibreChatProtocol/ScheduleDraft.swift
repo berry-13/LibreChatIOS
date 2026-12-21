@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 
 public struct ScheduleLimitsDTO: Decodable, Sendable {
     public let maxPerUser: Int?
@@ -7,6 +8,7 @@ public struct ScheduleLimitsDTO: Decodable, Sendable {
     public let minIntervalMinutes: Int?
     public let placeholders: Bool?
     public let mcpConsent: Bool?
+    public let codeWorkspaces: Bool?
 }
 
 public struct ScheduleDeletionDTO: Decodable, Sendable {
@@ -14,6 +16,8 @@ public struct ScheduleDeletionDTO: Decodable, Sendable {
 }
 
 public struct ScheduleDraft: Equatable, Sendable {
+    public var workspaces: [CodeWorkspaceSelection]?
+    public var authorization: ScheduleAuthorization?
     public var name: String
     public var prompt: String
     public var agent: String
@@ -28,6 +32,7 @@ public struct ScheduleDraft: Equatable, Sendable {
     public var strict: Bool
 
     public init(_ schedule: ScheduleDTO?, limits: ScheduleLimitsDTO?) {
+        workspaces = schedule?.codeWorkspaces
         name = schedule?.name ?? ""
         prompt = schedule?.prompt ?? ""
         agent = schedule?.agent_id ?? ""
@@ -48,6 +53,16 @@ public struct ScheduleDraft: Equatable, Sendable {
 
     public func problem(original: ScheduleDTO?, limits: ScheduleLimitsDTO?) -> String? {
         if !(1...256).contains(trimmed(name).utf16.count) { return "Enter a name up to 256 characters." }
+        let changedRoots = workspaces != original?.codeWorkspaces
+        if changedRoots && limits?.codeWorkspaces != true { return "Workspace changes are unavailable." }
+        if let authorization {
+            guard limits?.mcpConsent == true, authorization.agent == agent,
+                  authorization.workspaces == workspaces, authorization.originalID == original?.id else {
+                return "Review tool access for this agent and workspace."
+            }
+        } else if workspaces != nil || changedRoots {
+            return "Confirm access for this workspace change."
+        }
         if agent.isEmpty { return "Choose an agent." }
         if !(1...32000).contains(trimmed(prompt).utf16.count) { return "Enter a prompt up to 32,000 characters." }
         if project.isEmpty && limits?.requireProject == true && (original == nil || enabled) {
@@ -98,8 +113,12 @@ public struct ScheduleDraft: Equatable, Sendable {
         if limits?.projectId == nil, previous?.project != project, original != nil || !project.isEmpty {
             fields["chatProjectId"] = project.isEmpty ? .null : .string(project)
         }
+        if workspaces != original?.codeWorkspaces {
+            fields["codeWorkspaces"] = try ScheduleAuthorization.roots(workspaces)
+        }
+        if let authorization { fields["authorization"] = .object(authorization.payload) }
         if let original {
-            guard !fields.isEmpty, original.codeWorkspaces == nil,
+            guard !fields.isEmpty,
                   original.target != "fixed" || (previous?.agent == agent && previous?.project == project) else {
                 throw LibreChatProtocolError.invalidResponse
             }

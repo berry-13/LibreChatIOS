@@ -143,10 +143,17 @@ private struct ScheduleDetail: View {
                 if stale {
                     Button("Refresh schedule") { Task { await perform(nil) } }
                 } else if parent.context.canManage {
-                    if schedule.codeWorkspaces == nil {
+                    if schedule.codeWorkspaces == nil || parent.limits?.mcpConsent == true {
                         Button("Edit schedule", systemImage: "pencil") { editing = true }
                     } else {
                         Text("Edit schedules with code workspaces on the web.").font(.footnote)
+                    }
+                    if parent.limits?.mcpConsent == true {
+                        NavigationLink("Background access") {
+                            ScheduleAccess(parent: parent, original: schedule,
+                                           draft: ScheduleDraft(schedule, limits: parent.limits))
+                                .onDisappear { Task { await perform(nil) } }
+                        }
                     }
                     Button("Run now", systemImage: "play.circle") { pending = .run }
                         .disabled(!schedule.canRun)

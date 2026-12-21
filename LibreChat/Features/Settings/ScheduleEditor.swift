@@ -61,7 +61,24 @@ struct ScheduleEditor: View {
                     Section {
                         Toggle("Require all MCP servers", isOn: $draft.strict)
                         if parent.limits?.mcpConsent == true {
-                            Text("Review and authorize background tools on the web after saving.").font(.footnote)
+                            if parent.limits?.codeWorkspaces == true {
+                                NavigationLink("Code workspaces") {
+                                    ScheduleWorkspaces(parent: parent, draft: $draft)
+                                }
+                                .disabled(draft.agent.isEmpty)
+                            }
+                            NavigationLink {
+                                ScheduleAccess(parent: parent, original: original, draft: draft) { grant in
+                                    draft.authorization = grant
+                                }
+                            } label: {
+                                Label(draft.authorization == nil ? "Background access" : "Permissions selected",
+                                      systemImage: draft.authorization == nil ? "key" : "checkmark.circle")
+                            }
+                            .disabled(draft.agent.isEmpty)
+                            if draft.authorization != nil {
+                                Button("Clear proposed permissions") { draft.authorization = nil }
+                            }
                         }
                     } footer: {
                         Text("Skip the run if any MCP server needs sign-in, is unavailable or isn’t configured. When off, the agent runs without those servers.")
@@ -86,7 +103,7 @@ struct ScheduleEditor: View {
                         ProgressView()
                     } else {
                         Button("Save") {
-                            if original?.hasMCPConsent == true { confirmGrant = true }
+                            if original?.hasMCPConsent == true && draft.authorization == nil { confirmGrant = true }
                             else { Task { await save() } }
                         }
                         .disabled(problem != nil || draft == initial || conflict || ambiguous)
@@ -98,11 +115,16 @@ struct ScheduleEditor: View {
             } message: {
                 if ambiguous { Text("Check your schedules before creating another one. This request may have succeeded.") }
             }
-            .confirmationDialog("Save and renew access on the web?", isPresented: $confirmGrant, titleVisibility: .visible) {
+            .confirmationDialog("Save without renewing tool access?", isPresented: $confirmGrant, titleVisibility: .visible) {
                 Button("Save changes") { Task { await save() } }
             } message: {
-                Text("Editing may end this schedule’s existing grant. Review and authorize its tools again on the web.")
+                Text("Editing may end this schedule’s existing grant. Review background access before the next run.")
             }
+            .onChange(of: draft.agent) { _, _ in
+                draft.workspaces = nil
+                draft.authorization = nil
+            }
+            .onChange(of: draft.workspaces) { _, _ in draft.authorization = nil }
             .interactiveDismissDisabled(saving || draft != initial)
             .task { await loadChoices() }
         }
