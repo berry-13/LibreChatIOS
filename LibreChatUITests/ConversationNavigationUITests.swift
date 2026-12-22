@@ -771,9 +771,15 @@ final class ScheduleAuditUITests: XCTestCase {
             let add = app.buttons["Add app"]
             XCTAssertTrue(add.waitForExistence(timeout: 12))
             add.tap()
-            XCTAssertTrue(app.navigationBars["Add app"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.buttons["Save"].isEnabled)
+            let save = app.buttons["save-channel-app"]
+            let opened = save.waitForExistence(timeout: 12)
             capture(screen + "-admin")
+            XCTAssertTrue(opened)
+            if opened {
+                XCTAssertFalse(save.isEnabled)
+                app.buttons["Close"].tap()
+                XCTAssertTrue(add.waitForExistence(timeout: 10))
+            }
             app.terminate()
         }
     }

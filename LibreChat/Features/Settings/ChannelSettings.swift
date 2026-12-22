@@ -14,6 +14,8 @@ struct ChannelSettings: View {
     @State private var remove: PersonalLinks.Item?
     @State private var removeAll = false
     @State private var linking = false
+    @State private var editor: ChannelAppSelection?
+    @State private var managementRefresh = UUID()
 
     private var path: [String] { ["channels", "links", service.rawValue] }
     private var active: Int { links.filter { $0.state == "active" }.count }
@@ -52,11 +54,16 @@ struct ChannelSettings: View {
                 }
             }
             .disabled(loading)
-            ChannelManagement(client: client, service: service).id(refresh)
+            ChannelManagement(client: client, service: service, editor: $editor).id(managementRefresh)
         }
         .navigationTitle(service.name)
         .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { changed = false; restart() }.disabled(loading) }
         .task(id: refresh) { await load(nil) }
+        .sheet(item: $editor, onDismiss: { managementRefresh = UUID() }) { item in
+            NavigationStack {
+                ChannelAppForm(client: client, service: service, app: item.app, setup: item.setup)
+            }
+        }
         .sheet(isPresented: $linking, onDismiss: restart) {
             ChannelLinkSheet(client: client, service: service)
         }
@@ -76,6 +83,7 @@ struct ChannelSettings: View {
         links = []
         next = nil
         refresh = UUID()
+        managementRefresh = UUID()
     }
 
     private func load(_ cursor: String?) async {
