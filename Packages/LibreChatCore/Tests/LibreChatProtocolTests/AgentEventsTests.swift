@@ -27,6 +27,20 @@ struct AgentEventsTests {
         #expect(fields.count == Set(fields).count)
     }
 
+    @Test func untouchedRulesRetainEmbeddedNewlinesAndSpaces() throws {
+        let data = Data(#"""
+        {"match":"any","rules":[{"field":"body","op":"contains","value":" ready "},
+        {"field":"team","op":"in","value":["Product\nDesign","Engineering"]}]}
+        """#.utf8)
+        let decoder = JSONDecoder()
+        let conditions = try decoder.decode(EventConditions.self, from: data)
+        let raw = try decoder.decode(JSONValue.self, from: data)
+        #expect(JSONValue.array(conditions.rules.compactMap(\.encoded)) == raw["rules"])
+        var changed = conditions.rules[0]
+        changed.text = "done"
+        #expect(changed.encoded?["value"] == .string("done"))
+    }
+
     @Test func filterAndRuleBoundaries() throws {
         #expect(EventRule.valid(["invoice.*", "billing:paid"], key: "types"))
         #expect(!EventRule.valid(["*"], key: "types"))

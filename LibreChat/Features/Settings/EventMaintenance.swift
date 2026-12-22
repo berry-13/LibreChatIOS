@@ -65,6 +65,7 @@ struct SubscriptionEditor: View {
     private var filters: [String: [String]] {
         var result = item?.filters ?? [:]
         for (key, value) in inputs {
+            if value == item?.filters?[key]?.joined(separator: "\n") { continue }
             let lines = EventRule.lines(value)
             result[key] = lines.isEmpty ? nil : lines
         }

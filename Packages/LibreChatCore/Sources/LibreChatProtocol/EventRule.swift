@@ -9,6 +9,10 @@ public struct EventRule: Decodable, Identifiable, Sendable {
     public let id = UUID()
     public var field, op: String
     public var text: String
+    // A list entry can itself contain a newline. Reuse its wire representation
+    // when the user edits another rule or only changes the match mode.
+    private var original: (field: String, op: String, text: String, value: JSONValue?)?
+
     public init(field: String) {
         self.field = field
         op = "exists"
@@ -20,13 +24,15 @@ public struct EventRule: Decodable, Identifiable, Sendable {
         let data = try decoder.container(keyedBy: Keys.self)
         field = try data.decode(String.self, forKey: .field)
         op = try data.decode(String.self, forKey: .op)
-        switch try data.decodeIfPresent(JSONValue.self, forKey: .value) {
+        let value = try data.decodeIfPresent(JSONValue.self, forKey: .value)
+        switch value {
         case .array(let values): text = values.compactMap(\.stringValue).joined(separator: "\n")
         case .string(let value): text = value
         case .number(let value): text = String(value)
         case .bool(let value): text = String(value)
         default: text = ""
         }
+        original = (field, op, text, value)
     }
 
     public static func label(_ name: String) -> String {
@@ -89,7 +95,9 @@ public struct EventRule: Decodable, Identifiable, Sendable {
     public var encoded: JSONValue? {
         guard operations.contains(op) else { return nil }
         var result: [String: JSONValue] = ["field": .string(field), "op": .string(op)]
-        if needsValue {
+        if let original, original.field == field, original.op == op, original.text == text {
+            result["value"] = original.value
+        } else if needsValue {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if many {
                 let list = Self.lines(text)
