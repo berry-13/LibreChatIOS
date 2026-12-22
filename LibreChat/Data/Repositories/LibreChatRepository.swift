@@ -28,6 +28,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var scheduleDiscovery = UUID()
     var setupContext: EventContext?
     var setupMutation: UUID?
+    var channelMutation: UUID?
     var eventContext: EventContext?
     var scheduleContext: ScheduleContext?
     var reviewMutation: UUID?

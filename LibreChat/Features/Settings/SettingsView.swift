@@ -98,16 +98,29 @@ struct SettingsView: View {
                     }
                 }
 
-                if let langfuse, let repository = appModel.repository {
+                if let repository = appModel.repository, let user = appModel.user, let profile = appModel.selectedServer {
                     Section("Integrations") {
-                        NavigationLink {
-                            LangfuseSettingsView(repository: repository, context: langfuse,
-                                                onUnauthorized: appModel.expireSessionCallback())
-                        } label: {
-                            Label("Langfuse", systemImage: "point.3.connected.trianglepath.dotted")
+                        let owner = ReviewOwner(profile: profile.id, account: user.id, server: profile.baseURL)
+                        let client = ChannelClient(owner: owner, repository: repository,
+                                                   accountName: user.email ?? user.name ?? user.id.rawValue,
+                                                   onUnauthorized: appModel.expireSessionCallback())
+                        ForEach(ChatProvider.allCases) { provider in
+                            NavigationLink {
+                                ChannelSettings(client: client, service: provider).id(owner)
+                            } label: {
+                                Label(provider.name, systemImage: provider == .discord ? "bubble.left.and.bubble.right" : "number")
+                            }
                         }
-                        .disabled(appModel.isOffline)
+                        if let langfuse {
+                            NavigationLink {
+                                LangfuseSettingsView(repository: repository, context: langfuse,
+                                                    onUnauthorized: appModel.expireSessionCallback())
+                            } label: {
+                                Label("Langfuse", systemImage: "point.3.connected.trianglepath.dotted")
+                            }
+                        }
                     }
+                    .disabled(appModel.isOffline)
                 }
 
                 Section("Server") {
