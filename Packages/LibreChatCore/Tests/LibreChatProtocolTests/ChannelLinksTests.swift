@@ -41,4 +41,12 @@ struct ChannelLinksTests {
             let _: APIRequest<JSONValue> = try ChannelAPI.request(["channels", ".."])
         }
     }
+
+    @Test func providerIDsPreserveNumericBoundaries() {
+        #expect(ChannelRules.snowflake("18446744073709551615"))
+        #expect(!ChannelRules.snowflake("18446744073709551616"))
+        #expect(!ChannelRules.snowflake("0123"))
+        #expect(ChannelRules.validApp(.slack, id: "A1234", client: "123.456"))
+        #expect(!ChannelRules.validApp(.slack, id: "A1234", client: "123-456"))
+    }
 }

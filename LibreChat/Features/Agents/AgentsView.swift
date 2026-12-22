@@ -704,6 +704,20 @@ private struct AgentDetailView: View {
                             LabeledContent("Visibility", value: detail.isPublic ? "Shared" : "Private")
                         }
                     }
+                    if managementAvailability.canShare, let user = appModel.user, let profile = appModel.selectedServer {
+                        Section("Channels") {
+                            let owner = ReviewOwner(profile: profile.id, account: user.id, server: profile.baseURL)
+                            let client = ChannelClient(owner: owner, repository: repository,
+                                                       accountName: user.email ?? user.name ?? user.id.rawValue,
+                                                       onUnauthorized: appModel.expireSessionCallback())
+                            NavigationLink("Discord") {
+                                DiscordBindings(client: client, agent: summary.id.rawValue).id(owner)
+                            }
+                            NavigationLink("Slack") {
+                                SlackBindings(client: client, agent: summary.id.rawValue).id(owner)
+                            }
+                        }
+                    }
                     if !detail.conversationStarters.isEmpty {
                         Section {
                             ForEach(Array(detail.conversationStarters.enumerated()), id: \.offset) { _, starter in
