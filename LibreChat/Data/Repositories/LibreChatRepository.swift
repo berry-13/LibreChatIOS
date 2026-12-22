@@ -26,6 +26,8 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var steeringControlLanes: [GenerationHandle: SteeringControlLane] = [:]
     var fileTransferEpoch: UInt64 = 0
     var scheduleDiscovery = UUID()
+    var setupContext: EventContext?
+    var setupMutation: UUID?
     var eventContext: EventContext?
     var scheduleContext: ScheduleContext?
     var reviewMutation: UUID?
@@ -69,6 +71,8 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
         activeUserProvider = account.provider
         startupConfiguration = nil
         scheduleDiscovery = UUID()
+        setupContext = nil
+        setupMutation = nil
         eventContext = nil
         scheduleContext = nil
         reviewMutation = nil
@@ -94,6 +98,8 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
             activeUserProvider = nil
             startupConfiguration = nil
             scheduleDiscovery = UUID()
+            setupContext = nil
+            setupMutation = nil
             eventContext = nil
             scheduleContext = nil
             reviewMutation = nil

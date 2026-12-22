@@ -9,6 +9,7 @@ extension LibreChatRepository {
         let discovery = UUID()
         scheduleDiscovery = discovery
         scheduleContext = nil
+        setupContext = nil
         eventContext = nil
         var events: EventContext?
         var schedules: ScheduleContext?
@@ -124,6 +125,10 @@ extension LibreChatRepository {
         if discovery == scheduleDiscovery {
             scheduleContext = schedules
             eventContext = events
+            if authenticated, config.agentEventsEnabled == true, config.automationsUnavailable != "clustered",
+               let accountID, let role = activeUserRole, !role.isEmpty {
+                setupContext = EventContext(profile: profile.id, account: accountID, role: role)
+            }
         }
         profile.capabilities = result.capabilities
         try? await cache.save(profile: profile)
