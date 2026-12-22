@@ -68,6 +68,43 @@ extension LibreChatRepository {
         guard let generationCreatedAt = handle.generationCreatedAt else {
             throw LibreChatProtocolError.invalidResponse
         }
+        let choice = try validatedChoice(interaction, handle: handle, toolResolutions: toolResolutions,
+                                         answer: answer, batchAnswers: batchAnswers)
+        // Resolve graph routing only after every user-controlled resolution is
+        // locally complete and valid. An incomplete batch must not perform any
+        // network request, including a conversation hydration GET.
+        let target: ConversationTarget
+        if let fixedAgent {
+            target = ConversationTarget(endpoint: "agents", agentID: fixedAgent)
+        } else if let saved = try await conversation(id: handle.conversationID).target, !saved.endpoint.isEmpty {
+            target = saved
+        } else {
+            throw LibreChatProtocolError.unsupported("This pending action is missing its original generation target.")
+        }
+        return PendingInteractionResponse(
+            conversationID: handle.conversationID.rawValue,
+            generationCreatedAt: generationCreatedAt,
+            generationProtocolVersion: handle.protocolVersion,
+            actionID: choice.actionId,
+            endpoint: target.endpoint,
+            agentID: target.agentID,
+            decisions: choice.decisions,
+            answer: choice.answer,
+            answers: choice.answers
+        )
+    }
+
+    private struct Choice: Encodable, Sendable {
+        let actionId: String
+        let decisions: [ToolApprovalResolutionPayload]?
+        let answer: String?
+        let answers: [String: String]?
+    }
+
+    private func validatedChoice(
+        _ interaction: PendingInteraction, handle: GenerationHandle?,
+        toolResolutions: [ToolApprovalResolution]?, answer: String?, batchAnswers: [String: String]?
+    ) throws -> Choice {
         let actionID: String
         var decisions: [ToolApprovalResolutionPayload]?
         var resolvedAnswer: String?
@@ -75,8 +112,8 @@ extension LibreChatRepository {
         switch interaction {
         case let .toolApproval(request):
             actionID = request.id
-            guard (request.streamID == nil || request.streamID == handle.streamID),
-                  (request.conversationID == nil || request.conversationID == handle.conversationID),
+            guard (request.streamID == nil || request.streamID == handle?.streamID),
+                  (request.conversationID == nil || request.conversationID == handle?.conversationID),
                   !request.isExpired(),
                   let items = request.items,
                   !items.isEmpty,
@@ -144,8 +181,8 @@ extension LibreChatRepository {
             }
         case let .userQuestion(question):
             actionID = question.id
-            guard (question.streamID == nil || question.streamID == handle.streamID),
-                  (question.conversationID == nil || question.conversationID == handle.conversationID) else {
+            guard (question.streamID == nil || question.streamID == handle?.streamID),
+                  (question.conversationID == nil || question.conversationID == handle?.conversationID) else {
                 throw LibreChatProtocolError.unsupported("This question belongs to a different generation.")
             }
             guard !question.isExpired() else {
@@ -198,28 +235,7 @@ extension LibreChatRepository {
                 "Complete the external authentication in the browser; this action cannot be resumed with a generic approval."
             )
         }
-        // Resolve graph routing only after every user-controlled resolution is
-        // locally complete and valid. An incomplete batch must not perform any
-        // network request, including a conversation hydration GET.
-        let target: ConversationTarget
-        if let fixedAgent {
-            target = ConversationTarget(endpoint: "agents", agentID: fixedAgent)
-        } else if let saved = try await conversation(id: handle.conversationID).target, !saved.endpoint.isEmpty {
-            target = saved
-        } else {
-            throw LibreChatProtocolError.unsupported("This pending action is missing its original generation target.")
-        }
-        return PendingInteractionResponse(
-            conversationID: handle.conversationID.rawValue,
-            generationCreatedAt: generationCreatedAt,
-            generationProtocolVersion: handle.protocolVersion,
-            actionID: actionID,
-            endpoint: target.endpoint,
-            agentID: target.agentID,
-            decisions: decisions,
-            answer: resolvedAnswer,
-            answers: resolvedAnswers
-        )
+        return Choice(actionId: actionID, decisions: decisions, answer: resolvedAnswer, answers: resolvedAnswers)
     }
 
     func respond(
@@ -272,5 +288,65 @@ extension LibreChatRepository {
             AppLog.persistence.error("Generation resume checkpoint failed after authoritative acknowledgement.")
         }
         return snapshot
+    }
+}
+
+struct ReviewOwner: Hashable, Sendable {
+    let profile: ServerProfileID
+    let account: AccountID
+    let server: URL
+}
+
+extension LibreChatRepository {
+    private func checkOwner(_ owner: ReviewOwner) throws {
+        try Task.checkCancellation()
+        guard profile.id == owner.profile, profile.baseURL == owner.server, accountID == owner.account else {
+            throw CancellationError()
+        }
+    }
+
+    func review(_ id: String, owner: ReviewOwner) async throws -> ResponseReview {
+        try checkOwner(owner)
+        do {
+            let result = try await runtime.restClient.send(ResponseReview.read(id))
+            try checkOwner(owner)
+            guard result.responseId == id else { throw LibreChatProtocolError.invalidResponse }
+            return result
+        } catch {
+            try checkOwner(owner)
+            throw error
+        }
+    }
+
+    func submitReview(_ original: ResponseReview, owner: ReviewOwner, cancel: Bool,
+                      resolutions: [ToolApprovalResolution]?, answer: String?, answers: [String: String]?) async throws {
+        try checkOwner(owner)
+        guard reviewMutation == nil else { throw LibreChatProtocolError.invalidResponse }
+        let operation = UUID()
+        reviewMutation = operation
+        defer { if reviewMutation == operation { reviewMutation = nil } }
+        let current = try await review(original.responseId, owner: owner)
+        guard current == original else { throw LibreChatProtocolError.invalidResponse }
+        let request: APIRequest<JSONValue>
+        if cancel {
+            request = try current.cancel()
+        } else if let saved = current.pendingDecision {
+            request = try current.decision(saved.decision)
+        } else {
+            guard let interaction = current.interaction() else { throw LibreChatProtocolError.invalidResponse }
+            let choice = try validatedChoice(interaction, handle: nil, toolResolutions: resolutions,
+                                             answer: answer, batchAnswers: answers)
+            let value = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(choice))
+            request = try current.decision(value)
+        }
+        try checkOwner(owner)
+        do {
+            let receipt = try await runtime.restClient.send(request)
+            try checkOwner(owner)
+            guard current.accepts(receipt, cancel: cancel) else { throw LibreChatProtocolError.invalidResponse }
+        } catch {
+            try checkOwner(owner)
+            throw error
+        }
     }
 }
