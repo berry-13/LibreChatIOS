@@ -71,4 +71,4 @@ Settings supports creating, editing, running and deleting schedules, including f
 
 ### Agent events
 
-Settings lists paged event outcomes, linked chats and subscriptions when the server enables events and grants `AGENT_EVENTS.USE`. Source setup, connecting accounts, subscription changes and response review still need native flows.
+Settings lists paged event outcomes, linked chats and subscriptions when the server enables events and grants `AGENT_EVENTS.USE`. Event connections checks setup grants independently. Managers can add, rotate and remove webhook sources and suspend, resume or disconnect accounts. Token connections follow deployment policy and delete grants. GitHub App and Linear installation still return to the web callback. Subscription changes remain on the web.

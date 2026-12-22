@@ -24,6 +24,7 @@ struct SettingsView: View {
         let refreshing: Bool
     }
 
+    @State private var setup: EventContext?
     @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
     @State private var insightsAvailable = false
@@ -139,6 +140,7 @@ struct SettingsView: View {
         }
         .task(id: SchedulePolicyKey(account: appModel.user?.id, profile: appModel.selectedServer?.id,
                                     role: appModel.user?.role, refreshing: appModel.isRefreshingServerPolicy)) {
+            setup = nil
             events = nil
             schedules = nil
             guard !appModel.isRefreshingServerPolicy else { return }
@@ -147,6 +149,11 @@ struct SettingsView: View {
             guard !Task.isCancelled else { return }
             events = activity
             schedules = access
+            guard let repository = appModel.repository, let context = await repository.setupContext else { return }
+            // Keep the entry reachable for retry if discovery failed transiently.
+            let grants = try? await repository.setupRead(EventSetup.access, context)
+            guard !Task.isCancelled, grants?.canList != false else { return }
+            setup = context
         }
         .task(id: appModel.user) {
             langfuse = nil
@@ -177,6 +184,17 @@ struct SettingsView: View {
                         })
                     } label: {
                         Label("Agent events", systemImage: "bolt.horizontal.circle")
+                    }
+                    .disabled(appModel.isOffline)
+                }
+                if let setup, setup.account == appModel.user?.id, setup.profile == appModel.selectedServer?.id,
+                   setup.role == appModel.user?.role {
+                    NavigationLink {
+                        EventSetupView(repository: repository, context: setup,
+                                       onUnauthorized: appModel.expireSessionCallback())
+                            .id(setup.account)
+                    } label: {
+                        Label("Event connections", systemImage: "link.circle")
                     }
                     .disabled(appModel.isOffline)
                 }
