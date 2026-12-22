@@ -8,6 +8,7 @@ struct EventActivityView: View {
     let onUnauthorized: @MainActor () async -> Void
     let openConversation: ((LibreChatDomain.Conversation) -> Void)?
 
+    @State private var editor: SubscriptionSelection?
     @State private var subscriptions = false
     @State private var items: [AgentSubscriptions.Item] = []
     @State private var activity: [AgentEventActivity] = []
@@ -27,11 +28,15 @@ struct EventActivityView: View {
             }
             .pickerStyle(.segmented)
             if subscriptions {
+                if context.create {
+                    Button("Add subscription", systemImage: "plus") { editor = SubscriptionSelection(item: nil) }
+                }
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.events.joined(separator: ", ")).font(.headline)
                         Text(item.agentId).foregroundStyle(.secondary)
                         Text(item.prompt).textSelection(.enabled)
+                        Button("Manage") { editor = SubscriptionSelection(item: item) }.buttonStyle(.borderless)
                         if let reason = item.suspended?.reason {
                             Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
                         } else {
@@ -71,6 +76,9 @@ struct EventActivityView: View {
             }
         }
         .navigationTitle("Agent events")
+        .sheet(item: $editor, onDismiss: { Task { await load(before: nil) } }) { selection in
+            SubscriptionEditor(parent: self, item: selection.item)
+        }
         .refreshable { await load(before: nil) }
         .task(id: subscriptions) {
             opening = nil

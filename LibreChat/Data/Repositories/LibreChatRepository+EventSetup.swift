@@ -95,3 +95,21 @@ extension LibreChatRepository {
         return nil
     }
 }
+
+extension LibreChatRepository {
+    func changeEvent(_ request: APIRequest<EmptyResponse>, context: EventContext, delivery: Bool = false) async throws {
+        guard setupMutation == nil, request.retryPolicy == .never else { throw LibreChatProtocolError.invalidResponse }
+        let lock = UUID()
+        setupMutation = lock
+        defer { if setupMutation == lock { setupMutation = nil } }
+        if delivery {
+            guard try await setupRead(EventSetup.access, context).manage else { throw LibreChatProtocolError.invalidResponse }
+        } else {
+            guard eventContext == context, context.create || request.method == .delete,
+                  let setupContext, setupContext.account == context.account, setupContext.profile == context.profile,
+                  setupContext.role == context.role else { throw LibreChatProtocolError.invalidResponse }
+        }
+        guard setupMutation == lock, let setupContext else { throw CancellationError() }
+        _ = try await sendSetup(request, setupContext)
+    }
+}
