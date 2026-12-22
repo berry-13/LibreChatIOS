@@ -47,7 +47,7 @@ struct ChannelSettings: View {
                 }
             }
             .disabled(loading)
-            ChannelManagement(client: client, service: service)
+            ChannelManagement(client: client, service: service).id(refresh)
         }
         .navigationTitle(service.name)
         .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { restart() }.disabled(loading) }
