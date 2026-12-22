@@ -128,7 +128,9 @@ struct ScheduleAccess: View {
                 }
                 if selected && grant.approval {
                     Toggle("Ask before use", isOn: Binding(get: { ask[target.id, default: []].contains(tool) }, set: {
-                        if $0 { ask[target.id, default: []].insert(tool) } else { ask[target.id]?.remove(tool) }
+                        ask[target.id] = ScheduleAuthorization.approvals(
+                            ask[target.id, default: []], allowed: allow[target.id, default: []],
+                            tool: tool, enabled: $0)
                     }))
                 }
             }

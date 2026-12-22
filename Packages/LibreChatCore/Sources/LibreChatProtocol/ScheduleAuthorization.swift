@@ -34,6 +34,21 @@ public struct ScheduleAuthorization: Equatable, Sendable {
     let workspaces: [CodeWorkspaceSelection]?
     let payload: [String: JSONValue]
 
+    public static func approvals(_ current: Set<String>, allowed: Set<String>,
+                                 tool: String, enabled: Bool) -> Set<String> {
+        let all = KeyGrantDraft.allTools
+        guard allowed.contains(tool) else { return current.intersection(allowed) }
+        if tool == all { return enabled ? allowed : [] }
+        var result = current.contains(all) ? allowed : current.intersection(allowed)
+        if enabled {
+            result.insert(tool)
+        } else {
+            result.remove(all)
+            result.remove(tool)
+        }
+        return result
+    }
+
     static func roots(_ value: [CodeWorkspaceSelection]?) throws -> JSONValue {
         try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }

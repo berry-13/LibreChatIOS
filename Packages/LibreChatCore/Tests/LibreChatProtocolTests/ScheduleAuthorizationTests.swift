@@ -12,6 +12,16 @@ struct ScheduleAuthorizationTests {
         """#.utf8))
     }
 
+    @Test func individualApprovalOverridesAllTools() {
+        let all = KeyGrantDraft.allTools
+        let allowed: Set<String> = [all, "read", "write"]
+        let selected = ScheduleAuthorization.approvals(["read"], allowed: allowed, tool: all, enabled: true)
+        #expect(selected == allowed)
+        let reduced = ScheduleAuthorization.approvals(selected, allowed: allowed, tool: "read", enabled: false)
+        #expect(reduced == ["write"])
+        #expect(ScheduleAuthorization.approvals(selected, allowed: allowed, tool: all, enabled: false).isEmpty)
+    }
+
     @Test func workspaceAuthorizationMatchesScope() throws {
         let limits = try JSONDecoder().decode(ScheduleLimitsDTO.self, from: Data(#"{"mcpConsent":true,"codeWorkspaces":true}"#.utf8))
         var draft = ScheduleDraft(nil, limits: limits)
