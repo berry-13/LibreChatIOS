@@ -30,7 +30,7 @@ struct ResponseReviewView: View {
     }
 }
 
-private struct ReviewDetails: View {
+struct ReviewDetails: View {
     let id: String
     let parent: ResponseReviewView
     @Environment(\.scenePhase) private var phase
