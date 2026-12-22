@@ -131,6 +131,13 @@ struct ScheduleAccess: View {
         }
         .navigationTitle("Background access")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if case .subscription = target {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }.disabled(busy)
+                }
+            }
+        }
         .interactiveDismissDisabled(busy)
         .disabled(busy)
         .task { await load() }

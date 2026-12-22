@@ -60,7 +60,7 @@ struct PendingInteractionView: View {
                                 if let header = item.header {
                                     Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 }
-                                Text(item.prompt).font(.headline)
+                                Text(item.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
                                 if let detail = item.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
                                 if item.options.isEmpty {
                                     TextField("Answer", text: batchAnswerBinding(for: item), axis: .vertical)
@@ -92,7 +92,7 @@ struct PendingInteractionView: View {
                             .buttonStyle(.borderedProminent)
                             .disabled(!batchIsComplete(items))
                     } else {
-                        Text(question.prompt).font(.headline)
+                        Text(question.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if let detail = question.detail {
                             Text(detail).font(.callout).foregroundStyle(.secondary)
                         }
@@ -129,12 +129,13 @@ struct PendingInteractionView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Connect \(request.serviceName)", systemImage: "person.badge.key")
                         .font(.headline)
-                    Text("This server action does not provide a profile-bound native authentication flow. Continue from the LibreChat web client.")
+                    Text("Continue sign-in in LibreChat on the web.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             }
         }
+        .lineLimit(nil)
         .disabled(isResponding)
         .overlay {
             if isResponding {

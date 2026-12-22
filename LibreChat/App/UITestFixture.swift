@@ -338,6 +338,7 @@ private enum UITestFixtureResponse {
                 "name": "USER",
                 "permissions": [
                     "AGENT_EVENTS": ["USE": true, "CREATE": true],
+                    "PEOPLE_PICKER": ["VIEW_USERS": true, "VIEW_GROUPS": true],
                     "SCHEDULES": ["USE": true, "CREATE": ParityAudit.current?.state != "reader"],
                     "TEMPORARY_CHAT": ["USE": true],
                     "AGENTS": ["USE": true, "CREATE": true]

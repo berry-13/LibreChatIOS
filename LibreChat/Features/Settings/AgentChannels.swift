@@ -67,6 +67,8 @@ struct DiscordBindings: View {
         .disabled(busy)
         .confirmationDialog("\(label)?", isPresented: $confirm, titleVisibility: .visible) {
             Button(label, role: checked?.occupied == true ? .destructive : nil) { change(inspect: false) }
+        } message: {
+            Text("\(servers.first { $0.id == server }?.title ?? server) · \(channel)")
         }
         .task(id: refresh) {
             busy = true

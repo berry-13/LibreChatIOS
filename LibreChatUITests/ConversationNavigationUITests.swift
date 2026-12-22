@@ -765,6 +765,19 @@ final class ScheduleAuditUITests: XCTestCase {
         }
     }
 
+    func testChannelAdmin() {
+        for screen in ["discord", "slack"] {
+            let app = launch("ready", screen: screen)
+            let add = app.buttons["Add app"]
+            XCTAssertTrue(add.waitForExistence(timeout: 12))
+            add.tap()
+            XCTAssertTrue(app.navigationBars["Add app"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Save"].isEnabled)
+            capture(screen + "-admin")
+            app.terminate()
+        }
+    }
+
     func testEventSharing() {
         let app = launch("ready", large: true, screen: "event-setup")
         let share = app.buttons["Share Build notifications"].firstMatch
@@ -782,7 +795,10 @@ final class ScheduleAuditUITests: XCTestCase {
         let access = app.buttons["Background access"].firstMatch
         XCTAssertTrue(access.waitForExistence(timeout: 8))
         access.tap()
-        XCTAssertTrue(app.switches["Read calendar"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Revoke access"].waitForExistence(timeout: 8))
+        let calendar = app.switches["Read calendar"].firstMatch
+        if !calendar.exists || !calendar.isHittable { app.swipeUp() }
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         capture("event-access")
     }
 
@@ -813,7 +829,7 @@ final class ScheduleAuditUITests: XCTestCase {
         let stop = app.buttons["Stop watching example/mobile#18"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         stop.tap()
-        XCTAssertTrue(app.buttons["Stop watching"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.buttons["Stop watching"].waitForExistence(timeout: 5))
         capture("stop-watch")
     }
 
@@ -825,6 +841,8 @@ final class ScheduleAuditUITests: XCTestCase {
         XCTAssertTrue(review.waitForExistence(timeout: 6))
         review.tap()
         XCTAssertTrue(app.staticTexts["Waiting for your response"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Which day should I use?"].exists)
+        XCTAssertFalse(app.buttons["Submit"].isEnabled)
         capture("live-run")
     }
 

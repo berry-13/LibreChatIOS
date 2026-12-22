@@ -219,6 +219,8 @@ private struct ChannelAppForm: View {
         }
         .confirmationDialog("Remove this app?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove app", role: .destructive) { Task { await save(remove: true) } }
+        } message: {
+            Text(app?.name ?? id)
         }
         .interactiveDismissDisabled(busy)
         .task {

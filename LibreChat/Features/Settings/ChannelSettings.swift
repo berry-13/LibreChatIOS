@@ -169,7 +169,8 @@ private struct ChannelLinkSheet: View {
                     }
                 } else {
                     Text(service == .discord ? "Run /link in Discord." : "Mention the agent in Slack.")
-                    SecureField("Paste the link from the reply", text: $input)
+                    SecureField("Paste link", text: $input)
+                        .accessibilityLabel("Link from \(service.name)")
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                     if !input.isEmpty && ticket == nil {
                         Text("Use the full \(service.name) link for this server.").font(.footnote)

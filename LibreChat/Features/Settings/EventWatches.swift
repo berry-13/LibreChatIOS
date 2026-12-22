@@ -46,11 +46,12 @@ struct EventWatches: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .task(id: refresh) { await update() }
-            .confirmationDialog("Stop watching \(stopping?.label ?? "")?", isPresented: Binding(
+            .alert("Stop watching?", isPresented: Binding(
                 get: { stopping != nil }, set: { if !$0 { stopping = nil } }
-            ), titleVisibility: .visible, presenting: stopping) { item in
+            ), presenting: stopping) { item in
                 Button("Stop watching", role: .destructive) { Task { await update(removing: item) } }
-            }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in Text(item.label) }
         }
     }
 

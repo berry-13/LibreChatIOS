@@ -242,8 +242,10 @@ struct SubscriptionEditor: View {
                     var seen = Set<String>()
                     repeat {
                         let page = try await parent.repository.agents(cursor: cursor, limit: 50)
+                        try Task.checkCancellation()
                         agents += page.agents
                         cursor = page.nextCursor
+                        if cursor != nil && seen.count >= 100 { throw LibreChatProtocolError.invalidResponse }
                     } while cursor.map({ seen.insert($0).inserted }) == true
                 } catch LibreChatProtocolError.unauthorized { await parent.onUnauthorized() }
                 catch { failed = item == nil }

@@ -40,9 +40,9 @@ extension LibreChatRepository {
     func directory(_ context: EventContext) async throws -> EventDirectory? {
         let grants = try await setupRead(EventSetup.access, context)
         guard grants.canList else { return nil }
-        let sources = try await setupRead(EventSetup.sources, context)
-        let connections = try await setupRead(EventSetup.connections, context)
-        return EventDirectory(access: grants, sources: sources, connections: connections)
+        async let sources = setupRead(EventSetup.sources, context)
+        async let connections = setupRead(EventSetup.connections, context)
+        return try await EventDirectory(access: grants, sources: sources, connections: connections)
     }
 
     func applyEventChange(_ change: EventChange, in context: EventContext) async throws -> EventSetup.Issued? {

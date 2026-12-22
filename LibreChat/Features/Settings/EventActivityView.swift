@@ -39,17 +39,19 @@ struct EventActivityView: View {
                         Text(item.events.map(EventRule.label).joined(separator: ", ")).font(.headline)
                         Text(item.agentId).foregroundStyle(.secondary)
                         Text(item.prompt).lineLimit(4).textSelection(.enabled)
-                        Button("Manage") { editor = SubscriptionSelection(item: item) }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Manage subscription for \(item.agentId)")
-                        Button("Background access", systemImage: "key") { access = item }
-                            .buttonStyle(.borderless)
-                            .accessibilityHint("For \(item.agentId)")
                         if let reason = item.suspended?.reason {
                             Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
                         } else {
                             Text(item.enabled ? "Enabled" : "Disabled").font(.footnote)
                         }
+                        Button("Manage", systemImage: "slider.horizontal.3") { editor = SubscriptionSelection(item: item) }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Manage subscription for \(item.agentId)")
+                        Button("Background access", systemImage: "key") { access = item }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44)
+                            .accessibilityHint("For \(item.agentId)")
                     }
                 }
             } else {
@@ -86,8 +88,6 @@ struct EventActivityView: View {
         .sheet(item: $access, onDismiss: { Task { await load(before: nil) } }) { item in
             NavigationStack {
                 ScheduleAccess(events: self, subscription: item.id)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Close") { access = nil } }
             }
         }
         .sheet(item: $editor, onDismiss: { Task { await load(before: nil) } }) { selection in
