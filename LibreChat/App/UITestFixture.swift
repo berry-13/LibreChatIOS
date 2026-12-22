@@ -134,6 +134,14 @@ private enum UITestFixtureResponse {
         }
         if path.hasPrefix("/api/schedules"), let audit = ParityAudit.current {
             if audit.failed { return Payload(statusCode: 503, data: Data()) }
+            if path == "/api/schedules/digest/mcp-consent" {
+                return success([
+                    "state": "active", "revision": "example", "everything": false, "approval": true,
+                    "offer": ["digest": "example", "maxLifetimeHours": 24],
+                    "tools": ["offered": ["Search files", "Read calendar"], "allowed": ["Search files"]],
+                    "targets": [], "changed": [:], "asking": [:], "allowed": [:]
+                ])
+            }
             if path == "/api/schedules/runs" {
                 return success(["runs": [
                     ["id": "run", "scheduleId": "digest", "scheduledFor": "2026-12-21T08:30:00Z",
@@ -158,7 +166,8 @@ private enum UITestFixtureResponse {
             weekly["cadence"] = ["frequency": "weekly", "hour": 15, "minute": 0, "daysOfWeek": [5]]
             weekly["enabled"] = false
             return success(["schedules": audit.empty ? [] : [digest, weekly],
-                            "limits": ["placeholders": true, "minIntervalMinutes": 60, "maxPerUser": 10]])
+                            "limits": ["fixed": true, "codeWorkspaces": true, "mcpConsent": true,
+                                       "placeholders": true, "minIntervalMinutes": 60, "maxPerUser": 10]])
         }
         if path == "/api/presets", let audit = ParityAudit.current {
             if audit.empty { return success([]) }

@@ -24,6 +24,7 @@ struct SettingsView: View {
         let refreshing: Bool
     }
 
+    @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
     @State private var insightsAvailable = false
     @State private var langfuse: LangfuseContext?
@@ -138,10 +139,13 @@ struct SettingsView: View {
         }
         .task(id: SchedulePolicyKey(account: appModel.user?.id, profile: appModel.selectedServer?.id,
                                     role: appModel.user?.role, refreshing: appModel.isRefreshingServerPolicy)) {
+            events = nil
             schedules = nil
             guard !appModel.isRefreshingServerPolicy else { return }
+            let activity = await appModel.repository?.eventContext
             let access = await appModel.repository?.scheduleContext
             guard !Task.isCancelled else { return }
+            events = activity
             schedules = access
         }
         .task(id: appModel.user) {
@@ -160,6 +164,22 @@ struct SettingsView: View {
     private var chatsAndContentSection: some View {
         if let repository = appModel.repository {
             Section("Chats and content") {
+                if let events, events.account == appModel.user?.id,
+                   events.profile == appModel.selectedServer?.id, events.role == appModel.user?.role {
+                    NavigationLink {
+                        EventActivityView(repository: repository, context: events,
+                                          onUnauthorized: appModel.expireSessionCallback(),
+                                          openConversation: openConversation.map { open in
+                            { conversation in
+                                open(conversation)
+                                dismiss()
+                            }
+                        })
+                    } label: {
+                        Label("Agent events", systemImage: "bolt.horizontal.circle")
+                    }
+                    .disabled(appModel.isOffline)
+                }
                 if let schedules, schedules.account == appModel.user?.id,
                    schedules.profile == appModel.selectedServer?.id, schedules.role == appModel.user?.role {
                     NavigationLink {

@@ -55,13 +55,10 @@ extension LibreChatRepository {
         }
     }
 
-    func respond(
-        to interaction: PendingInteraction,
-        handle: GenerationHandle,
-        toolResolutions: [ToolApprovalResolution]? = nil,
-        answer: String?,
-        batchAnswers: [String: String]? = nil
-    ) async throws -> GenerationSnapshot {
+    func interactionPayload(
+        _ interaction: PendingInteraction, handle: GenerationHandle, fixedAgent: String? = nil,
+        toolResolutions: [ToolApprovalResolution]?, answer: String?, batchAnswers: [String: String]?
+    ) async throws -> PendingInteractionResponse {
         guard handle.profileID == profile.id,
               handle.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported(
@@ -204,12 +201,15 @@ extension LibreChatRepository {
         // Resolve graph routing only after every user-controlled resolution is
         // locally complete and valid. An incomplete batch must not perform any
         // network request, including a conversation hydration GET.
-        let currentConversation = try await conversation(id: handle.conversationID)
-        guard let target = currentConversation.target,
-              !target.endpoint.isEmpty else {
+        let target: ConversationTarget
+        if let fixedAgent {
+            target = ConversationTarget(endpoint: "agents", agentID: fixedAgent)
+        } else if let saved = try await conversation(id: handle.conversationID).target, !saved.endpoint.isEmpty {
+            target = saved
+        } else {
             throw LibreChatProtocolError.unsupported("This pending action is missing its original generation target.")
         }
-        let payload = PendingInteractionResponse(
+        return PendingInteractionResponse(
             conversationID: handle.conversationID.rawValue,
             generationCreatedAt: generationCreatedAt,
             generationProtocolVersion: handle.protocolVersion,
@@ -220,6 +220,17 @@ extension LibreChatRepository {
             answer: resolvedAnswer,
             answers: resolvedAnswers
         )
+    }
+
+    func respond(
+        to interaction: PendingInteraction,
+        handle: GenerationHandle,
+        toolResolutions: [ToolApprovalResolution]? = nil,
+        answer: String?,
+        batchAnswers: [String: String]? = nil
+    ) async throws -> GenerationSnapshot {
+        let payload = try await interactionPayload(interaction, handle: handle,
+            toolResolutions: toolResolutions, answer: answer, batchAnswers: batchAnswers)
         let request = try APIRequest<GenerationResumeResponseDTO>(
             path: "api/agents/chat/resume",
             headers: [Self.generationProtocolHeader: String(handle.protocolVersion)],

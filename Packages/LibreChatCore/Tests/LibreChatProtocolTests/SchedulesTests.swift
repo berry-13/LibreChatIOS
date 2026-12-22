@@ -13,6 +13,22 @@ struct SchedulesTests {
         return try #require(data.schedules.first)
     }
 
+    @Test func changingAndRemovingRoots() throws {
+        let limits = try JSONDecoder().decode(ScheduleLimitsDTO.self, from: Data(#"{"codeWorkspaces":true}"#.utf8))
+        let item = try list(#""enabled":false,"codeWorkspaces":[{"environmentId":"m","workspaceId":"w","checkout":"isolated","additionalWorkspaceIds":["x"]}]"#)
+        var draft = ScheduleDraft(item, limits: limits)
+        draft.selectWorkspace(environment: "m", root: "w", owners: [])
+        #expect(draft.workspaces == item.codeWorkspaces)
+        draft.selectWorkspace(environment: "m", root: "y", owners: [])
+        #expect(draft.workspaces?.first?.agentIds == nil)
+        #expect(draft.problem(original: item, limits: limits) != nil)
+        draft.agent = "another"
+        draft.workspaces = nil
+        let request = try draft.request(original: item, limits: limits, requestID: UUID())
+        let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.body))
+        #expect(body["codeWorkspaces"] == .null)
+    }
+
     @Test func availabilityAndRole() throws {
         for setting: JSONValue? in [nil, .null, .bool(false), .string("true"), .object(["use": .bool(false)])] {
             #expect(!LibreChatSchedulesAPI.available(setting))
@@ -137,5 +153,47 @@ extension SchedulesTests {
         #expect(draft.problem(original: nil, limits: limits) != nil)
         draft.frequency = "hourly"
         #expect(draft.problem(original: nil, limits: limits) != nil)
+    }
+}
+
+extension SchedulesTests {
+    @Test func fixedDestinationAndFiles() throws {
+        let limits = try JSONDecoder().decode(ScheduleLimitsDTO.self, from: Data(#"{"fixed":true}"#.utf8))
+        var draft = ScheduleDraft(nil, limits: limits)
+        draft.agent = "planner"
+        draft.prompt = "Brief me"
+        draft.name = "Morning"
+        draft.chat = UUID().uuidString
+        draft.files = ["brief"]
+        #expect(draft.problem(original: nil, limits: nil) != nil)
+        let request = try draft.request(original: nil, limits: limits, requestID: UUID())
+        let body = try #require(request.body)
+        let json = try JSONDecoder().decode(JSONValue.self, from: body)
+        #expect(json["target"] == .string("fixed"))
+        #expect(json["targetConversationId"] == .string(draft.chat))
+        #expect(json["file_ids"] == .array([.string("brief")]))
+        draft.project = "project"
+        #expect(draft.chat.isEmpty)
+        draft.files = (0...10).map(String.init)
+        #expect(draft.problem(original: nil, limits: limits) != nil)
+        let item = try list(#""enabled":true,"file_ids":["brief"]"#)
+        var edit = ScheduleDraft(item, limits: limits)
+        edit.files = []
+        let patch = try edit.request(original: item, limits: limits, requestID: UUID())
+        let data = try #require(patch.body)
+        let diff = try JSONDecoder().decode(JSONValue.self, from: data)
+        #expect(diff == .object(["file_ids": .array([])]))
+    }
+
+    @Test func onlyRetainedAgentChatsMatch() throws {
+        let page = try JSONDecoder().decode(ScheduleChatPage.self, from: Data(#"""
+        {"conversations":[
+          {"conversationId":"11111111-2222-4333-8444-555555555555","endpoint":"agents","agent_id":"a"},
+          {"conversationId":"11111111-2222-4333-8444-555555555556","endpoint":"agents","agent_id":"a","retentionDeadline":"tomorrow"}
+        ]}
+        """#.utf8))
+        #expect(page.choices(agent: "a", project: "").count == 1)
+        #expect(page.choices(agent: "b", project: "").isEmpty)
+        #expect(page.choices(agent: "a", project: "other").isEmpty)
     }
 }
