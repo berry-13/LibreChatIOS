@@ -72,3 +72,15 @@ public enum ChannelAPI {
                               body: fields, retryPolicy: .never)
     }
 }
+
+public enum ChannelRules {
+    public static func snowflake(_ value: String) -> Bool {
+        value.first != "0" && value.utf8.allSatisfy { (48...57).contains($0) } && UInt64(value) != nil
+    }
+
+    public static func validApp(_ service: ChatProvider, id: String, client: String) -> Bool {
+        if service == .discord { return snowflake(id) }
+        return id.utf8.count <= 256 && id.wholeMatch(of: /A[A-Z0-9]+/) != nil &&
+            client.utf8.count <= 512 && client.wholeMatch(of: /[0-9]+\.[0-9]+/) != nil
+    }
+}

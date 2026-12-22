@@ -230,6 +230,9 @@
 		267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2C0DC37A90271121702E84 /* EventActivityView.swift */; };
 		DE39D1DC7267BC9F395747B9 /* EventSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51452F81664C2C94CA01FE54 /* EventSetupView.swift */; };
 		5EDB62CF2ED9EF4C7663F99C /* ChannelSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B840ED17E7E896CE4945C1F /* ChannelSettings.swift */; };
+		078D1E8D0829A8042A812D9E /* ChannelManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56A731DF80F3E4B128590ADA /* ChannelManagement.swift */; };
+		9607770A37FD8F9F95D7FA79 /* WorkspaceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13173454AA35AEF6CF091CAE /* WorkspaceSettings.swift */; };
+		DF26B094B41A46D8B32F09BC /* AgentChannels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEAEE17BDE4A31A85662B299 /* AgentChannels.swift */; };
 		75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */; };
 		17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */; };
 		9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */; };
@@ -619,6 +622,9 @@
 		1A2C0DC37A90271121702E84 /* EventActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventActivityView.swift; sourceTree = "<group>"; };
 		51452F81664C2C94CA01FE54 /* EventSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventSetupView.swift; sourceTree = "<group>"; };
 		2B840ED17E7E896CE4945C1F /* ChannelSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelSettings.swift; sourceTree = "<group>"; };
+		56A731DF80F3E4B128590ADA /* ChannelManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelManagement.swift; sourceTree = "<group>"; };
+		13173454AA35AEF6CF091CAE /* WorkspaceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceSettings.swift; sourceTree = "<group>"; };
+		BEAEE17BDE4A31A85662B299 /* AgentChannels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChannels.swift; sourceTree = "<group>"; };
 		4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulesView.swift; sourceTree = "<group>"; };
 		EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditor.swift; sourceTree = "<group>"; };
 		6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleAccess.swift; sourceTree = "<group>"; };
@@ -1292,6 +1298,9 @@
 				1A2C0DC37A90271121702E84 /* EventActivityView.swift */,
 				51452F81664C2C94CA01FE54 /* EventSetupView.swift */,
 				2B840ED17E7E896CE4945C1F /* ChannelSettings.swift */,
+				56A731DF80F3E4B128590ADA /* ChannelManagement.swift */,
+				13173454AA35AEF6CF091CAE /* WorkspaceSettings.swift */,
+				BEAEE17BDE4A31A85662B299 /* AgentChannels.swift */,
 				4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */,
 				EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */,
 				6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */,
@@ -1804,6 +1813,9 @@
 				267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */,
 				DE39D1DC7267BC9F395747B9 /* EventSetupView.swift in Sources */,
 				5EDB62CF2ED9EF4C7663F99C /* ChannelSettings.swift in Sources */,
+				078D1E8D0829A8042A812D9E /* ChannelManagement.swift in Sources */,
+				9607770A37FD8F9F95D7FA79 /* WorkspaceSettings.swift in Sources */,
+				DF26B094B41A46D8B32F09BC /* AgentChannels.swift in Sources */,
 				75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */,
 				17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */,
 				9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */,
