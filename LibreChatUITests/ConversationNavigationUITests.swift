@@ -747,6 +747,33 @@ final class ParityAuditUITests: XCTestCase {
 
 @MainActor
 final class ScheduleAuditUITests: XCTestCase {
+    func testEventSetup() {
+        let app = launch("ready", screen: "event-setup")
+        XCTAssertTrue(app.buttons["Add source"].waitForExistence(timeout: 12))
+        capture("event-connections")
+        app.buttons["Add source"].tap()
+        XCTAssertTrue(app.navigationBars["Add source"].waitForExistence(timeout: 5))
+        capture("source-form")
+        app.terminate()
+        let reader = launch("reader", large: true, screen: "event-setup")
+        XCTAssertTrue(reader.staticTexts["Build notifications"].waitForExistence(timeout: 12))
+        XCTAssertFalse(reader.buttons["Add source"].exists)
+        capture("event-reader")
+    }
+
+    func testReviewResponse() {
+        let app = launch("ready", screen: "response-review")
+        XCTAssertTrue(app.staticTexts["Which day should I use?"].waitForExistence(timeout: 12))
+        capture("response-review")
+        let answer = app.descendants(matching: .any)["Answer Which day should I use?"].firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        answer.tap()
+        answer.typeText("Monday")
+        app.buttons["Submit"].tap()
+        XCTAssertTrue(app.staticTexts["Decision submitted."].waitForExistence(timeout: 10))
+        capture("response-submitted")
+    }
+
     func testNewSchedule() {
         let app = launch("empty")
         let create = app.buttons["New schedule"]
@@ -852,11 +879,11 @@ final class ScheduleAuditUITests: XCTestCase {
         }
     }
 
-    private func launch(_ state: String, large: Bool = false) -> XCUIApplication {
+    private func launch(_ state: String, large: Bool = false, screen: String = "schedules") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-test-fixtures", "-UIPreferredContentSizeCategoryName",
                                large ? "UICTContentSizeCategoryAccessibilityL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment["AUDIT_SCREEN"] = "schedules"
+        app.launchEnvironment["AUDIT_SCREEN"] = screen
         app.launchEnvironment["AUDIT_STATE"] = state
         app.launch()
         return app

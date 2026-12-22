@@ -129,6 +129,33 @@ private enum UITestFixtureResponse {
 
     static func payload(for request: URLRequest) -> Payload {
         let path = request.url?.path ?? ""
+        if path == "/api/agents/responses/resp_demo/review" {
+            if request.httpMethod == "POST" {
+                return success(["responseId": "resp_demo", "actionId": "day", "intentId": "choice", "status": "queued"])
+            }
+            let action: [String: Any] = [
+                "actionId": "day", "streamId": "demo", "conversationId": "planning",
+                "expiresAt": 4102444800000,
+                "payload": ["type": "ask_user_question", "question": ["question": "Which day should I use?"]] as [String: Any]
+            ]
+            return success(["responseId": "resp_demo", "status": "in_progress", "oauth": [String](),
+                            "canSubmitDecision": true, "pendingAction": action] as [String: Any])
+        }
+        if path.hasPrefix("/api/agents/events/setup/"), let audit = ParityAudit.current {
+            switch path {
+            case "/api/agents/events/setup/access":
+                return success(["read": true, "manage": audit.state != "reader"])
+            case "/api/agents/events/setup/sources":
+                let source: [String: Any] = ["id": "builds", "name": "Build notifications", "status": "active",
+                                             "rotating": false, "url": "https://example.org/in/builds"]
+                return success(["configured": true, "limit": 4, "sources": [source]] as [String: Any])
+            case "/api/agents/events/setup/connections":
+                let account: [String: Any] = ["id": "team", "provider": "linear", "status": "active",
+                                              "account": ["name": "Product planning"]]
+                return success(["connections": [account], "tokens": false] as [String: Any])
+            default: return Payload(statusCode: 404, data: Data())
+            }
+        }
         if path == "/api/projects", ParityAudit.current?.screen == "schedules" {
             return success(["projects": [["_id": "launch", "name": "Product launch", "conversationCount": 2]]])
         }
@@ -232,6 +259,7 @@ private enum UITestFixtureResponse {
         case "/api/config":
             success([
                 "appTitle": "LibreChat UI Tests",
+                "agentEventsEnabled": ParityAudit.current?.screen == "event-setup",
                 "emailLoginEnabled": true,
                 "endpoints": [
                     "openAI": ["type": "openAI", "name": "OpenAI"],
@@ -713,6 +741,18 @@ struct ParityPreview: View {
 
     @ViewBuilder private var screen: some View {
         switch audit.screen {
+        case "event-setup":
+            NavigationStack {
+                EventSetupView(repository: repository, context: .init(profile: profile.id, account: account, role: "USER"),
+                               onUnauthorized: {})
+            }
+        case "response-review":
+            NavigationStack {
+                ReviewDetails(id: "resp_demo", parent: ResponseReviewView(
+                    owner: .init(profile: profile.id, account: account, server: profile.baseURL),
+                    repository: repository, onUnauthorized: {}
+                ))
+            }
         case "schedules":
             NavigationStack {
                 SchedulesView(repository: repository,
