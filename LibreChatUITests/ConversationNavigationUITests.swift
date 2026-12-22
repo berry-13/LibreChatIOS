@@ -747,6 +747,62 @@ final class ParityAuditUITests: XCTestCase {
 
 @MainActor
 final class ScheduleAuditUITests: XCTestCase {
+    func testChannelSettings() {
+        for screen in ["discord", "slack", "discord-agent", "slack-agent"] {
+            for large in [false, true] {
+                let app = launch("ready", large: large, screen: screen)
+                let button = screen == "discord-agent" ? "Check channel" : screen == "slack-agent" ? "Connect" : "Link account"
+                XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 12))
+                capture(screen + (large ? "-large" : ""))
+                if screen == "discord-agent" { XCTAssertFalse(app.buttons[button].isEnabled) }
+                if !screen.hasSuffix("-agent") {
+                    app.buttons[button].tap()
+                    XCTAssertTrue(app.navigationBars["Link " + screen.capitalized].waitForExistence(timeout: 5))
+                    capture(screen + (large ? "-link-large" : "-link"))
+                }
+                app.terminate()
+            }
+        }
+    }
+
+    func testSubscriptions() {
+        let app = launch("ready", screen: "events")
+        XCTAssertTrue(app.staticTexts["Schedule the release"].waitForExistence(timeout: 12))
+        capture("activity")
+        app.buttons["Subscriptions"].tap()
+        let edit = app.buttons["Manage subscription for Planning assistant"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        capture("subscriptions")
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Subscription"].waitForExistence(timeout: 6))
+        capture("filters")
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["Add condition"].waitForExistence(timeout: 5))
+        app.buttons["Add condition"].tap()
+        XCTAssertTrue(app.buttons["Remove condition"].waitForExistence(timeout: 5))
+        capture("conditions")
+    }
+
+    func testStopWatchConfirmation() {
+        let app = launch("ready", large: true, screen: "watches")
+        let stop = app.buttons["Stop watching example/mobile#18"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        XCTAssertTrue(app.buttons["Stop watching"].waitForExistence(timeout: 5))
+        capture("stop-watch")
+    }
+
+    func testLiveRun() {
+        let app = launch("live", large: true)
+        XCTAssertTrue(app.buttons["Run history"].waitForExistence(timeout: 12))
+        app.buttons["Run history"].tap()
+        let review = app.buttons["Review live run"].firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        review.tap()
+        XCTAssertTrue(app.staticTexts["Waiting for your response"].waitForExistence(timeout: 6))
+        capture("live-run")
+    }
+
     func testEventSetup() {
         let app = launch("ready", screen: "event-setup")
         XCTAssertTrue(app.buttons["Add source"].waitForExistence(timeout: 12))

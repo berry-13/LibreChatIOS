@@ -141,6 +141,52 @@ private enum UITestFixtureResponse {
             return success(["responseId": "resp_demo", "status": "in_progress", "oauth": [String](),
                             "canSubmitDecision": true, "pendingAction": action] as [String: Any])
         }
+        if path.hasPrefix("/api/channels/links/") {
+            let item: [String: Any] = ["linkId": "demo", "revision": "1", "scopeType": "channel",
+                "state": "active", "workspaceName": "Product planning", "actorHandle": "Alex",
+                "channelName": "release-announcements", "expiresAtMs": 4102444800000]
+            return success(["provider": String(path.split(separator: "/").last ?? ""), "items": [item]] as [String: Any])
+        }
+        switch path {
+        case "/api/channels/discord/apps":
+            return success(["applications": [["applicationId": "123", "revision": "1", "name": "Planning assistant"]]])
+        case "/api/channels/discord/guilds":
+            return success(["guilds": [["installationId": "456", "name": "Engineering", "state": "active", "revision": "1"]]])
+        case "/api/channels/workspaces":
+            let team: [String: Any] = ["workspaceId": "team", "teamName": "Engineering", "revision": "1",
+                                       "status": "active", "canManageBot": true]
+            return success(["workspaces": [team], "configured": true, "canManage": true] as [String: Any])
+        case "/api/channels/workspaces/apps":
+            return success(["apps": [["appId": "demo", "clientId": "demo", "name": "Planning assistant", "revision": "1"]]])
+        case "/api/channels/discord/agents/demo/bindings": return success(["bindings": [String]()])
+        case "/api/agents/demo/channels": return success([String]())
+        case "/api/agents/events/activity":
+            return success(["activity": [["id": "delivery", "type": "linear.issue.update", "actor": "Alex",
+                "receivedAt": "2026-12-20T08:30:00.000Z", "label": "Schedule the release", "outcome": "started"]]])
+        case "/api/agents/events/subscriptions":
+            let subscription: [String: Any] = ["id": "plan", "agentId": "Planning assistant", "connection": "team",
+                "events": ["linear.issue.create", "linear.issue.update"], "prompt": "Summarize changes.",
+                "revision": 1, "enabled": true, "actors": "write", "filters": ["teams": ["ENG"]]]
+            return success(["subscriptions": [subscription]])
+        case "/api/agents/events/connections":
+            let shape: [String: Any] = ["filters": ["teams", "labels", "states"], "watch": false,
+                                        "conditions": true, "bots": false, "actors": ["write", "any"]]
+            return success(["connections": [["id": "team", "provider": "linear", "status": "active",
+                                              "account": "Engineering", "shape": shape] as [String: Any]]])
+        case "/api/agents/events/watches":
+            return success(["watches": [["id": "one", "conversationId": "planning",
+                "label": "example/mobile#18", "expiresAt": "2027-01-20T08:30:00.000Z"]]])
+        case "/api/schedules/runs/live/stop":
+            return success(["conversationId": "planning", "paused": true, "expiresAt": 4102444800000,
+                            "stopRef": UUID().uuidString] as [String: Any])
+        case "/api/schedules/runs/live/pause":
+            return success(["conversationId": "planning", "agentId": "demo", "actionId": "day",
+                "generationCreatedAt": 1797408000000, "expiresAt": 4102444800000,
+                "approvalRef": UUID().uuidString, "streamRef": UUID().uuidString,
+                "payload": ["type": "ask_user_question", "question": ["question": "Which day should I use?"]] as [String: Any]
+            ] as [String: Any])
+        default: break
+        }
         if path.hasPrefix("/api/agents/events/setup/"), let audit = ParityAudit.current {
             switch path {
             case "/api/agents/events/setup/access":
@@ -169,6 +215,10 @@ private enum UITestFixtureResponse {
                     "targets": [], "changed": [:], "asking": [:], "allowed": [:]
                 ])
             }
+            if path == "/api/schedules/runs", audit.state == "live" {
+                return success(["runs": [["id": "live", "scheduleId": "weekly", "scheduledFor": "2026-12-21T08:30:00Z",
+                    "status": "requires_action", "conversationId": "planning"]]])
+            }
             if path == "/api/schedules/runs" {
                 return success(["runs": [
                     ["id": "run", "scheduleId": "digest", "scheduledFor": "2026-12-21T08:30:00Z",
@@ -192,6 +242,7 @@ private enum UITestFixtureResponse {
             weekly["name"] = "Friday project review and planning for next week"
             weekly["cadence"] = ["frequency": "weekly", "hour": 15, "minute": 0, "daysOfWeek": [5]]
             weekly["enabled"] = false
+            if audit.state == "live" { weekly["target"] = "fixed"; weekly["conversationId"] = "planning" }
             return success(["schedules": audit.empty ? [] : [digest, weekly],
                             "limits": ["fixed": true, "codeWorkspaces": true, "mcpConsent": true,
                                        "placeholders": true, "minIntervalMinutes": 60, "maxPerUser": 10]])
@@ -259,7 +310,7 @@ private enum UITestFixtureResponse {
         case "/api/config":
             success([
                 "appTitle": "LibreChat UI Tests",
-                "agentEventsEnabled": ParityAudit.current?.screen == "event-setup",
+                "agentEventsEnabled": ["event-setup", "events", "watches"].contains(ParityAudit.current?.screen ?? ""),
                 "emailLoginEnabled": true,
                 "endpoints": [
                     "openAI": ["type": "openAI", "name": "OpenAI"],
@@ -277,6 +328,7 @@ private enum UITestFixtureResponse {
             success([
                 "name": "USER",
                 "permissions": [
+                    "AGENT_EVENTS": ["USE": true, "CREATE": true],
                     "SCHEDULES": ["USE": true, "CREATE": ParityAudit.current?.state != "reader"],
                     "TEMPORARY_CHAT": ["USE": true],
                     "AGENTS": ["USE": true, "CREATE": true]
@@ -741,6 +793,25 @@ struct ParityPreview: View {
 
     @ViewBuilder private var screen: some View {
         switch audit.screen {
+        case "discord", "slack", "discord-agent", "slack-agent":
+            let client = ChannelClient(owner: .init(profile: profile.id, account: account, server: profile.baseURL),
+                                       repository: repository, accountName: "Alex", onUnauthorized: {})
+            NavigationStack {
+                switch audit.screen {
+                case "discord-agent": DiscordBindings(client: client, agent: "demo")
+                case "slack-agent": SlackBindings(client: client, agent: "demo")
+                default: ChannelSettings(client: client, service: audit.screen == "discord" ? .discord : .slack)
+                }
+            }
+        case "events", "watches":
+            let context = EventContext(profile: profile.id, account: account, role: "USER", create: true)
+            if audit.screen == "watches" {
+                EventWatches(repository: repository, context: context, conversation: "planning", onUnauthorized: {})
+            } else {
+                NavigationStack {
+                    EventActivityView(repository: repository, context: context, onUnauthorized: {}, openConversation: nil)
+                }
+            }
         case "event-setup":
             NavigationStack {
                 EventSetupView(repository: repository, context: .init(profile: profile.id, account: account, role: "USER"),

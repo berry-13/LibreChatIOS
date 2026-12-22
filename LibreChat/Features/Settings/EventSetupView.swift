@@ -7,6 +7,10 @@ struct EventSetupView: View {
     let context: EventContext
     let onUnauthorized: @MainActor () async -> Void
 
+    private struct Share: Identifiable {
+        let id, name: String
+    }
+    @State private var share: Share?
     @State private var directory: EventDirectory?
     @State private var loading = true
     @State private var failed = false
@@ -53,8 +57,21 @@ struct EventSetupView: View {
             } catch LibreChatProtocolError.unauthorized { await onUnauthorized() }
             catch { failed = true }
         }
+        .sheet(item: $share, onDismiss: { refresh = UUID() }) { target in
+            ResourceShareView(resourceType: .eventConnection, resourceID: target.id, resourceName: target.name,
+                              repository: repository, onUnauthorized: onUnauthorized)
+        }
         .sheet(item: $action, onDismiss: { refresh = UUID() }) { item in
             SetupConfirmation(repository: repository, context: context, action: item, onUnauthorized: onUnauthorized)
+        }
+    }
+
+    @ViewBuilder private func sharing(_ access: EventSetup.Connection.Grant?, name: String, manager: Bool) -> some View {
+        if let owner = access?.owner?.name { Text("Owner: \(owner)").font(.subheadline) }
+        if let id = access?.sharingID(manager: manager) {
+            Button("Share", systemImage: "person.badge.plus") { share = Share(id: id, name: name) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Share \(name)")
         }
     }
 
@@ -65,6 +82,7 @@ struct EventSetupView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(source.name).font(.headline)
                     Text(source.status.capitalized).foregroundStyle(.secondary)
+                    sharing(source.access, name: source.name, manager: snapshot.access.manage)
                     if source.rotating { Text("Two signing secrets active").font(.caption) }
                     Text(source.url).font(.footnote.monospaced()).textSelection(.enabled)
                     if snapshot.access.manage {
@@ -114,6 +132,7 @@ struct EventSetupView: View {
                     Text(name).font(.headline)
                     Text(item.provider == "linear" ? "Linear" : item.token ? "GitHub token" : "GitHub App")
                     Text(item.status.capitalized).foregroundStyle(.secondary)
+                    sharing(item.access, name: name, manager: snapshot.access.manage)
                     if snapshot.access.manage || item.canDisconnect {
                         Menu("Manage connection", systemImage: "ellipsis.circle") {
                             if snapshot.access.manage {

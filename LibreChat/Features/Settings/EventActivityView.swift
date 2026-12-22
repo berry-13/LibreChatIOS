@@ -8,6 +8,8 @@ struct EventActivityView: View {
     let onUnauthorized: @MainActor () async -> Void
     let openConversation: ((LibreChatDomain.Conversation) -> Void)?
 
+    @State private(set) var ruleLimit = 20
+    @State private(set) var actors: [String]?
     @State private var editor: SubscriptionSelection?
     @State private var subscriptions = false
     @State private var items: [AgentSubscriptions.Item] = []
@@ -33,10 +35,16 @@ struct EventActivityView: View {
                 }
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.events.joined(separator: ", ")).font(.headline)
+                        Text(item.events.map(EventRule.label).joined(separator: ", ")).font(.headline)
                         Text(item.agentId).foregroundStyle(.secondary)
-                        Text(item.prompt).textSelection(.enabled)
-                        Button("Manage") { editor = SubscriptionSelection(item: item) }.buttonStyle(.borderless)
+                        Text(item.prompt).lineLimit(4).textSelection(.enabled)
+                        Button("Manage") { editor = SubscriptionSelection(item: item) }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Manage subscription for \(item.agentId)")
+                        NavigationLink("Background access") {
+                            ScheduleAccess(events: self, subscription: item.id)
+                        }
+                        .accessibilityHint("For \(item.agentId)")
                         if let reason = item.suspended?.reason {
                             Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
                         } else {
@@ -112,6 +120,8 @@ struct EventActivityView: View {
             if subscriptions {
                 let result = try await repository.readEvents(AgentEventsAPI.subscriptions(), in: context)
                 guard generation == id else { return }
+                ruleLimit = min(50, result.rules ?? 20)
+                actors = result.actors
                 items = result.subscriptions
             } else {
                 let result = try await repository.readEvents(AgentEventsAPI.activity(before: before), in: context)

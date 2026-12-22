@@ -3,9 +3,42 @@ import LibreChatProtocol
 import SwiftUI
 
 struct ScheduleAccess: View {
-    let parent: SchedulesView
-    let original: ScheduleDTO?
-    let draft: ScheduleDraft
+    private enum Target {
+        case schedule(SchedulesView, ScheduleDTO?, ScheduleDraft)
+        case subscription(EventActivityView, String)
+    }
+    private let target: Target
+    private var workspace: Bool {
+        if case let .schedule(_, _, draft) = target { return draft.workspaces != nil }
+        return grant?.codeWorkspaces != nil
+    }
+    private var canGrant: Bool {
+        if case let .subscription(parent, _) = target { return parent.context.create }
+        return true
+    }
+    init(parent: SchedulesView, original: ScheduleDTO?, draft: ScheduleDraft,
+         apply: ((ScheduleAuthorization) -> Void)? = nil) {
+        target = .schedule(parent, original, draft)
+        self.apply = apply
+    }
+    init(events: EventActivityView, subscription: String) {
+        target = .subscription(events, subscription)
+    }
+    private func unauthorized() async {
+        switch target {
+        case let .schedule(parent, _, _): await parent.onUnauthorized()
+        case let .subscription(parent, _): await parent.onUnauthorized()
+        }
+    }
+    private var eventFields: [String: JSONValue]? {
+        guard let grant else { return nil }
+        return try? ScheduleAuthorization.fields(grant: grant, hours: hours, tools: tools, allow: allow,
+                                                ask: ask, everything: everything)
+    }
+    private var valid: Bool {
+        if case .subscription = target { return eventFields != nil }
+        return choice != nil
+    }
     /// Without a receiver this page manages an existing grant directly.
     var apply: ((ScheduleAuthorization) -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -21,7 +54,7 @@ struct ScheduleAccess: View {
     @State private var confirm = false
 
     private var choice: ScheduleAuthorization? {
-        guard let grant else { return nil }
+        guard let grant, case let .schedule(_, original, draft) = target else { return nil }
         return try? ScheduleAuthorization(grant: grant, original: original, draft: draft,
                                           hours: hours, tools: tools, allow: allow, ask: ask, everything: everything)
     }
@@ -46,7 +79,7 @@ struct ScheduleAccess: View {
                         Button("Revoke access", role: .destructive) { revoke = true }
                     }
                 }
-                if let offer = grant.offer, offer.maxLifetimeHours > 0 {
+                if canGrant, let offer = grant.offer, offer.maxLifetimeHours > 0 {
                     Section {
                         LabeledContent("Hours") {
                             TextField("Hours", value: $hours, format: .number.grouping(.never))
@@ -76,13 +109,13 @@ struct ScheduleAccess: View {
                         ForEach(grant.targets) { target in
                             server(target, grant: grant)
                         }
-                        if draft.workspaces != nil && !tools.contains("execute_code") {
+                        if workspace && !tools.contains("execute_code") {
                             Text("Allow execute_code to use the selected workspace.")
                         }
                     }
                     Button(apply == nil ? "Grant access" : "Use these permissions") { confirm = true }
-                        .disabled(choice == nil)
-                } else {
+                        .disabled(!valid)
+                } else if canGrant {
                     Text("No tools are available to authorize.")
                 }
             } else {
@@ -142,16 +175,22 @@ struct ScheduleAccess: View {
         busy = true
         defer { busy = false }
         do {
-            let request: APIRequest<ScheduleGrant>
-            if let original, apply == nil {
-                request = ScheduleAuthorization.status(original.id)
-            } else {
-                request = try ScheduleAuthorization.offer(original: original, draft: draft)
+            switch target {
+            case let .subscription(parent, id):
+                let request: APIRequest<ScheduleGrant> = try ChannelAPI.request(["agents", "events", "subscriptions", id, "grant"])
+                grant = try await parent.repository.readEvents(request, in: parent.context)
+            case let .schedule(parent, original, draft):
+                let request: APIRequest<ScheduleGrant>
+                if let original, apply == nil {
+                    request = ScheduleAuthorization.status(original.id)
+                } else {
+                    request = try ScheduleAuthorization.offer(original: original, draft: draft)
+                }
+                grant = try await parent.repository.schedules(request, in: parent.context)
             }
-            grant = try await parent.repository.schedules(request, in: parent.context)
             failed = false
         } catch {
-            if error.isUnauthorized { await parent.onUnauthorized() }
+            if error.isUnauthorized { await unauthorized() }
             failed = true
         }
     }
@@ -161,10 +200,20 @@ struct ScheduleAccess: View {
         busy = true
         defer { busy = false }
         do {
-            if revoking, let original, let revision = grant?.revision {
+            if case let .subscription(parent, id) = target {
+                let body: [String: JSONValue]
+                if revoking, let revision = grant?.revision {
+                    body = ["expectedRevision": .string(revision)]
+                } else if !revoking, canGrant, let eventFields { body = eventFields }
+                else { return }
+                let request: APIRequest<EmptyResponse> = try ChannelAPI.request(
+                    ["agents", "events", "subscriptions", id, "grant"],
+                    method: revoking ? .delete : .post, fields: body)
+                try await parent.repository.changeEvent(request, context: parent.context)
+            } else if case let .schedule(parent, original, _) = target, revoking, let original, let revision = grant?.revision {
                 _ = try await parent.repository.schedules(
                     ScheduleAuthorization.revoke(original.id, revision: revision), in: parent.context)
-            } else if !revoking, let choice {
+            } else if case let .schedule(parent, _, _) = target, !revoking, let choice {
                 if let apply { apply(choice) }
                 else { _ = try await parent.repository.schedules(choice.confirm(), in: parent.context) }
             } else { return }
@@ -176,7 +225,7 @@ struct ScheduleAccess: View {
             everything = false
             grant = nil
             failed = true
-            if error.isUnauthorized { await parent.onUnauthorized() }
+            if error.isUnauthorized { await unauthorized() }
         }
     }
 }

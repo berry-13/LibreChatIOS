@@ -10,6 +10,7 @@ public enum EventSetup {
     public struct Source: Decodable, Identifiable, Sendable {
         public let id, name, url, status: String
         public let rotating: Bool
+        public let access: Connection.Grant?
     }
 
     public struct Sources: Decodable, Sendable {
@@ -21,7 +22,16 @@ public enum EventSetup {
 
     public struct Connection: Decodable, Identifiable, Sendable {
         public struct Account: Decodable, Sendable { public let name: String }
-        public struct Grant: Decodable, Sendable { public let permissions: Int }
+        public struct Grant: Decodable, Sendable {
+            public struct Owner: Decodable, Sendable { public let name: String? }
+            public let permissions: Int
+            public let resourceId: String?
+            public let owner: Owner?
+            public func sharingID(manager: Bool) -> String? {
+                guard manager || permissions & 8 != 0, let resourceId, !resourceId.isEmpty else { return nil }
+                return resourceId
+            }
+        }
         public let id, provider, status: String
         public let account: Account
         public let name, kind: String?

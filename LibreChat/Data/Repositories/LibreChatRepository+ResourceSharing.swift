@@ -5,7 +5,8 @@ import LibreChatProtocol
 extension LibreChatRepository {
     /// Read from the live role, so a scope removed by an admin applies at once.
     func shareScopes(for type: ShareableResourceType) async throws -> ShareScopes {
-        _ = try activeAccountID()
+        let account = try activeAccountID()
+        let context = setupContext
         guard let roleName = activeUserRole?.trimmingCharacters(in: .whitespacesAndNewlines), !roleName.isEmpty else {
             return ShareScopes(principalTypes: [], everyone: false)
         }
@@ -13,6 +14,12 @@ extension LibreChatRepository {
             path: "api/roles/\(roleName)",
             pathComponents: ["api", "roles", roleName]
         ))
+        if type == .eventConnection {
+            guard let context, account == accountID else { throw CancellationError() }
+            let access = try await setupRead(EventSetup.access, context)
+            guard access.canList else { throw LibreChatProtocolError.invalidResponse }
+            return ShareScopes(role: role, resourceType: type, eventManager: access.manage)
+        }
         return ShareScopes(role: role, resourceType: type)
     }
 

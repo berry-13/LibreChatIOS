@@ -121,6 +121,8 @@ struct ChatView: View {
     @State private var isShowingPullRequest = false
     @State private var isShowingTrace = false
     @State var isShowingCodeWorkspace = false
+    @State private var watchContext: EventContext?
+    @State private var showingWatches = false
     @State private var traceAvailable = false
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
@@ -512,6 +514,9 @@ struct ChatView: View {
                             .disabled(!model.canShareSelectedBranch)
                             .accessibilityHint("Creates or manages this conversation's shared link.")
                         }
+                        if watchContext != nil {
+                            Button("Event watches", systemImage: "eye") { showingWatches = true }
+                        }
                         if traceAvailable {
                             Button {
                                 isShowingTrace = true
@@ -601,6 +606,17 @@ struct ChatView: View {
         .task(id: TraceAvailabilityKey(conversationID: model.conversation.id, isStreaming: model.isStreaming)) {
             guard !model.isStreaming else { return }
             traceAvailable = await repository.traceAvailable(conversationID: model.conversation.id)
+        }
+        .task(id: model.conversation.id) {
+            showingWatches = false
+            watchContext = await repository.eventContext
+        }
+        .sheet(isPresented: $showingWatches) {
+            if let watchContext {
+                EventWatches(repository: repository, context: watchContext,
+                             conversation: model.conversation.id.rawValue, onUnauthorized: onUnauthorized)
+                    .id(model.conversation.id)
+            }
         }
         .sheet(isPresented: $isShowingTrace) {
             TraceViewer(

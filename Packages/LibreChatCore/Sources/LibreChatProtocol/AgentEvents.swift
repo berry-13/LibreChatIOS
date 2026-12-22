@@ -31,6 +31,10 @@ public struct AgentSubscriptions: Decodable, Sendable {
         public let id: String
         public let agentId: String
         public let events: [String]
+        public let connection, actors: String?
+        public let filters: [String: [String]]?
+        public let watch, bots: Bool?
+        public let when: EventConditions?
         public let prompt: String
         public let revision: Int?
         public let enabled: Bool
@@ -38,6 +42,8 @@ public struct AgentSubscriptions: Decodable, Sendable {
     }
 
     public let subscriptions: [Item]
+    public let rules: Int?
+    public let actors: [String]?
 }
 
 public enum AgentEventsAPI {

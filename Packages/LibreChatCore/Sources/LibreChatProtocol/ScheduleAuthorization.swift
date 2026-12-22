@@ -56,11 +56,23 @@ public struct ScheduleAuthorization: Equatable, Sendable {
     public init(grant: ScheduleGrant, original: ScheduleDTO?, draft: ScheduleDraft,
                 hours: Int, tools: Set<String>, allow: [String: Set<String>],
                 ask: [String: Set<String>], everything: Bool) throws {
+        agent = draft.agent
+        originalID = original?.id
+        workspaces = draft.workspaces
+        payload = try Self.fields(grant: grant, hours: hours, tools: tools, allow: allow, ask: ask,
+                                  everything: everything, workspace: draft.workspaces != nil,
+                                  checkRevision: original?.agent_id == draft.agent)
+    }
+
+    public static func fields(grant: ScheduleGrant, hours: Int, tools: Set<String>,
+                              allow: [String: Set<String>], ask: [String: Set<String>],
+                              everything: Bool, workspace: Bool = false,
+                              checkRevision: Bool = true) throws -> [String: JSONValue] {
         guard let offer = grant.offer, !offer.digest.isEmpty, hours >= 1,
               hours <= min(8760, offer.maxLifetimeHours), tools.isSubset(of: grant.tools.offered),
               !everything || offer.everything == true,
               everything || !tools.isEmpty || allow.values.contains(where: { !$0.isEmpty }),
-              (draft.workspaces == nil && grant.codeWorkspaces == nil) || everything || tools.contains("execute_code")
+              (!workspace && grant.codeWorkspaces == nil) || everything || tools.contains("execute_code")
         else { throw LibreChatProtocolError.invalidResponse }
         for (server, selected) in allow.merging(ask, uniquingKeysWith: { $0.union($1) }) where !selected.isEmpty {
             guard let target = grant.targets.first(where: { $0.id == server }),
@@ -79,15 +91,12 @@ public struct ScheduleAuthorization: Equatable, Sendable {
             "allow": everything ? .object([:]) : map(allow), "ask": map(ask)
         ]
         if let digest = offer.workspaceDigest { body["workspaceDigest"] = .string(digest) }
-        if original?.agent_id == draft.agent {
+        if checkRevision {
             body["expectedRevision"] = grant.revision.map(JSONValue.string) ?? .null
         }
         if everything { body["everything"] = .bool(true) }
         else { body["tools"] = .array(tools.sorted().map(JSONValue.string)) }
-        agent = draft.agent
-        originalID = original?.id
-        workspaces = draft.workspaces
-        payload = body
+        return body
     }
 
     public static func offer(original: ScheduleDTO?, draft: ScheduleDraft) throws -> APIRequest<ScheduleGrant> {

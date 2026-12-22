@@ -10,6 +10,14 @@ struct SubscriptionSelection: Identifiable {
 struct SubscriptionEditor: View {
     private struct Source: Identifiable, Decodable, Sendable {
         let id, provider, account, status: String
+        struct Shape: Decodable, Sendable {
+            let filters, actors: [String]
+            let watch, bots: Bool
+            let conditions: Bool?
+        }
+        let kind: String?
+        let shape: Shape?
+        var dimensions: [String] { shape?.filters ?? (provider == "github" ? ["repositories"] : []) }
         var events: [String] {
             switch provider {
             case "webhook": return ["webhook.received"]
@@ -30,8 +38,13 @@ struct SubscriptionEditor: View {
     @State private var agents: [ChatAgentSummary] = []
     @State private var agent = ""
     @State private var source = ""
-    @State private var event = ""
-    @State private var repository = ""
+    @State private var events: [String] = []
+    @State private var inputs: [String: String] = [:]
+    @State private var rules: [EventRule] = []
+    @State private var match = "all"
+    @State private var actor = ""
+    @State private var bots = false
+    @State private var watch = false
     @State private var prompt = ""
     @State private var enabled = false
     @State private var busy = true
@@ -39,10 +52,110 @@ struct SubscriptionEditor: View {
     @State private var confirm = false
     private var selected: Source? { sources.first { $0.id == source } }
     private var canEdit: Bool { parent.context.create && (item == nil || item?.revision != nil) }
+    private var names: [String] { EventRule.fields(events) }
+    private var filters: [String: [String]] {
+        var result = item?.filters ?? [:]
+        for (key, value) in inputs {
+            let lines = EventRule.lines(value)
+            result[key] = lines.isEmpty ? nil : lines
+        }
+        return result
+    }
+    private var problem: String? {
+        guard let selected else { return nil }
+        if events.isEmpty { return "Choose at least one event." }
+        if selected.kind == "github_token", filters["repositories"] == nil { return "Enter an owner/repository." }
+        for (key, values) in filters where !EventRule.valid(values, key: key) {
+            return key == "types" ? "Use up to 50 names like invoice.paid or invoice.*." : "Use up to 50 values of 256 characters each."
+        }
+        if selected.shape?.conditions == true {
+            if rules.count > parent.ruleLimit { return "Remove extra conditions." }
+            if rules.contains(where: { !names.contains($0.field) || $0.encoded == nil }) {
+                return "Check the fields and values in Conditions."
+            }
+        }
+        return nil
+    }
     private var valid: Bool {
-        guard (1...32000).contains(prompt.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count) else { return false }
-        return item != nil || (!agent.isEmpty && selected?.events.contains(event) == true &&
-            (selected?.provider != "github" || repository.split(separator: "/").count == 2))
+        guard (1...32000).contains(prompt.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count),
+              problem == nil else { return false }
+        return item != nil || (!agent.isEmpty && selected != nil)
+    }
+
+    @ViewBuilder private func options(_ choice: Source) -> some View {
+        Section("Events") {
+            ForEach(choice.events + events.filter { !choice.events.contains($0) }, id: \.self) { event in
+                Toggle(EventRule.label(event), isOn: Binding(get: { events.contains(event) }, set: { on in
+                    if on { events.append(event) } else { events.removeAll { $0 == event } }
+                }))
+            }
+            if choice.shape?.watch == true { Toggle("Allow pull request watches", isOn: $watch) }
+        }
+        Section {
+            let actors = (choice.shape?.actors ?? []).filter { parent.actors?.contains($0) ?? true }
+            if actors.count > 1 {
+                Picker("Who can trigger", selection: $actor) {
+                    if item == nil { Text("Server default").tag("") }
+                    ForEach(actors, id: \.self) { value in
+                        Text(value == "write" ? "Writers" : value == "linked" ? "Linked accounts" : "Anyone").tag(value)
+                    }
+                    if !actor.isEmpty && !actors.contains(actor) { Text(actor).tag(actor) }
+                }
+            }
+            if choice.shape?.bots == true { Toggle("Include bots", isOn: $bots) }
+            ForEach(choice.dimensions, id: \.self) { key in
+                VStack(alignment: .leading) {
+                    Text(EventRule.label(key)).font(.subheadline)
+                    TextField(key == "types" ? "invoice.*" : key == "repositories" ? "owner/repository" : "Any",
+                              text: $inputs[key, default: ""], axis: .vertical)
+                        .accessibilityLabel(EventRule.label(key))
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                }
+            }
+        } header: { Text("Filters") } footer: { Text("One value per line. Empty filters match everything.") }
+        if choice.shape?.conditions == true {
+            Section("Conditions") {
+                if rules.count > 1 {
+                    Picker("Match", selection: $match) {
+                        Text("All").tag("all")
+                        Text("Any").tag("any")
+                    }
+                }
+                ForEach($rules) { $rule in
+                    VStack(alignment: .leading) {
+                        Picker("Field", selection: $rule.field) {
+                            if !names.contains(rule.field) { Text("Unavailable").tag(rule.field) }
+                            ForEach(names, id: \.self) { Text(EventRule.label($0)).tag($0) }
+                        }.onChange(of: rule.field) { rule.op = "exists"; rule.text = "" }
+                        Picker("Comparison", selection: $rule.op) {
+                            ForEach(rule.operations, id: \.self) { key in
+                                Text(key == "gt" ? "Greater than" : key == "lt" ? "Less than" : EventRule.label(key)).tag(key)
+                            }
+                        }
+                        if rule.needsValue {
+                            if rule.field == "bot" {
+                                Picker("Value", selection: $rule.text) {
+                                    Text("Choose").tag("")
+                                    Text("Yes").tag("true")
+                                    Text("No").tag("false")
+                                }
+                            } else {
+                                TextField(rule.many ? "One value per line" : "Value", text: $rule.text, axis: .vertical)
+                                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                            }
+                        }
+                        Button("Remove condition", role: .destructive) {
+                            let id = rule.id
+                            rules.removeAll { $0.id == id }
+                        }.buttonStyle(.borderless)
+                    }
+                }
+                if let first = names.first, rules.count < parent.ruleLimit {
+                    Button("Add condition", systemImage: "plus") { rules.append(EventRule(field: first)) }
+                }
+            }
+        }
+        if let problem { Text(problem).foregroundStyle(.secondary) }
     }
 
     var body: some View {
@@ -59,15 +172,19 @@ struct SubscriptionEditor: View {
                         Picker("Connection", selection: $source) {
                             Text("Choose").tag("")
                             ForEach(sources) { Text($0.account).tag($0.id) }
-                        }.onChange(of: source) { event = selected?.events.first ?? "" }
-                        if let selected {
-                            Picker("Event", selection: $event) {
-                                ForEach(selected.events, id: \.self) { Text($0).tag($0) }
-                            }
-                            if selected.provider == "github" { TextField("Owner/repository", text: $repository).autocorrectionDisabled().textInputAutocapitalization(.never) }
-                            else { Text("All matching deliveries on this connection can start a run when enabled.").font(.footnote) }
-                        } else if sources.isEmpty { Text("Add an active event connection first.") }
+                        }.onChange(of: source) {
+                            events = Array(selected?.events.prefix(1) ?? [])
+                            inputs = [:]
+                            rules = []
+                            watch = false
+                            bots = false
+                            actor = ""
+                            match = "all"
+                        }
+                        if sources.isEmpty { Text("Add an active event connection first.") }
                     }
+                    if let selected { options(selected).disabled(!canEdit) }
+                    else if item != nil { Text("Connection unavailable. Event settings are unchanged.") }
                     Section("Instructions") {
                         TextField("Prompt", text: $prompt, axis: .vertical).lineLimit(3...12)
                         Toggle("Enabled", isOn: $enabled)
@@ -83,11 +200,24 @@ struct SubscriptionEditor: View {
             }
             .task {
                 defer { busy = false }
-                if let item { prompt = item.prompt; enabled = item.enabled; return }
+                if let item {
+                    prompt = item.prompt
+                    enabled = item.enabled
+                    source = item.connection ?? ""
+                    inputs = (item.filters ?? [:]).mapValues { $0.joined(separator: "\n") }
+                    events = item.events
+                    rules = item.when?.rules ?? []
+                    match = item.when?.match ?? "all"
+                    actor = item.actors ?? ""
+                    bots = item.bots ?? false
+                    watch = item.watch ?? false
+                    if !canEdit { return }
+                }
                 do {
                     let request: APIRequest<Choices> = try ChannelAPI.request(["agents", "events", "connections"])
                     let choices = try await parent.repository.readEvents(request, in: parent.context)
                     sources = choices.connections.filter { $0.status == "active" && !$0.events.isEmpty }
+                    if item != nil { return }
                     var cursor: String?
                     var seen = Set<String>()
                     repeat {
@@ -96,7 +226,7 @@ struct SubscriptionEditor: View {
                         cursor = page.nextCursor
                     } while cursor.map({ seen.insert($0).inserted }) == true
                 } catch LibreChatProtocolError.unauthorized { await parent.onUnauthorized() }
-                catch { failed = true }
+                catch { failed = item == nil }
             }
         }.interactiveDismissDisabled(busy)
     }
@@ -112,9 +242,20 @@ struct SubscriptionEditor: View {
             else if item == nil {
                 fields["connection"] = .string(source)
                 fields["agentId"] = .string(agent)
-                fields["events"] = .array([.string(event)])
-                if selected?.provider == "github" {
-                    fields["filters"] = .object(["repositories": .array([.string(repository)])])
+            }
+            if selected != nil {
+                if events != item?.events { fields["events"] = .array(events.map(JSONValue.string)) }
+                if filters != (item?.filters ?? [:]) {
+                    fields["filters"] = .object(filters.mapValues { .array($0.map(JSONValue.string)) })
+                }
+                if selected?.shape?.watch == true && watch != (item?.watch ?? false) { fields["watch"] = .bool(watch) }
+                if selected?.shape?.bots == true && bots != (item?.bots ?? false) { fields["bots"] = .bool(bots) }
+                if !actor.isEmpty && actor != item?.actors { fields["actors"] = .string(actor) }
+                if selected?.shape?.conditions == true {
+                    let values = rules.compactMap(\.encoded)
+                    if values != (item?.when?.rules.compactMap(\.encoded) ?? []) || match != (item?.when?.match ?? "all") {
+                        fields["when"] = values.isEmpty ? .null : .object(["match": .string(match), "rules": .array(values)])
+                    }
                 }
             }
             do {
