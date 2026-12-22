@@ -499,13 +499,13 @@ private struct FixedRunReview: View {
         defer { if operation == id { submitting = false } }
         do {
             if proposed == nil {
-                let current = try await parent.repository.schedules(run.stopStatus(), in: parent.context)
+                let current = try await parent.repository.fixedStatus(run, in: parent.context)
                 guard current.conversationId == run.conversationId, operation == id else {
                     throw LibreChatProtocolError.invalidResponse
                 }
                 available = true
                 if current.paused {
-                    let action = try await parent.repository.schedules(run.pausedAction(), in: parent.context)
+                    let action = try await parent.repository.fixedAction(run, in: parent.context)
                     guard action.conversationId == current.conversationId, action.interaction != nil,
                           operation == id else { throw LibreChatProtocolError.invalidResponse }
                     pause = action

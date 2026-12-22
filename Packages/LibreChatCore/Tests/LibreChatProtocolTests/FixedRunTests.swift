@@ -4,6 +4,14 @@ import Testing
 @testable import LibreChatProtocol
 
 struct FixedRunTests {
+    @Test func interruptedStreamRequestsFreshPauseInsteadOfReportingCompletion() throws {
+        let signal = try JSONDecoder().decode(JSONValue.self, from: Data(
+            #"{"final":true,"reconcile":true,"generationProtocolVersion":2}"#.utf8))
+        #expect(FixedRunPause.needsRefresh(signal))
+        #expect(!FixedRunPause.needsRefresh(.object(["final": .bool(true)])))
+        #expect(!FixedRunPause.needsRefresh(.object(["sync": .bool(true)])))
+    }
+
     @Test func stopMatchesOccurrenceAndExpires() throws {
         let run = try JSONDecoder().decode(ScheduleRunDTO.self, from: Data(#"""
         {"id":"run","conversationId":"chat","scheduleId":"job","scheduledFor":"now","status":"started"}

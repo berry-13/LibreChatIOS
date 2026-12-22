@@ -82,6 +82,6 @@ To repeat on an authorized test deployment with both providers enabled, use a di
 
 ### Fixed schedule runs
 
-Checked schedule and agent event contracts against [LibreChat dev 8c5890d](https://github.com/LibreChat-AI/LibreChat/commit/8c5890dd1b610db44aa14934fb7bd34a5853276f). The additions use simulator fixtures and contract tests. Live verification needs an authenticated deployment with the relevant features enabled.
+Live HTTP checks on [LibreChat dev 3f136d9](https://github.com/LibreChat-AI/LibreChat/commit/3f136d959418762015f0e64f12ebe431c6acae22) used an isolated server, disposable account and loopback model. Confirmed retained chat selection, file attachment and clearing, workspace root save and removal, scoped tool grant and revocation, streaming, stop, paused question retrieval, reattachment and answer, plus activity and subscription reads. An unowned file and an unavailable chat were refused. This did not test a real attached machine, external MCP service or a simulator connected to that server.
 
 Run history can show live text, request a stop and answer a paused question or approval for a fixed chat. The server exposes `GET /schedules/runs/:id/pause` to read an existing interruption. It has no command to manually pause a running generation. Disabling a schedule controls future runs.
