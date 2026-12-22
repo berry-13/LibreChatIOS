@@ -128,7 +128,7 @@ private struct ChannelLinkSheet: View {
                     Text("Link unavailable. Request a new link in \(service.name).")
                 } else if let preview {
                     Section {
-                        LabeledContent("LibreChat", value: client.accountName)
+                        LabeledContent("LibreChat", value: preview.accountLabel ?? client.accountName)
                         if let actor = preview.actorName ?? preview.actorHandle {
                             LabeledContent(service.name, value: actor)
                         }
@@ -144,8 +144,12 @@ private struct ChannelLinkSheet: View {
                         Link("Continue on the web", destination: link)
                     } else if preview.state == "accepted" {
                         if let pin = preview.pin, preview.nextStep == "modal_pin" {
-                            Text("Enter this code in Discord.")
-                            Text(pin).font(.title.monospaced()).privacySensitive()
+                            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                                if clock.date >= preview.expires { Text("Code expired") } else {
+                                    Text("Enter this code in Discord.")
+                                    Text(pin).font(.title.monospaced()).privacySensitive()
+                                }
+                            }
                         } else {
                             Text("Confirm in \(service.name).")
                         }

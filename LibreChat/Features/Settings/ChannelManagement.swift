@@ -32,14 +32,14 @@ extension ChatProvider {
 }
 
 extension ChannelClient {
-    func pages<T: Decodable & Sendable>(_ path: [String], next: @Sendable (T) -> String?) async throws -> [T] {
+    @MainActor func pages<T: Decodable & Sendable>(_ path: [String], next: KeyPath<T, String?>) async throws -> [T] {
         var seen = Set<String>()
         var pages = [T]()
         var query = [String: String]()
         while true {
             let page: T = try await read(path, query)
             pages.append(page)
-            guard let cursor = next(page) else { return pages }
+            guard let cursor = page[keyPath: next] else { return pages }
             guard !cursor.isEmpty, seen.insert(cursor).inserted, seen.count < 100 else {
                 throw LibreChatProtocolError.invalidResponse
             }
@@ -47,7 +47,7 @@ extension ChannelClient {
         }
     }
 
-    func teams(_ service: ChatProvider) async throws -> [ChannelTeam] {
+    @MainActor func teams(_ service: ChatProvider) async throws -> [ChannelTeam] {
         let pages = try await pages(service.teams, next: \ChannelPage.next)
         return pages.flatMap { $0.guilds ?? $0.workspaces ?? [] }.filter { !$0.id.isEmpty }
     }
