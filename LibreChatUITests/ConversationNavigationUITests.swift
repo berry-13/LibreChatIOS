@@ -759,6 +759,18 @@ final class ScheduleAuditUITests: XCTestCase {
         capture("create-end")
     }
 
+    func testScheduleAccess() {
+        let app = launch("ready")
+        let row = app.buttons["schedule-digest"]
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        row.tap()
+        let access = app.buttons["Background access"]
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        access.tap()
+        XCTAssertTrue(app.switches["Read calendar"].firstMatch.waitForExistence(timeout: 8))
+        capture("access")
+    }
+
     func testEditSchedule() {
         let app = launch("ready")
         let row = app.buttons["schedule-digest"]
@@ -768,14 +780,27 @@ final class ScheduleAuditUITests: XCTestCase {
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
         XCTAssertTrue(app.navigationBars["Edit schedule"].waitForExistence(timeout: 5))
+        let agent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Fixture analyst"))
+        XCTAssertTrue(agent.firstMatch.waitForExistence(timeout: 12))
         capture("edit")
         let toggle = app.switches["Enabled"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        // SwiftUI exposes the whole form row as a switch. Hit the trailing
-        // control itself, since the text at the center does not toggle it.
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-            .withOffset(CGVector(dx: -26, dy: 0)).tap()
-        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        // A form can expose both the row and its nested UISwitch. Use
+        // the actual control when available, otherwise its trailing edge.
+        let control = toggle.descendants(matching: .switch).firstMatch
+        if control.exists {
+            control.tap()
+        } else {
+            let frame = toggle.frame
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.maxX - 32, dy: frame.midY)).tap()
+        }
+        if toggle.value as? String == "1", !app.buttons["Save"].isEnabled {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -38, dy: 0)).tap()
+        }
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
         capture("edited")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Discard changes"].waitForExistence(timeout: 5))
