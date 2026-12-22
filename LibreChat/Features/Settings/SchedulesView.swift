@@ -29,9 +29,12 @@ struct SchedulesView: View {
                     Button("Try again") { Task { await load() } }
                 }
             } else if let schedules {
+                if context.canManage, let maximum = limits?.maxPerUser, schedules.count >= maximum {
+                    Text("Schedule limit reached (\(maximum)).").foregroundStyle(.secondary)
+                }
                 if schedules.isEmpty {
                     ContentUnavailableView("No schedules", systemImage: "calendar",
-                                           description: Text("Schedules you create on the web will appear here."))
+                                           description: context.canManage ? Text("Use the plus button to schedule an agent.") : nil)
                 } else {
                     Section("Schedules") {
                         ForEach(schedules) { schedule in
@@ -46,7 +49,7 @@ struct SchedulesView: View {
                                     } else if !schedule.enabled {
                                         Label("Disabled", systemImage: "pause.circle")
                                     } else if let next = schedule.nextRunAt {
-                                        Text("Next run \(instant(next, zone: schedule.timezone))")
+                                        Text("Next run \(automationDate(next, zone: schedule.timezone))")
                                     } else {
                                         Label("Enabled", systemImage: "checkmark.circle")
                                     }
@@ -169,7 +172,7 @@ private struct ScheduleDetail: View {
             Section("Timing") {
                 Text(schedule.recurrence)
                 if schedule.enabled, let next = schedule.nextRunAt {
-                    Text("Next run \(instant(next, zone: schedule.timezone))")
+                    Text("Next run \(automationDate(next, zone: schedule.timezone))")
                 }
             }
             Section("Instructions") {
@@ -195,7 +198,7 @@ private struct ScheduleDetail: View {
             Section("Activity") {
                 if let last = schedule.lastRun {
                     Text(readable(last.status)).font(.headline)
-                    Text(instant(last.firedAt, zone: schedule.timezone)).foregroundStyle(.secondary)
+                    Text(automationDate(last.firedAt, zone: schedule.timezone)).foregroundStyle(.secondary)
                     ScheduleChatButton(parent: parent, id: last.conversationId)
                 }
                 LabeledContent("Runs", value: String(schedule.runCount))
@@ -310,7 +313,7 @@ private struct ScheduleActivityView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(names[run.scheduleId] ?? "Schedule unavailable").font(.headline)
                         Text(readable(run.status))
-                        Text(instant(run.firedAt ?? run.scheduledFor))
+                        Text(automationDate(run.firedAt ?? run.scheduledFor))
                             .font(.subheadline).foregroundStyle(.secondary)
                         if let duration = run.durationMs {
                             Text(Duration.milliseconds(duration).formatted(.units(allowed: [.hours, .minutes, .seconds])))
@@ -390,7 +393,7 @@ private struct ScheduleChatButton: View {
     }
 }
 
-private func instant(_ raw: String, zone: String? = nil) -> String {
+func automationDate(_ raw: String, zone: String? = nil) -> String {
     let parser = ISO8601DateFormatter()
     parser.formatOptions.insert(.withFractionalSeconds)
     guard let date = parser.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return raw }

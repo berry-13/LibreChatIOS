@@ -10,6 +10,7 @@ struct EventActivityView: View {
 
     @State private(set) var ruleLimit = 20
     @State private(set) var actors: [String]?
+    @State private var access: AgentSubscriptions.Item?
     @State private var editor: SubscriptionSelection?
     @State private var subscriptions = false
     @State private var items: [AgentSubscriptions.Item] = []
@@ -41,10 +42,9 @@ struct EventActivityView: View {
                         Button("Manage") { editor = SubscriptionSelection(item: item) }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Manage subscription for \(item.agentId)")
-                        NavigationLink("Background access") {
-                            ScheduleAccess(events: self, subscription: item.id)
-                        }
-                        .accessibilityHint("For \(item.agentId)")
+                        Button("Background access", systemImage: "key") { access = item }
+                            .buttonStyle(.borderless)
+                            .accessibilityHint("For \(item.agentId)")
                         if let reason = item.suspended?.reason {
                             Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
                         } else {
@@ -55,12 +55,10 @@ struct EventActivityView: View {
             } else {
                 ForEach(activity) { event in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(event.label ?? event.type).font(.headline)
-                        if event.label != nil { Text(event.type) }
+                        Text(event.label ?? EventRule.label(event.type)).font(.headline)
+                        if event.label != nil { Text(EventRule.label(event.type)) }
                         if let actor = event.actor { Text(actor) }
-                        if let date = try? Date(event.receivedAt, strategy: .iso8601.time(includingFractionalSeconds: true)) {
-                            Text(date, format: .dateTime).foregroundStyle(.secondary)
-                        } else { Text(event.receivedAt).foregroundStyle(.secondary) }
+                        Text(automationDate(event.receivedAt)).foregroundStyle(.secondary)
                         Text((event.run?.status ?? event.outcome).replacingOccurrences(of: "_", with: " ").capitalized)
                         if let reason = event.run?.reason ?? event.reason {
                             Text(reason.replacingOccurrences(of: "_", with: " ")).font(.footnote)
@@ -84,6 +82,14 @@ struct EventActivityView: View {
             }
         }
         .navigationTitle("Agent events")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $access, onDismiss: { Task { await load(before: nil) } }) { item in
+            NavigationStack {
+                ScheduleAccess(events: self, subscription: item.id)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Close") { access = nil } }
+            }
+        }
         .sheet(item: $editor, onDismiss: { Task { await load(before: nil) } }) { selection in
             SubscriptionEditor(parent: self, item: selection.item)
         }
@@ -133,6 +139,7 @@ struct EventActivityView: View {
             }
         } catch {
             guard generation == id, !Task.isCancelled else { return }
+            if before == nil { items = []; activity = []; next = nil }
             retryCursor = before
             failed = true
             if error.isUnauthorized { await onUnauthorized() }

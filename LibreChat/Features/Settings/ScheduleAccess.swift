@@ -62,17 +62,24 @@ struct ScheduleAccess: View {
     var body: some View {
         Form {
             if failed {
-                Text("Couldn’t verify access. Reload the current offer before trying again.")
+                Text("Couldn’t verify access. Reload to try again.")
                 Button("Reload") { Task { await load() } }
             } else if let grant {
                 Section("Access") {
                     Text(grant.state.capitalized)
                     if let expiry = grant.expiresAtMs {
-                        Text(Date(timeIntervalSince1970: expiry / 1000).formatted())
+                        Text("Expires \(Date(timeIntervalSince1970: expiry / 1000).formatted())")
                     }
                     if grant.everything { Text("All current and future tools") }
+                    ForEach(grant.codeWorkspaces ?? [], id: \.self) { workspace in
+                        Text(([workspace.environmentId, workspace.workspaceId] +
+                              (workspace.additionalWorkspaceIds ?? [])).joined(separator: " · "))
+                    }
                     ForEach(grant.allowed.keys.sorted(), id: \.self) { server in
                         Text("\(server) · \(grant.allowed[server, default: []].joined(separator: ", "))")
+                        if let asking = grant.asking[server], !asking.isEmpty {
+                            Text("Ask before use: \(asking.joined(separator: ", "))").font(.subheadline)
+                        }
                     }
                     if !grant.tools.allowed.isEmpty { Text(grant.tools.allowed.joined(separator: ", ")) }
                     if apply == nil && grant.revision != nil && grant.state != "revoked" {
@@ -94,7 +101,7 @@ struct ScheduleAccess: View {
                                 }
                         }
                     } footer: {
-                        Text("Choose 1 to \(min(8760, offer.maxLifetimeHours)) hours. Saving replaces the current grant. Unselected tools won’t run.")
+                        Text("Choose 1 to \(min(8760, offer.maxLifetimeHours)) hours. This replaces current access.")
                     }
                     if !everything {
                         if !grant.tools.offered.isEmpty {
@@ -115,7 +122,7 @@ struct ScheduleAccess: View {
                     }
                     Button(apply == nil ? "Grant access" : "Use these permissions") { confirm = true }
                         .disabled(!valid)
-                } else if canGrant {
+                } else if canGrant && grant.state != "unsupported" {
                     Text("No tools are available to authorize.")
                 }
             } else {
@@ -123,6 +130,8 @@ struct ScheduleAccess: View {
             }
         }
         .navigationTitle("Background access")
+        .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(busy)
         .disabled(busy)
         .task { await load() }
         .confirmationDialog("Revoke background access?", isPresented: $revoke, titleVisibility: .visible) {

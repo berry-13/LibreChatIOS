@@ -157,9 +157,16 @@ private enum UITestFixtureResponse {
                                        "status": "active", "canManageBot": true]
             return success(["workspaces": [team], "configured": true, "canManage": true] as [String: Any])
         case "/api/channels/workspaces/apps":
-            return success(["apps": [["appId": "demo", "clientId": "demo", "name": "Planning assistant", "revision": "1"]]])
+            let app = ["appId": "demo", "clientId": "demo", "name": "Planning assistant", "revision": "1"]
+            return success(["apps": [app], "configured": true, "canManage": true] as [String: Any])
         case "/api/channels/discord/agents/demo/bindings": return success(["bindings": [String]()])
         case "/api/agents/demo/channels": return success([String]())
+        case "/api/permissions/eventConnection/roles":
+            return success([["accessRoleId": "eventConnection_owner", "name": "Owner"],
+                            ["accessRoleId": "eventConnection_viewer", "name": "Viewer"]])
+        case "/api/permissions/eventConnection/source":
+            return success(["principals": [["id": "alex", "type": "user", "name": "Alex",
+                                             "accessRoleId": "eventConnection_owner"]]])
         case "/api/agents/events/activity":
             return success(["activity": [["id": "delivery", "type": "linear.issue.update", "actor": "Alex",
                 "receivedAt": "2026-12-20T08:30:00.000Z", "label": "Schedule the release", "outcome": "started"]]])
@@ -193,6 +200,8 @@ private enum UITestFixtureResponse {
                 return success(["read": true, "manage": audit.state != "reader"])
             case "/api/agents/events/setup/sources":
                 let source: [String: Any] = ["id": "builds", "name": "Build notifications", "status": "active",
+                                             "access": ["permissions": audit.state == "reader" ? 1 : 15,
+                                                        "resourceId": "source"] as [String: Any],
                                              "rotating": false, "url": "https://example.org/in/builds"]
                 return success(["configured": true, "limit": 4, "sources": [source]] as [String: Any])
             case "/api/agents/events/setup/connections":
@@ -205,16 +214,16 @@ private enum UITestFixtureResponse {
         if path == "/api/projects", ParityAudit.current?.screen == "schedules" {
             return success(["projects": [["_id": "launch", "name": "Product launch", "conversationCount": 2]]])
         }
+        if path == "/api/schedules/digest/mcp-consent" || path == "/api/agents/events/subscriptions/plan/grant" {
+            return success([
+                "state": "active", "revision": "example", "everything": false, "approval": true,
+                "offer": ["digest": "example", "maxLifetimeHours": 24],
+                "tools": ["offered": ["Search files", "Read calendar"], "allowed": ["Search files"]],
+                "targets": [], "changed": [:], "asking": [:], "allowed": [:]
+            ])
+        }
         if path.hasPrefix("/api/schedules"), let audit = ParityAudit.current {
             if audit.failed { return Payload(statusCode: 503, data: Data()) }
-            if path == "/api/schedules/digest/mcp-consent" {
-                return success([
-                    "state": "active", "revision": "example", "everything": false, "approval": true,
-                    "offer": ["digest": "example", "maxLifetimeHours": 24],
-                    "tools": ["offered": ["Search files", "Read calendar"], "allowed": ["Search files"]],
-                    "targets": [], "changed": [:], "asking": [:], "allowed": [:]
-                ])
-            }
             if path == "/api/schedules/runs", audit.state == "live" {
                 return success(["runs": [["id": "live", "scheduleId": "weekly", "scheduledFor": "2026-12-21T08:30:00Z",
                     "status": "requires_action", "conversationId": "planning"]]])

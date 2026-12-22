@@ -35,9 +35,7 @@ struct EventWatches: View {
                             if let reason = watch.paused {
                                 Text("Paused: \(EventRule.label(reason))")
                             }
-                            if let date = try? Date(watch.expiresAt, strategy: .iso8601.time(includingFractionalSeconds: true)) {
-                                Text("Expires \(date.formatted())").foregroundStyle(.secondary)
-                            }
+                            Text("Expires \(automationDate(watch.expiresAt))").foregroundStyle(.secondary)
                             Button("Stop watching", role: .destructive) { stopping = watch }
                                 .accessibilityLabel("Stop watching \(watch.label)")
                         }

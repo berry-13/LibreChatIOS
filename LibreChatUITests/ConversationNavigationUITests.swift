@@ -765,6 +765,27 @@ final class ScheduleAuditUITests: XCTestCase {
         }
     }
 
+    func testEventSharing() {
+        let app = launch("ready", large: true, screen: "event-setup")
+        let share = app.buttons["Share Build notifications"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 12))
+        share.tap()
+        XCTAssertTrue(app.switches["Share with everyone"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        capture("event-sharing")
+    }
+
+    func testSubscriptionAccess() {
+        let app = launch("ready", large: true, screen: "events")
+        XCTAssertTrue(app.buttons["Subscriptions"].waitForExistence(timeout: 12))
+        app.buttons["Subscriptions"].tap()
+        let access = app.buttons["Background access"].firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 8))
+        access.tap()
+        XCTAssertTrue(app.switches["Read calendar"].firstMatch.waitForExistence(timeout: 8))
+        capture("event-access")
+    }
+
     func testSubscriptions() {
         let app = launch("ready", screen: "events")
         XCTAssertTrue(app.staticTexts["Schedule the release"].waitForExistence(timeout: 12))
@@ -775,12 +796,16 @@ final class ScheduleAuditUITests: XCTestCase {
         capture("subscriptions")
         edit.tap()
         XCTAssertTrue(app.navigationBars["Subscription"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
         capture("filters")
         app.swipeUp()
         XCTAssertTrue(app.buttons["Add condition"].waitForExistence(timeout: 5))
         app.buttons["Add condition"].tap()
         XCTAssertTrue(app.buttons["Remove condition"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Save"].isEnabled)
         capture("conditions")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Discard changes"].waitForExistence(timeout: 5))
     }
 
     func testStopWatchConfirmation() {
@@ -814,6 +839,7 @@ final class ScheduleAuditUITests: XCTestCase {
         let reader = launch("reader", large: true, screen: "event-setup")
         XCTAssertTrue(reader.staticTexts["Build notifications"].waitForExistence(timeout: 12))
         XCTAssertFalse(reader.buttons["Add source"].exists)
+        XCTAssertFalse(reader.buttons["Share Build notifications"].exists)
         capture("event-reader")
     }
 

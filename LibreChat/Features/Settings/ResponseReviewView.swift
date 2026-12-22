@@ -16,7 +16,7 @@ struct ResponseReviewView: View {
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
             } footer: {
-                Text("Use the review link from a background response on this server.")
+                Text("Paste a link from this server.")
             }
             if let id = ResponseReview.identifier(input, server: owner.server) {
                 NavigationLink("Review response") {
@@ -59,13 +59,13 @@ struct ReviewDetails: View {
                     Text(review.status.replacingOccurrences(of: "_", with: " ").capitalized)
                 }
                 if let notice { Text(notice) }
-                if failed { Text("Couldn’t load the current response. Check your access and try again.") }
+                if failed { Text("Couldn’t load this response. Check your access.") }
                 if busy { ProgressView("Checking response") }
                 Button("Check status", systemImage: "arrow.clockwise") { start(nil) }
             }
             if let review, review.running, !failed {
                 if review.recovery != nil {
-                    Text("Execution state is unavailable. Check again before deciding whether to stop.")
+                    Text("Status unavailable. Check again before stopping.")
                 } else {
                     if review.needsSignIn {
                         let url = parent.owner.server.appending(path: "responses").appending(component: id)
@@ -82,6 +82,7 @@ struct ReviewDetails: View {
             }
         }
         .navigationTitle("Background response")
+        .navigationBarTitleDisplayMode(.inline)
         .disabled(busy || phase != .active)
         .confirmationDialog("Cancel this response?", isPresented: $confirmCancel, titleVisibility: .visible) {
             if let review {

@@ -37,7 +37,7 @@ struct DiscordBindings: View {
 
     var body: some View {
         Form {
-            if busy { ProgressView() }
+            if busy { ProgressView("Checking channels") }
             if let message { Text(message) }
             ForEach(rows, id: \.externalChannelId) { row in
                 Button {
@@ -63,7 +63,7 @@ struct DiscordBindings: View {
         .navigationTitle("Discord")
         .onChange(of: server) { checked = nil }
         .onChange(of: channel) { checked = nil }
-        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { refresh = UUID() } }
+        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { message = nil; refresh = UUID() }.disabled(busy) }
         .disabled(busy)
         .confirmationDialog("\(label)?", isPresented: $confirm, titleVisibility: .visible) {
             Button(label, role: checked?.occupied == true ? .destructive : nil) { change(inspect: false) }
@@ -146,7 +146,7 @@ struct SlackBindings: View {
         Form {
             if let message { Text(message) }
             if busy { ProgressView() }
-            if failed { Text("Couldn’t load connections.") }
+            if failed { Button("Couldn’t load connections. Retry") { refresh = UUID() } }
             else {
                 ForEach(connections) { row in
                     Section(teams.first { $0.id == row.workspaceId }?.title ?? "Slack") {
@@ -175,6 +175,9 @@ struct SlackBindings: View {
                     }
                 }
                 Section("Connect agent") {
+                    if useWorkspace && available.isEmpty {
+                        Text("No available workspaces. Check Slack in Settings.")
+                    }
                     if useWorkspace {
                         Picker("Workspace", selection: $workspace) {
                             Text("Choose").tag("")
@@ -206,7 +209,7 @@ struct SlackBindings: View {
             }
         }
         .navigationTitle("Slack")
-        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { refresh = UUID() } }
+        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { message = nil; refresh = UUID() }.disabled(busy) }
         .disabled(busy)
         .sheet(item: $activating, onDismiss: { refresh = UUID() }) { row in
             SlackActivation(client: client, route: path + [row.id])
@@ -224,6 +227,7 @@ struct SlackBindings: View {
                 let pages = try await client.pages(ChatProvider.slack.teams, next: \ChannelPage.next)
                 useWorkspace = pages.first?.configured == true
                 teams = pages.flatMap { $0.workspaces ?? [] }
+                if !available.contains(where: { $0.id == workspace }) { workspace = "" }
                 connections = try await client.read(path)
             } catch LibreChatProtocolError.unauthorized { await client.onUnauthorized() }
             catch { failed = true }

@@ -105,6 +105,7 @@ struct EventSetupView: View {
                             }
                         }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel("Manage \(source.name)")
                     }
                 }
                 .padding(.vertical, 4)
@@ -150,6 +151,7 @@ struct EventSetupView: View {
                             }
                         }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel("Manage \(name)")
                     }
                 }
                 .padding(.vertical, 4)
@@ -224,7 +226,7 @@ private struct SetupConfirmation: View {
                             copied = true
                         }
                     } footer: {
-                        Text("Copy the secret before closing. It stays on this device’s clipboard for one minute and cannot be retrieved again.")
+                        Text("Copy now. The secret appears once and stays on this device’s clipboard for one minute.")
                     }
                 } else if failed {
                     Text("Couldn’t confirm the change. Close to reload the latest state before trying again.")
