@@ -68,3 +68,7 @@ The Integrations redesign merged into LibreChat dev in #20182. Settings now supp
 | 5.6 | Composer code workspace (attach, move, detach) and the approval-mode picker, ported from the web's `packages/chat/src/core/code`. Ordered after 5.5 by owner decision; parity is not complete without it. | `/code-environments/conversations/:id/decision`, `/convos/:id/code-approval-mode` |
 
 5.5 covers what the web client exposes to admins (role permissions); the separate admin panel app's `/admin/*` routes are out of scope by owner decision. Web telemetry (`/rum`) and the service-facing v1 API are not client features and stay out.
+
+### Agent events
+
+Settings lists paged event outcomes, linked chats and subscriptions when the server enables events and grants `AGENT_EVENTS.USE`. Source setup, connecting accounts, subscription changes and response review still need native flows.
