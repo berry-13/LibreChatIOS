@@ -30,6 +30,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var setupMutation: UUID?
     var eventContext: EventContext?
     var scheduleContext: ScheduleContext?
+    var reviewMutation: UUID?
     var scheduleMutation: UUID?
     var startupConfiguration: StartupConfigDTO?
     var conversationSynchronizationIDs: Set<ConversationID>?
@@ -74,6 +75,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
         setupMutation = nil
         eventContext = nil
         scheduleContext = nil
+        reviewMutation = nil
         scheduleMutation = nil
         profile.accountIdentifier = account.id
         conversationSynchronizationIDs = nil
@@ -100,6 +102,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
             setupMutation = nil
             eventContext = nil
             scheduleContext = nil
+            reviewMutation = nil
             scheduleMutation = nil
             temporaryConversationIDs.removeAll()
             promptMutationID = nil
