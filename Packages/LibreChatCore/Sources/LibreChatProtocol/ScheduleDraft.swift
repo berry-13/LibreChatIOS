@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 
 public struct ScheduleLimitsDTO: Decodable, Sendable {
     public let fixed: Bool?
@@ -8,6 +9,7 @@ public struct ScheduleLimitsDTO: Decodable, Sendable {
     public let minIntervalMinutes: Int?
     public let placeholders: Bool?
     public let mcpConsent: Bool?
+    public let codeWorkspaces: Bool?
 }
 
 public struct ScheduleDeletionDTO: Decodable, Sendable {
@@ -15,6 +17,8 @@ public struct ScheduleDeletionDTO: Decodable, Sendable {
 }
 
 public struct ScheduleDraft: Equatable, Sendable {
+    public var workspaces: [CodeWorkspaceSelection]?
+    public var authorization: ScheduleAuthorization?
     public var name: String
     public var prompt: String
     public var agent: String { didSet { if agent != oldValue { chat = "" } } }
@@ -31,6 +35,7 @@ public struct ScheduleDraft: Equatable, Sendable {
     public var strict: Bool
 
     public init(_ schedule: ScheduleDTO?, limits: ScheduleLimitsDTO?) {
+        workspaces = schedule?.codeWorkspaces
         files = schedule?.file_ids ?? []
         name = schedule?.name ?? ""
         prompt = schedule?.prompt ?? ""
@@ -46,12 +51,34 @@ public struct ScheduleDraft: Equatable, Sendable {
         strict = schedule?.mcpStrict ?? false
     }
 
+    public mutating func selectWorkspace(environment: String, root: String, owners: [String]?) {
+        var choices = workspaces ?? []
+        let previous = choices.first { $0.environmentId == environment }
+        guard previous?.workspaceId != root else { return }
+        choices.removeAll { $0.environmentId == environment }
+        let agents = previous?.agentIds ?? owners
+        choices.append(.init(environmentId: environment, workspaceId: root,
+                             agentIds: agents?.isEmpty == false ? agents : nil))
+        workspaces = choices
+        authorization = nil
+    }
+
     private func trimmed(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func problem(original: ScheduleDTO?, limits: ScheduleLimitsDTO?) -> String? {
         if !(1...256).contains(trimmed(name).utf16.count) { return "Enter a name up to 256 characters." }
+        let changedRoots = workspaces != original?.codeWorkspaces
+        if changedRoots && limits?.codeWorkspaces != true { return "Workspace changes are unavailable." }
+        if let authorization {
+            guard limits?.mcpConsent == true, authorization.agent == agent,
+                  authorization.workspaces == workspaces, authorization.originalID == original?.id else {
+                return "Review tool access for this agent and workspace."
+            }
+        } else if workspaces != nil && changedRoots {
+            return "Confirm access for this workspace change."
+        }
         if !chat.isEmpty && (original != nil || limits?.fixed != true || UUID(uuidString: chat) == nil) {
             return "Choose an eligible chat."
         }
@@ -111,8 +138,12 @@ public struct ScheduleDraft: Equatable, Sendable {
         if limits?.projectId == nil, previous?.project != project, original != nil || !project.isEmpty {
             fields["chatProjectId"] = project.isEmpty ? .null : .string(project)
         }
+        if workspaces != original?.codeWorkspaces {
+            fields["codeWorkspaces"] = try ScheduleAuthorization.roots(workspaces)
+        }
+        if let authorization { fields["authorization"] = .object(authorization.payload) }
         if let original {
-            guard !fields.isEmpty, original.codeWorkspaces == nil,
+            guard !fields.isEmpty,
                   original.target != "fixed" || (previous?.agent == agent && previous?.project == project) else {
                 throw LibreChatProtocolError.invalidResponse
             }

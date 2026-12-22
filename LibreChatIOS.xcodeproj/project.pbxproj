@@ -227,6 +227,7 @@
 		267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2C0DC37A90271121702E84 /* EventActivityView.swift */; };
 		75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */; };
 		17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */; };
+		9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */; };
 		706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */; };
 		546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */; };
 		A1000100000000000000001D /* AppLockCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000001E /* AppLockCoordinator.swift */; };
@@ -610,6 +611,7 @@
 		1A2C0DC37A90271121702E84 /* EventActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventActivityView.swift; sourceTree = "<group>"; };
 		4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchedulesView.swift; sourceTree = "<group>"; };
 		EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleEditor.swift; sourceTree = "<group>"; };
+		6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleAccess.swift; sourceTree = "<group>"; };
 		ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountChangeViews.swift; sourceTree = "<group>"; };
 		48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationImportRow.swift; sourceTree = "<group>"; };
 		B2000100000000000000001E /* AppLockCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockCoordinator.swift; sourceTree = "<group>"; };
@@ -1277,6 +1279,7 @@
 				1A2C0DC37A90271121702E84 /* EventActivityView.swift */,
 				4ADD9C3D73BFC198815B89B0 /* SchedulesView.swift */,
 				EB8EB33A8767A9EB645F8BF4 /* ScheduleEditor.swift */,
+				6AF02A5D3152FE76E11278D5 /* ScheduleAccess.swift */,
 				ED3DA465653C610C91F0F7BB /* AccountChangeViews.swift */,
 				48228C0DF68C8488A6B3CA05 /* ConversationImportRow.swift */,
 				B20001000000000000000061 /* PromptManagementView.swift */,
@@ -1783,6 +1786,7 @@
 				267D86EF77EA303E549E5D7A /* EventActivityView.swift in Sources */,
 				75E25F6E9942D7C1B507BA2C /* SchedulesView.swift in Sources */,
 				17A75F5E52C0369AE8FBB164 /* ScheduleEditor.swift in Sources */,
+				9BFFAB4253C745E76B529306 /* ScheduleAccess.swift in Sources */,
 				706206E2AA28F81657B2975D /* AccountChangeViews.swift in Sources */,
 				546F74C35E76298C86620EFC /* ConversationImportRow.swift in Sources */,
 				A10001000000000000000061 /* PromptManagementView.swift in Sources */,
