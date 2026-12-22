@@ -164,6 +164,17 @@ struct SettingsView: View {
     private var chatsAndContentSection: some View {
         if let repository = appModel.repository {
             Section("Chats and content") {
+                if let profile = appModel.selectedServer, let account = appModel.user?.id {
+                    let owner = ReviewOwner(profile: profile.id, account: account, server: profile.baseURL)
+                    NavigationLink {
+                        ResponseReviewView(owner: owner, repository: repository,
+                                           onUnauthorized: appModel.expireSessionCallback())
+                            .id(owner)
+                    } label: {
+                        Label("Response review", systemImage: "checkmark.bubble")
+                    }
+                    .disabled(appModel.isOffline)
+                }
                 if let events, events.account == appModel.user?.id,
                    events.profile == appModel.selectedServer?.id, events.role == appModel.user?.role {
                     NavigationLink {
