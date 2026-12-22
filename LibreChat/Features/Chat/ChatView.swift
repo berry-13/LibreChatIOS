@@ -121,6 +121,8 @@ struct ChatView: View {
     @State private var isShowingPullRequest = false
     @State private var isShowingTrace = false
     @State var isShowingCodeWorkspace = false
+    @State private var watchContext: EventContext?
+    @State private var showingWatches = false
     @State private var traceAvailable = false
     @State var isPlaygroundActive = false
     @State var playgroundCovered: Set<String> = []
@@ -181,6 +183,7 @@ struct ChatView: View {
     let canUsePlayground: @MainActor () -> Bool
     let mcpAppsPolicy: @MainActor () -> MCPAppsPolicy?
     let compactionSupport: @MainActor () -> (idle: Bool, queued: Bool)
+    let refreshingPolicy: Bool
     /// When the server policy was last read, so a refresh reloads what depends on it.
     let serverPolicyRevision: @MainActor () -> Date?
     let isOffline: @MainActor () -> Bool
@@ -228,6 +231,7 @@ struct ChatView: View {
         canUsePlayground: @escaping @MainActor () -> Bool = { false },
         mcpAppsPolicy: @escaping @MainActor () -> MCPAppsPolicy? = { nil },
         compactionSupport: @escaping @MainActor () -> (idle: Bool, queued: Bool) = { (false, false) },
+        refreshingPolicy: Bool = false,
         serverPolicyRevision: @escaping @MainActor () -> Date? = { nil },
         isOffline: @escaping @MainActor () -> Bool,
         promptUserName: String?,
@@ -258,6 +262,7 @@ struct ChatView: View {
         self.canUsePlayground = canUsePlayground
         self.mcpAppsPolicy = mcpAppsPolicy
         self.compactionSupport = compactionSupport
+        self.refreshingPolicy = refreshingPolicy
         self.serverPolicyRevision = serverPolicyRevision
         self.isOffline = isOffline
         self.promptUserName = promptUserName
@@ -512,6 +517,9 @@ struct ChatView: View {
                             .disabled(!model.canShareSelectedBranch)
                             .accessibilityHint("Creates or manages this conversation's shared link.")
                         }
+                        if watchContext != nil {
+                            Button("Event watches", systemImage: "eye") { showingWatches = true }
+                        }
                         if traceAvailable {
                             Button {
                                 isShowingTrace = true
@@ -601,6 +609,21 @@ struct ChatView: View {
         .task(id: TraceAvailabilityKey(conversationID: model.conversation.id, isStreaming: model.isStreaming)) {
             guard !model.isStreaming else { return }
             traceAvailable = await repository.traceAvailable(conversationID: model.conversation.id)
+        }
+        .task(id: WatchAvailabilityKey(conversationID: model.conversation.id,
+                                       revision: serverPolicyRevision(), refreshing: refreshingPolicy)) {
+            showingWatches = false
+            watchContext = nil
+            guard !refreshingPolicy else { return }
+            let context = await repository.eventContext
+            if !Task.isCancelled { watchContext = context }
+        }
+        .sheet(isPresented: $showingWatches) {
+            if let watchContext {
+                EventWatches(repository: repository, context: watchContext,
+                             conversation: model.conversation.id.rawValue, onUnauthorized: onUnauthorized)
+                    .id(model.conversation.id)
+            }
         }
         .sheet(isPresented: $isShowingTrace) {
             TraceViewer(
@@ -988,6 +1011,12 @@ private struct PullRequestPollKey: Hashable {
     let conversation: ConversationID
     let isCode: Bool
     let isActive: Bool
+}
+
+private struct WatchAvailabilityKey: Equatable {
+    let conversationID: ConversationID
+    let revision: Date?
+    let refreshing: Bool
 }
 
 private struct TraceAvailabilityKey: Hashable {

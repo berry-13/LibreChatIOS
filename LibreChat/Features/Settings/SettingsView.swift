@@ -183,7 +183,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var chatsAndContentSection: some View {
         if let repository = appModel.repository {
-            Section("Chats and content") {
+            Section("Automations") {
                 if let profile = appModel.selectedServer, let account = appModel.user?.id {
                     let owner = ReviewOwner(profile: profile.id, account: account, server: profile.baseURL)
                     NavigationLink {
@@ -238,6 +238,8 @@ struct SettingsView: View {
                     }
                     .disabled(appModel.isOffline)
                 }
+            }
+            Section("Chats and content") {
                 if appModel.canBrowseAgents, let listModel = conversationListModel {
                     NavigationLink {
                         AgentsView(

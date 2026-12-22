@@ -3,6 +3,7 @@ import LibreChatDomain
 
 /// The ACL-backed resource types the sharing editor covers.
 public enum ShareableResourceType: String, Sendable {
+    case eventConnection
     case agent
     case promptGroup
     case mcpServer
@@ -13,6 +14,7 @@ public enum ShareableResourceType: String, Sendable {
     /// The role permission family whose `SHARE*` bits scope sharing.
     var permissionType: String {
         switch self {
+        case .eventConnection: "AGENT_EVENTS"
         case .agent: "AGENTS"
         case .promptGroup: "PROMPTS"
         case .mcpServer: "MCP_SERVERS"
@@ -103,7 +105,7 @@ public struct ShareScopes: Equatable, Sendable {
         self.everyone = everyone
     }
 
-    public init(role: JSONValue, resourceType: ShareableResourceType) {
+    public init(role: JSONValue, resourceType: ShareableResourceType, eventManager: Bool = false) {
         func flags(_ type: String) -> [String: JSONValue] {
             guard case let .object(root) = role,
                   case let .object(permissions)? = root["permissions"],
@@ -112,13 +114,14 @@ public struct ShareScopes: Equatable, Sendable {
         }
         let family = flags(resourceType.permissionType)
         let picker = flags("PEOPLE_PICKER")
-        let people = family["SHARE"]?.boolValue == true
-        let groups = (family["SHARE_GROUPS"]?.boolValue ?? people) == true
+        let event = resourceType == .eventConnection
+        let people = event || family["SHARE"]?.boolValue == true
+        let groups = event || (family["SHARE_GROUPS"]?.boolValue ?? people) == true
         var types: [String] = []
         if people, picker["VIEW_USERS"]?.boolValue == true { types.append("user") }
         if groups, picker["VIEW_GROUPS"]?.boolValue == true { types.append("group") }
         if groups, picker["VIEW_ROLES"]?.boolValue == true { types.append("role") }
-        self.init(principalTypes: types, everyone: family["SHARE_PUBLIC"]?.boolValue == true)
+        self.init(principalTypes: types, everyone: event ? eventManager : family["SHARE_PUBLIC"]?.boolValue == true)
     }
 }
 

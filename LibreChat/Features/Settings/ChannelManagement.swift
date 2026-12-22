@@ -53,6 +53,12 @@ extension ChannelClient {
     }
 }
 
+struct ChannelAppSelection: Identifiable {
+    let id = UUID()
+    let app: ChannelApp?
+    let setup: JSONValue?
+}
+
 struct ChannelManagement: View {
     let client: ChannelClient
     let service: ChatProvider
@@ -61,15 +67,10 @@ struct ChannelManagement: View {
     @State private var setup: JSONValue?
     @State private var manager = false
     @State private var configured = false
-    @State private var editor: AppEditor?
+    @Binding var editor: ChannelAppSelection?
     @State private var refresh = UUID()
     @State private var failed = false
     @State private var loading = true
-
-    private struct AppEditor: Identifiable {
-        let id = UUID()
-        let app: ChannelApp?
-    }
 
     var body: some View {
         Section {
@@ -79,7 +80,7 @@ struct ChannelManagement: View {
                 if manager {
                     ForEach(apps) { app in
                         Button {
-                            editor = AppEditor(app: app)
+                            editor = ChannelAppSelection(app: app, setup: setup)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(app.name ?? app.id)
@@ -88,7 +89,7 @@ struct ChannelManagement: View {
                         }
                     }
                     if configured {
-                        Button("Add app", systemImage: "plus") { editor = AppEditor(app: nil) }
+                        Button("Add app", systemImage: "plus") { editor = ChannelAppSelection(app: nil, setup: setup) }
                     }
                 }
                 if manager || !teams.isEmpty {
@@ -131,11 +132,6 @@ struct ChannelManagement: View {
                 teams = []
             } catch { failed = true }
         }
-        .sheet(item: $editor, onDismiss: { refresh = UUID() }) { item in
-            NavigationStack {
-                ChannelAppForm(client: client, service: service, app: item.app, setup: setup)
-            }
-        }
     }
 
     private func teamRow(_ team: ChannelTeam) -> some View {
@@ -148,7 +144,7 @@ struct ChannelManagement: View {
     }
 }
 
-private struct ChannelAppForm: View {
+struct ChannelAppForm: View {
     let client: ChannelClient
     let service: ChatProvider
     let app: ChannelApp?
@@ -214,11 +210,15 @@ private struct ChannelAppForm: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(busy) }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { Task { await save(remove: false) } }.disabled(!valid || failed || busy)
+                Button("Save") { Task { await save(remove: false) } }
+                    .disabled(!valid || failed || busy)
+                    .accessibilityIdentifier("save-channel-app")
             }
         }
         .confirmationDialog("Remove this app?", isPresented: $removing, titleVisibility: .visible) {
             Button("Remove app", role: .destructive) { Task { await save(remove: true) } }
+        } message: {
+            Text(app?.name ?? id)
         }
         .interactiveDismissDisabled(busy)
         .task {

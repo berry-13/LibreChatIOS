@@ -8,6 +8,9 @@ struct EventActivityView: View {
     let onUnauthorized: @MainActor () async -> Void
     let openConversation: ((LibreChatDomain.Conversation) -> Void)?
 
+    @State private(set) var ruleLimit = 20
+    @State private(set) var actors: [String]?
+    @State private var access: AgentSubscriptions.Item?
     @State private var editor: SubscriptionSelection?
     @State private var subscriptions = false
     @State private var items: [AgentSubscriptions.Item] = []
@@ -33,26 +36,31 @@ struct EventActivityView: View {
                 }
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.events.joined(separator: ", ")).font(.headline)
+                        Text(item.events.map(EventRule.label).joined(separator: ", ")).font(.headline)
                         Text(item.agentId).foregroundStyle(.secondary)
-                        Text(item.prompt).textSelection(.enabled)
-                        Button("Manage") { editor = SubscriptionSelection(item: item) }.buttonStyle(.borderless)
+                        Text(item.prompt).lineLimit(4).textSelection(.enabled)
                         if let reason = item.suspended?.reason {
                             Label(reason.replacingOccurrences(of: "_", with: " "), systemImage: "pause.circle")
                         } else {
                             Text(item.enabled ? "Enabled" : "Disabled").font(.footnote)
                         }
+                        Button("Manage", systemImage: "slider.horizontal.3") { editor = SubscriptionSelection(item: item) }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Manage subscription for \(item.agentId)")
+                        Button("Background access", systemImage: "key") { access = item }
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: 44)
+                            .accessibilityHint("For \(item.agentId)")
                     }
                 }
             } else {
                 ForEach(activity) { event in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(event.label ?? event.type).font(.headline)
-                        if event.label != nil { Text(event.type) }
+                        Text(event.label ?? EventRule.label(event.type)).font(.headline)
+                        if event.label != nil { Text(EventRule.label(event.type)) }
                         if let actor = event.actor { Text(actor) }
-                        if let date = try? Date(event.receivedAt, strategy: .iso8601.time(includingFractionalSeconds: true)) {
-                            Text(date, format: .dateTime).foregroundStyle(.secondary)
-                        } else { Text(event.receivedAt).foregroundStyle(.secondary) }
+                        Text(automationDate(event.receivedAt)).foregroundStyle(.secondary)
                         Text((event.run?.status ?? event.outcome).replacingOccurrences(of: "_", with: " ").capitalized)
                         if let reason = event.run?.reason ?? event.reason {
                             Text(reason.replacingOccurrences(of: "_", with: " ")).font(.footnote)
@@ -76,6 +84,12 @@ struct EventActivityView: View {
             }
         }
         .navigationTitle("Agent events")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $access, onDismiss: { Task { await load(before: nil) } }) { item in
+            NavigationStack {
+                ScheduleAccess(events: self, subscription: item.id)
+            }
+        }
         .sheet(item: $editor, onDismiss: { Task { await load(before: nil) } }) { selection in
             SubscriptionEditor(parent: self, item: selection.item)
         }
@@ -112,6 +126,8 @@ struct EventActivityView: View {
             if subscriptions {
                 let result = try await repository.readEvents(AgentEventsAPI.subscriptions(), in: context)
                 guard generation == id else { return }
+                ruleLimit = min(50, result.rules ?? 20)
+                actors = result.actors
                 items = result.subscriptions
             } else {
                 let result = try await repository.readEvents(AgentEventsAPI.activity(before: before), in: context)
@@ -123,6 +139,7 @@ struct EventActivityView: View {
             }
         } catch {
             guard generation == id, !Task.isCancelled else { return }
+            if before == nil { items = []; activity = []; next = nil }
             retryCursor = before
             failed = true
             if error.isUnauthorized { await onUnauthorized() }

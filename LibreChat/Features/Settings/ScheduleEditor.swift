@@ -76,7 +76,7 @@ struct ScheduleEditor: View {
                             }
                             .disabled(draft.agent.isEmpty)
                         } footer: {
-                            Text("Choose a chat with a previous reply for this agent and project. The destination cannot change after saving.")
+                            Text("Choose a chat where this agent has replied in this project. You can’t change it later.")
                         }
                     }
                     if parent.canUseProjects || pinned || parent.limits?.requireProject == true {
@@ -105,7 +105,7 @@ struct ScheduleEditor: View {
                             }
                         }
                     } footer: {
-                        Text("Skip the run if any MCP server needs sign-in, is unavailable or isn’t configured. When off, the agent runs without those servers.")
+                        Text("Skip runs when an MCP server is unavailable. Otherwise the agent runs without it.")
                     }
                 }
                 .disabled(saving || ambiguous || conflict)
@@ -142,7 +142,7 @@ struct ScheduleEditor: View {
             .confirmationDialog("Save without renewing tool access?", isPresented: $confirmGrant, titleVisibility: .visible) {
                 Button("Save changes") { Task { await save() } }
             } message: {
-                Text("Editing may end this schedule’s existing grant. Review background access before the next run.")
+                Text("Edits may reset background access. Check it before the next run.")
             }
             .onChange(of: draft.agent) { _, _ in
                 draft.workspaces = nil

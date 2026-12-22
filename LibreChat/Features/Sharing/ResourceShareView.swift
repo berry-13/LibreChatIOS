@@ -46,6 +46,9 @@ struct ResourceShareView: View {
                 } else if current == nil {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else {
+                    if resourceType == .eventConnection {
+                        Text(resourceName).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    }
                     peopleSection
                     if scopes.everyone {
                         Section {
@@ -75,11 +78,13 @@ struct ResourceShareView: View {
                     }
                 }
             }
-            .navigationTitle("Share \(resourceName)")
+            .navigationTitle(resourceType == .eventConnection ? "Share" : "Share \(resourceName)")
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
@@ -189,7 +194,7 @@ struct ResourceShareView: View {
     }
 
     private func save() async {
-        guard let current else { return }
+        guard !isSaving, let current else { return }
         isSaving = true
         defer { isSaving = false }
         saveError = nil

@@ -14,6 +14,8 @@ struct ChannelSettings: View {
     @State private var remove: PersonalLinks.Item?
     @State private var removeAll = false
     @State private var linking = false
+    @State private var editor: ChannelAppSelection?
+    @State private var managementRefresh = UUID()
 
     private var path: [String] { ["channels", "links", service.rawValue] }
     private var active: Int { links.filter { $0.state == "active" }.count }
@@ -23,16 +25,21 @@ struct ChannelSettings: View {
             Section("Linked accounts") {
                 ForEach(links) { item in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(item.actorHandle ?? item.workspaceName ?? service.name).font(.headline)
-                        Text([item.workspaceName, item.channelName, item.agentId].compactMap { $0 }.joined(separator: " · "))
+                        let name = item.actorHandle ?? item.workspaceName ?? service.name
+                        let details = [item.workspaceName, item.channelName, item.agentId].compactMap { $0 }.filter { $0 != name }
+                        Text(name).font(.headline)
+                        if !details.isEmpty { Text(details.joined(separator: " · ")) }
                         Text((item.reason ?? item.state).replacingOccurrences(of: "_", with: " ").capitalized)
                             .foregroundStyle(.secondary)
                         if item.state == "active" {
-                            Text(Date(timeIntervalSince1970: item.expiresAtMs / 1000), style: .relative)
-                                .accessibilityLabel("Time until expiry")
+                            let expiry = Date(timeIntervalSince1970: item.expiresAtMs / 1000)
+                            Text("Expires \(expiry.formatted())").font(.subheadline)
                         }
                         if item.state != "revoked" && item.state != "expired" {
-                            Button("Unlink", role: .destructive) { remove = item }.buttonStyle(.borderless)
+                            Button("Unlink", role: .destructive) { remove = item }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Unlink \(name)")
+                                .accessibilityHint(details.joined(separator: ", "))
                         }
                     }
                 }
@@ -47,11 +54,16 @@ struct ChannelSettings: View {
                 }
             }
             .disabled(loading)
-            ChannelManagement(client: client, service: service).id(refresh)
+            ChannelManagement(client: client, service: service, editor: $editor).id(managementRefresh)
         }
         .navigationTitle(service.name)
-        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { restart() }.disabled(loading) }
+        .toolbar { Button("Refresh", systemImage: "arrow.clockwise") { changed = false; restart() }.disabled(loading) }
         .task(id: refresh) { await load(nil) }
+        .sheet(item: $editor, onDismiss: { managementRefresh = UUID() }) { item in
+            NavigationStack {
+                ChannelAppForm(client: client, service: service, app: item.app, setup: item.setup)
+            }
+        }
         .sheet(isPresented: $linking, onDismiss: restart) {
             ChannelLinkSheet(client: client, service: service)
         }
@@ -67,9 +79,11 @@ struct ChannelSettings: View {
     }
 
     private func restart() {
+        loading = true
         links = []
         next = nil
         refresh = UUID()
+        managementRefresh = UUID()
     }
 
     private func load(_ cursor: String?) async {
@@ -125,7 +139,8 @@ private struct ChannelLinkSheet: View {
         NavigationStack {
             Form {
                 if failed {
-                    Text("Link unavailable. Request a new link in \(service.name).")
+                    Text("Request a new link in \(service.name).")
+                    Button("Try another link") { input = ""; preview = nil; failed = false }
                 } else if let preview {
                     Section {
                         LabeledContent("LibreChat", value: preview.accountLabel ?? client.accountName)
@@ -162,8 +177,12 @@ private struct ChannelLinkSheet: View {
                     }
                 } else {
                     Text(service == .discord ? "Run /link in Discord." : "Mention the agent in Slack.")
-                    SecureField("Paste the link from the reply", text: $input)
+                    SecureField("Paste link", text: $input)
+                        .accessibilityLabel("Link from \(service.name)")
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    if !input.isEmpty && ticket == nil {
+                        Text("Use the full \(service.name) link for this server.").font(.footnote)
+                    }
                     Button("Review") { Task { await submit(nil) } }.disabled(ticket == nil)
                 }
                 if busy { ProgressView() }
