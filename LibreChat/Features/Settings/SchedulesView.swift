@@ -18,7 +18,8 @@ struct SchedulesView: View {
     var body: some View {
         List {
             NavigationLink {
-                ScheduleActivityView(parent: self, names: names)
+                ScheduleActivityView(parent: self, names: names,
+                    fixed: Set((schedules ?? []).filter { $0.target == "fixed" }.map(\.id)))
             } label: {
                 Label("Run history", systemImage: "clock.arrow.circlepath")
             }
@@ -293,6 +294,7 @@ private struct ScheduleDetail: View {
 private struct ScheduleActivityView: View {
     let parent: SchedulesView
     let names: [String: String]
+    let fixed: Set<String>
     @State private var history: ScheduleActivityDTO?
     @State private var loading = false
     @State private var failure: String?
@@ -314,7 +316,14 @@ private struct ScheduleActivityView: View {
                             Text(Duration.milliseconds(duration).formatted(.units(allowed: [.hours, .minutes, .seconds])))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        ScheduleChatButton(parent: parent, id: run.conversationId)
+                        if fixed.contains(run.scheduleId), run.conversationId != nil,
+                           run.status == "started" || run.status == "requires_action" {
+                            NavigationLink("Review live run") {
+                                FixedRunReview(parent: parent, run: run)
+                            }
+                        } else {
+                            ScheduleChatButton(parent: parent, id: run.conversationId)
+                        }
                     }
                     .padding(.vertical, 4)
                 }
@@ -331,7 +340,7 @@ private struct ScheduleActivityView: View {
         .navigationTitle("Run history")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .task { if history == nil { await load() } }
+        .task { await load() }
     }
 
     private func load(before: String? = nil) async {
@@ -420,5 +429,130 @@ private extension ScheduleDTO {
             }.joined(separator: ", ")
         }
         return String(format: "%@ at %02d:%02d · %@", label, hour, minute, timezone)
+    }
+}
+
+private struct FixedRunReview: View {
+    let parent: SchedulesView
+    let run: ScheduleRunDTO
+    @State private var pause: FixedRunPause?
+    @State private var text = ""
+    @State private var status = "Checking run…"
+    @State private var available = false
+    @State private var submitting = false
+    @State private var stopping = false
+    @State private var stopRequested = false
+    @State private var confirmStop = false
+    @State private var operation = UUID()
+    @State private var submission: Submission?
+
+    private struct Submission {
+        let pause: FixedRunPause
+        let decisions: [ToolApprovalResolution]?
+        let answer: String?
+        let answers: [String: String]?
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(status)
+                if !text.isEmpty { Text(text).textSelection(.enabled) }
+                if let pause, let interaction = pause.interaction {
+                    PendingInteractionView(interaction: interaction, isResponding: submitting) { decisions, answer, answers in
+                        guard !submitting, !stopping else { return }
+                        if decisions != nil || answer != nil || answers != nil {
+                            submitting = true
+                            submission = Submission(pause: pause, decisions: decisions, answer: answer, answers: answers)
+                        }
+                        operation = UUID()
+                    }
+                    .id(pause.actionId)
+                    .disabled(stopping)
+                }
+                if available {
+                    Button("Stop run", systemImage: "stop.circle", role: .destructive) { confirmStop = true }
+                        .disabled(stopping || submitting)
+                }
+                Button("Check status") {
+                    stopRequested = false
+                    submission = nil
+                    operation = UUID()
+                }
+                .disabled(stopping || submitting)
+                ScheduleChatButton(parent: parent, id: run.conversationId)
+            }
+        }
+        .navigationTitle("Live run")
+        .task(id: operation) { await review(operation) }
+        .confirmationDialog("Stop this run?", isPresented: $confirmStop, titleVisibility: .visible) {
+            Button("Stop run", role: .destructive) { Task { await stop() } }
+        }
+    }
+
+    private func review(_ id: UUID) async {
+        let proposed = submission
+        submission = nil
+        pause = nil
+        available = false
+        status = "Checking run…"
+        defer { if operation == id { submitting = false } }
+        do {
+            if proposed == nil {
+                let current = try await parent.repository.schedules(run.stopStatus(), in: parent.context)
+                guard current.conversationId == run.conversationId, operation == id else {
+                    throw LibreChatProtocolError.invalidResponse
+                }
+                available = true
+                if current.paused {
+                    let action = try await parent.repository.schedules(run.pausedAction(), in: parent.context)
+                    guard action.conversationId == current.conversationId, action.interaction != nil,
+                          operation == id else { throw LibreChatProtocolError.invalidResponse }
+                    pause = action
+                    status = "Waiting for your response"
+                    return
+                }
+            }
+            status = proposed == nil ? "Running" : "Resuming…"
+            let interruption = try await parent.repository.followFixedRun(run, in: parent.context, pause: proposed?.pause,
+                resolutions: proposed?.decisions, answer: proposed?.answer, answers: proposed?.answers) { output in
+                guard operation == id else { return }
+                text = output
+                guard !stopRequested else { return }
+                submitting = false
+                available = true
+                status = "Running"
+            }
+            guard operation == id else { return }
+            if let interruption {
+                guard !stopRequested else { return }
+                pause = interruption
+                available = true
+                status = "Waiting for your response"
+                return
+            }
+            available = false
+            status = "Run ended. Open the chat for the saved result."
+        } catch {
+            guard operation == id, !Task.isCancelled, !stopRequested else { return }
+            status = "Run status unavailable. Check again or open the chat."
+            if error.isUnauthorized { await parent.onUnauthorized() }
+        }
+    }
+
+    private func stop() async {
+        guard available, !stopping, !submitting else { return }
+        stopping = true
+        defer { stopping = false }
+        do {
+            try await parent.repository.stopFixedRun(run, in: parent.context)
+            stopRequested = true
+            available = false
+            pause = nil
+            status = "Stop requested."
+        } catch {
+            status = "Couldn’t confirm the stop. Check status before trying again."
+            if error.isUnauthorized { await parent.onUnauthorized() }
+        }
     }
 }

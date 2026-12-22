@@ -10,7 +10,7 @@ struct ScheduleContext: Equatable, Sendable {
 }
 
 extension LibreChatRepository {
-    private func checkSchedules(_ context: ScheduleContext) throws {
+    func checkSchedules(_ context: ScheduleContext) throws {
         try Task.checkCancellation()
         guard context == scheduleContext, profile.id == context.profile,
               accountID == context.account, activeUserRole == context.role,
@@ -64,5 +64,100 @@ extension LibreChatRepository {
         let page = try await projects(options: .init(cursor: cursor, limit: 50))
         try checkSchedules(context)
         return page
+    }
+}
+
+extension LibreChatRepository {
+    func stopFixedRun(_ run: ScheduleRunDTO, in context: ScheduleContext) async throws {
+        let target = try await schedules(run.stopStatus(), in: context)
+        try checkSchedules(context)
+        // The run endpoints require USE, unlike edits to a schedule (CREATE).
+        _ = try await runtime.restClient.send(target.stop(run))
+        try checkSchedules(context)
+    }
+
+    func followFixedRun(
+        _ run: ScheduleRunDTO, in context: ScheduleContext, pause: FixedRunPause?,
+        resolutions: [ToolApprovalResolution]?, answer: String?, answers: [String: String]?,
+        update: @MainActor @Sendable (String) -> Void
+    ) async throws -> FixedRunPause? {
+        try checkSchedules(context)
+        guard let chat = run.conversationId else { throw LibreChatProtocolError.invalidResponse }
+        let handle = GenerationHandle(profileID: context.profile, accountID: context.account,
+            clientRequestID: UUID(), streamID: chat, conversationID: .init(rawValue: chat),
+            generationCreatedAt: pause?.generationCreatedAt, protocolVersion: Self.generationProtocolVersion)
+        let path = pause == nil ? ["api", "schedules", "runs", run.id, "stream"]
+                                : ["api", "agents", "chat", "fixed", "stream", chat]
+        let headers = [Self.generationProtocolHeader: String(handle.protocolVersion)]
+        var fields = headers
+        fields["Accept"] = "text/event-stream"
+        var response: PendingInteractionResponse?
+        if let pause {
+            guard let interaction = pause.interaction else { throw LibreChatProtocolError.invalidResponse }
+            fields.merge(try pause.headers(chat: chat, approval: false)) { _, new in new }
+            response = try await interactionPayload(interaction, handle: handle, fixedAgent: pause.agentId,
+                toolResolutions: resolutions, answer: answer, batchAnswers: answers)
+        }
+        let request = try await runtime.transport.request(method: .get, path: path.joined(separator: "/"),
+                                                          pathComponents: path, headers: fields)
+        var reducer = GenerationReducer(handle: handle)
+        var attached = false
+        // Only retry attachment, before a response can have been sent.
+        for attempt in 0...1 {
+            try checkSchedules(context)
+            if attempt == 1 { _ = try await runtime.authSession.refresh() }
+            try checkSchedules(context)
+            do {
+                var authorized = request
+                authorized.setValue(try await runtime.authSession.authorizationValue(), forHTTPHeaderField: "Authorization")
+                try checkSchedules(context)
+                let stream = await URLSessionEventStreamTransport().events(request: authorized)
+                for try await frame in stream {
+                    try checkSchedules(context)
+                    let raw = try? JSONDecoder().decode(JSONValue.self, from: Data(frame.data.utf8))
+                    if raw?["sync"]?.boolValue == true {
+                        guard raw?["resumeState"]?["conversationId"]?.stringValue == chat else {
+                            throw LibreChatProtocolError.invalidResponse
+                        }
+                        attached = true
+                    }
+                    guard attached else { throw LibreChatProtocolError.invalidResponse }
+                    let previous = reducer.snapshot.pendingInteraction
+                    for event in generationDecoder.decode(frame, conversationID: handle.conversationID) {
+                        reducer.apply(event)
+                        if case .failed = event.event { throw LibreChatProtocolError.invalidResponse }
+                    }
+                    if response == nil, let text = reducer.snapshot.response?.plainText { await update(text) }
+                    if reducer.snapshot.state.isTerminal || raw?["final"]?.boolValue == true {
+                        if response != nil { throw LibreChatProtocolError.invalidResponse }
+                        return nil
+                    }
+                    if response == nil, let pending = reducer.snapshot.pendingInteraction, pending != previous {
+                        let action = try await schedules(run.pausedAction(), in: context)
+                        guard action.conversationId == chat, action.interaction != nil else {
+                            throw LibreChatProtocolError.invalidResponse
+                        }
+                        return action
+                    }
+                    // Claim this occurrence exactly once, only after the stream proved its chat.
+                    if let pause, let body = response {
+                        response = nil
+                        try checkSchedules(context)
+                        let resume = try APIRequest<EmptyResponse>(path: "api/agents/chat/resume",
+                            headers: headers.merging(pause.headers(chat: chat, approval: true)) { _, new in new },
+                            body: body, retryPolicy: .never)
+                        _ = try await runtime.restClient.send(resume)
+                        try checkSchedules(context)
+                        await update(reducer.snapshot.response?.plainText ?? "")
+                    }
+                }
+                throw LibreChatProtocolError.invalidResponse
+            } catch LibreChatProtocolError.httpStatus(401, _, _) where !attached {
+                if attempt == 1 { throw LibreChatProtocolError.unauthorized }
+            } catch LibreChatProtocolError.unauthorized where !attached && attempt == 0 {
+                continue
+            }
+        }
+        throw LibreChatProtocolError.unauthorized
     }
 }

@@ -79,3 +79,7 @@ To repeat on an authorized test deployment with both providers enabled, use a di
 2. Post multipart `audio` (mono 16 kHz AAC in an M4A file, `audio/mp4`) and `language=en` to `/api/files/speech/stt`. The provider received the language and the response text matched “Hello world. The quick brown fox jumps over the lazy dog.” ignoring punctuation and case.
 3. Post that transcript as multipart `input` with the chosen `voice` to `/api/files/speech/tts/manual`. All four routes returned 200. FFmpeg decoded the 11,061-byte `audio/mpeg` response to mono PCM and a second transcription recovered the same words.
 4. For device acceptance, dictate into a nonempty draft, confirm the transcript appends without sending, then read an answer aloud. Check pause, resume, stop and microphone permission denial. This step still needs an iPhone and a configured deployment.
+
+### Fixed schedule runs
+
+Run history can show live text, request a stop and answer a paused question or approval for a fixed chat. The server exposes `GET /schedules/runs/:id/pause` to read an existing interruption. It has no command to manually pause a running generation. Disabling a schedule controls future runs.

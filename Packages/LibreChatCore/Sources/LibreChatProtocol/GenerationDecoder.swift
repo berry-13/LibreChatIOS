@@ -607,7 +607,7 @@ public struct LibreChatGenerationDecoder: Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private func pendingInteraction(from value: JSONValue?) -> PendingInteraction? {
+    public func pendingInteraction(from value: JSONValue?) -> PendingInteraction? {
         guard let object = value?.objectValue else { return nil }
         guard let id = object["actionId"]?.stringValue ?? object["id"]?.stringValue,
               !id.isEmpty else { return nil }
