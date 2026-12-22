@@ -27,6 +27,18 @@ public struct FixedRunPause: Decodable, Sendable {
     private let approvalRef: String
     private let streamRef: String
 
+    public static func needsRefresh(_ frame: JSONValue?) -> Bool {
+        frame?["final"]?.boolValue == true && frame?["reconcile"]?.boolValue == true
+    }
+
+    public func verified(for run: ScheduleRunDTO, now: Date = Date()) throws -> Self {
+        guard run.conversationId == conversationId, interaction != nil else {
+            throw LibreChatProtocolError.invalidResponse
+        }
+        _ = try headers(chat: conversationId, approval: false, now: now)
+        return self
+    }
+
     public var interaction: PendingInteraction? {
         LibreChatGenerationDecoder().pendingInteraction(from: .object([
             "conversationId": .string(conversationId), "payload": payload, "actionId": .string(actionId),

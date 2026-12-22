@@ -68,6 +68,26 @@ extension LibreChatRepository {
 }
 
 extension LibreChatRepository {
+    // History and SSE can lead the occurrence registry by one publication.
+    // Retry a missing read once, never a stop or decision.
+    private func occurrence<T>(_ request: APIRequest<T>, in context: ScheduleContext) async throws -> T {
+        guard request.method == .get else { throw LibreChatProtocolError.invalidResponse }
+        do {
+            return try await schedules(request, in: context)
+        } catch LibreChatProtocolError.httpStatus(404, _, _) {
+            try await Task.sleep(for: .milliseconds(1250))
+            return try await schedules(request, in: context)
+        }
+    }
+
+    func fixedStatus(_ run: ScheduleRunDTO, in context: ScheduleContext) async throws -> FixedRunStop {
+        try await occurrence(run.stopStatus(), in: context)
+    }
+
+    func fixedAction(_ run: ScheduleRunDTO, in context: ScheduleContext) async throws -> FixedRunPause {
+        try await occurrence(run.pausedAction(), in: context).verified(for: run)
+    }
+
     func stopFixedRun(_ run: ScheduleRunDTO, in context: ScheduleContext) async throws {
         let target = try await schedules(run.stopStatus(), in: context)
         try checkSchedules(context)
@@ -122,6 +142,10 @@ extension LibreChatRepository {
                         attached = true
                     }
                     guard attached else { throw LibreChatProtocolError.invalidResponse }
+                    if FixedRunPause.needsRefresh(raw) {
+                        guard response == nil else { throw LibreChatProtocolError.invalidResponse }
+                        return try await fixedAction(run, in: context)
+                    }
                     let previous = reducer.snapshot.pendingInteraction
                     for event in generationDecoder.decode(frame, conversationID: handle.conversationID) {
                         reducer.apply(event)
@@ -133,11 +157,7 @@ extension LibreChatRepository {
                         return nil
                     }
                     if response == nil, let pending = reducer.snapshot.pendingInteraction, pending != previous {
-                        let action = try await schedules(run.pausedAction(), in: context)
-                        guard action.conversationId == chat, action.interaction != nil else {
-                            throw LibreChatProtocolError.invalidResponse
-                        }
-                        return action
+                        return try await fixedAction(run, in: context)
                     }
                     // Claim this occurrence exactly once, only after the stream proved its chat.
                     if let pause, let body = response {
