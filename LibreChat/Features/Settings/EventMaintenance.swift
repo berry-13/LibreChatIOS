@@ -64,7 +64,8 @@ struct SubscriptionEditor: View {
                             Picker("Event", selection: $event) {
                                 ForEach(selected.events, id: \.self) { Text($0).tag($0) }
                             }
-                            if selected.provider == "github" { TextField("Owner/repository", text: $repository) }
+                            if selected.provider == "github" { TextField("Owner/repository", text: $repository).autocorrectionDisabled().textInputAutocapitalization(.never) }
+                            else { Text("All matching deliveries on this connection can start a run when enabled.").font(.footnote) }
                         } else if sources.isEmpty { Text("Add an active event connection first.") }
                     }
                     Section("Instructions") {
@@ -162,7 +163,7 @@ struct FailedDeliveries: View {
                 if offset > 0 { Button("Previous") { offset -= 10; refresh = UUID() } }
                 if offset + 10 < page.total { Button("Next") { offset += 10; refresh = UUID() } }
             }
-            if failed { Button("Check latest status") { failed = false; refresh = UUID() } }
+            if failed { Button("Unable to confirm. Check status") { failed = false; refresh = UUID() } }
         }
         .navigationTitle("Failed deliveries")
         .confirmationDialog("Manage delivery?", isPresented: Binding(get: { selection != nil },
