@@ -101,6 +101,8 @@ extension LibreChatRepository {
         let answers: [String: String]?
     }
 
+    // Owner reviews validate the full action against a fresh server snapshot.
+    // Only generation submissions have a separate stream handle to match.
     private func validatedChoice(
         _ interaction: PendingInteraction, handle: GenerationHandle?,
         toolResolutions: [ToolApprovalResolution]?, answer: String?, batchAnswers: [String: String]?
@@ -112,8 +114,8 @@ extension LibreChatRepository {
         switch interaction {
         case let .toolApproval(request):
             actionID = request.id
-            guard (request.streamID == nil || request.streamID == handle?.streamID),
-                  (request.conversationID == nil || request.conversationID == handle?.conversationID),
+            guard (handle == nil || request.streamID == nil || request.streamID == handle?.streamID),
+                  (handle == nil || request.conversationID == nil || request.conversationID == handle?.conversationID),
                   !request.isExpired(),
                   let items = request.items,
                   !items.isEmpty,
@@ -181,8 +183,8 @@ extension LibreChatRepository {
             }
         case let .userQuestion(question):
             actionID = question.id
-            guard (question.streamID == nil || question.streamID == handle?.streamID),
-                  (question.conversationID == nil || question.conversationID == handle?.conversationID) else {
+            guard (handle == nil || question.streamID == nil || question.streamID == handle?.streamID),
+                  (handle == nil || question.conversationID == nil || question.conversationID == handle?.conversationID) else {
                 throw LibreChatProtocolError.unsupported("This question belongs to a different generation.")
             }
             guard !question.isExpired() else {
