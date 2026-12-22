@@ -5,9 +5,10 @@ import Testing
 struct AgentEventsTests {
     @Test func eventAccessIsIndependentOfSchedules() throws {
         let decoder = JSONDecoder()
-        let role = try decoder.decode(LibreChatRoleDTO.self, from: Data(#"{"permissions":{"AGENT_EVENTS":{"USE":true}}}"#.utf8))
+        let role = try decoder.decode(LibreChatRoleDTO.self, from: Data(#"{"permissions":{"AGENT_EVENTS":{"USE":true,"CREATE":true}}}"#.utf8))
         let config = try decoder.decode(StartupConfigDTO.self, from: Data(#"{"agentEventsEnabled":true}"#.utf8))
         #expect(AgentEventsAPI.available(config: config, role: role))
+        #expect(role.permissions?.agentEvents?.create == true)
         #expect(!AgentEventsAPI.available(config: config, role: LibreChatRoleDTO()))
         var blocked = config
         blocked.automationsUnavailable = "clustered"

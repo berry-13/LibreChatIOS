@@ -18,6 +18,9 @@ struct EventSetupView: View {
             if loading {
                 ProgressView("Loading connections")
             } else if let directory {
+                if directory.access.read {
+                    NavigationLink("Failed deliveries") { FailedDeliveries(parent: self, manage: directory.access.manage) }
+                }
                 sources(directory)
                 connections(directory)
             } else if failed {

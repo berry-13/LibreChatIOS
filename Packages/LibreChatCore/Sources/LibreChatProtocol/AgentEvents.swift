@@ -32,6 +32,7 @@ public struct AgentSubscriptions: Decodable, Sendable {
         public let agentId: String
         public let events: [String]
         public let prompt: String
+        public let revision: Int?
         public let enabled: Bool
         public let suspended: Suspension?
     }
