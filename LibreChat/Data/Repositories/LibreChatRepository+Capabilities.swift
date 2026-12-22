@@ -69,7 +69,8 @@ extension LibreChatRepository {
                 )
                 if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
                    AgentEventsAPI.available(config: config, role: role) {
-                    events = EventContext(profile: profile.id, account: accountID, role: roleName)
+                    events = EventContext(profile: profile.id, account: accountID, role: roleName,
+                                          create: role.permissions?.agentEvents?.create == true)
                 }
                 if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
                    LibreChatSchedulesAPI.available(config: config),
@@ -140,6 +141,7 @@ struct EventContext: Equatable, Sendable {
     let profile: ServerProfileID
     let account: AccountID
     let role: String
+    var create = false
 }
 
 extension LibreChatRepository {

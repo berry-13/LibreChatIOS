@@ -172,6 +172,7 @@ public struct LibreChatAgentPermissionsDTO: Decodable, Equatable, Sendable {
 
 public struct LibreChatUsePermissionDTO: Decodable, Equatable, Sendable {
     public var use: Bool?
+    public var create: Bool?
 
     public init(use: Bool? = nil) {
         self.use = use
@@ -179,6 +180,7 @@ public struct LibreChatUsePermissionDTO: Decodable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case use = "USE"
+        case create = "CREATE"
     }
 }
 
