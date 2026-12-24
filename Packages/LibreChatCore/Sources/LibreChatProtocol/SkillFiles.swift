@@ -122,12 +122,9 @@ public enum LibreChatSkillFilesAPI {
         source: String,
         selection: SkillRepositoryChoices.Selection? = nil
     ) throws -> APIRequest<SkillRepositoryChoices> {
-        APIRequest(
-            method: .post,
+        try APIRequest(
             path: "api/skills/import/github",
-            headers: ["Content-Type": "application/json"],
-            body: try JSONEncoder().encode(GitHubSkillBody(source: source, selection: selection)),
-            retryPolicy: .never
+            body: GitHubSkillBody(source: source, selection: selection)
         )
     }
 
