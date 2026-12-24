@@ -10,6 +10,8 @@ public struct AgentAPIKey: Codable, Equatable, Identifiable, Sendable {
     public var expiresAt: Date?
     public var lastUsedAt: Date?
     public var bound: Bool?
+    /// The key reaches only chats it has taken part in.
+    public var ownChatsOnly: Bool?
 
     public init(
         id: String,
@@ -51,6 +53,8 @@ public struct AgentAPIKeyDraft: Equatable, Sendable {
     /// Refuse runs when an MCP server the agent uses is not ready, instead of
     /// running without it.
     public var requiresReadyMCPServers: Bool
+    /// Fixed at creation.
+    public var ownChatsOnly = false
 
     public init(name: String, expiresInDays: Int? = defaultExpiryDays, requiresReadyMCPServers: Bool = false) {
         self.name = name

@@ -21,7 +21,8 @@ public enum LibreChatAgentAPIKeysAPI {
             body: AgentAPIKeyCreateDTO(
                 name: name,
                 expiresAt: expiresAt,
-                mcpStrict: draft.requiresReadyMCPServers ? true : nil
+                mcpStrict: draft.requiresReadyMCPServers ? true : nil,
+                ownChatsOnly: draft.ownChatsOnly ? true : nil
             ),
             retryPolicy: .never
         )
@@ -69,9 +70,10 @@ public struct AgentAPIKeyDTO: Decodable, Sendable {
     public let expiresAt: String?
     public let bound: Bool?
     public let lastUsedAt: String?
+    public let ownChatsOnly: Bool?
 
     public func domainModel() -> AgentAPIKey {
-        AgentAPIKey(
+        var key = AgentAPIKey(
             id: id,
             name: name,
             keyPrefix: keyPrefix,
@@ -80,6 +82,8 @@ public struct AgentAPIKeyDTO: Decodable, Sendable {
             lastUsedAt: LibreChatAgentAPIKeysAPI.date(lastUsedAt),
             bound: bound
         )
+        key.ownChatsOnly = ownChatsOnly
+        return key
     }
 
     public func createdKey() throws -> CreatedAgentAPIKey {
@@ -92,6 +96,7 @@ private struct AgentAPIKeyCreateDTO: Encodable {
     let name: String
     let expiresAt: String?
     let mcpStrict: Bool?
+    let ownChatsOnly: Bool?
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -99,9 +104,10 @@ private struct AgentAPIKeyCreateDTO: Encodable {
         // The web sends an explicit null for keys that never expire.
         try container.encode(expiresAt, forKey: .expiresAt)
         try container.encodeIfPresent(mcpStrict, forKey: .mcpStrict)
+        try container.encodeIfPresent(ownChatsOnly, forKey: .ownChatsOnly)
     }
 
-    private enum CodingKeys: String, CodingKey { case name, expiresAt, mcpStrict }
+    private enum CodingKeys: String, CodingKey { case name, expiresAt, mcpStrict, ownChatsOnly }
 }
 
 public struct KeyGrantAgentsDTO: Decodable, Sendable {
