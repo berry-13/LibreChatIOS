@@ -24,7 +24,7 @@ extension LibreChatRepository {
             path: "api/endpoints",
             retryPolicy: .idempotent(maximumAttempts: 2)
         ))
-        let isAgent = (target.endpointType ?? target.endpoint) == "agents"
+        let isAgent = target.endpoint == "agents" || target.endpointType == "agents"
         let provider: String
         let model: String?
         if isAgent {

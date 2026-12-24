@@ -42,6 +42,17 @@ struct ChatParameterTests {
         #expect(pro.filtered(["thinkingBudget": .number(-1)])["thinkingBudget"] == .number(-1))
     }
 
+    @Test func newerModelsOfferOnlyTheControlsTheyAccept() {
+        let sonnet = policy("anthropic", "claude-sonnet-5-6").fields.map(\.id)
+        #expect(!sonnet.contains("thinking") && !sonnet.contains("temperature") && sonnet.contains("effort"))
+        #expect(policy("anthropic", "claude-sonnet-5-5").fields.map(\.id).contains("thinking"))
+
+        let helium = policy("google", "gemini-helium")
+        #expect(helium.filtered(["thinkingLevel": .text("minimal"), "temperature": .number(1)])
+            == ["thinkingLevel": .text("minimal")])
+        #expect(policy("google", "gemini-4-carbon").filtered(["maxOutputTokens": .number(500_000)]).count == 1)
+    }
+
     @Test func customBudgetFloorPreservesAutomaticSelection() {
         let config: JSONValue = .object(["customParams": .object(["paramDefinitions": .array([
             .object(["key": .string("thinkingBudget"), "range": .object([

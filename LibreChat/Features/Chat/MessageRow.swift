@@ -203,6 +203,14 @@ struct MessageRow: View, Equatable {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
                         responsePanes(offsets: scan.offsets)
+                        if message.wasStoppedByContentFilter && !isStreaming {
+                            Label(
+                                "This response was stopped by a content filter.",
+                                systemImage: "exclamationmark.triangle"
+                            )
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                        }
                         ForEach(
                             message.artifactCatalog.filter { !scan.visibleIdentities.contains($0.identity) },
                             id: \.identity

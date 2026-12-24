@@ -77,7 +77,8 @@ public struct LibreChatGenerationDecoder: Sendable {
                 id: event.id,
                 event: .failed(GenerationFailure(
                     code: "server_stream_error",
-                    message: message(from: event.data) ?? "LibreChat ended the response with an error.",
+                    message: message(from: event.data).map(ServerErrorCopy.text)
+                        ?? "LibreChat ended the response with an error.",
                     isRecoverable: true
                 ))
             )]
@@ -215,8 +216,9 @@ public struct LibreChatGenerationDecoder: Sendable {
                         || hasError(object["responseMessage"]?.objectValue?["error"]) {
                 append(.failed(GenerationFailure(
                     code: object["code"]?.stringValue ?? "generation_terminal_error",
-                    message: errorText(object["error"])
-                        ?? errorText(object["responseMessage"]?.objectValue?["error"])
+                    message: (errorText(object["error"])
+                        ?? errorText(object["responseMessage"]?.objectValue?["error"]))
+                        .map(ServerErrorCopy.text)
                         ?? "LibreChat could not complete this response.",
                     isRecoverable: true
                 )))

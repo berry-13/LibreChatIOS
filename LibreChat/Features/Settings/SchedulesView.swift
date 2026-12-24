@@ -412,6 +412,7 @@ private func readable(_ code: String) -> String {
     case "mcp_reauth_required": "Reconnect the MCP server on the web"
     case "mcp_configuration_missing": "MCP configuration missing"
     case "mcp_permission_denied": "MCP access denied"
+    case "sign_in_required": "Sign in for background runs on the web"
     default: code.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }

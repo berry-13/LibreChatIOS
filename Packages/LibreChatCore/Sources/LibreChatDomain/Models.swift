@@ -583,6 +583,21 @@ public enum MessageContent: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+extension ChatMessage {
+    /// The web's notice under a reply a provider's content filter cut short.
+    public var wasStoppedByContentFilter: Bool {
+        guard author != .user, let reason = finishReason?.lowercased() else { return false }
+        let filtered: Set<String> = [
+            "content_filter", "content_filtered", "refusal", "safety", "recitation", "blocklist",
+            "prohibited_content", "spii", "image_safety", "image_prohibited_content", "image_recitation"
+        ]
+        // A failed turn already shows its error.
+        return filtered.contains(reason) && !content.contains {
+            if case .error = $0 { true } else { false }
+        }
+    }
+}
+
 public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable {
     public let id: MessageID
     public let conversationID: ConversationID
