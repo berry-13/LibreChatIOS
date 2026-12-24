@@ -30,4 +30,18 @@ struct SkillFilesContractTests {
         #expect(imported.pathComponents == ["api", "skills", "import"])
         #expect(String(decoding: try #require(imported.body), as: UTF8.self).contains("Content-Type: text/markdown"))
     }
+
+    @Test func gitHubInstallsSendThePickedSkillBack() throws {
+        let request = try LibreChatSkillFilesAPI.installFromGitHub(
+            source: "owner/repo", selection: .init(commit: "abc", path: "one")
+        )
+        #expect(request.path == "api/skills/import/github")
+        #expect(request.retryPolicy == .never)
+        let body = try #require(request.body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) })
+        #expect(body["selection"]?["path"]?.stringValue == "one")
+        let answer = try JSONDecoder().decode(SkillRepositoryChoices.self, from: Data(
+            #"{"commit":"abc","choices":[{"name":"first","path":"one"}]}"#.utf8
+        ))
+        #expect(answer.choices?.first?.path == "one")
+    }
 }

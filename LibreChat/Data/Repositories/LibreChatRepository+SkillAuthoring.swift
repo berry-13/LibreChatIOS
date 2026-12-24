@@ -102,6 +102,21 @@ extension LibreChatRepository {
         )
     }
 
+    func installSkillFromGitHub(
+        source: String,
+        selection: SkillRepositoryChoices.Selection?
+    ) async throws -> SkillRepositoryChoices {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(
+            LibreChatSkillFilesAPI.installFromGitHub(source: source, selection: selection)
+        )
+    }
+
+    /// On unless the server's `interface.skills.githubImport` turns it off.
+    func offersGitHubSkillInstall() async -> Bool {
+        startupConfiguration?.interface?["skills"]?.objectValue?["githubImport"]?.boolValue != false
+    }
+
     private static func readPickedFile(_ url: URL) throws -> (Data, String) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
