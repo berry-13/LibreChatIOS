@@ -90,7 +90,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     env:
-      BEFORE: 4610215
+      BEFORE: origin/preview/ios-ux-before
     steps:
       - uses: actions/checkout@v5
         with:

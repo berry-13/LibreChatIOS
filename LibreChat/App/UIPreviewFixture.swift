@@ -68,6 +68,11 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (200, ["data": [String](), "has_more": false] as [String: Any])
             case "/api/convos":
                 return (200, conversations)
+            case "/api/files":
+                return (200, ["files": [["file_id": "preview-file", "filename": "Budget.pdf", "filepath": "/preview/budget.pdf",
+                                         "bytes": 2_048, "type": "application/pdf", "context": "message_attachment",
+                                         "source": "s3", "embedded": true, "createdAt": "2026-12-20T09:00:00.000Z",
+                                         "updatedAt": "2026-12-20T09:00:00.000Z"] as [String: Any]]])
             case "/api/agents/chat/active":
                 return (200, ["activeJobIds": turns.filter { $0.value.isActive }.map(\.key)])
             case "/api/agents/chat/abort":
@@ -149,7 +154,7 @@ final class UIPreviewServer: @unchecked Sendable {
             "sender": "Assistant", "isCreatedByUser": false, "text": ""
         ] as [String: Any]])]
         for piece in Self.pieces(script.thinking, words: 3) {
-            frames.append(Self.frame(0.09, ["event": "on_reasoning_delta", "data": [
+            frames.append(Self.frame(0.2, ["event": "on_reasoning_delta", "data": [
                 "id": "step-think", "delta": ["content": [["type": "think", "think": piece]]]
             ] as [String: Any]]))
         }
@@ -167,11 +172,13 @@ final class UIPreviewServer: @unchecked Sendable {
             ] as [String: Any]]]))
         }
         for piece in Self.pieces(script.answer, words: 2) {
-            frames.append(Self.frame(0.055, ["event": "on_message_delta", "data": [
+            frames.append(Self.frame(0.2, ["event": "on_message_delta", "data": [
                 "id": "step-text", "delta": ["content": [["type": "text", "text": piece]]]
             ] as [String: Any]]))
         }
         if state == "fails" { return Array(frames.prefix(frames.count / 2)) }
+        // Leaves time to act while the reply is still arriving.
+        if state == "slow" { return frames.map { Frame(delay: $0.delay * 3, data: $0.data) } }
         let isUntitled = lock.withLock {
             conversations.contains { $0["conversationId"] as? String == streamID && $0["title"] as? String == "New Chat" }
         }

@@ -23,11 +23,13 @@ final class PreviewTourUITests: XCTestCase {
 
     func test01FirstMessageToFinishedReply() {
         launch()
+        // iPad opens the last chat, so the story starts with a new one there.
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
         pause(1.5)
         shot("01-first-screen")
 
-        draft.tap()
+        openBox()
         pause(1)
         shot("02-box-open")
         app.typeText(question)
@@ -39,12 +41,14 @@ final class PreviewTourUITests: XCTestCase {
         shot("04-just-sent")
         pause(1.6)
         shot("05-thinking")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertLessThan(sent.frame.minY, app.frame.height * 0.35, "The sent message moves to the top")
         pause(2.2)
         shot("06-tool-running")
         pause(3)
         shot("07-reply-arriving")
 
-        draft.tap()
+        openBox()
         app.typeText("What should I pack?")
         pause(0.5)
         shot("08-typed-while-replying")
@@ -80,7 +84,8 @@ final class PreviewTourUITests: XCTestCase {
     func test03ReplyFails() {
         launch("fails")
         send(question)
-        pause(12)
+        let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "did not answer in time"))
+        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 20), "A failed reply must say why")
         shot("13-reply-failed")
     }
 
@@ -111,14 +116,15 @@ final class PreviewTourUITests: XCTestCase {
         shot("17-loading-chat")
         launch()
         openSavedChat()
-        pause(2)
+        _ = app.buttons["chat-new-chat-button"].waitForExistence(timeout: 15)
+        pause(1)
         shot("18-saved-chat")
     }
 
     func test08LongTextAndMenus() {
         launch()
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        draft.tap()
+        openBox()
         app.typeText((1...12).map { "Line \($0) of a longer message" }.joined(separator: "\n"))
         pause(0.8)
         shot("19-long-text")
@@ -158,12 +164,10 @@ final class PreviewTourUITests: XCTestCase {
     // installing this build over it.
 
     func testUpdateA_SaveState() {
-        launch(keepsStore: true)
+        launch("slow", keepsStore: true)
         openSavedChat()
-        draft.tap()
-        app.typeText(question)
-        element("composer-send").tap()
-        pause(4)
+        send(question)
+        pause(2)
         app.typeText("Queued before the update")
         queueDraft()
         pause(1)
@@ -187,9 +191,17 @@ final class PreviewTourUITests: XCTestCase {
 
     private var draft: XCUIElement { element("composer-draft") }
 
+    /// Older iPad builds only take the tap on the words, not on the empty line.
+    private func openBox() {
+        draft.tap()
+        if draft.value(forKey: "hasKeyboardFocus") as? Bool != true {
+            draft.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        }
+    }
+
     private func send(_ text: String) {
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        draft.tap()
+        openBox()
         app.typeText(text)
         element("composer-send").tap()
     }
