@@ -30,6 +30,7 @@ struct ChatTurnRow: ViewModifier {
 
     let role: Role
     let fill: ChatTurnFill
+    @State private var height: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
@@ -37,11 +38,13 @@ struct ChatTurnRow: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { height in
+                if role != .reply { self.height = height }
                 if role == .prompt { fill.promptHeight = height }
             }
             .onChange(of: role) { _, role in
-                // Re-measured by the next layout pass once it is the prompt.
-                if role == .prompt { fill.promptHeight = 0 }
+                // A queued message arrives before its reply, so it was already
+                // measured when it becomes the prompt.
+                if role == .prompt { fill.promptHeight = height }
             }
     }
 }

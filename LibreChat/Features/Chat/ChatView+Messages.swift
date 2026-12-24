@@ -110,7 +110,9 @@ extension ChatView {
     /// Names each reply only when the chat has replies from more than one
     /// model or agent. The name is always in the message's menu.
     private var showsReplyAuthors: Bool {
-        let authors = model.renderProjection.visibleEntries.lazy.map(\.message).filter {
+        // A reply still arriving has no final name yet.
+        let entries = model.renderProjection.visibleEntries.dropLast(model.isStreaming ? 1 : 0)
+        let authors = entries.lazy.map(\.message).filter {
             $0.author != .user && !$0.id.rawValue.hasPrefix("local-assistant-")
         }
         guard let first = authors.first?.author.displayName else { return false }

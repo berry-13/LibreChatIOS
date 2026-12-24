@@ -110,7 +110,7 @@ extension ChatView {
             )
 
             FollowUpQueueStrip(
-                items: model.activeFollowUpItems,
+                items: model.activeFollowUpItems.filter { !isAnswering($0) },
                 isBusy: model.isFollowUpMutationInProgress,
                 canRetry: { model.canRetryQueuedFollowUp($0) },
                 retry: { model.retryQueuedFollowUp($0) },
@@ -439,6 +439,12 @@ extension ChatView {
         if model.isStreaming || model.isStopping { return .stop }
         if nextQueuedFollowUpItem != nil { return .cancelQueued }
         return .send
+    }
+
+    /// Its message is in the chat above and the reply is arriving.
+    private func isAnswering(_ item: FollowUpQueueItem) -> Bool {
+        guard case let .admitted(_, handle) = item.state else { return false }
+        return model.isStreaming && handle == model.activeGeneration
     }
 
     /// The front of the queue: the queued message the X control cancels.

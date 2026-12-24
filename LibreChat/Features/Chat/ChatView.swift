@@ -345,7 +345,17 @@ struct ChatView: View {
                 scrollToBottom(using: proxy, animated: model.isStreaming && old > 0 && new > old && !reduceMotion)
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
-                if isStreaming { turnFill.isActive = model.runningComparison == nil }
+                if isStreaming {
+                    turnFill.isActive = model.runningComparison == nil
+                } else if turnFill.isActive {
+                    // The saved reply replaces the live one and the box may
+                    // change height. Settle on the end once both are laid out.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard scrollFollowController.shouldFollowContent, !model.isStreaming else { return }
+                        scrollToBottom(using: proxy, animated: false)
+                    }
+                }
             }
             .onChange(of: model.generationSnapshot?.state.isTerminal) { _, isTerminal in
                 if isTerminal == true {

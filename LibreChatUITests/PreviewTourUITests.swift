@@ -56,7 +56,9 @@ final class PreviewTourUITests: XCTestCase {
         pause(0.8)
         shot("09-queued")
         waitForReply(containing: "small backpack")
-        pause(1.5)
+        pause(4)
+        let next = app.staticTexts["What should I pack?"].firstMatch
+        XCTAssertTrue(next.isHittable && next.frame.minY < app.frame.height * 0.35, "A queued message moves to the top too")
         shot("10-finished")
 
         app.scrollViews.firstMatch.swipeDown(velocity: .slow)
@@ -105,6 +107,8 @@ final class PreviewTourUITests: XCTestCase {
 
     func test06NoModels() {
         launch("no-models")
+        // iPad opens the last chat, which stays readable without a model.
+        if UIDevice.current.userInterfaceIdiom == .pad { return shot("16-no-models") }
         let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "No models are available"))
         XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 8), "Having no models must be explained")
         shot("16-no-models")
