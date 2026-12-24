@@ -27,11 +27,80 @@ final class CitationPresentationTests: XCTestCase {
             selectionIDPrefix: "message:0"
         )
 
-        XCTAssertEqual(String(presentation.attributedText.characters), "Important \u{202F}[1] fact")
-        XCTAssertEqual(presentation.cleanedText, "Important  fact")
+        guard case let .paragraph(text)? = presentation.blocks.first?.kind else { return XCTFail("Expected a paragraph") }
+        XCTAssertEqual(presentation.blocks.count, 1)
+        XCTAssertEqual(String(text.characters), "Important \u{202F}[1] fact")
         XCTAssertEqual(presentation.selections[0]?.references, [reference])
-        let links = presentation.attributedText.runs.compactMap(\.link)
-        XCTAssertEqual(links.map(\.scheme), [CitationTextPresentation.selectionScheme])
+        XCTAssertEqual(text.runs.compactMap(\.link).map(\.scheme), [CitationTextPresentation.selectionScheme])
+    }
+
+    func testReplyIsSplitIntoBlocks() {
+        XCTAssertEqual(outline("""
+        ## Title
+        Two lines
+        in one paragraph.
+
+        3. Third
+           ```python
+           print("a  b")
+
+           print("c")
+           ```
+        4. Fourth
+           - Inner
+
+        > Quoted
+        > - In a quote
+
+        | Name | Cost |
+        | :-- | --: |
+        | Tea | 2 |
+        | Water |
+
+        ---
+        """), [
+            "h2 Title",
+            "p Two lines in one paragraph.",
+            "3. [p Third | code(python) print(\"a  b\")\n\nprint(\"c\")]",
+            "4. [p Fourth | • [p Inner]]",
+            "quote [p Quoted | • [p In a quote]]",
+            "table leading,trailing: Name,Cost / Tea,2 / Water,",
+            "divider"
+        ])
+        XCTAssertEqual(outline("One\nTwo", keepsLineBreaks: true), ["p One\nTwo"])
+    }
+
+    func testArrivingTextIsDrawnAsWhatItBecomes() {
+        XCTAssertEqual(arriving("Intro\n-"), ["p Intro"])
+        XCTAssertEqual(arriving("Intro\n\n| Name | Co"), ["p Intro"])
+        XCTAssertEqual(arriving("Intro\n\n| Name | Cost |\n| --- | -"), ["p Intro"])
+        XCTAssertEqual(arriving("| Name | Cost |\n| --- | --- |\n| Tea"), ["table leading,leading: Name,Cost / Tea,"])
+        XCTAssertEqual(arriving("```swift\nlet a = 2 ** b"), ["code(swift) let a = 2 ** b"])
+        XCTAssertEqual(arriving("Take **good sho"), ["p Take good sho"])
+        XCTAssertEqual(arriving("Run `ls -"), ["p Run ls -"])
+    }
+
+    private func arriving(_ text: String) -> [String] { outline(ArrivingMarkdown.drawable(text)) }
+
+    private func outline(_ text: String, keepsLineBreaks: Bool = false) -> [String] {
+        CitationTextPresentation(
+            text: text, attachments: [], selectionIDPrefix: "test", keepsLineBreaks: keepsLineBreaks
+        ).blocks.flatMap(outline)
+    }
+
+    private func outline(_ block: ReplyBlock) -> [String] {
+        func joined(_ blocks: [ReplyBlock]) -> String { blocks.flatMap(outline).joined(separator: " | ") }
+        switch block.kind {
+        case let .paragraph(text): return ["p \(String(text.characters))"]
+        case let .heading(level, text): return ["h\(level) \(String(text.characters))"]
+        case let .code(language, code): return ["code(\(language ?? "")) \(code)"]
+        case let .quote(blocks): return ["quote [\(joined(blocks))]"]
+        case let .list(items): return items.map { "\($0.marker) [\(joined($0.blocks))]" }
+        case let .table(table):
+            let rows = table.rows.map { $0.map { String($0.characters) }.joined(separator: ",") }
+            return ["table \(table.columns.map { "\($0)" }.joined(separator: ",")): \(rows.joined(separator: " / "))"]
+        case .divider: return ["divider"]
+        }
     }
 
     func testSourceCollectionIncludesFullWebDirectoryAndFileMetadata() throws {

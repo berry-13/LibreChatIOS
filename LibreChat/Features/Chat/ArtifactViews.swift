@@ -72,6 +72,8 @@ struct ArtifactDocumentView: View {
     let text: String
     let documentOrderOffset: Int
     let canEdit: Bool
+    let isArriving: Bool
+    let isOwnMessage: Bool
     let citationAttachments: [CitationAttachment]
     let citationSelectionIDPrefix: String
     let onCitationSelected: (CitationSheetSelection) -> Void
@@ -96,6 +98,8 @@ struct ArtifactDocumentView: View {
                             text: value,
                             attachments: citationAttachments,
                             selectionIDPrefix: "\(citationSelectionIDPrefix):segment-\(index)",
+                            isArriving: isArriving && index == document.segments.count - 1,
+                            keepsLineBreaks: isOwnMessage,
                             onSelect: onCitationSelected
                         )
                     }

@@ -1,4 +1,3 @@
-import DesignKit
 import LibreChatDomain
 import SwiftUI
 import UIKit
@@ -9,6 +8,7 @@ import UIKit
 struct MessageRow: View, Equatable {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isSelectingText = false
     let message: ChatMessage
     let onBranch: ((String) -> Void)?
     let isBranching: Bool
@@ -176,6 +176,7 @@ struct MessageRow: View, Equatable {
                             content: message.content[index],
                             isActive: isStreaming && index == message.content.count - 1,
                             isReplyArriving: isStreaming,
+                            isOwnMessage: isUser,
                             artifactDocumentOrderOffset: offsets[index],
                             canEditArtifacts: canEditArtifacts,
                             citationAttachments: message.citationAttachments,
@@ -294,6 +295,7 @@ struct MessageRow: View, Equatable {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-\(message.id.rawValue)")
+        .sheet(isPresented: $isSelectingText) { SelectTextSheet(text: message.plainText) }
     }
 
     private var replyActionsButton: some View {
@@ -332,6 +334,11 @@ struct MessageRow: View, Equatable {
             }
             .accessibilityHint("Copies the visible message text without hidden protocol metadata.")
             .accessibilityIdentifier("copy-message-\(message.id.rawValue)")
+            Button { isSelectingText = true } label: {
+                Label("Select text", systemImage: "selection.pin.in.out")
+            }
+            .accessibilityHint("Opens the message as one text, to select any part of it.")
+            .accessibilityIdentifier("select-text-\(message.id.rawValue)")
         }
         if let readAloudAction {
             Button(action: onReadAloud) {
@@ -518,6 +525,7 @@ struct MessageContentView: View {
     let isActive: Bool
     /// Several tools can run at once, so each goes by its own status.
     let isReplyArriving: Bool
+    let isOwnMessage: Bool
     let artifactDocumentOrderOffset: Int
     let canEditArtifacts: Bool
     let citationAttachments: [CitationAttachment]
@@ -532,6 +540,7 @@ struct MessageContentView: View {
         content: MessageContent,
         isActive: Bool = false,
         isReplyArriving: Bool = false,
+        isOwnMessage: Bool = false,
         artifactDocumentOrderOffset: Int = 0,
         canEditArtifacts: Bool = false,
         citationAttachments: [CitationAttachment] = [],
@@ -545,6 +554,7 @@ struct MessageContentView: View {
         self.content = content
         self.isActive = isActive
         self.isReplyArriving = isReplyArriving
+        self.isOwnMessage = isOwnMessage
         self.artifactDocumentOrderOffset = artifactDocumentOrderOffset
         self.canEditArtifacts = canEditArtifacts
         self.citationAttachments = citationAttachments
@@ -563,6 +573,8 @@ struct MessageContentView: View {
                 text: text,
                 documentOrderOffset: artifactDocumentOrderOffset,
                 canEdit: canEditArtifacts,
+                isArriving: isActive,
+                isOwnMessage: isOwnMessage,
                 citationAttachments: citationAttachments,
                 citationSelectionIDPrefix: citationSelectionIDPrefix,
                 onCitationSelected: onCitationSelected,
@@ -574,12 +586,12 @@ struct MessageContentView: View {
                 state: isActive ? .working : .done,
                 systemImage: "lightbulb"
             ) {
-                Text(markdown(text)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                plainBlocks(text).font(.callout).foregroundStyle(.secondary)
             }
         case let .summary(summary):
             DisclosureGroup(summary.isInProgress ? "Summarizing…" : "Summary") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(markdown(summary.text)).textSelection(.enabled)
+                    plainBlocks(summary.text)
                     let details = [summary.provider, summary.model].compactMap { $0 }.joined(separator: " · ")
                     if !details.isEmpty || summary.tokenCount != nil {
                         Text([details, summary.tokenCount.map { "\($0) tokens" }]
@@ -711,38 +723,13 @@ struct MessageContentView: View {
         }
     }
 
-    /// Parsed markdown is cached per source string: scrolling back through a
-    /// long conversation re-renders rows whose AttributedString would
-    /// otherwise be rebuilt from scratch every time.
-    private nonisolated(unsafe) static let markdownCache: NSCache<NSString, CachedMarkdown> = {
-        let cache = NSCache<NSString, CachedMarkdown>()
-        cache.totalCostLimit = 48 * 1024 * 1024
-        return cache
-    }()
-
-    private func markdown(_ source: String) -> AttributedString {
-        if let box = Self.markdownCache.object(forKey: source as NSString) {
-            return box.value
-        }
-        let parsed = (try? AttributedString(
-            markdown: source,
-            options: .init(interpretedSyntax: .full)
-        )) ?? AttributedString(source)
-        Self.markdownCache.setObject(
-            CachedMarkdown(value: parsed),
-            forKey: source as NSString,
-            cost: source.utf16.count
+    /// Thoughts and summaries have no sources, but the same blocks.
+    private func plainBlocks(_ text: String) -> some View {
+        CitationTextView(
+            text: text, attachments: [], selectionIDPrefix: citationSelectionIDPrefix, isArriving: isActive, onSelect: { _ in }
         )
-        return parsed
     }
 }
-
-/// NSCache requires class values.
-private final class CachedMarkdown {
-    let value: AttributedString
-    init(value: AttributedString) { self.value = value }
-}
-
 
 /// A message image that loads through the app's bounded fetch: declared-
 /// length and streaming byte caps, then a pixel-limited decode — an
