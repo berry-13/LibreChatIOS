@@ -29,9 +29,18 @@ extension ChatModel {
                 }
                 await reloadAfterGeneration()
                 guard activeGeneration == handle, activeOperationID == operationID else { return }
-                if case let .failed(failure)? = generationSnapshot?.state { errorMessage = failure.message }
                 if let preservingBranchSelection {
                     restoreBranchSelection(preservingBranchSelection)
+                }
+                // Nothing queued is sent after a failure, so the message box is
+                // free as soon as the reason shows, not after the queue refresh.
+                if case let .failed(failure)? = generationSnapshot?.state {
+                    errorMessage = failure.message
+                    finishOperation(operationID)
+                    if let followUpSignal {
+                        _ = await continueWithFollowUpQueue(after: followUpSignal, operationID: nil)
+                    }
+                    return
                 }
                 if let followUpSignal,
                    await continueWithFollowUpQueue(

@@ -411,6 +411,8 @@ extension ChatModel {
         } catch {
             // Admission failures stay on the queue strip; the item keeps its
             // "Next message" state and drains again after the next response.
+            // After a failed reply the message is why it failed, so it stays.
+            if case .failed = signal { return false }
             errorMessage = nil
         }
         return false

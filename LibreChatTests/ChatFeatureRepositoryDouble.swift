@@ -29,6 +29,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         GenerationHandle: AsyncThrowingStream<GenerationSnapshot, Error>.Continuation
     ] = [:]
     private var followUpSnapshot: FollowUpQueueSnapshot?
+    private var holdsFollowUpDrain = false
 
     init(sendError: LibreChatProtocolError) {
         self.sendError = sendError
@@ -111,6 +112,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     func interactionResponseHandles() -> [GenerationHandle] { interactionHandles }
     func artifactUpdateCount() -> Int { artifactRequests.count }
     func seedFollowUpQueue(_ snapshot: FollowUpQueueSnapshot) { followUpSnapshot = snapshot }
+    func holdFollowUpDrain(_ holds: Bool) { holdsFollowUpDrain = holds }
     func finishStreams() {
         streamContinuations.values.forEach { $0.finish() }
         streamContinuations.removeAll()
@@ -225,6 +227,11 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
             throw FollowUpQueueError.invalidConversation
         }
         return followUpSnapshot
+    }
+
+    func drainFollowUp(after signal: FollowUpGenerationSignal) async throws -> FollowUpDrainResult {
+        while holdsFollowUpDrain { try await Task.sleep(for: .milliseconds(5)) }
+        throw FollowUpQueueError.invalidTransition
     }
 
     func enqueueFollowUp(_ item: FollowUpQueueItem) throws -> FollowUpQueueSnapshot {
