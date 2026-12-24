@@ -48,9 +48,10 @@ extension LibreChatRepository {
         _ = try await runtime.restClient.send(LibreChatMCPAPI.cancelOAuth(name))
     }
 
-    func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool] {
+    func mcpSavedVariables(_ name: MCPServerName) async throws -> MCPSavedVariables {
         _ = try activeAccountID()
-        return try await runtime.restClient.send(LibreChatMCPAPI.authValues(name)).authValueFlags ?? [:]
+        let saved = try await runtime.restClient.send(LibreChatMCPAPI.authValues(name))
+        return MCPSavedVariables(flags: saved.authValueFlags ?? [:], values: saved.authValues ?? [:])
     }
 
     func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws {

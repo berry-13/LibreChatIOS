@@ -611,7 +611,7 @@ private struct MCPVariablesSheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     } header: {
-                        Text(variable.title)
+                        Text(variable.isOptional == true ? "\(variable.title) (optional)" : variable.title)
                     } footer: {
                         if !variable.description.isEmpty {
                             Text(variable.description)
@@ -635,7 +635,14 @@ private struct MCPVariablesSheet: View {
             }
             .task {
                 do {
-                    flags = try await model.repository.mcpVariableFlags(connection.name)
+                    let saved = try await model.repository.mcpSavedVariables(connection.name)
+                    flags = saved.flags
+                    for variable in connection.customVariables where !variable.isSensitive {
+                        // Anything typed while this loaded wins.
+                        if values[variable.key, default: ""].isEmpty {
+                            values[variable.key] = saved.values[variable.key]
+                        }
+                    }
                 } catch {
                     if await model.message(for: error) == nil { dismiss() }
                 }

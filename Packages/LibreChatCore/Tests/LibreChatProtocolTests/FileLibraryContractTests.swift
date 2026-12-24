@@ -265,4 +265,13 @@ struct FileLibraryContractTests {
             try leakingPending.domainModel(expectedFileID: "file")
         }
     }
+
+    @Test func anUploadWithoutReadableTextSaysSo() throws {
+        let file = try JSONDecoder().decode(LibreChatFileDTO.self, from: Data(
+            #"{"file_id":"f1","filename":"scan.pdf","warning":"com_ui_files_extraction_empty"}"#.utf8
+        )).domainModel()
+        #expect(file.warningText == "No readable text found")
+        #expect("Hi, {{user.name}}! Ask me".droppingUserNamePlaceholder == "Hi! Ask me")
+        #expect("{{user.name}}, ask me".droppingUserNamePlaceholder == "ask me")
+    }
 }

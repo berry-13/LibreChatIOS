@@ -183,14 +183,35 @@ public struct MCPCustomVariable: Codable, Equatable, Sendable, Identifiable {
     public var description: String
     /// Masked unless the server marks it `sensitive: false`.
     public var isSensitive: Bool
+    /// Absent in connections cached before the server could say so.
+    public var isOptional: Bool?
 
     public var id: String { key }
 
-    public init(key: String, title: String, description: String = "", isSensitive: Bool = true) {
+    public init(
+        key: String,
+        title: String,
+        description: String = "",
+        isSensitive: Bool = true,
+        isOptional: Bool? = nil
+    ) {
         self.key = key
         self.title = title
         self.description = description
         self.isSensitive = isSensitive
+        self.isOptional = isOptional
+    }
+}
+
+/// What the user already stored for a server's variables.
+public struct MCPSavedVariables: Equatable, Sendable {
+    public var flags: [String: Bool]
+    /// Only variables that are not sensitive come back with their value.
+    public var values: [String: String]
+
+    public init(flags: [String: Bool] = [:], values: [String: String] = [:]) {
+        self.flags = flags
+        self.values = values
     }
 }
 

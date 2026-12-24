@@ -134,7 +134,8 @@ public enum LibreChatMCPMapper {
                 key: key,
                 title: normalized(value.title, limit: 200) ?? key,
                 description: normalized(value.description, limit: 4_000) ?? "",
-                isSensitive: value.sensitive != false
+                isSensitive: value.sensitive != false,
+                isOptional: value.optional
             )
         }
         .sorted { $0.key < $1.key }
@@ -220,6 +221,7 @@ public struct LibreChatMCPCustomUserVarDTO: Decodable, Equatable, Sendable {
     public var title: String?
     public var description: String?
     public var sensitive: Bool?
+    public var optional: Bool?
 }
 
 public struct LibreChatMCPReinitializeResponseDTO: Decodable, Equatable, Sendable {
@@ -235,6 +237,7 @@ public struct LibreChatMCPReinitializeResponseDTO: Decodable, Equatable, Sendabl
 
 public struct LibreChatMCPAuthValuesDTO: Decodable, Equatable, Sendable {
     public var authValueFlags: [String: Bool]?
+    public var authValues: [String: String]?
 }
 
 struct LibreChatUserPluginsUpdateDTO: Encodable, Sendable {

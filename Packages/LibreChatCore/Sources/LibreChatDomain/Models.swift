@@ -413,6 +413,19 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
     public var height: Int?
     public var expiresAt: String?
     public var previewStatus: String?
+    /// The server's key for why no text could be read from this upload.
+    public var warning: String?
+
+    public var warningText: String? {
+        switch warning {
+        case "com_ui_files_extraction_empty": "No readable text found"
+        case "com_ui_files_extraction_failed": "Text extraction failed"
+        case "com_ui_files_extraction_parser_limit": "Too large to read its text"
+        case "com_ui_files_extraction_policy": "Text blocked by content policy"
+        case "com_ui_files_extraction_storage_limit": "Extracted text is too large"
+        default: nil
+        }
+    }
 
     public init(
         id: String,
@@ -427,7 +440,8 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
         width: Int? = nil,
         height: Int? = nil,
         expiresAt: String? = nil,
-        previewStatus: String? = nil
+        previewStatus: String? = nil,
+        warning: String? = nil
     ) {
         self.id = id
         self.temporaryID = temporaryID
@@ -442,6 +456,7 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
         self.height = height
         self.expiresAt = expiresAt
         self.previewStatus = previewStatus
+        self.warning = warning
     }
 }
 
@@ -1139,5 +1154,18 @@ public enum DisplayName {
         default:
             return [".", "'", "\u{2019}", "\u{02BC}", "-"].contains(scalar)
         }
+    }
+}
+
+extension String {
+    /// Configured descriptions may address the reader as `{{user.name}}`. Without
+    /// a name the web drops it with its comma, so "Hi, {{user.name}}!" reads "Hi!".
+    public var droppingUserNamePlaceholder: String {
+        replacingOccurrences(
+            of: #"(^|\n)\{\{user\.name\}\}[,،、，:]?[ \t]*"#, with: "$1", options: .regularExpression
+        )
+        .replacingOccurrences(
+            of: #"[ \t]*[,،、，]?[ \t]*\{\{user\.name\}\}"#, with: "", options: .regularExpression
+        )
     }
 }

@@ -217,12 +217,14 @@ public struct LibreChatFileDTO: Codable, Equatable, Sendable {
     public var status: String?
     public var createdAt: String?
     public var updatedAt: String?
+    /// Set on an upload whose fallback text could not be extracted.
+    public var warning: String?
 
     private enum CodingKeys: String, CodingKey {
         case fileID = "file_id"
         case temporaryFileID = "temp_file_id"
         case filename, filepath, bytes, type, context, source, embedded, width, height
-        case expiresAt, expiredAt, status, createdAt, updatedAt
+        case expiresAt, expiredAt, status, createdAt, updatedAt, warning
     }
 
     public func domainModel(fallbackFilename: String? = nil) throws -> UploadedFile {
@@ -242,7 +244,8 @@ public struct LibreChatFileDTO: Codable, Equatable, Sendable {
             width: width,
             height: height,
             expiresAt: expiresAt,
-            previewStatus: status
+            previewStatus: status,
+            warning: warning
         )
     }
 

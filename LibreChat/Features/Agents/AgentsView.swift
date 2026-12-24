@@ -535,7 +535,7 @@ private struct AgentRow: View {
                 Text(agent.name)
                     .font(.body.weight(.semibold))
                     .lineLimit(2)
-                if let description = agent.description {
+                if let description = agent.description?.droppingUserNamePlaceholder {
                     Text(description)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -553,7 +553,7 @@ private struct AgentRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(agent.name)
-        .accessibilityValue(agent.description ?? "")
+        .accessibilityValue(agent.description?.droppingUserNamePlaceholder ?? "")
         .accessibilityHint("Opens agent details.")
     }
 }
