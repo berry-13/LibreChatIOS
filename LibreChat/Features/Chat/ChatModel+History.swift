@@ -240,7 +240,14 @@ extension ChatModel {
             return
         }
 
+        // Nothing chosen since this chat opened: return to where it was left.
+        let remembered = branchSelection.isEmpty
+            ? branchMemory?.leaf(for: branchMemoryKey).flatMap(tree.selections(focusing:))
+            : nil
         branchSelection = tree.validSelections(from: branchSelection)
+        if let remembered {
+            branchSelection.merge(remembered) { _, kept in kept }
+        }
         let focusSelections = preferredBranchFocusID
             .flatMap(tree.selections(focusing:))
             ?? preferredBranchFallbackID.flatMap(tree.selections(focusing:))

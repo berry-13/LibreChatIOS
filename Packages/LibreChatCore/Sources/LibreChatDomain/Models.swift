@@ -323,6 +323,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     public var isCodeConversation: Bool?
     /// The code decision the composer reads: approval mode and attached workspaces.
     public var code: ConversationCodeDecision?
+    /// The Slack thread or channel this chat came from.
+    public var slack: SlackOrigin?
 
     public init(
         id: ConversationID,
@@ -1167,5 +1169,46 @@ extension String {
         .replacingOccurrences(
             of: #"[ \t]*[,،、，]?[ \t]*\{\{user\.name\}\}"#, with: "", options: .regularExpression
         )
+    }
+}
+
+public struct SlackOrigin: Codable, Equatable, Hashable, Sendable {
+    public var url: URL
+    /// Absent for a direct message or a channel the server could not read.
+    public var channelName: String?
+
+    public init(url: URL, channelName: String? = nil) {
+        self.url = url
+        self.channelName = channelName
+    }
+
+    public var openTitle: String {
+        channelName.map { "Open #\($0) in Slack" } ?? "Open in Slack"
+    }
+}
+
+/// The reply last on screen in each chat, so reopening one returns to the
+/// same branch of its messages. Only IDs are stored.
+public struct ViewedBranchMemory {
+    private static let key = "viewedMessageBranches"
+    private static let limit = 200
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    public func leaf(for chat: String) -> MessageID? {
+        entries.last { $0.first == chat }.flatMap { $0.last }.map { MessageID(rawValue: $0) }
+    }
+
+    public func remember(_ leaf: MessageID, for chat: String) {
+        var kept = entries.filter { $0.first != chat }
+        kept.append([chat, leaf.rawValue])
+        defaults.set(Array(kept.suffix(Self.limit)), forKey: Self.key)
+    }
+
+    private var entries: [[String]] {
+        defaults.array(forKey: Self.key) as? [[String]] ?? []
     }
 }

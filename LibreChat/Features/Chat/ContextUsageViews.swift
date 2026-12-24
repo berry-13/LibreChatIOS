@@ -133,6 +133,14 @@ struct ContextUsageSheet: View {
                         }
                     }
                 }
+                if settings.showsCost, let last = view.lastTurnUsage, last.costKnown, last.cost.isFinite, last.cost > 0 {
+                    Section {
+                        LabeledContent(
+                            "Last response",
+                            value: formatContextCost(last.cost, code: settings.currencyCode, rate: settings.currencyRate)
+                        )
+                    }
+                }
                 if let compact {
                     Section {
                         Button {

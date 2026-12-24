@@ -93,6 +93,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
     public var codeEnvironmentMode: String?
     public var codeWorkspaces: [JSONValue]?
     public var codeApprovalMode: String?
+    public var channel: JSONValue?
     /// Stamped by a list replica that selected the decision, so a row from
     /// one that predates it is told apart from an ordinary chat.
     public var codeDecisionListed: Bool?
@@ -109,6 +110,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
         case spec, promptPrefix, updatedAt, isArchived, pinned, isPinned, tags
         case isTemporary, expiredAt, maxContextTokens
         case codeEnvironmentMode, codeWorkspaces, codeDecisionListed, codeApprovalMode
+        case channel
     }
 
     public func domainModel() throws -> Conversation {
@@ -127,7 +129,7 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
                 promptPrefix: promptPrefix
             )
         }
-        return Conversation(
+        var conversation = Conversation(
             id: ConversationID(rawValue: conversationID),
             title: title?.nonEmpty ?? "Untitled chat",
             model: model,
@@ -146,6 +148,22 @@ public struct LibreChatConversationDTO: Codable, Equatable, Sendable {
             isCodeConversation: isCodeConversation,
             code: codeDecision
         )
+        conversation.slack = slackOrigin
+        return conversation
+    }
+
+    /// As the web: the thread's permalink, else the channel.
+    private var slackOrigin: SlackOrigin? {
+        guard channel?["provider"]?.stringValue == "slack",
+              let team = channel?["teamId"]?.stringValue?.nonEmpty,
+              let id = channel?["channelId"]?.stringValue?.nonEmpty else { return nil }
+        let permalink = channel?["url"]?.stringValue.flatMap(URL.init(string:)).flatMap {
+            $0.scheme == "https" && $0.host()?.hasSuffix(".slack.com") == true ? $0 : nil
+        }
+        var redirect = URLComponents(string: "https://slack.com/app_redirect")
+        redirect?.queryItems = [.init(name: "team", value: team), .init(name: "channel", value: id)]
+        guard let url = permalink ?? redirect?.url else { return nil }
+        return SlackOrigin(url: url, channelName: channel?["name"]?.stringValue?.nonEmpty)
     }
 
     /// The chat's code decision as the composer reads it; nil when it carries none.
