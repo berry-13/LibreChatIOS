@@ -1,0 +1,236 @@
+import XCTest
+
+/// The owner preview: the same steps on every build, so two builds can be
+/// compared side by side. Runs against the in-app preview server
+/// (`-ui-preview`), without a network or an account.
+@MainActor
+final class PreviewTourUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let question = "Plan a relaxed weekend in Lisbon"
+
+    override func setUp() async throws {
+        continueAfterFailure = true
+    }
+
+    private func launch(_ state: String = "ready", arguments: [String] = [], keepsStore: Bool = false) {
+        app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + arguments
+        app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 20))
+    }
+
+    // MARK: - The recorded story
+
+    func test01FirstMessageToFinishedReply() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        pause(1.5)
+        shot("01-first-screen")
+
+        draft.tap()
+        pause(1)
+        shot("02-box-open")
+        app.typeText(question)
+        pause(0.6)
+        shot("03-typed")
+
+        element("composer-send").tap()
+        pause(0.9)
+        shot("04-just-sent")
+        pause(1.6)
+        shot("05-thinking")
+        pause(2.2)
+        shot("06-tool-running")
+        pause(3)
+        shot("07-reply-arriving")
+
+        draft.tap()
+        app.typeText("What should I pack?")
+        pause(0.5)
+        shot("08-typed-while-replying")
+        queueDraft()
+        pause(0.8)
+        shot("09-queued")
+        waitForReply(containing: "small backpack")
+        pause(1.5)
+        shot("10-finished")
+
+        app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        pause(0.8)
+        shot("11-reading")
+        let latest = element("jump-to-latest")
+        if latest.waitForExistence(timeout: 3) {
+            latest.tap()
+            pause(1)
+        }
+    }
+
+    // MARK: - Other states
+
+    func test02Stopped() {
+        launch()
+        send(question)
+        pause(7)
+        element("composer-send").tap()
+        pause(2)
+        shot("12-stopped")
+    }
+
+    func test03ReplyFails() {
+        launch("fails")
+        send(question)
+        pause(12)
+        shot("13-reply-failed")
+    }
+
+    func test04SendRefused() {
+        launch("refused")
+        send(question)
+        pause(3)
+        shot("14-send-refused")
+        XCTAssertEqual(draft.value as? String, question, "A refused message must return to the box")
+    }
+
+    func test05Offline() {
+        launch(arguments: ["-offline-fixture"])
+        pause(2)
+        shot("15-offline")
+    }
+
+    func test06NoModels() {
+        launch("no-models")
+        pause(3)
+        shot("16-no-models")
+    }
+
+    func test07LoadingAndSavedChat() {
+        launch("loading")
+        openSavedChat()
+        pause(1)
+        shot("17-loading-chat")
+        launch()
+        openSavedChat()
+        pause(2)
+        shot("18-saved-chat")
+    }
+
+    func test08LongTextAndMenus() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        draft.tap()
+        app.typeText((1...12).map { "Line \($0) of a longer message" }.joined(separator: "\n"))
+        pause(0.8)
+        shot("19-long-text")
+        element("attachment-menu").tap()
+        pause(1)
+        shot("20-plus-menu")
+    }
+
+    func test09ModelPicker() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        let model = element("execution-envelope")
+        if !model.waitForExistence(timeout: 2) { draft.tap() }
+        guard model.waitForExistence(timeout: 5) else { return XCTFail("No way to change the model") }
+        model.tap()
+        pause(1.5)
+        shot("21-model-picker")
+    }
+
+    func test10Attachment() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        element("attachment-menu").tap()
+        element("attach-existing-file").tap()
+        let file = app.staticTexts["Budget.pdf"].firstMatch
+        guard file.waitForExistence(timeout: 8) else { return shot("22-attachment-missing") }
+        file.tap()
+        pause(1)
+        let confirm = app.buttons["Attach"].firstMatch
+        if confirm.exists { confirm.tap() }
+        pause(1.5)
+        shot("22-attachment")
+    }
+
+    // MARK: - Update check
+    // The workflow runs the first on the released build and the second after
+    // installing this build over it.
+
+    func testUpdateA_SaveState() {
+        launch(keepsStore: true)
+        openSavedChat()
+        draft.tap()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(4)
+        app.typeText("Queued before the update")
+        queueDraft()
+        pause(1)
+        app.typeText("Draft before the update")
+        pause(2)
+        shot("30-before-update")
+        app.terminate()
+    }
+
+    func testUpdateB_StateSurvives() {
+        launch(keepsStore: true)
+        openSavedChat()
+        pause(3)
+        shot("31-after-update")
+        XCTAssertEqual(draft.value as? String, "Draft before the update")
+        let queued = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Queued before the update"))
+        XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Helpers
+
+    private var draft: XCUIElement { element("composer-draft") }
+
+    private func send(_ text: String) {
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        draft.tap()
+        app.typeText(text)
+        element("composer-send").tap()
+    }
+
+    /// Older builds keep the queue in the plus menu.
+    private func queueDraft() {
+        let button = element("composer-queue")
+        if button.waitForExistence(timeout: 1) { return button.tap() }
+        element("attachment-menu").tap()
+        let item = app.buttons["queue-follow-up"]
+        if item.waitForExistence(timeout: 3) { item.tap() }
+    }
+
+    private func openSavedChat() {
+        let row = app.buttons["conversation-preview-0"]
+        if !row.waitForExistence(timeout: 3) {
+            let opener = element("open-sidebar-button")
+            if opener.waitForExistence(timeout: 8) { opener.tap() }
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        pause(1)
+    }
+
+    private func waitForReply(containing text: String) {
+        let reply = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 40))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        Thread.sleep(forTimeInterval: seconds)
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "tour-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

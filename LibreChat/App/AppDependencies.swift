@@ -252,7 +252,8 @@ final class AppDependencies {
     static func uiTestFixtures() -> AppDependencies {
         do {
             return try AppDependencies(
-                inMemory: true,
+                // Previews can keep the store, to check an update over saved drafts.
+                inMemory: ProcessInfo.processInfo.environment["PREVIEW_STORE"] != "1",
                 profileRuntimeFactory: { profile, cache in
                     UITestFixture.runtime(profile: profile, cache: cache)
                 },
