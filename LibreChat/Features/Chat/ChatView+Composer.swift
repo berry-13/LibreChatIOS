@@ -264,34 +264,50 @@ extension ChatView {
         .accessibilityIdentifier("attachment-menu")
     }
 
-    /// What the next message runs with. Scrolls sideways when large text or
-    /// long names need more than the row.
+    /// What the next message runs with. The thinking level shortens to its
+    /// icon first; what still does not fit scrolls sideways.
     private var messageBoxOptions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                composerModelButton
-
-                if let setting = model.thinkingSetting {
-                    ThinkingLevelControl(
-                        setting: setting,
-                        value: model.displayedReasoning,
-                        isDisabled: !model.canEditDraft
-                    ) { model.pendingReasoning = $0 }
+        ViewThatFits(in: .horizontal) {
+            optionControls(isCompact: false)
+            optionControls(isCompact: true)
+            ScrollView(.horizontal, showsIndicators: false) {
+                optionControls(isCompact: true)
+            }
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 16)
                 }
-
-                CodeWorkspaceControl(
-                    workspace: model.codeWorkspace,
-                    isDisabled: isOffline()
-                ) { isShowingCodeWorkspace = true }
-
-                CodeApprovalControl(
-                    state: model.codeApproval,
-                    isDisabled: isOffline()
-                ) { model.selectCodeApprovalMode($0) }
             }
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .frame(height: 44)
+    }
+
+    private func optionControls(isCompact: Bool) -> some View {
+        HStack(spacing: 0) {
+            composerModelButton
+
+            if let setting = model.thinkingSetting {
+                ThinkingLevelControl(
+                    setting: setting,
+                    value: model.displayedReasoning,
+                    isDisabled: !model.canEditDraft,
+                    isCompact: isCompact
+                ) { model.pendingReasoning = $0 }
+            }
+
+            CodeWorkspaceControl(
+                workspace: model.codeWorkspace,
+                isDisabled: isOffline()
+            ) { isShowingCodeWorkspace = true }
+
+            CodeApprovalControl(
+                state: model.codeApproval,
+                isDisabled: isOffline()
+            ) { model.selectCodeApprovalMode($0) }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     var executionPresentation: ComposerExecutionSummaryPresentation {
@@ -317,7 +333,7 @@ extension ChatView {
                 Text(executionPresentation.target)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 190)
+                    .frame(maxWidth: 170)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -472,9 +488,12 @@ extension ChatView {
             let isPrimary = !hasDraftText
             Image(systemName: model.isStopping ? "hourglass" : "stop.fill")
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(isPrimary ? Color(uiColor: .systemBackground) : Color.primary)
+                .foregroundStyle((colorScheme == .dark) == isPrimary ? Color.black : Color.white)
                 .frame(width: 38, height: 38)
-                .background(isPrimary ? Color.primary : Color(uiColor: .tertiarySystemFill), in: Circle())
+                .background(
+                    isPrimary ? (colorScheme == .dark ? Color.white : Color.black) : Color.secondary.opacity(0.25),
+                    in: Circle()
+                )
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }

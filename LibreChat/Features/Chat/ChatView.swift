@@ -421,7 +421,7 @@ struct ChatView: View {
                     .accessibilityHint("Opens the conversation list.")
                     .accessibilityIdentifier("open-sidebar-button")
             }
-            if model.messages.isEmpty {
+            if model.messages.isEmpty, model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {
                     let isTemporary = model.conversation.isTemporaryConversation
                     Button {
@@ -439,6 +439,8 @@ struct ChatView: View {
                     )
                     .accessibilityIdentifier("temporary-chat-button")
                 }
+            }
+            if model.messages.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Chat options", systemImage: "ellipsis.circle") {
                         parametersButton
@@ -456,7 +458,7 @@ struct ChatView: View {
                     Button {
                         Task { await startNewChatFromChat() }
                     } label: {
-                        Image(systemName: "square.pencil")
+                        Image(systemName: "square.and.pencil")
                             // Theme-monochrome glyph, matching the hamburger
                             // and 3-dots instead of the system accent tint.
                             .foregroundStyle(.primary)

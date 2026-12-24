@@ -29,6 +29,7 @@ extension ChatModel {
                 }
                 await reloadAfterGeneration()
                 guard activeGeneration == handle, activeOperationID == operationID else { return }
+                if case let .failed(failure)? = generationSnapshot?.state { errorMessage = failure.message }
                 if let preservingBranchSelection {
                     restoreBranchSelection(preservingBranchSelection)
                 }

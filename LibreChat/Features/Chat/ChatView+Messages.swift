@@ -281,6 +281,10 @@ extension ChatView {
         }
         .onPreferenceChange(ChatViewportHeightPreferenceKey.self) { height in
             scrollFollowController.updateViewportHeight(height)
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
             turnFill.viewportHeight = height
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in

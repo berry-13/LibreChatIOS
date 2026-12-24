@@ -299,7 +299,7 @@ struct MessageRow: View, Equatable {
         Menu {
             Section(message.author.displayName) { messageActions }
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "ellipsis.circle")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .frame(width: 44, height: 32, alignment: .leading)
