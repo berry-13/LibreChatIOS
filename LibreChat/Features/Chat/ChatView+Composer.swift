@@ -364,9 +364,12 @@ extension ChatView {
                 composerDictationButton
             }
 
-            if model.isStreaming, hasDraftText {
-                composerQueueButton
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
+            // The button that takes the text keeps the same place when the
+            // reply ends under the finger, so Stop is the one that moves.
+            let isQueueing = model.isStreaming && hasDraftText
+            if isQueueing {
+                composerStopButton
+                    .frame(width: 44, height: 44)
             }
 
             // Nothing to send yet and dictation is one tap away: the mic
@@ -375,7 +378,7 @@ extension ChatView {
                 ZStack {
                     switch composerTrailingState {
                     case .stop:
-                        composerStopButton
+                        if isQueueing { composerQueueButton } else { composerStopButton }
                     case .send:
                         composerSendButton
                     case .cancelQueued:
