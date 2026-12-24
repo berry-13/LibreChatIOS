@@ -68,7 +68,7 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (200, ["data": [String](), "has_more": false] as [String: Any])
             case "/api/convos":
                 return (200, conversations)
-            case "/api/files":
+            case "/api/files", "/api/files/catalog":
                 return (200, ["files": [["file_id": "preview-file", "filename": "Budget.pdf", "filepath": "/preview/budget.pdf",
                                          "bytes": 2_048, "type": "application/pdf", "context": "message_attachment",
                                          "source": "s3", "embedded": true, "createdAt": "2026-12-20T09:00:00.000Z",
@@ -84,6 +84,10 @@ final class UIPreviewServer: @unchecked Sendable {
             }
             if path.hasPrefix("/api/agents/chat/status/") {
                 return status(for: String(path.dropFirst("/api/agents/chat/status/".count)))
+            }
+            // No server queue or steering here: the app keeps the queue itself.
+            if path.hasPrefix("/api/agents/chat/queued-turns") || path.hasPrefix("/api/agents/chat/steer") {
+                return (404, [String: String]())
             }
             if path.hasPrefix("/api/agents/chat/"), request.httpMethod == "POST" {
                 return start(body)
@@ -172,7 +176,7 @@ final class UIPreviewServer: @unchecked Sendable {
             ] as [String: Any]]]))
         }
         for piece in Self.pieces(script.answer, words: 2) {
-            frames.append(Self.frame(0.2, ["event": "on_message_delta", "data": [
+            frames.append(Self.frame(0.3, ["event": "on_message_delta", "data": [
                 "id": "step-text", "delta": ["content": [["type": "text", "text": piece]]]
             ] as [String: Any]]))
         }
