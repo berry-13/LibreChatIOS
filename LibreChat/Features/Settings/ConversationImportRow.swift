@@ -15,6 +15,10 @@ struct ConversationImportRow: View {
     @State private var isUploading = false
     @State private var isChanging = false
     @State private var job: ConversationImportJob?
+    /// Bumped when an upload or action sets `job`, so a status read that
+    /// started earlier cannot replace it.
+    @State private var revision = 0
+    @State private var watchedJobID: String?
     @State private var result: ImportResult?
 
     var body: some View {
@@ -88,6 +92,7 @@ struct ConversationImportRow: View {
             let data = try readFile(at: url)
             let filename = url.lastPathComponent
             if let started = try await repository.inspectConversationExport(fileData: data, filename: filename) {
+                revision += 1
                 job = started
                 return
             }
@@ -118,6 +123,7 @@ struct ConversationImportRow: View {
         let expire = appModel.expireSessionCallback()
         do {
             if let changed = try await repository.updateConversationImport(jobID: current.id, action: action) {
+                revision += 1
                 apply(changed)
             }
         } catch LibreChatProtocolError.unauthorized {
@@ -135,8 +141,10 @@ struct ConversationImportRow: View {
     private func refresh() async {
         guard let repository = appModel.repository else { return }
         let expire = appModel.expireSessionCallback()
+        let seen = revision
         do {
             let latest = try await repository.conversationImportJob()
+            guard seen == revision else { return }
             if let latest {
                 apply(latest)
             } else {
@@ -157,6 +165,9 @@ struct ConversationImportRow: View {
     private func apply(_ latest: ConversationImportJob) {
         guard latest.isFinished else {
             job = latest
+            if latest.state == "importing" {
+                reloadWhenImported(latest.id)
+            }
             return
         }
         // A slower read can report the same finished job again.
@@ -173,9 +184,34 @@ struct ConversationImportRow: View {
         // Unstructured: the polling task ends as soon as the job does.
         Task {
             _ = try? await appModel.repository?.updateConversationImport(jobID: latest.id, action: "dismiss")
-            if latest.imported > 0 {
+            // A watched import reloads the list itself.
+            if latest.imported > 0, watchedJobID != latest.id {
                 await onImported?()
             }
+        }
+    }
+
+    /// Unstructured on purpose: closing Settings ends this row's polling, and
+    /// the chat list still has to show what was imported.
+    private func reloadWhenImported(_ jobID: String) {
+        guard watchedJobID != jobID,
+              let repository = appModel.repository,
+              let onImported else { return }
+        watchedJobID = jobID
+        Task {
+            var failures = 0
+            while failures < 5, appModel.repository === repository {
+                try? await Task.sleep(for: .seconds(2))
+                do {
+                    let latest = try await repository.conversationImportJob()
+                    failures = 0
+                    guard let latest, latest.id == jobID, latest.isRunning else { break }
+                } catch {
+                    failures += 1
+                }
+            }
+            guard appModel.repository === repository else { return }
+            await onImported()
         }
     }
 
