@@ -116,6 +116,7 @@ struct ChatView: View {
     @State private var isJumpToLatestVisible = false
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
+    @State var animatesBottomJump = false
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -148,6 +149,8 @@ struct ChatView: View {
     @State var comparisonAllowed = false
     @State var isChoosingComparison = false
     @State var isShowingModelPicker = false
+    @State var refocusesAfterModelPicker = false
+    @State var turnFill = ChatTurnFill()
     @State var isShowingParameters = false
     @State var parameterTarget: ConversationTarget?
     @State var isPickingPhoto = false
@@ -164,6 +167,7 @@ struct ChatView: View {
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.verticalSizeClass) var verticalSizeClass
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
     let serverBaseURL: URL
     let repository: LibreChatRepository
@@ -334,16 +338,25 @@ struct ChatView: View {
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
             }
-            .onChange(of: model.renderProjection.visibleMessageCount) {
+            .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard scrollFollowController.shouldFollowContent else { return }
-                scrollToBottom(using: proxy, animated: false)
+                // A message just sent glides to the top; history that loads
+                // appears in place.
+                scrollToBottom(using: proxy, animated: model.isStreaming && old > 0 && new > old && !reduceMotion)
+            }
+            .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
+                if isStreaming { turnFill.isActive = model.runningComparison == nil }
             }
             .onChange(of: model.generationSnapshot?.state.isTerminal) { _, isTerminal in
                 if isTerminal == true {
+                    if model.generationSnapshot?.state == .completed {
+                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                    }
                     UIAccessibility.post(notification: .announcement, argument: "LibreChat response complete")
                 }
             }
             .onChange(of: model.errorMessage) { _, message in
+                if message != nil { UINotificationFeedbackGenerator().notificationOccurred(.error) }
                 if let announcement = errorAnnouncementState.announcement(for: message) {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }
@@ -403,46 +416,29 @@ struct ChatView: View {
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                let executionPresentation = ComposerExecutionSummaryPresentation(
-                    targetSpec: model.executionTargetSpec,
-                    model: executionRoutesToNamedAgent ? nil : model.executionTargetModel,
-                    selectedAgentOrAssistant: executionAgentOrAssistantLabel,
-                    endpoint: model.executionTargetEndpoint,
-                    attachmentCount: model.uploads.count,
-                    attachmentState: model.executionAttachmentState,
-                    serverHost: serverBaseURL.host,
-                    executionCapabilities: model.executionCapabilities
-                )
-                Button {
-                    isShowingModelPicker = true
-                    Task { await conversationListModel.loadTargets() }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(executionPresentation.target)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .imageScale(.small)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .disabled(!model.canStartNewChatWithAnotherTarget)
-                .accessibilityLabel("Message setup")
-                .accessibilityValue(executionPresentation.accessibilityValue)
-                .accessibilityHint(
-                    model.targetSwitchDisabledReason
-                        ?? "Opens the model and provider catalog. The current conversation stays unchanged."
-                )
-                .accessibilityIdentifier("execution-envelope")
-            }
             ToolbarItem(placement: .topBarLeading) {
                 Button("Chats", systemImage: "list.bullet", action: onOpenSidebar)
                     .accessibilityHint("Opens the conversation list.")
                     .accessibilityIdentifier("open-sidebar-button")
             }
             if model.messages.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    let isTemporary = model.conversation.isTemporaryConversation
+                    Button {
+                        Task { await toggleTemporaryChat() }
+                    } label: {
+                        Label(
+                            isTemporary ? "Disable temporary chat" : "Enable temporary chat",
+                            systemImage: isTemporary ? "clock.fill" : "clock"
+                        )
+                    }
+                    .disabled(isOffline() || temporaryChatPolicy?.isAvailable != true)
+                    .accessibilityHint(
+                        temporaryChatPolicy.map { temporaryChatExplanation($0) }
+                            ?? "Starts a fresh chat that expires and is never saved to history."
+                    )
+                    .accessibilityIdentifier("temporary-chat-button")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Chat options", systemImage: "ellipsis.circle") {
                         parametersButton
@@ -452,22 +448,6 @@ struct ChatView: View {
                         }
                         .disabled(isOffline() || !conversationListModel.canUsePresets)
                         .accessibilityIdentifier("preset-picker-button")
-
-                        let isTemporary = model.conversation.isTemporaryConversation
-                        Button {
-                            Task { await toggleTemporaryChat() }
-                        } label: {
-                            Label(
-                                isTemporary ? "Disable temporary chat" : "Enable temporary chat",
-                                systemImage: isTemporary ? "clock.arrow.circlepath" : "clock"
-                            )
-                        }
-                        .disabled(isOffline() || temporaryChatPolicy?.isAvailable != true)
-                        .accessibilityHint(
-                            temporaryChatPolicy.map { temporaryChatExplanation($0) }
-                                ?? "Starts a fresh chat that expires and is never saved to history."
-                        )
-                        .accessibilityIdentifier("temporary-chat-button")
                     }
                     .accessibilityIdentifier("chat-options")
                 }
@@ -543,7 +523,10 @@ struct ChatView: View {
             }
         }
         .sheet(isPresented: $isChoosingComparison) { comparisonPicker }
-        .sheet(isPresented: $isShowingModelPicker) { modelPicker }
+        .sheet(isPresented: $isShowingModelPicker, onDismiss: {
+            // Picking a model is a step on the way to writing.
+            if refocusesAfterModelPicker { isComposerFocused = true }
+        }, content: { modelPicker })
         .overlay(alignment: .bottom) {
             // Transient notices (file-size rejections after compaction, …):
             // a self-dismissing toast capsule. These never become persistent

@@ -62,7 +62,7 @@ final class ConversationNavigationUITests: XCTestCase {
         app.buttons["conversation-fixture-conversation"].tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
 
-        let changeTarget = app.buttons["execution-envelope"]
+        let changeTarget = openedModelButton(in: app)
         XCTAssertTrue(changeTarget.waitForExistence(timeout: 3))
         changeTarget.tap()
         XCTAssertTrue(element("target-dropdown", in: app).waitForExistence(timeout: 12))
@@ -73,7 +73,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(fixtureTarget.waitForExistence(timeout: 3))
         fixtureTarget.tap()
 
-        let switchedEnvelope = app.buttons["execution-envelope"]
+        let switchedEnvelope = openedModelButton(in: app)
         XCTAssertTrue(switchedEnvelope.waitForExistence(timeout: 3))
         XCTAssertTrue(
             (switchedEnvelope.value as? String)?.contains("fixture-model") == true,
@@ -91,9 +91,6 @@ final class ConversationNavigationUITests: XCTestCase {
         let pencil = app.buttons["chat-new-chat-button"]
         XCTAssertTrue(pencil.waitForExistence(timeout: 5))
         pencil.tap()
-        XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 5))
-        app.buttons["chat-options"].tap()
-
         let temporaryToggle = app.buttons["temporary-chat-button"]
         XCTAssertTrue(
             temporaryToggle.waitForExistence(timeout: 5),
@@ -124,7 +121,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(research.waitForExistence(timeout: 5))
         research.tap()
 
-        let envelope = app.buttons["execution-envelope"]
+        let envelope = openedModelButton(in: app)
         XCTAssertTrue(envelope.waitForExistence(timeout: 3))
         XCTAssertTrue(
             (envelope.value as? String)?.contains("fixture-model-2") == true,
@@ -302,12 +299,10 @@ final class ConversationNavigationUITests: XCTestCase {
         conversation.tap()
 
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
-        // The top bar hosts the model picker instead of the conversation title.
-        XCTAssertTrue(app.buttons["execution-envelope"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["message-fixture-message-80"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Fixture message 080"].exists)
 
-        let envelope = app.buttons["execution-envelope"]
+        let envelope = openedModelButton(in: app)
         XCTAssertTrue(envelope.exists)
         XCTAssertEqual(envelope.label, "Message setup")
         XCTAssertEqual(
@@ -316,7 +311,6 @@ final class ConversationNavigationUITests: XCTestCase {
         )
         let attachmentMenu = app.buttons["attachment-menu"]
         XCTAssertTrue(attachmentMenu.exists)
-        XCTAssertTrue(app.buttons["composer-send"].exists)
         attachmentMenu.tap()
         XCTAssertTrue(app.buttons["attach-photo"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["attach-camera"].exists)
@@ -372,14 +366,13 @@ final class ConversationNavigationUITests: XCTestCase {
         app.buttons["conversation-fixture-conversation"].tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
 
-        let changeTarget = app.buttons["execution-envelope"]
+        let changeTarget = openedModelButton(in: app)
         XCTAssertTrue(changeTarget.waitForExistence(timeout: 3))
         XCTAssertTrue(
             waitUntilEnabledAndHittable(changeTarget, timeout: 5),
             "Changing targets must wait for authoritative routing and history readiness."
         )
         changeTarget.tap()
-        // A real anchored dropdown appears under the top bar.
         XCTAssertTrue(element("target-dropdown", in: app).waitForExistence(timeout: 12))
         let provider = app.buttons["target-provider-endpoint:openAI"]
         XCTAssertTrue(provider.waitForExistence(timeout: 5))
@@ -390,8 +383,7 @@ final class ConversationNavigationUITests: XCTestCase {
         // Tapping the target starts the new chat directly, LibreChat-style.
         target.tap()
 
-        // The new-chat canvas shows the top-bar model picker instead of a title.
-        let switchedEnvelope = app.buttons["execution-envelope"]
+        let switchedEnvelope = openedModelButton(in: app)
         XCTAssertTrue(switchedEnvelope.waitForExistence(timeout: 3))
         XCTAssertTrue(
             (switchedEnvelope.value as? String)?.contains("fixture-model-2") == true,
@@ -407,7 +399,7 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(originalRow.waitForExistence(timeout: 5))
         originalRow.tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
-        let originalEnvelope = app.buttons["execution-envelope"]
+        let originalEnvelope = openedModelButton(in: app)
         XCTAssertTrue(originalEnvelope.waitForExistence(timeout: 3))
         XCTAssertTrue(
             (originalEnvelope.value as? String)?.contains("fixture-model.") == true
@@ -445,13 +437,19 @@ final class ConversationNavigationUITests: XCTestCase {
         )
     }
 
+    /// On a phone the model button appears once the message box is open.
+    private func openedModelButton(in app: XCUIApplication) -> XCUIElement {
+        let button = app.buttons["execution-envelope"]
+        let draft = element("composer-draft", in: app)
+        if !button.waitForExistence(timeout: 2), draft.waitForExistence(timeout: 5) { draft.tap() }
+        return button
+    }
+
     private func openLastResponseMenu(in app: XCUIApplication) {
-        // Press the author caption. Pressing selectable Markdown opens the
-        // system text selection menu instead of the message actions.
         let response = app.otherElements["message-fixture-message-80"]
-        let author = response.staticTexts["Assistant"]
-        XCTAssertTrue(waitUntilEnabledAndHittable(author, timeout: 5))
-        author.press(forDuration: 1.2)
+        let actions = response.buttons["reply-actions"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(actions, timeout: 5))
+        actions.tap()
     }
 
     func testSelectedAssistantOffersOneShotResponseRegenerationReview() throws {
@@ -525,7 +523,12 @@ final class AuditUITests: XCTestCase {
     private func chat() throws {
         try openChats()
         try tap("conversation-fixture-conversation")
-        XCTAssertTrue(app.buttons["execution-envelope"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["attachment-menu"].waitForExistence(timeout: 8))
+    }
+
+    private func openModels() throws {
+        if !app.buttons["execution-envelope"].exists { try tap("composer-draft") }
+        try tap("execution-envelope")
     }
 
     func test01Setup() throws {
@@ -595,7 +598,7 @@ final class AuditUITests: XCTestCase {
 
     func testModels() throws {
         try chat()
-        try tap("execution-envelope")
+        try openModels()
         shot("providers")
         try tap("target-provider-endpoint:openAI")
         shot("models")
@@ -622,9 +625,9 @@ final class AuditUITests: XCTestCase {
 
     func testMessage() throws {
         try chat()
-        let author = app.otherElements["message-fixture-message-80"].staticTexts["Assistant"]
-        XCTAssertTrue(author.waitForExistence(timeout: 8))
-        author.press(forDuration: 1.2)
+        let actions = app.otherElements["message-fixture-message-80"].buttons["reply-actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 8))
+        actions.tap()
         shot("message")
         try tap("Regenerate response")
         shot("regenerate")
@@ -651,7 +654,6 @@ final class AuditUITests: XCTestCase {
         try tap("chat-new-chat-button")
         XCTAssertTrue(app.buttons["chat-options"].waitForExistence(timeout: 8))
         shot("landing-accessibility")
-        try tap("chat-options")
         try tap("temporary-chat-button")
         XCTAssertTrue(app.staticTexts["Temporary chat"].waitForExistence(timeout: 5))
         shot("landing-temporary")
@@ -680,7 +682,7 @@ final class AuditUITests: XCTestCase {
         XCTAssertTrue(files.waitForExistence(timeout: 5))
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap()
         XCTAssertTrue(files.waitForNonExistence(timeout: 5))
-        try tap("execution-envelope")
+        try openModels()
         shot("menu-switch")
     }
 }

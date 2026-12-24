@@ -13,6 +13,8 @@ struct MessageRow: View, Equatable {
     let onBranch: ((String) -> Void)?
     let isBranching: Bool
     let isStreaming: Bool
+    /// Off when every reply in the chat has the same author.
+    let showsAuthor: Bool
     let onCitationSelected: (CitationSheetSelection) -> Void
     let onArtifactSelected: (ArtifactWorkspaceSelection) -> Void
     let onGeneratedFileSelected: (GeneratedFileSheetSelection) -> Void
@@ -37,6 +39,7 @@ struct MessageRow: View, Equatable {
     init(
         message: ChatMessage,
         isStreaming: Bool,
+        showsAuthor: Bool = true,
         onCitationSelected: @escaping (CitationSheetSelection) -> Void,
         onArtifactSelected: @escaping (ArtifactWorkspaceSelection) -> Void,
         onGeneratedFileSelected: @escaping (GeneratedFileSheetSelection) -> Void,
@@ -63,6 +66,7 @@ struct MessageRow: View, Equatable {
         self.isBranching = isBranching
         self.message = message
         self.isStreaming = isStreaming
+        self.showsAuthor = showsAuthor
         self.onCitationSelected = onCitationSelected
         self.onArtifactSelected = onArtifactSelected
         self.onGeneratedFileSelected = onGeneratedFileSelected
@@ -115,7 +119,10 @@ struct MessageRow: View, Equatable {
                 messageBody
             } else {
                 messageBody
-                    .contextMenu { messageActions }
+                    .contextMenu {
+                        // The author moves here when its caption is hidden.
+                        Section(isUser ? "" : message.author.displayName) { messageActions }
+                    }
                     .accessibilityActions { messageActions }
             }
         }
@@ -167,6 +174,7 @@ struct MessageRow: View, Equatable {
                             conversationID: message.conversationID,
                             messageID: message.id,
                             content: message.content[index],
+                            isActive: isStreaming && index == message.content.count - 1,
                             artifactDocumentOrderOffset: offsets[index],
                             canEditArtifacts: canEditArtifacts,
                             citationAttachments: message.citationAttachments,
@@ -188,21 +196,26 @@ struct MessageRow: View, Equatable {
             if isUser { Spacer(minLength: 44) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
-                if !isUser {
+                if !isUser, showsAuthor {
                     Text(message.author.displayName)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
 
-                if message.plainText.isEmpty && isStreaming {
+                if isStreaming, message.content.allSatisfy({ $0 == .text("") }) {
                     // LibreChat's three-dot thinking indicator.
                     TypingDots()
-                        .padding(.horizontal, isUser ? 16 : 2)
-                        .padding(.vertical, isUser ? 10 : 4)
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 8)
                 } else {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
                         responsePanes(offsets: scan.offsets)
+                        // Between a finished tool and the next word nothing
+                        // else on screen shows that the reply is still going.
+                        if isStreaming, case let .tool(call)? = message.content.last, !call.isWorking {
+                            TypingDots().padding(.vertical, 4)
+                        }
                         if message.wasStoppedByContentFilter && !isStreaming {
                             Label(
                                 "This response was stopped by a content filter.",
@@ -248,6 +261,12 @@ struct MessageRow: View, Equatable {
                     }
                     .padding(.horizontal, isUser ? 16 : 2)
                     .padding(.vertical, isUser ? 10 : 2)
+
+                    // Holding the text selects words, and the author caption
+                    // that could be held instead is gone.
+                    if !isUser, !showsAuthor, !isStreaming, !message.plainText.isEmpty {
+                        replyActionsButton
+                    }
                 }
             }
             .foregroundStyle(Color.primary)
@@ -274,6 +293,21 @@ struct MessageRow: View, Equatable {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-\(message.id.rawValue)")
+    }
+
+    private var replyActionsButton: some View {
+        Menu {
+            Section(message.author.displayName) { messageActions }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 32, alignment: .leading)
+                .padding(.leading, 2)
+                .contentShape(Rectangle().inset(by: -6))
+        }
+        .accessibilityLabel("Reply actions")
+        .accessibilityIdentifier("reply-actions")
     }
 
     @ViewBuilder
@@ -431,6 +465,7 @@ extension MessageRow {
             && (lhs.onBranch == nil) == (rhs.onBranch == nil)
             && lhs.isBranching == rhs.isBranching
             && lhs.isStreaming == rhs.isStreaming
+            && lhs.showsAuthor == rhs.showsAuthor
             && lhs.messageEditSelections == rhs.messageEditSelections
             && lhs.promptResubmitSelection == rhs.promptResubmitSelection
             && lhs.responseRegenerationSelection == rhs.responseRegenerationSelection
@@ -478,6 +513,8 @@ struct MessageContentView: View {
     let conversationID: ConversationID
     let messageID: MessageID
     let content: MessageContent
+    /// The part a running reply is working on right now.
+    let isActive: Bool
     let artifactDocumentOrderOffset: Int
     let canEditArtifacts: Bool
     let citationAttachments: [CitationAttachment]
@@ -490,6 +527,7 @@ struct MessageContentView: View {
         conversationID: ConversationID = ConversationID(rawValue: "presentation-conversation"),
         messageID: MessageID = MessageID(rawValue: "presentation-message"),
         content: MessageContent,
+        isActive: Bool = false,
         artifactDocumentOrderOffset: Int = 0,
         canEditArtifacts: Bool = false,
         citationAttachments: [CitationAttachment] = [],
@@ -501,6 +539,7 @@ struct MessageContentView: View {
         self.conversationID = conversationID
         self.messageID = messageID
         self.content = content
+        self.isActive = isActive
         self.artifactDocumentOrderOffset = artifactDocumentOrderOffset
         self.canEditArtifacts = canEditArtifacts
         self.citationAttachments = citationAttachments
@@ -525,8 +564,12 @@ struct MessageContentView: View {
                 onArtifactSelected: onArtifactSelected
             )
         case let .reasoning(text):
-            DisclosureGroup("Reasoning") {
-                Text(markdown(text)).foregroundStyle(.secondary).textSelection(.enabled)
+            ReplyStepDisclosure(
+                title: isActive ? "Thinking" : "Thoughts",
+                state: isActive ? .working : .done,
+                systemImage: "lightbulb"
+            ) {
+                Text(markdown(text)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
         case let .summary(summary):
             DisclosureGroup(summary.isInProgress ? "Summarizing…" : "Summary") {
@@ -598,7 +641,12 @@ struct MessageContentView: View {
             if let presentation = SubagentTracePresentation(call: call) {
                 SubagentTraceCard(presentation: presentation)
             } else {
-                DisclosureGroup {
+                let isWorking = isActive && call.isWorking
+                ReplyStepDisclosure(
+                    title: isWorking ? "Running \(call.displayName)" : "Ran \(call.displayName)",
+                    state: isWorking ? .working : (call.status == .failed ? .failed : .done),
+                    systemImage: "wrench.and.screwdriver"
+                ) {
                     VStack(alignment: .leading, spacing: 6) {
                         if let summary = call.summary, !summary.isEmpty {
                             Text(summary).textSelection(.enabled)
@@ -615,12 +663,7 @@ struct MessageContentView: View {
                             Link("Authenticate", destination: authorizationURL)
                         }
                     }
-                } label: {
-                    Label(call.name, systemImage: call.status == .failed
-                        ? "exclamationmark.triangle"
-                        : "wrench.and.screwdriver")
                 }
-                .accessibilityLabel("Tool \(call.name), \(call.status.rawValue)")
             }
         case let .activity(activity):
             Label {

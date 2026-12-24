@@ -143,6 +143,9 @@
 		EB2622C922E7555F3C8E6F0F /* ChatModel+ServerQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */; };
 		DC40D148290FA279C85BCF36 /* ChatModel+Composer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */; };
 		A10001000000000000000011 /* MessageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000011 /* MessageRow.swift */; };
+		A100010000000000000F0005 /* MessageBoxLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0005 /* MessageBoxLayout.swift */; };
+		A100010000000000000F0004 /* ChatTurnFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0004 /* ChatTurnFill.swift */; };
+		A100010000000000000F0003 /* ReplyStepDisclosure.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0003 /* ReplyStepDisclosure.swift */; };
 		3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */; };
 		7676E7B760F5ECBFD291C19B /* MCPAppHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */; };
 		A10001000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000012 /* Assets.xcassets */; };
@@ -538,6 +541,9 @@
 		4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+ServerQueue.swift"; sourceTree = "<group>"; };
 		2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatModel+Composer.swift"; sourceTree = "<group>"; };
 		B20001000000000000000011 /* MessageRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRow.swift; sourceTree = "<group>"; };
+		B200010000000000000F0005 /* MessageBoxLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBoxLayout.swift; sourceTree = "<group>"; };
+		B200010000000000000F0004 /* ChatTurnFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTurnFill.swift; sourceTree = "<group>"; };
+		B200010000000000000F0003 /* ReplyStepDisclosure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyStepDisclosure.swift; sourceTree = "<group>"; };
 		2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppViews.swift; sourceTree = "<group>"; };
 		7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppHost.swift; sourceTree = "<group>"; };
 		B20001000000000000000012 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -1066,6 +1072,9 @@
 				4D7F6A3CBE82D7C39DD74C93 /* ChatModel+ServerQueue.swift */,
 				2E01804D14E4E6087796F826 /* ChatModel+Composer.swift */,
 				B20001000000000000000011 /* MessageRow.swift */,
+				B200010000000000000F0005 /* MessageBoxLayout.swift */,
+				B200010000000000000F0004 /* ChatTurnFill.swift */,
+				B200010000000000000F0003 /* ReplyStepDisclosure.swift */,
 				2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */,
 				7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */,
 				B2000100000000000000003A /* MessageEditViews.swift */,
@@ -1736,6 +1745,9 @@
 				EB2622C922E7555F3C8E6F0F /* ChatModel+ServerQueue.swift in Sources */,
 				DC40D148290FA279C85BCF36 /* ChatModel+Composer.swift in Sources */,
 				A10001000000000000000011 /* MessageRow.swift in Sources */,
+				A100010000000000000F0005 /* MessageBoxLayout.swift in Sources */,
+				A100010000000000000F0004 /* ChatTurnFill.swift in Sources */,
+				A100010000000000000F0003 /* ReplyStepDisclosure.swift in Sources */,
 				3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */,
 				7676E7B760F5ECBFD291C19B /* MCPAppHost.swift in Sources */,
 				A1000100000000000000003A /* MessageEditViews.swift in Sources */,

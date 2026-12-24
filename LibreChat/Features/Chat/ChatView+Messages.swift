@@ -107,8 +107,30 @@ extension ChatView {
         }
     }
 
+    /// Names each reply only when the chat has replies from more than one
+    /// model or agent. The name is always in the message's menu.
+    private var showsReplyAuthors: Bool {
+        let authors = model.renderProjection.visibleEntries.lazy.map(\.message).filter {
+            $0.author != .user && !$0.id.rawValue.hasPrefix("local-assistant-")
+        }
+        guard let first = authors.first?.author.displayName else { return false }
+        return authors.contains { $0.author.displayName != first }
+    }
+
+    private func turnRole(of entry: MessageTree.BranchEntry) -> ChatTurnRow.Role {
+        let entries = model.renderProjection.visibleEntries
+        if entry.id == entries.last?.id { return entry.message.author == .user ? .other : .reply }
+        return entries.count > 1 && entry.id == entries[entries.count - 2].id ? .prompt : .other
+    }
+
+    private var hasEmptyStreamingReply: Bool {
+        guard model.isStreaming, let last = model.renderProjection.visibleEntries.last?.message else { return false }
+        return last.author != .user && last.content.allSatisfy { $0 == .text("") }
+    }
+
     private var messageList: some View {
-        ScrollView {
+        let showsAuthor = showsReplyAuthors
+        return ScrollView {
             LazyVStack(spacing: 24) {
                 if model.isShowingCache {
                     Label("Showing saved messages", systemImage: "internaldrive")
@@ -132,6 +154,7 @@ extension ChatView {
                                 message: entry.message,
                                 isStreaming: model.isStreaming
                                     && entry.message.id.rawValue.hasPrefix("local-assistant-"),
+                                showsAuthor: showsAuthor,
                                 onCitationSelected: { citationSelection = $0 },
                                 onArtifactSelected: { artifactSelection = $0 },
                                 onGeneratedFileSelected: { generatedFileSelection = $0 },
@@ -191,6 +214,7 @@ extension ChatView {
                                 }
                             }
                         }
+                        .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
                         .id(entry.message.id)
                     }
                 }
@@ -198,6 +222,7 @@ extension ChatView {
                 if let snapshot = model.generationSnapshot {
                     GenerationActivityView(
                         snapshot: snapshot,
+                        replyShowsProgress: hasEmptyStreamingReply,
                         isResponding: model.isRespondingToInteraction
                     ) { toolResolutions, answer, batchAnswers in
                         model.respondToInteraction(
@@ -224,7 +249,7 @@ extension ChatView {
         }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
-        .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken))
+        .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
         // gesture is simultaneous, so buttons, links, text selection, message
@@ -256,6 +281,7 @@ extension ChatView {
         }
         .onPreferenceChange(ChatViewportHeightPreferenceKey.self) { height in
             scrollFollowController.updateViewportHeight(height)
+            turnFill.viewportHeight = height
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
@@ -294,6 +320,7 @@ extension ChatView {
             // from the lazy list's estimates, never materializing the rows in
             // between. A proxy scroll to the bottom marker would lay out the
             // entire history on a long conversation.
+            animatesBottomJump = animated && turnFill.isActive
             scrollBottomJumpToken &+= 1
         } else if animated {
             withAnimation(.easeOut(duration: 0.2)) {

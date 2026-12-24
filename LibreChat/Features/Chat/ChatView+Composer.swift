@@ -64,34 +64,24 @@ extension ChatView {
             )
 
             if let disabledReason = model.generationDisabledReason {
-                Label(disabledReason, systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ComposerNotice(text: disabledReason, systemImage: "info.circle")
                     .accessibilityIdentifier("generation-compatibility-warning")
             }
 
             if let uploadStatusMessage = model.uploadStatusMessage {
-                Label(uploadStatusMessage, systemImage: "paperclip")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ComposerNotice(text: uploadStatusMessage, systemImage: "paperclip")
                     .accessibilityIdentifier("attachment-status")
             }
 
             if let errorMessage = model.errorMessage {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                    Text(errorMessage).frame(maxWidth: .infinity, alignment: .leading)
-                    if model.generationSnapshot?.state.isTerminal == false, !model.isStreaming {
-                        Button("Resume") { model.retryRecovery() }
-                    }
-                    Button { model.errorMessage = nil } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Dismiss error")
-                }
-                .font(.caption)
-                .foregroundStyle(.red)
-                .padding(.horizontal, 6)
+                ComposerNotice(
+                    text: errorMessage,
+                    systemImage: "exclamationmark.triangle.fill",
+                    isError: true,
+                    resume: model.generationSnapshot?.state.isTerminal == false && !model.isStreaming
+                        ? { model.retryRecovery() } : nil,
+                    dismiss: { model.errorMessage = nil }
+                )
             }
 
             if let snapshot = model.generationSnapshot {
@@ -171,92 +161,7 @@ extension ChatView {
                     .accessibilityIdentifier("selected-skills")
                 }
 
-                // ChatGPT-native two-row composer: the draft sits on its own
-                // row, and the control row (plus, dictation, send/stop) runs
-                // underneath inside the same rounded field.
-                VStack(alignment: .leading, spacing: 0) {
-                    let skillsAvailable = canUseSkills() || !model.selectedSkillNames.isEmpty
-                    let promptsAvailable = canUsePrompts()
-
-                    TextField("Message", text: $model.draft, axis: .vertical)
-                        .lineLimit(1...(needsCompactComposer ? 2 : 8))
-                        .textFieldStyle(.plain)
-                        .focused($isComposerFocused)
-                        .onChange(of: model.draft) { model.draftChanged() }
-                        .disabled(!model.canEditDraft)
-                        .padding(.horizontal, 14)
-                        .padding(.top, 12)
-                        .padding(.bottom, 2)
-                        .accessibilityIdentifier("composer-draft")
-
-                    HStack(alignment: .center, spacing: 2) {
-                        Menu {
-                            composerMenuActions
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 23, weight: .regular))
-                                .foregroundStyle(.primary)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .disabled(
-                            !(hasResponseActions || model.canStageAttachments
-                                || (skillsAvailable && model.canPresentSkills)
-                                || (promptsAvailable && model.canEditDraft))
-                        )
-                        .accessibilityLabel("Message actions")
-                        .accessibilityHint(
-                            "Add content or manage a running response."
-                        )
-                        .accessibilityIdentifier("attachment-menu")
-
-                        if let setting = model.thinkingSetting {
-                            ThinkingLevelControl(
-                                setting: setting,
-                                value: model.displayedReasoning,
-                                isDisabled: !model.canEditDraft
-                            ) { model.pendingReasoning = $0 }
-                        }
-
-                        CodeWorkspaceControl(
-                            workspace: model.codeWorkspace,
-                            isDisabled: isOffline()
-                        ) { isShowingCodeWorkspace = true }
-
-                        CodeApprovalControl(
-                            state: model.codeApproval,
-                            isDisabled: isOffline()
-                        ) { model.selectCodeApprovalMode($0) }
-
-                        Spacer()
-
-                        contextUsageControl
-
-                        if canUseVoiceDictation() {
-                            composerDictationButton
-                        }
-
-                        ZStack {
-                            switch composerTrailingState {
-                            case .stop:
-                                composerStopButton
-                            case .send:
-                                composerSendButton
-                            case .cancelQueued:
-                                composerCancelQueuedButton
-                            }
-                        }
-                        .frame(width: 44, height: 44)
-                        .animation(
-                            reduceMotion ? nil : .smooth(duration: 0.18),
-                            value: composerTrailingState
-                        )
-                    }
-                    .padding(.leading, 8)
-                    .padding(.trailing, 6)
-                    .padding(.bottom, 6)
-                }
-                .composerChrome(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                messageBox
             }
         }
         // Queue churn (a message queued, drained, or cancelled) animates as
@@ -276,11 +181,232 @@ extension ChatView {
         }
     }
 
+    // MARK: - Message box
+
+    /// The box rests as one row and opens to two when someone writes. Wide
+    /// windows keep it open, since the room is there.
+    private var isMessageBoxOpen: Bool {
+        horizontalSizeClass == .regular || isComposerFocused || !model.draft.isEmpty
+            || !model.uploads.isEmpty || !model.selectedSkillNames.isEmpty
+            || model.pendingReasoning != nil || isShowingModelPicker
+    }
+
+    private var hasDraftText: Bool {
+        !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var messageBox: some View {
+        let isOpen = isMessageBoxOpen
+        return MessageBoxLayout(isOpen: isOpen) {
+            draftField
+                .layoutValue(key: MessageBoxSlotKey.self, value: .field)
+            composerPlusButton
+                .layoutValue(key: MessageBoxSlotKey.self, value: .leading)
+            if isOpen {
+                messageBoxOptions
+                    .layoutValue(key: MessageBoxSlotKey.self, value: .options)
+                    .transition(.opacity)
+            }
+            messageBoxTrailing
+                .layoutValue(key: MessageBoxSlotKey.self, value: .trailing)
+        }
+        // Anywhere in the box that is not a button starts writing.
+        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .onTapGesture { if model.canEditDraft { isComposerFocused = true } }
+        .composerChrome(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isOpen)
+    }
+
+    private var draftField: some View {
+        TextField(
+            "Message",
+            text: $model.draft,
+            prompt: Text(messagePrompt),
+            axis: .vertical
+        )
+        .lineLimit(1...(needsCompactComposer ? 2 : 8))
+        .textFieldStyle(.plain)
+        .focused($isComposerFocused)
+        .onChange(of: model.draft) { model.draftChanged() }
+        .disabled(!model.canEditDraft)
+        .accessibilityLabel("Message")
+        .accessibilityIdentifier("composer-draft")
+    }
+
+    /// Names who will answer while the box rests. Long names would wrap the
+    /// one-row box, so they stay in the model button.
+    private var messagePrompt: String {
+        let name = executionPresentation.target
+        guard model.conversation.target != nil, name.count <= 22, !dynamicTypeSize.isAccessibilitySize else {
+            return "Message"
+        }
+        return "Message \(name)"
+    }
+
+    private var composerPlusButton: some View {
+        let skillsAvailable = canUseSkills() || !model.selectedSkillNames.isEmpty
+        return Menu {
+            composerMenuActions
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(
+            !(hasResponseActions || model.canStageAttachments
+                || (skillsAvailable && model.canPresentSkills)
+                || (canUsePrompts() && model.canEditDraft))
+        )
+        .accessibilityLabel("Message actions")
+        .accessibilityHint("Add content or manage a running response.")
+        .accessibilityIdentifier("attachment-menu")
+    }
+
+    /// What the next message runs with. Scrolls sideways when large text or
+    /// long names need more than the row.
+    private var messageBoxOptions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                composerModelButton
+
+                if let setting = model.thinkingSetting {
+                    ThinkingLevelControl(
+                        setting: setting,
+                        value: model.displayedReasoning,
+                        isDisabled: !model.canEditDraft
+                    ) { model.pendingReasoning = $0 }
+                }
+
+                CodeWorkspaceControl(
+                    workspace: model.codeWorkspace,
+                    isDisabled: isOffline()
+                ) { isShowingCodeWorkspace = true }
+
+                CodeApprovalControl(
+                    state: model.codeApproval,
+                    isDisabled: isOffline()
+                ) { model.selectCodeApprovalMode($0) }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .frame(height: 44)
+    }
+
+    var executionPresentation: ComposerExecutionSummaryPresentation {
+        ComposerExecutionSummaryPresentation(
+            targetSpec: model.executionTargetSpec,
+            model: executionRoutesToNamedAgent ? nil : model.executionTargetModel,
+            selectedAgentOrAssistant: executionAgentOrAssistantLabel,
+            endpoint: model.executionTargetEndpoint,
+            attachmentCount: model.uploads.count,
+            attachmentState: model.executionAttachmentState,
+            serverHost: serverBaseURL.host,
+            executionCapabilities: model.executionCapabilities
+        )
+    }
+
+    private var composerModelButton: some View {
+        Button {
+            refocusesAfterModelPicker = isComposerFocused
+            isShowingModelPicker = true
+            Task { await conversationListModel.loadTargets() }
+        } label: {
+            HStack(spacing: 4) {
+                Text(executionPresentation.target)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 190)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canStartNewChatWithAnotherTarget)
+        .accessibilityLabel("Message setup")
+        .accessibilityValue(executionPresentation.accessibilityValue)
+        .accessibilityHint(
+            model.targetSwitchDisabledReason
+                ?? "Opens the model and provider catalog. The current conversation stays unchanged."
+        )
+        .accessibilityIdentifier("execution-envelope")
+    }
+
+    private var messageBoxTrailing: some View {
+        HStack(spacing: 0) {
+            contextUsageControl
+
+            if canUseVoiceDictation() {
+                composerDictationButton
+            }
+
+            if model.isStreaming, hasDraftText {
+                composerQueueButton
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
+            }
+
+            // Nothing to send yet and dictation is one tap away: the mic
+            // stands alone instead of next to a grey circle.
+            if composerTrailingState != .send || hasDraftText || !canUseVoiceDictation() {
+                ZStack {
+                    switch composerTrailingState {
+                    case .stop:
+                        composerStopButton
+                    case .send:
+                        composerSendButton
+                    case .cancelQueued:
+                        composerCancelQueuedButton
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: composerTrailingState)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: hasDraftText)
+    }
+
+    /// Lines up what was typed while a reply is still arriving.
+    private var composerQueueButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            model.queueDraftFollowUp()
+        } label: {
+            filledCircle("arrow.up", isEnabled: model.canQueueFollowUp)
+        }
+        .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
+        .disabled(!model.canQueueFollowUp)
+        .accessibilityLabel("Queue message")
+        .accessibilityHint(model.followUpQueueDisabledReason ?? "Sends after the current response finishes.")
+        .accessibilityIdentifier("composer-queue")
+    }
+
+    private func filledCircle(_ systemImage: String, isEnabled: Bool) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .bold))
+            .foregroundStyle(isEnabled && colorScheme == .dark ? Color.black : Color.white)
+            .frame(width: 38, height: 38)
+            .background(
+                isEnabled ? (colorScheme == .dark ? Color.white : Color.black) : Color.secondary,
+                in: Circle()
+            )
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+    }
+
     // MARK: - Composer trailing state
 
-    /// The right-hand filled circle is always present at a fixed 44pt slot:
-    /// solid gray while a send isn't possible yet (empty draft, routing not
-    /// ready), pure black/white when ready, stop while generating, and an X
+    /// The right-hand filled circle keeps a fixed 44pt slot whenever there is
+    /// text or a running reply (always, without dictation): solid gray while a
+    /// send isn't possible yet, black/white when ready, stop while generating, and an X
     /// while a message waits in the follow-up queue, so normal, queued, and
     /// generating states swap symbols in place without resizing the control
     /// row.
@@ -314,6 +440,8 @@ extension ChatView {
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             model.send()
+            // The reply needs the room the keyboard takes on a phone.
+            if horizontalSizeClass != .regular { isComposerFocused = false }
         } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 17, weight: .bold))
@@ -339,11 +467,14 @@ extension ChatView {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             model.stop()
         } label: {
+            // One filled circle at a time: Stop steps back while the queue
+            // button stands beside it.
+            let isPrimary = !hasDraftText
             Image(systemName: model.isStopping ? "hourglass" : "stop.fill")
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                .foregroundStyle(isPrimary ? Color(uiColor: .systemBackground) : Color.primary)
                 .frame(width: 38, height: 38)
-                .background(colorScheme == .dark ? Color.white : Color.black, in: Circle())
+                .background(isPrimary ? Color.primary : Color(uiColor: .tertiarySystemFill), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
@@ -431,6 +562,46 @@ extension ChatView {
     func openApplicationSettings() {
         guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(settingsURL)
+    }
+}
+
+/// A reason or a problem above the message box, in reading size.
+private struct ComposerNotice: View {
+    let text: String
+    let systemImage: String
+    var isError = false
+    var resume: (() -> Void)?
+    var dismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: systemImage)
+                .foregroundStyle(isError ? Color.red : Color.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text)
+                    .foregroundStyle(isError ? Color.primary : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let resume {
+                    Button("Resume", action: resume).buttonStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let dismiss {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss error")
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

@@ -11,13 +11,16 @@ import SwiftUI
 @available(iOS 18.0, *)
 struct ChatBottomEdgeJumpModifier: ViewModifier {
     let token: Int
+    var animates = false
     @State private var position = ScrollPosition()
 
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
             .onChange(of: token) {
-                position.scrollTo(edge: .bottom)
+                withAnimation(animates ? .smooth(duration: 0.35) : nil) {
+                    position.scrollTo(edge: .bottom)
+                }
             }
     }
 }

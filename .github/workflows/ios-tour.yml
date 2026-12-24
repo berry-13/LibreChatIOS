@@ -7,9 +7,6 @@ on:
   push:
     branches: ['preview/**']
 
-concurrency:
-  group: ios-preview-${{ github.ref }}
-
 permissions:
   contents: read
 
@@ -84,4 +81,53 @@ jobs:
           name: tour-${{ matrix.device }}
           path: preview
           if-no-files-found: error
+          retention-days: 30
+
+  # Saves a draft and a queued message with the previous interface, installs
+  # this build over it and checks that both are still there.
+  update:
+    name: Update keeps drafts
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BEFORE: 4610215
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Run the two halves
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          git worktree add ../before "$BEFORE"
+          mkdir -p preview
+          half() { # folder, test
+            (
+              cd "$1"
+              xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
+                -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$2" \
+                -resultBundlePath "$GITHUB_WORKSPACE/$2.xcresult" CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+            )
+          }
+          status=0
+          half ../before testUpdateA_SaveState || status=1
+          half . testUpdateB_StateSurvives || status=1
+          for test in testUpdateA_SaveState testUpdateB_StateSurvives; do
+            xcrun xcresulttool export attachments --path "$test.xcresult" --output-path "raw-$test"
+            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$test/manifest.json" |
+            while IFS=$'\t' read -r file shot; do
+              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$test/$file" "preview/${BASH_REMATCH[1]}.png"; fi
+            done
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-update
+          path: preview
           retention-days: 30
