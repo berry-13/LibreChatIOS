@@ -18,6 +18,7 @@ public struct LibreChatMCPServerDTO: Decodable, Equatable, Sendable {
     public var apiKey: LibreChatMCPServerAPIKeyDTO?
     public var oauth: LibreChatMCPServerOAuthDTO?
     public var obo: LibreChatMCPServerOBODTO?
+    public var support_contact: LibreChatMCPSupportContactDTO?
 
     public init(
         title: String? = nil,
@@ -101,7 +102,7 @@ public enum LibreChatMCPMapper {
             /// The web falls back to VIEW for servers without a database id.
             let bits = server.dbId.flatMap { permissions[$0] } ?? 1
             let title = normalized(server.title, limit: 200) ?? rawName
-            return MCPConnection(
+            var connection = MCPConnection(
                 name: name,
                 title: title,
                 description: normalized(server.description, limit: 4_000),
@@ -117,6 +118,11 @@ public enum LibreChatMCPMapper {
                 canDelete: bits & 4 != 0,
                 resourceID: server.dbId
             )
+            let contact = [server.support_contact?.name, server.support_contact?.email]
+                .compactMap { normalized($0, limit: 200) }
+                .joined(separator: ", ")
+            connection.supportContact = contact.isEmpty ? nil : contact
+            return connection
         }.sorted {
             let lhs = $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             let rhs = $1.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
@@ -134,7 +140,8 @@ public enum LibreChatMCPMapper {
                 key: key,
                 title: normalized(value.title, limit: 200) ?? key,
                 description: normalized(value.description, limit: 4_000) ?? "",
-                isSensitive: value.sensitive != false
+                isSensitive: value.sensitive != false,
+                isOptional: value.optional
             )
         }
         .sorted { $0.key < $1.key }
@@ -220,6 +227,7 @@ public struct LibreChatMCPCustomUserVarDTO: Decodable, Equatable, Sendable {
     public var title: String?
     public var description: String?
     public var sensitive: Bool?
+    public var optional: Bool?
 }
 
 public struct LibreChatMCPReinitializeResponseDTO: Decodable, Equatable, Sendable {
@@ -235,6 +243,7 @@ public struct LibreChatMCPReinitializeResponseDTO: Decodable, Equatable, Sendabl
 
 public struct LibreChatMCPAuthValuesDTO: Decodable, Equatable, Sendable {
     public var authValueFlags: [String: Bool]?
+    public var authValues: [String: String]?
 }
 
 struct LibreChatUserPluginsUpdateDTO: Encodable, Sendable {

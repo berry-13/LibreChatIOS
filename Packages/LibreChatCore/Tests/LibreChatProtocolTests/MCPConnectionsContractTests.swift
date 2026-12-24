@@ -200,4 +200,13 @@ struct MCPConnectionsContractTests {
             400, message: "Failed to connect to MCP server \"temp\"", retryAfter: nil
         ))?.hasPrefix("Connection attempt to the provided MCP server failed") == true)
     }
+
+    @Test func editingAServerKeepsItsSupportContact() throws {
+        let server = try JSONDecoder().decode(LibreChatMCPServerDTO.self, from: Data(#"""
+        {"title":"Docs","url":"https://mcp.example.com",
+         "support_contact":{"name":"Ada","email":"ada@example.com"}}
+        """#.utf8))
+        let written = LibreChatMCPServerForm.config(LibreChatMCPServerForm.draft(server))
+        #expect(written.support_contact == server.support_contact)
+    }
 }

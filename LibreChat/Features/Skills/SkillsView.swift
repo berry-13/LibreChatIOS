@@ -17,6 +17,8 @@ struct SkillsView: View {
     @State private var errorMessage: String?
     @State private var isCreating = false
     @State private var isImporting = false
+    @State private var isInstalling = false
+    @State private var offersGitHub = false
     /// Bumped on every reload so a late page from an older query is dropped.
     @State private var revision = 0
 
@@ -59,6 +61,9 @@ struct SkillsView: View {
                     Menu {
                         Button { isCreating = true } label: { Label("New skill", systemImage: "square.and.pencil") }
                         Button { isImporting = true } label: { Label("Import skill", systemImage: "square.and.arrow.down") }
+                        if offersGitHub {
+                            Button { isInstalling = true } label: { Label("Install from GitHub", systemImage: "link") }
+                        }
                     } label: {
                         Label("Add skill", systemImage: "plus")
                     }
@@ -75,7 +80,17 @@ struct SkillsView: View {
                 )
             }
         }
-        .task { permissions = (try? await repository.skillPermissions()) ?? SkillPermissions() }
+        .sheet(isPresented: $isInstalling) {
+            GitHubSkillSheet(
+                repository: repository,
+                onUnauthorized: onUnauthorized,
+                onInstalled: { await reload() }
+            )
+        }
+        .task {
+            offersGitHub = await repository.offersGitHubSkillInstall()
+            permissions = (try? await repository.skillPermissions()) ?? SkillPermissions()
+        }
         .fileImporter(
             isPresented: $isImporting,
             allowedContentTypes: [UTType(filenameExtension: "md"), .zip, UTType(filenameExtension: "skill")]
@@ -164,5 +179,91 @@ private extension String {
     var nonEmptyTrimmed: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// Installs one skill from a public repository, asking which when it has several.
+private struct GitHubSkillSheet: View {
+    let repository: LibreChatRepository
+    let onUnauthorized: @MainActor () async -> Void
+    let onInstalled: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var source = ""
+    @State private var found: SkillRepositoryChoices?
+    @State private var isWorking = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("npx skills add vercel-labs/agent-skills", text: $source, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .disabled(isWorking)
+                        .onChange(of: source) { found = nil }
+                } header: {
+                    Text("Public repository or skills command")
+                } footer: {
+                    Text("Only install skills from sources you trust.")
+                }
+                if let commit = found?.commit, let choices = found?.choices {
+                    Section("Choose a skill") {
+                        ForEach(choices) { choice in
+                            Button(choice.name) {
+                                Task { await install(.init(commit: commit, path: choice.path)) }
+                            }
+                            .disabled(isWorking)
+                        }
+                    }
+                }
+                if let errorMessage {
+                    Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Install from GitHub")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isWorking) }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isWorking {
+                        ProgressView()
+                    } else {
+                        Button("Install") { Task { await install(nil) } }
+                            .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(isWorking)
+    }
+
+    private func install(_ selection: SkillRepositoryChoices.Selection?) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            let answer = try await repository.installSkillFromGitHub(
+                source: source.trimmingCharacters(in: .whitespacesAndNewlines),
+                selection: selection
+            )
+            if answer.choices != nil {
+                found = answer
+                return
+            }
+            await onInstalled()
+            dismiss()
+        } catch {
+            if error.isUnauthorized {
+                await onUnauthorized()
+            } else if case let LibreChatProtocolError.httpStatus(status, message, _) = error {
+                errorMessage = status == 404 && message != "skill_not_found"
+                    ? "This server can't install from GitHub."
+                    : LibreChatSkillFilesAPI.gitHubFailureText(message)
+            } else {
+                errorMessage = error.userFacingMessage
+            }
+        }
     }
 }

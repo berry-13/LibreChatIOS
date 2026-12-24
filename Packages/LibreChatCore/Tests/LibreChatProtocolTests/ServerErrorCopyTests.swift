@@ -34,4 +34,22 @@ struct ServerErrorCopyTests {
         """#)
         #expect(filtered.wasStoppedByContentFilter)
     }
+
+    @Test func aSlackChatOpensItsThreadAndAViewedBranchIsRemembered() throws {
+        let conversation = try JSONDecoder().decode(LibreChatConversationDTO.self, from: Data(#"""
+        {"conversationId":"c","channel":{"provider":"slack","teamId":"T1","channelId":"C1",
+         "name":"ops","url":"https://evil.example/x"}}
+        """#.utf8)).domainModel()
+        #expect(conversation.slack?.openTitle == "Open #ops in Slack")
+        #expect(conversation.slack?.url.absoluteString == "https://slack.com/app_redirect?team=T1&channel=C1")
+
+        let suite = "viewed-branch-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let memory = ViewedBranchMemory(defaults: defaults)
+        memory.remember(MessageID(rawValue: "a"), for: "chat")
+        memory.remember(MessageID(rawValue: "b"), for: "chat")
+        #expect(memory.leaf(for: "chat") == MessageID(rawValue: "b"))
+        #expect(memory.leaf(for: "other") == nil)
+    }
 }

@@ -26,6 +26,11 @@ public struct LibreChatMCPServerOBODTO: Codable, Equatable, Sendable {
     public var scopes: String?
 }
 
+public struct LibreChatMCPSupportContactDTO: Codable, Equatable, Sendable {
+    public var name: String?
+    public var email: String?
+}
+
 /// The `config` the web's MCP server form submits (`useMCPServerForm`).
 struct LibreChatMCPServerConfigDTO: Encodable, Equatable, Sendable {
     var type: String
@@ -36,6 +41,7 @@ struct LibreChatMCPServerConfigDTO: Encodable, Equatable, Sendable {
     var oauth: LibreChatMCPServerOAuthDTO?
     var apiKey: LibreChatMCPServerAPIKeyDTO?
     var obo: LibreChatMCPServerOBODTO?
+    var support_contact: LibreChatMCPSupportContactDTO?
 }
 
 struct LibreChatMCPServerWriteDTO: Encodable, Sendable {
@@ -55,6 +61,11 @@ public enum LibreChatMCPServerForm {
             description: nonEmpty(draft.description),
             iconPath: nonEmpty(draft.iconPath)
         )
+        // The update replaces the whole definition, so a contact left out is erased.
+        let contact = LibreChatMCPSupportContactDTO(
+            name: nonEmpty(draft.supportName), email: nonEmpty(draft.supportEmail)
+        )
+        config.support_contact = contact == LibreChatMCPSupportContactDTO() ? nil : contact
         switch draft.authKind {
         case .none:
             break
@@ -93,6 +104,8 @@ public enum LibreChatMCPServerForm {
         draft.description = server.description ?? ""
         draft.iconPath = server.iconPath ?? ""
         draft.url = server.url ?? ""
+        draft.supportName = server.support_contact?.name ?? ""
+        draft.supportEmail = server.support_contact?.email ?? ""
         draft.transport = server.type == "sse" ? .serverSentEvents : .streamableHTTP
         if let obo = server.obo {
             draft.authKind = .onBehalfOf

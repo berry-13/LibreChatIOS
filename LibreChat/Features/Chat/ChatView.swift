@@ -270,8 +270,8 @@ struct ChatView: View {
         self.onConversationForked = onConversationForked
         self.onConversationDismissed = onConversationDismissed
         self.onOpenSidebar = onOpenSidebar
-        _model = State(
-            initialValue: ChatModel(
+        _model = State(initialValue: {
+            let model = ChatModel(
                 conversation: conversation,
                 profileID: profileID,
                 accountID: accountID,
@@ -283,7 +283,9 @@ struct ChatView: View {
                 onUnauthorized: onUnauthorized,
                 onConversationIdentityChanged: onConversationIdentityChanged
             )
-        )
+            model.branchMemory = ViewedBranchMemory(defaults: .standard)
+            return model
+        }())
         _readAloudModel = State(initialValue: MessageReadAloudModel(
             profileID: profileID,
             accountID: accountID,
@@ -507,6 +509,11 @@ struct ChatView: View {
                             }
                             .accessibilityLabel(pullRequest.summary)
                             .accessibilityIdentifier("pull-request-menu-item")
+                        }
+                        if let slack = model.conversation.slack {
+                            Link(destination: slack.url) {
+                                Label(slack.openTitle, systemImage: "number")
+                            }
                         }
                         if canShare() {
                             Button {

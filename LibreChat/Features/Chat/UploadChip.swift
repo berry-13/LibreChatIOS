@@ -50,7 +50,7 @@ struct UploadChip: View {
                     .truncationMode(.middle)
                 Text(statusLine)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(upload.remoteFile?.warningText == nil ? Color.secondary : Color.orange)
                     .lineLimit(1)
             }
 
@@ -73,6 +73,7 @@ struct UploadChip: View {
     }
 
     private var statusLine: String {
+        if let warning = upload.remoteFile?.warningText { return warning }
         switch upload.state {
         case .staged:
             return "Preparing…"

@@ -246,7 +246,15 @@ final class ChatModel {
         didSet {
             guard oldValue != branchSelection else { return }
             rebuildChatRenderProjection()
+            if !branchSelection.isEmpty, let leaf = renderProjection.lastVisibleMessageID {
+                branchMemory?.remember(leaf, for: branchMemoryKey)
+            }
         }
+    }
+    /// Set by the chat screen; nil keeps the newest branch on open.
+    var branchMemory: ViewedBranchMemory?
+    var branchMemoryKey: String {
+        "\(profileID.rawValue)|\(accountID.rawValue)|\(conversation.id.rawValue)"
     }
     var renderProjection = ChatRenderProjection.empty
     var followUpQueue: FollowUpQueueSnapshot?

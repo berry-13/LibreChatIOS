@@ -136,6 +136,9 @@ private struct AgentAPIKeyRow: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            if key.ownChatsOnly == true {
+                Text("Own chats only").font(.caption).foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -198,6 +201,11 @@ private struct CreateAgentAPIKeySheet: View {
                     Toggle("Only run when every MCP server is ready", isOn: $draft.requiresReadyMCPServers)
                 } footer: {
                     Text("Runs this key starts are refused when an MCP server the agent uses needs sign-in, is unavailable or is not set up. Otherwise the run goes on without that server.")
+                }
+                Section {
+                    Toggle("Only chats this key has taken part in", isOn: $draft.ownChatsOnly)
+                } footer: {
+                    Text("The key can continue a chat from the last answer it received and see what came before that answer. Your other chats stay out of its reach. You can't change this after you create the key.")
                 }
                 if let errorMessage {
                     Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }

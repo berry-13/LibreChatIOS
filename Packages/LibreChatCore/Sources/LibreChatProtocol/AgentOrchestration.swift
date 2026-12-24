@@ -15,6 +15,12 @@ public struct AgentOrchestration: Equatable, Sendable {
     public var handoffs: [Handoff]
     /// Direct edges this editor does not show, kept as they are.
     public var otherEdges: [JSONValue]
+    /// What callers may change. Nil until the owner chooses, which allows both.
+    public var allowParameterOverrides: Bool?
+    public var allowCallerInstructions: Bool?
+    /// `read` or `none`; nil until chosen. The memory tool overrides `read`.
+    public var memoryAccess: String?
+    public var hasMemoryTool = false
 
     public init(recursionLimit: Int? = nil, chain: [String] = [], subagents: Subagents = Subagents(), handoffs: [Handoff] = [], otherEdges: [JSONValue] = []) {
         self.recursionLimit = recursionLimit
@@ -133,13 +139,18 @@ public struct AgentOrchestration: Equatable, Sendable {
                 other.append(edge)
             }
         }
-        return AgentOrchestration(
+        var result = AgentOrchestration(
             recursionLimit: object["recursion_limit"]?.intValue,
             chain: (object["agent_ids"]?.arrayValue ?? []).compactMap(\.stringValue),
             subagents: Subagents(raw: object["subagents"]?.objectValue ?? [:]),
             handoffs: handoffs,
             otherEdges: other
         )
+        result.allowParameterOverrides = object["allow_parameter_overrides"]?.boolValue
+        result.allowCallerInstructions = object["allow_caller_instructions"]?.boolValue
+        result.memoryAccess = object["memory_access"]?.stringValue
+        result.hasMemoryTool = (object["tools"]?.arrayValue ?? []).contains { $0.stringValue == "memory" }
+        return result
     }
 
     /// The update body: only what changed since `original`. A cleared step
@@ -158,6 +169,15 @@ public struct AgentOrchestration: Equatable, Sendable {
         if handoffs != original.handoffs || otherEdges != original.otherEdges {
             body["edges"] = .array(otherEdges + handoffs.map { .object($0.raw) })
         }
+        if allowParameterOverrides != original.allowParameterOverrides, let allowParameterOverrides {
+            body["allow_parameter_overrides"] = .bool(allowParameterOverrides)
+        }
+        if allowCallerInstructions != original.allowCallerInstructions, let allowCallerInstructions {
+            body["allow_caller_instructions"] = .bool(allowCallerInstructions)
+        }
+        if memoryAccess != original.memoryAccess, let memoryAccess {
+            body["memory_access"] = .string(memoryAccess)
+        }
         return body
     }
 }
@@ -168,6 +188,7 @@ public struct AgentOrchestrationConfig: Equatable, Sendable {
     public var subagentsEnabled: Bool
     public var maxSubagents: Int
     public var fileSharingEnabled: Bool
+    public var memoryEnabled = false
 
     public init(subagentsEnabled: Bool = false, maxSubagents: Int = 10, fileSharingEnabled: Bool = false,
                 graphsEnabled: Bool = false) {
@@ -180,12 +201,14 @@ public struct AgentOrchestrationConfig: Equatable, Sendable {
     public static func from(endpoints: JSONValue) -> AgentOrchestrationConfig {
         let agents = endpoints.objectValue?["agents"]?.objectValue ?? [:]
         let capabilities = (agents["capabilities"]?.arrayValue ?? []).compactMap(\.stringValue)
-        return AgentOrchestrationConfig(
+        var config = AgentOrchestrationConfig(
             subagentsEnabled: capabilities.contains("subagents"),
             maxSubagents: agents["maxSubagents"]?.intValue ?? 10,
             fileSharingEnabled: agents["fileSharing"]?.objectValue?["enabled"]?.boolValue == true,
             graphsEnabled: capabilities.contains("subagent_graphs")
         )
+        config.memoryEnabled = capabilities.contains("memory")
+        return config
     }
 }
 

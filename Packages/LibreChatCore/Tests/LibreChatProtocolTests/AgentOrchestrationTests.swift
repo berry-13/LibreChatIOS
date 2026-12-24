@@ -117,4 +117,24 @@ struct AgentOrchestrationTests {
         #expect(subagents["agent_ids"]?.arrayValue?.count == 1)
         #expect(subagents["graphs"] != nil)
     }
+
+    @Test func ownerChoicesAreSentOnlyOnceMade() throws {
+        let value = try JSONDecoder().decode(JSONValue.self, from: Data(
+            #"{"id":"agent_1","name":"A","tools":["memory"],"allow_parameter_overrides":false}"#.utf8
+        ))
+        let original = AgentOrchestration.from(agent: value)
+        #expect(original.hasMemoryTool)
+        #expect(original.changes(since: original).isEmpty)
+
+        var edited = original
+        edited.allowCallerInstructions = false
+        edited.memoryAccess = "none"
+        #expect(edited.changes(since: original) == [
+            "allow_caller_instructions": .bool(false), "memory_access": .string("none"),
+        ])
+        let detail = try JSONDecoder().decode(LibreChatAgentDetailDTO.self, from: Data(
+            #"{"id":"agent_1","name":"A","allow_parameter_overrides":false}"#.utf8
+        )).domainModel()
+        #expect(detail.allowsParameterOverrides == false)
+    }
 }

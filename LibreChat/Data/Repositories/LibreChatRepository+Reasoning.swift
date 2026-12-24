@@ -30,6 +30,8 @@ extension LibreChatRepository {
         if isAgent {
             guard let agentID = target.agentID, !agentID.isEmpty, !agentID.contains("__") else { return nil }
             let agent = try await agent(id: AgentID(rawValue: agentID))
+            // The owner fixed the settings, so the server would ignore a pick.
+            guard agent.allowsParameterOverrides != false else { return nil }
             guard let agentProvider = agent.provider, !agentProvider.isEmpty else { return nil }
             provider = agentProvider
             model = agent.model

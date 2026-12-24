@@ -103,4 +103,16 @@ extension AgentAPIKeysContractTests {
         let payload = try JSONDecoder().decode([String: String].self, from: bytes)
         #expect(payload == ["expectedRevision": "r1"])
     }
+
+    @Test func ownChatsKeysSayTheirLimit() throws {
+        var draft = AgentAPIKeyDraft(name: "CI")
+        draft.ownChatsOnly = true
+        let request = try LibreChatAgentAPIKeysAPI.create(draft)
+        let body = try #require(request.body.flatMap { String(data: $0, encoding: .utf8) })
+        #expect(body.contains(#""ownChatsOnly":true"#))
+        let list = try JSONDecoder().decode(AgentAPIKeyListDTO.self, from: Data(
+            #"{"keys":[{"id":"k1","name":"CI","keyPrefix":"sk-lc-se","ownChatsOnly":true}]}"#.utf8
+        ))
+        #expect(list.domainModel().first?.ownChatsOnly == true)
+    }
 }

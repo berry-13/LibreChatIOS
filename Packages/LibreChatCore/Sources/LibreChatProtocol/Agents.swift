@@ -14,11 +14,13 @@ public struct LibreChatAgentDetailDTO: Codable, Equatable, Sendable {
     public var version: Int?
     public var skillsEnabled: Bool?
     public var skillIDs: [String]?
+    public var allowParameterOverrides: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case id
         case mongoID = "_id"
         case name, description, category, provider, model, isPublic, version
+        case allowParameterOverrides = "allow_parameter_overrides"
         case skillsEnabled = "skills_enabled"
         case skillIDs = "skills"
         case conversationStarters = "conversation_starters"
@@ -66,6 +68,7 @@ public struct LibreChatAgentDetailDTO: Codable, Equatable, Sendable {
         version = try? container.decodeIfPresent(Int.self, forKey: .version)
         skillsEnabled = try? container.decodeIfPresent(Bool.self, forKey: .skillsEnabled)
         skillIDs = try? container.decodeIfPresent([String].self, forKey: .skillIDs)
+        allowParameterOverrides = try? container.decodeIfPresent(Bool.self, forKey: .allowParameterOverrides)
     }
 
     public func domainModel() throws -> ChatAgentDetail {
@@ -89,7 +92,7 @@ public struct LibreChatAgentDetailDTO: Codable, Equatable, Sendable {
         } else {
             skillScope = .disabled
         }
-        return ChatAgentDetail(
+        var detail = ChatAgentDetail(
             id: AgentID(rawValue: rawID),
             resourceID: mongoID?.nonEmpty
                 .map { AgentResourceID(rawValue: $0) }
@@ -105,6 +108,8 @@ public struct LibreChatAgentDetailDTO: Codable, Equatable, Sendable {
             version: version,
             skillScope: skillScope
         )
+        detail.allowsParameterOverrides = allowParameterOverrides
+        return detail
     }
 
     public func managedDomainModel() throws -> ManagedAgentMetadata {

@@ -323,6 +323,8 @@ public struct Conversation: Codable, Equatable, Hashable, Identifiable, Sendable
     public var isCodeConversation: Bool?
     /// The code decision the composer reads: approval mode and attached workspaces.
     public var code: ConversationCodeDecision?
+    /// The Slack thread or channel this chat came from.
+    public var slack: SlackOrigin?
 
     public init(
         id: ConversationID,
@@ -413,6 +415,19 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
     public var height: Int?
     public var expiresAt: String?
     public var previewStatus: String?
+    /// The server's key for why no text could be read from this upload.
+    public var warning: String?
+
+    public var warningText: String? {
+        switch warning {
+        case "com_ui_files_extraction_empty": "No readable text found"
+        case "com_ui_files_extraction_failed": "Text extraction failed"
+        case "com_ui_files_extraction_parser_limit": "Too large to read its text"
+        case "com_ui_files_extraction_policy": "Text blocked by content policy"
+        case "com_ui_files_extraction_storage_limit": "Extracted text is too large"
+        default: nil
+        }
+    }
 
     public init(
         id: String,
@@ -427,7 +442,8 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
         width: Int? = nil,
         height: Int? = nil,
         expiresAt: String? = nil,
-        previewStatus: String? = nil
+        previewStatus: String? = nil,
+        warning: String? = nil
     ) {
         self.id = id
         self.temporaryID = temporaryID
@@ -442,6 +458,7 @@ public struct UploadedFile: Codable, Equatable, Hashable, Identifiable, Sendable
         self.height = height
         self.expiresAt = expiresAt
         self.previewStatus = previewStatus
+        self.warning = warning
     }
 }
 
@@ -1139,5 +1156,59 @@ public enum DisplayName {
         default:
             return [".", "'", "\u{2019}", "\u{02BC}", "-"].contains(scalar)
         }
+    }
+}
+
+extension String {
+    /// Configured descriptions may address the reader as `{{user.name}}`. Without
+    /// a name the web drops it with its comma, so "Hi, {{user.name}}!" reads "Hi!".
+    public var droppingUserNamePlaceholder: String {
+        replacingOccurrences(
+            of: #"(^|\n)\{\{user\.name\}\}[,،、，:]?[ \t]*"#, with: "$1", options: .regularExpression
+        )
+        .replacingOccurrences(
+            of: #"[ \t]*[,،、，]?[ \t]*\{\{user\.name\}\}"#, with: "", options: .regularExpression
+        )
+    }
+}
+
+public struct SlackOrigin: Codable, Equatable, Hashable, Sendable {
+    public var url: URL
+    /// Absent for a direct message or a channel the server could not read.
+    public var channelName: String?
+
+    public init(url: URL, channelName: String? = nil) {
+        self.url = url
+        self.channelName = channelName
+    }
+
+    public var openTitle: String {
+        channelName.map { "Open #\($0) in Slack" } ?? "Open in Slack"
+    }
+}
+
+/// The reply last on screen in each chat, so reopening one returns to the
+/// same branch of its messages. Only IDs are stored.
+public struct ViewedBranchMemory {
+    private static let key = "viewedMessageBranches"
+    private static let limit = 200
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    public func leaf(for chat: String) -> MessageID? {
+        entries.last { $0.first == chat }.flatMap { $0.last }.map { MessageID(rawValue: $0) }
+    }
+
+    public func remember(_ leaf: MessageID, for chat: String) {
+        var kept = entries.filter { $0.first != chat }
+        kept.append([chat, leaf.rawValue])
+        defaults.set(Array(kept.suffix(Self.limit)), forKey: Self.key)
+    }
+
+    private var entries: [[String]] {
+        defaults.array(forKey: Self.key) as? [[String]] ?? []
     }
 }

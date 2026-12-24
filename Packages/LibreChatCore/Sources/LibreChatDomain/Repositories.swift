@@ -147,7 +147,7 @@ public protocol MCPRepository: Sendable {
     func connectMCP(_ name: MCPServerName) async throws -> MCPConnectOutcome
     func cancelMCPAuthorization(_ name: MCPServerName) async throws
     /// Which custom variables already hold a value, by key.
-    func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool]
+    func mcpSavedVariables(_ name: MCPServerName) async throws -> MCPSavedVariables
     /// Empty values keep what is stored, as on the web.
     func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws
     /// Clears the user's stored variables and OAuth tokens for the server.
@@ -163,7 +163,7 @@ public protocol MCPRepository: Sendable {
 public extension MCPRepository {
     func connectMCP(_ name: MCPServerName) async throws -> MCPConnectOutcome { .failed("Connecting is unavailable.") }
     func cancelMCPAuthorization(_ name: MCPServerName) async throws {}
-    func mcpVariableFlags(_ name: MCPServerName) async throws -> [String: Bool] { [:] }
+    func mcpSavedVariables(_ name: MCPServerName) async throws -> MCPSavedVariables { .init() }
     func saveMCPVariables(_ name: MCPServerName, values: [String: String]) async throws {}
     func revokeMCP(_ name: MCPServerName) async throws {}
     func mcpServerDraft(_ name: MCPServerName) async throws -> MCPServerDraft { MCPServerDraft() }

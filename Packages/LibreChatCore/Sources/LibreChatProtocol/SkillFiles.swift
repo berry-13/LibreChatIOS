@@ -115,6 +115,32 @@ public enum LibreChatSkillFilesAPI {
         )
     }
 
+    /// Installs a skill from a public GitHub repository. A repository holding
+    /// several answers with the choices, and saves nothing until one is sent
+    /// back as `selection`.
+    public static func installFromGitHub(
+        source: String,
+        selection: SkillRepositoryChoices.Selection? = nil
+    ) throws -> APIRequest<SkillRepositoryChoices> {
+        try APIRequest(
+            path: "api/skills/import/github",
+            body: GitHubSkillBody(source: source, selection: selection)
+        )
+    }
+
+    /// The web's words for the route's error codes.
+    public static func gitHubFailureText(_ code: String?) -> String {
+        switch code {
+        case "github_import_busy": "Too many installs right now. Try again shortly."
+        case "invalid_skill_source": "Enter owner/repo, a GitHub URL, or a skills add command."
+        case "skill_not_found": "No matching SKILL.md found. Check the repository or skill name."
+        case "skill_download_failed":
+            "Couldn't download the repository. Check that it's public and within the upload limit."
+        case "A skill with this name already exists": "A skill with this name already exists."
+        default: "Couldn't install this skill. Check its files and try again."
+        }
+    }
+
     /// Nested paths travel as separate segments, which the server's wildcard
     /// route reads back as one path. Traversal segments are refused here.
     static func filePath(skillID: SkillID, relativePath: String) throws -> [String] {
@@ -155,4 +181,32 @@ public enum LibreChatSkillFilesAPI {
             retryPolicy: .never
         )
     }
+}
+
+/// The answer to a GitHub install: `choices` when one must be picked, and
+/// neither field once the skill is saved.
+public struct SkillRepositoryChoices: Decodable, Equatable, Sendable {
+    public struct Choice: Decodable, Equatable, Sendable, Identifiable {
+        public var name: String
+        public var path: String
+        public var id: String { path }
+    }
+
+    public struct Selection: Encodable, Equatable, Sendable {
+        public var commit: String
+        public var path: String
+
+        public init(commit: String, path: String) {
+            self.commit = commit
+            self.path = path
+        }
+    }
+
+    public var commit: String?
+    public var choices: [Choice]?
+}
+
+private struct GitHubSkillBody: Encodable {
+    let source: String
+    let selection: SkillRepositoryChoices.Selection?
 }
