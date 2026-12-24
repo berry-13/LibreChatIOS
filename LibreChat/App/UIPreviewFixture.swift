@@ -177,8 +177,11 @@ final class UIPreviewServer: @unchecked Sendable {
             ] as [String: Any]]))
         }
         if state == "fails" { return Array(frames.prefix(frames.count / 2)) }
-        // Leaves time to act while the reply is still arriving.
-        if state == "slow" { return frames.map { Frame(delay: $0.delay * 3, data: $0.data) } }
+        // Goes quiet after the first words, which leaves time to act and keeps
+        // older builds from redrawing an open menu.
+        if state == "slow" {
+            return frames.enumerated().map { $0.offset == 4 ? Frame(delay: 45, data: $0.element.data) : $0.element }
+        }
         let isUntitled = lock.withLock {
             conversations.contains { $0["conversationId"] as? String == streamID && $0["title"] as? String == "New Chat" }
         }
