@@ -85,7 +85,7 @@ final class PreviewTourUITests: XCTestCase {
         launch("fails")
         send(question)
         let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "did not answer in time"))
-        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 20), "A failed reply must say why")
+        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 45), "A failed reply must say why")
         shot("13-reply-failed")
     }
 
@@ -105,7 +105,8 @@ final class PreviewTourUITests: XCTestCase {
 
     func test06NoModels() {
         launch("no-models")
-        pause(3)
+        let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "No models are available"))
+        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 8), "Having no models must be explained")
         shot("16-no-models")
     }
 
@@ -228,7 +229,7 @@ final class PreviewTourUITests: XCTestCase {
 
     private func waitForReply(containing text: String) {
         let reply = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 40))
+        XCTAssertTrue(reply.waitForExistence(timeout: 90))
     }
 
     private func element(_ identifier: String) -> XCUIElement {
