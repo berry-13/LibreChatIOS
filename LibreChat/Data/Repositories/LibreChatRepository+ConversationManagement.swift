@@ -390,6 +390,30 @@ extension LibreChatRepository {
 }
 
 extension LibreChatRepository {
+    /// Starts checking a JSON or ZIP export. Nil when the server has no
+    /// background imports, so the caller sends it to the older route.
+    func inspectConversationExport(fileData: Data, filename: String) async throws -> ConversationImportJob? {
+        _ = try activeAccountID()
+        let request = try LibreChatConversationImportAPI.inspect(fileData: fileData, filename: filename)
+        do {
+            return try await runtime.restClient.send(request)
+        } catch let LibreChatProtocolError.httpStatus(status, _, _) where status == 404 || status == 405 {
+            return nil
+        }
+    }
+
+    /// The account's current import, which can outlive the screen that began it.
+    func conversationImportJob() async throws -> ConversationImportJob? {
+        _ = try activeAccountID()
+        return try await runtime.restClient.send(LibreChatConversationImportAPI.status()).job
+    }
+
+    func updateConversationImport(jobID: String, action: String) async throws -> ConversationImportJob? {
+        _ = try activeAccountID()
+        let request = try LibreChatConversationImportAPI.update(jobID: jobID, action: action)
+        return try await runtime.restClient.send(request).job
+    }
+
     /// Imports the conversations in one JSON export. The server returns no
     /// conversations, so callers reload their lists afterwards.
     func importConversations(fileData: Data, filename: String) async throws {
