@@ -139,6 +139,8 @@ struct AgentAdvancedEditorView: View {
                 if tool == nil || tool == .handoffs { handoffsSection }
                 if tool == nil {
                     if !edited.chain.isEmpty { chainSection }
+                    callersSection
+                    if config.memoryEnabled { memorySection }
                     stepsSection
                     Section {
                         LabeledContent("Agent ID") {
@@ -298,6 +300,41 @@ struct AgentAdvancedEditorView: View {
             Text("Chain")
         } footer: {
             Text("Agent chains are deprecated. Existing chains still run.")
+        }
+    }
+
+    private var callersSection: some View {
+        Section {
+            Toggle("Change model parameters", isOn: Binding(
+                get: { edited.allowParameterOverrides ?? true },
+                set: { edited.allowParameterOverrides = $0 }
+            ))
+            Toggle("Add their own instructions", isOn: Binding(
+                get: { edited.allowCallerInstructions ?? true },
+                set: { edited.allowCallerInstructions = $0 }
+            ))
+        } header: {
+            Text("People who use this agent may")
+        } footer: {
+            Text("Parameters include reasoning effort in chat. Added instructions follow this agent's own and never replace them.")
+        }
+    }
+
+    private var memorySection: some View {
+        Section {
+            if edited.hasMemoryTool && edited.memoryAccess != "none" {
+                LabeledContent("Memories", value: "Read and update")
+            } else {
+                Picker("Memories", selection: $edited.memoryAccess) {
+                    if original?.memoryAccess == nil {
+                        Text("Not chosen yet").tag(String?.none)
+                    }
+                    Text("Read only").tag(String?.some("read"))
+                    Text("Never").tag(String?.some("none"))
+                }
+            }
+        } footer: {
+            Text("What this agent does with the memories of the person using it.")
         }
     }
 

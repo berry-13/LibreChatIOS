@@ -87,6 +87,9 @@ public struct ChatAgentDetail: Codable, Equatable, Identifiable, Sendable {
     /// VIEW-filtered skill scope. Nil server fields map to `.disabled` so a
     /// stale or redacted agent can never expose the full catalog by accident.
     public var skillScope: SavedAgentSkillScope
+    /// The owner's choice on whether callers may change model parameters;
+    /// nil allows it.
+    public var allowsParameterOverrides: Bool?
 
     public init(
         id: AgentID,
