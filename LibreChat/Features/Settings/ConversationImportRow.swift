@@ -198,16 +198,22 @@ struct ConversationImportRow: View {
               let repository = appModel.repository,
               let onImported else { return }
         watchedJobID = jobID
+        let expire = appModel.expireSessionCallback()
         Task {
-            var failures = 0
-            while failures < 5, appModel.repository === repository {
-                try? await Task.sleep(for: .seconds(2))
+            var delay = 2
+            while appModel.repository === repository {
+                try? await Task.sleep(for: .seconds(delay))
                 do {
                     let latest = try await repository.conversationImportJob()
-                    failures = 0
+                    delay = 2
                     guard let latest, latest.id == jobID, latest.isRunning else { break }
+                } catch LibreChatProtocolError.unauthorized {
+                    await expire()
+                    return
                 } catch {
-                    failures += 1
+                    // Keep watching: reloading during an outage would miss
+                    // the rest of the import.
+                    delay = min(delay * 2, 30)
                 }
             }
             guard appModel.repository === repository else { return }
