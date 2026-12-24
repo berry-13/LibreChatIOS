@@ -1,0 +1,351 @@
+import XCTest
+
+/// The owner preview: the same steps on every build, so two builds can be
+/// compared side by side. Runs against the in-app preview server
+/// (`-ui-preview`), without a network or an account.
+@MainActor
+final class PreviewTourUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let question = "Plan a relaxed weekend in Lisbon"
+
+    override func setUp() async throws {
+        continueAfterFailure = true
+    }
+
+    private func launch(
+        _ state: String = "ready", arguments: [String] = [], keepsStore: Bool = false, environment: [String: String] = [:]
+    ) {
+        app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + arguments
+        app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0"]
+            .merging(environment) { $1 }
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 20))
+    }
+
+    // MARK: - The recorded story
+
+    func test01FirstMessageToFinishedReply() {
+        launch()
+        // iPad opens the last chat, so the story starts with a new one there.
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        pause(1.5)
+        shot("01-first-screen")
+
+        openBox()
+        pause(1)
+        shot("02-box-open")
+        app.typeText(question)
+        pause(0.6)
+        shot("03-typed")
+
+        element("composer-send").tap()
+        pause(0.9)
+        shot("04-just-sent")
+        pause(1.6)
+        shot("05-thinking")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertLessThan(sent.frame.minY, app.frame.height * 0.35, "The sent message moves to the top")
+        pause(2.2)
+        shot("06-tool-running")
+        pause(3)
+        shot("07-reply-arriving")
+
+        openBox()
+        app.typeText("What should I pack?")
+        pause(0.5)
+        shot("08-typed-while-replying")
+        queueDraft()
+        pause(0.8)
+        shot("09-queued")
+        waitForReply(containing: "small backpack")
+        pause(4)
+        let next = app.staticTexts["What should I pack?"].firstMatch
+        // Large letters make this reply taller than the space above the
+        // keyboard, and then its end is followed instead.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || (next.isHittable && next.frame.minY < app.frame.height * 0.35), "A queued message moves to the top too")
+        shot("10-finished")
+
+        app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+        pause(0.8)
+        shot("11-reading")
+        let latest = element("jump-to-latest")
+        if latest.waitForExistence(timeout: 3) {
+            latest.tap()
+            pause(1)
+        }
+    }
+
+    // MARK: - Other states
+
+    func test02Stopped() {
+        launch()
+        send(question)
+        pause(7)
+        element("composer-send").tap()
+        pause(2)
+        shot("12-stopped")
+    }
+
+    func test03ReplyFails() {
+        launch("fails")
+        send(question)
+        let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "did not answer in time"))
+        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 45), "A failed reply must say why")
+        XCTAssertTrue(app.buttons["Stop response"].waitForNonExistence(timeout: 2), "Nothing is left to stop")
+        shot("13-reply-failed")
+    }
+
+    func test04SendRefused() {
+        launch("refused")
+        send(question)
+        pause(3)
+        shot("14-send-refused")
+        XCTAssertEqual(draft.value as? String, question, "A refused message must return to the box")
+    }
+
+    func test05Offline() {
+        launch(arguments: ["-offline-fixture"])
+        pause(2)
+        shot("15-offline")
+    }
+
+    func test06NoModels() {
+        launch("no-models")
+        // iPad opens the last chat, which stays readable without a model.
+        if UIDevice.current.userInterfaceIdiom == .pad { return shot("16-no-models") }
+        let reason = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "No models are available"))
+        XCTAssertTrue(reason.firstMatch.waitForExistence(timeout: 8), "Having no models must be explained")
+        shot("16-no-models")
+    }
+
+    func test07LoadingAndSavedChat() {
+        launch("loading")
+        openSavedChat()
+        pause(1)
+        shot("17-loading-chat")
+        launch()
+        openSavedChat()
+        _ = app.buttons["chat-new-chat-button"].waitForExistence(timeout: 15)
+        pause(1)
+        shot("18-saved-chat")
+    }
+
+    func test08LongTextAndMenus() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        openBox()
+        app.typeText((1...12).map { "Line \($0) of a longer message" }.joined(separator: "\n"))
+        pause(0.8)
+        shot("19-long-text")
+        element("attachment-menu").tap()
+        pause(1)
+        shot("20-plus-menu")
+    }
+
+    func test09ModelPicker() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        let model = element("execution-envelope")
+        if !model.waitForExistence(timeout: 2) { draft.tap() }
+        guard model.waitForExistence(timeout: 5) else { return XCTFail("No way to change the model") }
+        model.tap()
+        pause(1.5)
+        shot("21-model-picker")
+    }
+
+    func test10Attachment() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        element("attachment-menu").tap()
+        element("attach-existing-file").tap()
+        let file = app.staticTexts["Budget.pdf"].firstMatch
+        guard file.waitForExistence(timeout: 8) else { return shot("22-attachment-missing") }
+        file.tap()
+        pause(1)
+        let confirm = app.buttons["Attach"].firstMatch
+        if confirm.exists { confirm.tap() }
+        pause(1.5)
+        shot("22-attachment")
+    }
+
+    // MARK: - A reply with everything in it
+
+    func test11RichReply() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send("Make me a trip budget.\nWe are two people.")
+        waitForReply(containing: "Sleeping")
+        shot("40-rich-list-arriving")
+        waitForReply(containing: "Breakfast")
+        shot("41-rich-table-arriving")
+        let latest = element("jump-to-latest")
+        if latest.exists { latest.tap() }
+        waitForReply(containing: "def left")
+        shot("42-rich-code-arriving")
+        waitForReply(containing: "lists current prices")
+        pause(2)
+        if latest.exists { latest.tap() }
+        pause(1)
+        shot("43-rich-end")
+        let copy = element("copy-code")
+        if copy.exists, copy.isHittable {
+            copy.tap()
+            pause(0.4)
+            shot("44-rich-copied")
+        }
+        let chat = app.scrollViews.firstMatch
+        chat.swipeDown(velocity: .slow)
+        pause(1)
+        shot("45-rich-middle")
+        let cell = app.staticTexts.containing(NSPredicate(format: "label ENDSWITH %@", "Trams and trains")).firstMatch
+        if cell.exists, cell.isHittable {
+            cell.swipeLeft()
+            pause(1)
+            shot("46-rich-table-sideways")
+        }
+        chat.swipeDown(velocity: .slow)
+        chat.swipeDown(velocity: .slow)
+        pause(1)
+        shot("47-rich-top")
+    }
+
+    func test12SelectText() {
+        launch()
+        openSavedChat()
+        let actions = app.buttons.matching(identifier: "reply-actions").allElementsBoundByIndex.last
+        guard let actions, actions.waitForExistence(timeout: 5) else { return XCTFail("No reply actions") }
+        actions.tap()
+        let select = app.buttons["Select text"]
+        guard select.waitForExistence(timeout: 3) else { return }
+        select.tap()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        pause(1)
+        shot("48-select-text")
+    }
+
+    /// Run by the workflow on both builds, on the same machine.
+    func testScrollLongChat() throws {
+        let path = "/tmp/preview-frames-\(UUID().uuidString).txt"
+        launch(environment: ["PREVIEW_METER": path])
+        openSavedChat("conversation-preview-1")
+        pause(3)
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        var spans: [(String, Date, Date)] = []
+        let first = Date()
+        for _ in 0..<12 { chat.swipeDown(velocity: .fast) }
+        spans.append(("back", first, Date()))
+        let second = Date()
+        for _ in 0..<12 { chat.swipeUp(velocity: .fast) }
+        spans.append(("again", second, Date()))
+        shot("49-long-chat")
+        pause(2)
+        let frames = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").compactMap { line -> (Double, Double)? in
+            let parts = line.split(separator: " ").compactMap { Double($0) }
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }
+        var report = ""
+        for (name, start, end) in spans {
+            let gaps = frames.filter { $0.0 >= start.timeIntervalSince1970 && $0.0 <= end.timeIntervalSince1970 }.map(\.1)
+            XCTAssertGreaterThan(gaps.count, 100)
+            let late = gaps.filter { $0 > 0.025 }
+            let lost = late.reduce(0) { $0 + $1 - 1.0 / 60 }
+            report += String(
+                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f\n",
+                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000
+            )
+        }
+        let results = URL(fileURLWithPath: "/tmp/preview-scroll.txt")
+        let earlier = (try? String(contentsOf: results, encoding: .utf8)) ?? ""
+        try (earlier + report).write(to: results, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: - Update check
+    // The workflow runs the first on the released build and the second after
+    // installing this build over it.
+
+    func testUpdateA_SaveState() {
+        launch("slow", keepsStore: true)
+        openSavedChat()
+        send(question)
+        pause(2)
+        app.typeText("Queued before the update")
+        queueDraft()
+        pause(1)
+        app.typeText("Draft before the update")
+        pause(2)
+        shot("30-before-update")
+        app.terminate()
+    }
+
+    func testUpdateB_StateSurvives() {
+        launch(keepsStore: true)
+        openSavedChat()
+        pause(3)
+        shot("31-after-update")
+        XCTAssertEqual(draft.value as? String, "Draft before the update")
+        let queued = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Queued before the update"))
+        XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Helpers
+
+    private var draft: XCUIElement { element("composer-draft") }
+
+    /// Older iPad builds only take the tap on the words, not on the empty line.
+    private func openBox() {
+        draft.tap()
+        if draft.value(forKey: "hasKeyboardFocus") as? Bool != true {
+            draft.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        }
+    }
+
+    private func send(_ text: String) {
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        openBox()
+        app.typeText(text)
+        element("composer-send").tap()
+    }
+
+    /// Older builds keep the queue in the plus menu.
+    private func queueDraft() {
+        let button = element("composer-queue")
+        if button.waitForExistence(timeout: 1) { return button.tap() }
+        element("attachment-menu").tap()
+        let item = app.buttons["queue-follow-up"]
+        if item.waitForExistence(timeout: 3) { item.tap() }
+    }
+
+    private func openSavedChat(_ identifier: String = "conversation-preview-0") {
+        let row = app.buttons[identifier]
+        if !row.waitForExistence(timeout: 3) {
+            let opener = element("open-sidebar-button")
+            if opener.waitForExistence(timeout: 8) { opener.tap() }
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        pause(1)
+    }
+
+    private func waitForReply(containing text: String) {
+        let reply = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 90))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        Thread.sleep(forTimeInterval: seconds)
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "tour-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

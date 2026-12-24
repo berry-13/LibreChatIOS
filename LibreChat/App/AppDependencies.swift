@@ -250,11 +250,13 @@ final class AppDependencies {
     /// This process-argument-gated runtime is intentionally self-contained:
     /// it has no Keychain, persistent cache, or network dependency.
     static func uiTestFixtures() -> AppDependencies {
+        // Previews can keep the store, to check an update over saved drafts.
+        let keepsStore = ProcessInfo.processInfo.environment["PREVIEW_STORE"] == "1"
         // The last viewed branch lives in the defaults, outside the store.
-        ViewedBranchMemory.forgetAll(in: .standard)
+        if !keepsStore { ViewedBranchMemory.forgetAll(in: .standard) }
         do {
             return try AppDependencies(
-                inMemory: true,
+                inMemory: !keepsStore,
                 profileRuntimeFactory: { profile, cache in
                     UITestFixture.runtime(profile: profile, cache: cache)
                 },
