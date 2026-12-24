@@ -64,13 +64,10 @@ public enum LibreChatConversationImportAPI {
 
     /// `action` is `confirm`, `cancel` or `dismiss`.
     public static func update(jobID: String, action: String) throws -> APIRequest<ConversationImportStatus> {
-        APIRequest(
-            method: .post,
+        try APIRequest(
             path: "api/convos/import/jobs",
             pathComponents: ["api", "convos", "import", "jobs", jobID],
-            headers: ["Content-Type": "application/json"],
-            body: try JSONEncoder().encode(["action": action]),
-            retryPolicy: .never
+            body: ["action": action]
         )
     }
 
