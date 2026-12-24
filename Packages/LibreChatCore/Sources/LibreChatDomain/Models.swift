@@ -1198,6 +1198,10 @@ public struct ViewedBranchMemory {
         self.defaults = defaults
     }
 
+    public static func forgetAll(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: key)
+    }
+
     public func leaf(for chat: String) -> MessageID? {
         entries.last { $0.first == chat }.flatMap { $0.last }.map { MessageID(rawValue: $0) }
     }
