@@ -21,6 +21,7 @@ struct MCPServerFormSheet: View {
     @State private var createdServer: MCPServerName?
     @State private var origin: URL?
     @State private var hasLoaded = false
+    @State private var offersContacts = false
 
     private var isEditing: Bool { serverName != nil }
 
@@ -61,7 +62,10 @@ struct MCPServerFormSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(isSaving || (isEditing ? draft != original : draft != MCPServerDraft()))
             .toolbar { toolbar }
-            .task { await load() }
+            .task {
+                offersContacts = await (model.repository as? LibreChatRepository)?.offersMCPContacts == true
+                await load()
+            }
         }
     }
 
@@ -118,6 +122,17 @@ struct MCPServerFormSheet: View {
                 if !draft.title.isEmpty, !draft.isTitleValid {
                     Text("Title must start with a letter or number and can include spaces, hyphens, and apostrophes")
                         .foregroundStyle(.red)
+                }
+            }
+
+            if offersContacts || !original.supportName.isEmpty || !original.supportEmail.isEmpty {
+                Section("Support contact (optional)") {
+                    TextField("Name", text: $draft.supportName)
+                    TextField("Email", text: $draft.supportEmail)
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                 }
             }
 

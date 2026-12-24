@@ -9,11 +9,22 @@ extension LibreChatRepository {
         async let statuses = runtime.restClient.send(LibreChatMCPAPI.connectionStatuses())
         /// Without the map every server reads as view-only, as on the web.
         async let permissions = try? runtime.restClient.send(LibreChatMCPAPI.serverPermissions())
-        return try await LibreChatMCPMapper.catalog(
+        var catalog = try await LibreChatMCPMapper.catalog(
             servers: servers,
             statuses: statuses,
             permissions: permissions ?? [:]
         )
+        if !offersMCPContacts {
+            for index in catalog.connections.indices {
+                catalog.connections[index].supportContact = nil
+            }
+        }
+        return catalog
+    }
+
+    /// Off unless the server's `interface.mcpServers.contacts` turns it on.
+    var offersMCPContacts: Bool {
+        startupConfiguration?.interface?["mcpServers"]?.objectValue?["contacts"]?.boolValue == true
     }
 
     func mcpServerDraft(_ name: MCPServerName) async throws -> MCPServerDraft {

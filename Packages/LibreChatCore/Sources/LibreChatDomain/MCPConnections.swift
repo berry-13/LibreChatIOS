@@ -125,6 +125,8 @@ public struct MCPConnection: Identifiable, Codable, Equatable, Sendable {
     public var inspectionFailed: Bool
     /// Values each user supplies for this server (API keys, usernames).
     public var customVariables: [MCPCustomVariable] = []
+    /// Who to ask about this server, when the deployment shows contacts.
+    public var supportContact: String?
     /// The EDIT bit on a database-stored server. The web also requires the
     /// role's MCP create permission before offering Edit.
     public var canEdit: Bool = false
@@ -258,6 +260,8 @@ public struct MCPServerDraft: Equatable, Sendable {
     public var title = ""
     public var description = ""
     public var iconPath = ""
+    public var supportName = ""
+    public var supportEmail = ""
     public var url = ""
     public var transport = Transport.streamableHTTP
     public var authKind = AuthKind.none

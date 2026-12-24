@@ -361,6 +361,12 @@ private struct MCPConnectionDetailView: View {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
+                    if let contact = connection.supportContact {
+                        Text("Contact: \(contact)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                 }
                 .padding(.vertical, 6)
             }
