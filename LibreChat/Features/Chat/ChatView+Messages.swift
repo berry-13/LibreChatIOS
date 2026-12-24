@@ -125,9 +125,14 @@ extension ChatView {
         return entries.count > 1 && entry.id == entries[entries.count - 2].id ? .prompt : .other
     }
 
+    /// A resumed or server-queued reply already has the server's ID.
+    private func isArriving(_ message: ChatMessage) -> Bool {
+        model.isStreaming && message.id == model.optimisticAssistantID
+    }
+
     private var hasEmptyStreamingReply: Bool {
-        guard model.isStreaming, let last = model.renderProjection.visibleEntries.last?.message else { return false }
-        return last.author != .user && last.content.allSatisfy { $0 == .text("") }
+        guard let last = model.renderProjection.visibleEntries.last?.message, isArriving(last) else { return false }
+        return last.content.allSatisfy { $0 == .text("") }
     }
 
     private var messageList: some View {
@@ -154,8 +159,7 @@ extension ChatView {
                         VStack(spacing: 6) {
                             MessageRow(
                                 message: entry.message,
-                                isStreaming: model.isStreaming
-                                    && entry.message.id.rawValue.hasPrefix("local-assistant-"),
+                                isStreaming: isArriving(entry.message),
                                 showsAuthor: showsAuthor,
                                 onCitationSelected: { citationSelection = $0 },
                                 onArtifactSelected: { artifactSelection = $0 },

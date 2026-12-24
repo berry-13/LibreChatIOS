@@ -175,6 +175,7 @@ struct MessageRow: View, Equatable {
                             messageID: message.id,
                             content: message.content[index],
                             isActive: isStreaming && index == message.content.count - 1,
+                            isReplyArriving: isStreaming,
                             artifactDocumentOrderOffset: offsets[index],
                             canEditArtifacts: canEditArtifacts,
                             citationAttachments: message.citationAttachments,
@@ -515,6 +516,8 @@ struct MessageContentView: View {
     let content: MessageContent
     /// The part a running reply is working on right now.
     let isActive: Bool
+    /// Several tools can run at once, so each goes by its own status.
+    let isReplyArriving: Bool
     let artifactDocumentOrderOffset: Int
     let canEditArtifacts: Bool
     let citationAttachments: [CitationAttachment]
@@ -528,6 +531,7 @@ struct MessageContentView: View {
         messageID: MessageID = MessageID(rawValue: "presentation-message"),
         content: MessageContent,
         isActive: Bool = false,
+        isReplyArriving: Bool = false,
         artifactDocumentOrderOffset: Int = 0,
         canEditArtifacts: Bool = false,
         citationAttachments: [CitationAttachment] = [],
@@ -540,6 +544,7 @@ struct MessageContentView: View {
         self.messageID = messageID
         self.content = content
         self.isActive = isActive
+        self.isReplyArriving = isReplyArriving
         self.artifactDocumentOrderOffset = artifactDocumentOrderOffset
         self.canEditArtifacts = canEditArtifacts
         self.citationAttachments = citationAttachments
@@ -641,7 +646,7 @@ struct MessageContentView: View {
             if let presentation = SubagentTracePresentation(call: call) {
                 SubagentTraceCard(presentation: presentation)
             } else {
-                let isWorking = isActive && call.isWorking
+                let isWorking = isReplyArriving && call.isWorking
                 ReplyStepDisclosure(
                     title: isWorking ? "Running \(call.displayName)" : "Ran \(call.displayName)",
                     state: isWorking ? .working : (call.status == .failed ? .failed : .done),
