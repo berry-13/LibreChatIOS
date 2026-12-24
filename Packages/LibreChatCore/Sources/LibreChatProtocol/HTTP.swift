@@ -1505,7 +1505,8 @@ public actor RESTClient {
     private static func message(from data: Data) -> String? {
         guard !data.isEmpty else { return nil }
         if let object = try? JSONDecoder().decode([String: JSONValue].self, from: data) {
-            return object["message"]?.stringValue ?? object["error"]?.stringValue
+            return (object["message"]?.stringValue ?? object["error"]?.stringValue)
+                .map(ServerErrorCopy.text)
         }
         return String(data: data, encoding: .utf8)
     }

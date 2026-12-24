@@ -184,14 +184,16 @@ public struct ChatParameterPolicy: Equatable, Sendable {
         let system = moonshot || family == "bedrock-anthropic"
         let cohere = family == "bedrock-cohere"
         let xhigh = ReasoningSettingResolver.supportsGeminiXHighThinking(model)
-        let carbon = ReasoningSettingResolver.matches(model, #"(^|/)gemini-4-carbon(-|$)"#, caseInsensitive: true)
+        let carbon = ReasoningSettingResolver.isGeminiCarbon(model)
+        let helium = ReasoningSettingResolver.isGeminiHelium(model)
         let fixed = ClaudeFamily.hasAlwaysOnThinking(model) || ClaudeFamily.hasBetweenToolsThinkingFloor(model)
             || ClaudeFamily.hasAdaptiveHaikuThinking(model) || (google && (xhigh || carbon))
         let release = ReasoningSettingResolver.firstMatch(model, #"^gpt-6(?:\.\d+)?-(astra|sol|terra|luna)(?=-|$)"#) ?? ""
-        let mandatory = ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"].contains(release)
+        let mandatory = ReasoningSettingResolver.alwaysReasons(release)
             && (config.firstPartyRouting[model] ?? config.firstPartyRouting["\(release)-*"] ?? false)
-        let cyber = family == "openAI" && model == "gpt-6-cyber"
-        let outputMax: Double = google ? (xhigh ? 65536 : 65535) : (mandatory || cyber || family == "anthropic" ? 128000 : 2_147_483_647)
+        let cyber = family == "openAI" && ReasoningSettingResolver.isGPT6Cyber(model)
+        let googleMax: Double = ReasoningSettingResolver.isGeminiLongDecode(model) ? 524_288 : (xhigh ? 65536 : 65535)
+        let outputMax: Double = google ? googleMax : (mandatory || cyber || family == "anthropic" ? 128000 : 2_147_483_647)
         var fields: [ChatParameter] = [
             .init("modelLabel", "Model label", .text),
             .init(system ? "system" : "promptPrefix", "System instructions", .text),
@@ -257,7 +259,7 @@ public struct ChatParameterPolicy: Equatable, Sendable {
             }
             if google {
                 var levels = ["", "low", "medium", "high"]
-                if !fixed { levels.insert("minimal", at: 1) }
+                if !fixed || helium { levels.insert("minimal", at: 1) }
                 if xhigh { levels.append("xhigh") }
                 fields.append(.init("thinkingLevel", "Thinking level", .choice(levels)))
                 fields.append(.init("url_context", "URL context", .toggle))

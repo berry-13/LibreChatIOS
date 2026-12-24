@@ -672,7 +672,12 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
             mappedContent.append(rendered)
         }
         if mappedContent.isEmpty, let text, !text.isEmpty {
-            mappedContent.append(.text(text))
+            // A failed turn persists its error as the message text.
+            if error?.boolValue == true, let known = ServerErrorCopy.sentence(for: text) {
+                mappedContent.append(.error(MessageErrorContent(code: known.code, message: known.message)))
+            } else {
+                mappedContent.append(.text(text))
+            }
         }
         mappedContent.append(contentsOf: try (files ?? []).map {
             .file(try $0.domainModel())
@@ -1033,16 +1038,18 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
     private static func errorContent(from value: JSONValue?) -> MessageErrorContent? {
         guard let value else { return nil }
         if let message = value.stringValue, !message.isEmpty {
-            return MessageErrorContent(message: message)
+            let known = ServerErrorCopy.sentence(for: message)
+            return MessageErrorContent(code: known?.code, message: known?.message ?? message)
         }
         guard let object = value.objectValue else { return nil }
         let message = object["message"]?.textValue()
             ?? object["error"]?.textValue()
             ?? object["text"]?.textValue()
         guard let message, !message.isEmpty else { return nil }
+        let known = ServerErrorCopy.sentence(for: message)
         return MessageErrorContent(
-            code: object["code"]?.stringValue,
-            message: message,
+            code: object["code"]?.stringValue ?? known?.code,
+            message: known?.message ?? message,
             isRecoverable: object["recoverable"]?.boolValue ?? false
         )
     }

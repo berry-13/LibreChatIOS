@@ -392,7 +392,8 @@ public enum ReasoningSettingResolver {
         func find(_ key: ReasoningKey) -> Definition? { settings.first { $0.key == key } }
         if endpoint == "google" {
             if googleThinkingBudgetBounds(model) != nil { return find(.thinkingBudget) }
-            if matches(model, #"gemini-(?:[3-9]|\d{2,})|gemma-(?:[4-9]|\d{2,})"#, caseInsensitive: true) {
+            if isGeminiHelium(model)
+                || matches(model, #"gemini-(?:[3-9]|\d{2,})|gemma-(?:[4-9]|\d{2,})"#, caseInsensitive: true) {
                 return find(.thinkingLevel)
             }
             return nil
@@ -469,14 +470,18 @@ public enum ReasoningSettingResolver {
         if matches(lastSegment, #"^grok-4[.-]7(?:$|[-:])"#) {
             return mapping(.reasoningEffort) { $0.options = ["", "low", "medium", "high", "xhigh"] }
         }
-        if model == "gpt-6-cyber", endpoint == "openAI" {
+        if isGPT6Cyber(model), endpoint == "openAI" {
             return removing([.reasoningEffort])
         }
-        if let release = firstMatch(model, #"^gpt-6(?:\.\d+)?-(sol|terra|luna)(?=-|$)"#, caseInsensitive: true) {
-            let sol62 = release.lowercased() == "gpt-6.2-sol"
+        if let release = firstMatch(model, #"^gpt-6(?:\.\d+)?-(astra|sol|terra|luna)(?=-|$)"#, caseInsensitive: true) {
+            let reasoningOnly = alwaysReasons(release)
                 && (firstPartyRouting[model] ?? firstPartyRouting["\(release)-*"] ?? false)
-            return mapping(.reasoningEffort) { setting in
-                setting.options = setting.options?.filter { $0 != "minimal" && (!sol62 || $0 != "none") }
+            if reasoningOnly || !release.lowercased().hasSuffix("astra") {
+                return mapping(.reasoningEffort) { setting in
+                    setting.options = setting.options?.filter {
+                        $0 != "minimal" && (!reasoningOnly || $0 != "none")
+                    }
+                }
             }
         }
         if ClaudeFamily.hasAlwaysOnThinking(model)
@@ -486,10 +491,12 @@ public enum ReasoningSettingResolver {
         }
         guard endpoint == "google" else { return settings }
         let xhigh = supportsGeminiXHighThinking(model)
-        return (xhigh ? removing([.thinkingBudget]) : settings).map { setting in
+        let levelsOnly = xhigh || isGeminiCarbon(model)
+        return (levelsOnly ? removing([.thinkingBudget]) : settings).map { setting in
             var changed = setting
-            if setting.key == .thinkingLevel, xhigh {
-                changed.options = ["", "low", "medium", "high", "xhigh"]
+            if setting.key == .thinkingLevel, levelsOnly {
+                changed.options = [""] + (isGeminiHelium(model) ? ["minimal"] : [])
+                    + ["low", "medium", "high"] + (xhigh ? ["xhigh"] : [])
             }
             if setting.key == .thinkingBudget, let range = setting.range, let bounds = googleThinkingBudgetBounds(model) {
                 changed.range = ReasoningBudgetRange(min: range.min, max: bounds.max, step: range.step, positiveMin: bounds.min)
@@ -515,8 +522,35 @@ public enum ReasoningSettingResolver {
     }
 
     static func supportsGeminiXHighThinking(_ model: String) -> Bool {
+        isGeminiHelium(model) || isNativeGemini(model, ["gemini-4-hydrogen", "gemini-4-neon"])
+    }
+
+    static func isGeminiHelium(_ model: String) -> Bool {
+        isNativeGemini(model, ["gemini-helium"])
+    }
+
+    static func isGeminiCarbon(_ model: String) -> Bool {
+        isNativeGemini(model, ["gemini-4-carbon"])
+    }
+
+    /// Gemini 4 text models take eight output segments in one request.
+    static func isGeminiLongDecode(_ model: String) -> Bool {
         let id = model.lowercased().split(separator: "/").last.map(String.init) ?? ""
-        return ["gemini-4-hydrogen", "gemini-4-neon"].contains { id == $0 || id.hasPrefix("\($0)-") }
+        return id.hasPrefix("gemini-4-") && !matches(id, #"(?:^|-)(?:image|live|tts|audio)(?:-|$)"#)
+    }
+
+    private static func isNativeGemini(_ model: String, _ names: [String]) -> Bool {
+        let id = model.lowercased().split(separator: "/").last.map(String.init) ?? ""
+        return names.contains { id == $0 || id.hasPrefix("\($0)-") }
+    }
+
+    /// GPT-6 releases that cannot turn reasoning off.
+    static func alwaysReasons(_ release: String) -> Bool {
+        ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra"].contains(release.lowercased())
+    }
+
+    static func isGPT6Cyber(_ model: String) -> Bool {
+        model == "gpt-6-cyber" || model == "gpt-6.2-cyber"
     }
 
     static func matches(_ value: String, _ pattern: String, caseInsensitive: Bool = false) -> Bool {
@@ -560,11 +594,11 @@ enum ClaudeFamily {
     }
 
     static func hasAlwaysOnThinking(_ model: String) -> Bool {
-        atLeast(model, "opus", 5, 5) || isMythosClass(model)
+        atLeast(model, "opus", 5, 5) || atLeast(model, "sonnet", 5, 6) || isMythosClass(model)
     }
 
     static func hasBetweenToolsThinkingFloor(_ model: String) -> Bool {
-        atLeast(model, "sonnet", 5, 5)
+        atLeast(model, "sonnet", 5, 5) && !hasAlwaysOnThinking(model)
     }
 
     static func hasAdaptiveHaikuThinking(_ model: String) -> Bool {
