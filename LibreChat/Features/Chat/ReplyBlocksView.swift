@@ -119,7 +119,7 @@ struct CodeBlock: View {
             .padding(.horizontal, 14)
             BlockLine()
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
-                Text(code)
+                Text(CodeColors.colored(code, language: language))
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
