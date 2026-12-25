@@ -249,18 +249,20 @@ final class PreviewTourUITests: XCTestCase {
     func test14RecentModels() {
         launch()
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
-        openModels()
-        let provider = app.buttons["target-provider-endpoint:anthropic"]
-        guard provider.waitForExistence(timeout: 5) else { return XCTFail("No providers") }
-        provider.tap()
-        app.buttons["target-option-endpoint:anthropic:claude-sonnet-4-5"].tap()
-        pause(1)
+        for (provider, model) in [("openAI", "gpt-5.2"), ("anthropic", "claude-sonnet-4-5")] {
+            openModels()
+            let row = app.buttons["target-provider-endpoint:\(provider)"]
+            guard row.waitForExistence(timeout: 5) else { return XCTFail("No providers") }
+            row.tap()
+            app.buttons["target-option-endpoint:\(provider):\(model)"].tap()
+            pause(1)
+        }
         openModels()
         let recent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recent-option-'"))
         XCTAssertTrue(recent.firstMatch.waitForExistence(timeout: 5))
         pause(1)
         shot("53-recent-models")
-        XCTAssertEqual(recent.count, 2, "The one from before and the one just picked")
+        XCTAssertEqual(recent.count, 2, "The two picked models")
         recent.element(boundBy: 1).tap()
         XCTAssertTrue(recent.firstMatch.waitForNonExistence(timeout: 5), "One tap picks a recent model")
         pause(1)
