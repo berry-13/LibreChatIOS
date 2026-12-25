@@ -11,6 +11,7 @@ struct ConversationRow: View {
     var targetOption: ChatTargetOption?
     /// The pull request the conversation opened, as the web's row mark.
     var pullRequest: ConversationPullRequest?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 8) {
@@ -25,7 +26,7 @@ struct ConversationRow: View {
 
             Text(conversation.title)
                 .font(.callout)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
             if conversation.pinned == true {
                 Image(systemName: "pin.fill")
                     .font(.caption2)
