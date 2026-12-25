@@ -162,13 +162,18 @@ struct AppRootView: View {
         .allowsHitTesting(!isOpening)
         .accessibilityHidden(isOpening)
         .overlay {
-            if isOpening {
-                LaunchLoadingView()
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+            // The mark is gone before the chat shows, so they never overlap.
+            ZStack {
+                if isOpening {
+                    AppBackground()
+                        .transition(.opacity.animation(reduceMotion ? nil : .easeInOut(duration: 0.2)))
+                    LaunchLoadingView()
+                        .transition(.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1)))
+                }
             }
+            .allowsHitTesting(false)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isOpening)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isOpening)
         .onChange(of: model.phase != .signedIn || isLocked) { _, isAway in
             if isAway { isFirstScreenReady = false }
         }
