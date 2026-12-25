@@ -290,7 +290,7 @@ struct MessageRow: View, Equatable {
             }
             .frame(maxWidth: 680, alignment: isUser ? .trailing : .leading)
 
-            if !isUser { Spacer(minLength: 20) }
+            if !isUser { Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)

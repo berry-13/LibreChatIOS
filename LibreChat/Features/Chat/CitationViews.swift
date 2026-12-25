@@ -302,10 +302,14 @@ struct CitationTextPresentation {
             }
         }
 
-        let attributed = (try? AttributedString(
+        var attributed = (try? AttributedString(
             markdown: markdownSource,
             options: .init(interpretedSyntax: .full)
         )) ?? fallbackText
+        // The app's tint is black, so colour alone does not show a link.
+        for (link, range) in attributed.runs[\.link] where link != nil && link?.scheme != Self.selectionScheme {
+            attributed[range].underlineStyle = .single
+        }
         blocks = ReplyBlock.blocks(from: keepsLineBreaks ? Self.keepingLineBreaks(in: attributed) : attributed)
         self.selections = selections
     }
