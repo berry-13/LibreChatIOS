@@ -164,7 +164,7 @@ extension ConversationListView {
                     guard appModel.canUseProjects else { return }
                 isShowingProjects = true
                 }
-                Button("New chat in project", systemImage: "square.pencil") {
+                Button("New chat in project", systemImage: "square.and.pencil") {
                     Task { await startNewChatInProject(project) }
                 }
                 Divider()

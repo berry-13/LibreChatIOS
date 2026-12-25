@@ -133,6 +133,27 @@ struct GenerationV2ContractTests {
         ])
     }
 
+    @Test func liveThinkingToolsAndTextKeepTheirArrivalOrder() {
+        var reducer = GenerationReducer(handle: LibreChatFixtures.handle)
+        let call = #"{"id":"call-1","name":"web_search","args":"{}","type":"tool_call"}"#
+        let fixtures = [
+            #"{"event":"on_run_step","data":{"id":"s0","index":0,"stepDetails":{"type":"message_creation","message_creation":{"message_id":"m"}}}}"#,
+            #"{"event":"on_reasoning_delta","data":{"id":"s0","delta":{"content":[{"type":"think","think":"Check "}]}}}"#,
+            #"{"event":"on_reasoning_delta","data":{"id":"s0","delta":{"content":[{"type":"think","think":"hours"}]}}}"#,
+            #"{"event":"on_run_step","data":{"id":"s1","index":1,"stepDetails":{"type":"tool_calls","tool_calls":["# + call + "]}}}",
+            #"{"event":"on_message_delta","data":{"id":"s2","delta":{"content":[{"type":"text","text":"Open "}]}}}"#,
+            #"{"event":"on_run_step_completed","data":{"result":{"id":"s1","index":1,"tool_call":{"id":"call-1","name":"web_search","output":"10:00"}}}}"#,
+            #"{"event":"on_message_delta","data":{"id":"s2","delta":{"content":[{"type":"text","text":"today"}]}}}"#
+        ]
+        for (index, fixture) in fixtures.enumerated() { apply(fixture, id: "live-\(index)", to: &reducer) }
+
+        #expect(reducer.snapshot.response?.content == [
+            .reasoning("Check hours"),
+            .tool(ToolCall(id: "call-1", name: "web_search", status: .completed, summary: "10:00", output: "10:00")),
+            .text("Open today")
+        ])
+    }
+
     @Test func activityAttachmentTitleAndUsageEventsRemainRecoverableState() {
         var reducer = GenerationReducer(handle: LibreChatFixtures.handle)
         let fixtures = [

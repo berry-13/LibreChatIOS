@@ -9,6 +9,8 @@ struct ThinkingLevelControl: View {
     let setting: ReasoningSetting
     let value: ReasoningOverride?
     let isDisabled: Bool
+    /// Drops the written level where the row is short; VoiceOver still says it.
+    var isCompact = false
     let onPick: (ReasoningOverride) -> Void
 
     @State private var isEditingBudget = false
@@ -59,8 +61,10 @@ struct ThinkingLevelControl: View {
         HStack(spacing: 4) {
             Image(systemName: "brain")
                 .imageScale(.small)
-            Text(displayText)
-                .lineLimit(1)
+            if !isCompact {
+                Text(displayText)
+                    .lineLimit(1)
+            }
             Image(systemName: "chevron.down")
                 .font(.caption2.weight(.semibold))
                 .opacity(0.6)

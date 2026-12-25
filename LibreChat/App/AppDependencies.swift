@@ -250,6 +250,8 @@ final class AppDependencies {
     /// This process-argument-gated runtime is intentionally self-contained:
     /// it has no Keychain, persistent cache, or network dependency.
     static func uiTestFixtures() -> AppDependencies {
+        // The last viewed branch lives in the defaults, outside the store.
+        ViewedBranchMemory.forgetAll(in: .standard)
         do {
             return try AppDependencies(
                 inMemory: true,

@@ -112,6 +112,52 @@ extension ArchitectureTests {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testFailedReplyFreesTheMessageBoxWithItsReason() async {
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let conversationID = ConversationID(rawValue: "conversation")
+        let handle = GenerationHandle(
+            profileID: profileID,
+            accountID: accountID,
+            clientRequestID: UUID(),
+            streamID: "conversation",
+            conversationID: conversationID,
+            generationCreatedAt: 2_000,
+            protocolVersion: 2
+        )
+        let failure = GenerationFailure(code: "failed", message: "The model did not answer.", isRecoverable: false)
+        let repository = ChatFeatureRepositoryDouble(
+            sendOutcome: .streaming(handle),
+            streamSnapshots: [handle: [GenerationSnapshot(handle: handle, state: .failed(failure))]]
+        )
+        await repository.holdFollowUpDrain(true)
+        let model = ChatModel(
+            conversation: Conversation(
+                id: conversationID,
+                title: "Test",
+                target: ConversationTarget(endpoint: "agents", agentID: "agent")
+            ),
+            profileID: profileID,
+            accountID: accountID,
+            repository: repository,
+            uploadManager: nil,
+            canGenerate: { true },
+            compatibilityWarning: { nil },
+            onUnauthorized: {},
+            onConversationIdentityChanged: { _, _ in }
+        )
+        await model.loadIfNeeded()
+        model.draft = "Hello"
+        model.send()
+
+        for _ in 0..<400 where model.errorMessage == nil {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(model.errorMessage, "The model did not answer.")
+        XCTAssertFalse(model.isStreaming, "Stop must not outlast the failure while the queue refreshes.")
+        await repository.holdFollowUpDrain(false)
+    }
+
     func testChatModelTerminalWinnerHandoffReloadsWithoutOpeningSSE() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

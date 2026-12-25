@@ -139,9 +139,12 @@ public struct LibreChatGenerationDecoder: Sendable {
            let text = delta["content"]?.textValue(), !text.isEmpty {
             append(.textDelta(text))
         } else if eventName?.localizedCaseInsensitiveContains("reasoning") == true,
-                  let text = eventData["delta"]?.textValue()
+                  let text = thinkingText(eventData["delta"])
+                    ?? eventData["delta"]?.textValue()
                     ?? object["delta"]?.textValue(), !text.isEmpty {
             append(.reasoningDelta(text))
+        } else if let calls = runStepToolCalls(eventName: eventName, data: eventData) {
+            calls.forEach { append(.toolCall($0)) }
         } else if eventName == "on_subagent_update",
                   let activity = subagentActivity(from: eventData) {
             append(.activity(activity))
@@ -563,6 +566,38 @@ public struct LibreChatGenerationDecoder: Sendable {
             return nil
         }
         return Int64(double)
+    }
+
+    /// LibreChat sends live thinking as `delta.content` parts of type `think`.
+    private func thinkingText(_ delta: JSONValue?) -> String? {
+        let parts = delta?.objectValue?["content"]?.arrayValue ?? []
+        let text = parts.compactMap { $0.objectValue?["think"]?.textValue() }.joined()
+        return text.isEmpty ? nil : text
+    }
+
+    /// Tools announce themselves inside run steps: `on_run_step` lists the
+    /// calls that start, `on_run_step_completed` carries one finished call.
+    /// Nil for every other step, which stays a plain run step.
+    private func runStepToolCalls(eventName: String?, data: [String: JSONValue]) -> [ToolCall]? {
+        let finished = eventName == "on_run_step_completed"
+        let values: [JSONValue]
+        if finished {
+            values = data["result"]?.objectValue?["tool_call"].map { [$0] } ?? []
+        } else if eventName == "on_run_step" {
+            values = data["stepDetails"]?.objectValue?["tool_calls"]?.arrayValue ?? []
+        } else {
+            return nil
+        }
+        let calls = values.compactMap { value -> ToolCall? in
+            guard var object = value.objectValue else { return nil }
+            object["name"] = object["name"] ?? object["function"]?.objectValue?["name"]
+            guard object["id"]?.stringValue?.isEmpty == false,
+                  object["name"]?.stringValue?.isEmpty == false,
+                  var call = toolCall(from: object) else { return nil }
+            if finished, call.status == .running { call.status = .completed }
+            return call
+        }
+        return calls.isEmpty ? nil : calls
     }
 
     private func runStep(from object: [String: JSONValue]) -> RunStep? {

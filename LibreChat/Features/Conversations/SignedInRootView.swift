@@ -176,6 +176,7 @@ struct SignedInRootView: View {
                 NewChatPreparingPlaceholder(
                     isPreparing: isPreparingLandingCanvas,
                     isOffline: appModel.isOffline,
+                    problem: modelProblem,
                     onOpenSidebar: { isShowingChats = true }
                 )
             }
@@ -304,6 +305,7 @@ struct SignedInRootView: View {
                 NewChatPreparingPlaceholder(
                     isPreparing: isPreparingLandingCanvas,
                     isOffline: appModel.isOffline,
+                    problem: modelProblem,
                     onOpenSidebar: nil
                 )
             }
@@ -318,6 +320,12 @@ struct SignedInRootView: View {
 
     private var isPhone: Bool {
         UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    private var modelProblem: String? {
+        if let error = model.targetError { return error }
+        guard model.targetCatalog?.options.isEmpty == true else { return nil }
+        return "No models are available to your account. Ask the person who runs this server."
     }
 
     /// Mounts the blank new-chat canvas whenever navigation has no active
@@ -590,6 +598,8 @@ struct ConversationNavigationState: Equatable {
 struct NewChatPreparingPlaceholder: View {
     let isPreparing: Bool
     let isOffline: Bool
+    /// Why no chat could be started while online.
+    var problem: String? = nil
     /// nil on iPad, where the list is permanently visible beside the detail.
     var onOpenSidebar: (() -> Void)? = nil
 
@@ -606,8 +616,8 @@ struct NewChatPreparingPlaceholder: View {
                 ProgressView()
                     .padding(.top, 2)
             } else {
-                if isOffline {
-                    Text("Reconnect to LibreChat to start a new chat.")
+                if let reason = isOffline ? "Reconnect to LibreChat to start a new chat." : problem {
+                    Text(reason)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

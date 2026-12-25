@@ -42,6 +42,8 @@ public struct GenerationReducer: Sendable {
 
         case let .reasoningDelta(delta):
             snapshot.reasoning += delta
+            ensureResponse()
+            append(delta, kind: .reasoning)
             snapshot.liveUsage.applyStreamed(characters: delta.utf16.count)
             snapshot.state = .streaming
 
@@ -55,6 +57,8 @@ public struct GenerationReducer: Sendable {
 
         case let .toolCall(call):
             upsert(call, in: &snapshot.toolCalls)
+            ensureResponse()
+            showTool(call)
 
         case let .activity(activity):
             upsertActivity(activity)
@@ -200,7 +204,7 @@ public struct GenerationReducer: Sendable {
         return snapshot
     }
 
-    private enum AppendedKind { case text }
+    private enum AppendedKind { case text, reasoning }
 
     private mutating func ensureResponse() {
         guard snapshot.response == nil else { return }
@@ -214,14 +218,33 @@ public struct GenerationReducer: Sendable {
 
     private mutating func append(_ delta: String, kind: AppendedKind) {
         guard var response = snapshot.response else { return }
-        switch kind {
-        case .text:
-            if let index = response.content.indices.last,
-               case let .text(existing) = response.content[index] {
-                response.content[index] = .text(existing + delta)
-            } else {
-                response.content.append(.text(delta))
-            }
+        switch (kind, response.content.last) {
+        case let (.text, .text(existing)?):
+            response.content[response.content.count - 1] = .text(existing + delta)
+        case let (.reasoning, .reasoning(existing)?):
+            response.content[response.content.count - 1] = .reasoning(existing + delta)
+        case (.text, _):
+            response.content.append(.text(delta))
+        case (.reasoning, _):
+            response.content.removeAll { $0 == .text("") }
+            response.content.append(.reasoning(delta))
+        }
+        snapshot.response = response
+    }
+
+    /// Keeps live thinking, tools and text in the order they arrived, the way
+    /// the saved message lists them.
+    private mutating func showTool(_ call: ToolCall) {
+        guard var response = snapshot.response else { return }
+        let index = response.content.firstIndex { part in
+            if case let .tool(shown) = part { return shown.id == call.id }
+            return false
+        }
+        if let index {
+            response.content[index] = .tool(call)
+        } else {
+            response.content.removeAll { $0 == .text("") }
+            response.content.append(.tool(call))
         }
         snapshot.response = response
     }

@@ -356,6 +356,8 @@ struct GenerationActivityProjection: Equatable, Sendable {
 
 struct GenerationActivityView: View, @MainActor Equatable {
     let source: GenerationActivitySource
+    /// The reply row already shows that it is working.
+    let replyShowsProgress: Bool
     let isResponding: Bool
     let respond: ([ToolApprovalResolution]?, String?, [String: String]?) -> Void
     @State private var lastAnnouncedInteraction: PendingInteractionIdentity?
@@ -363,10 +365,12 @@ struct GenerationActivityView: View, @MainActor Equatable {
 
     init(
         snapshot: GenerationSnapshot,
+        replyShowsProgress: Bool = false,
         isResponding: Bool,
         respond: @escaping ([ToolApprovalResolution]?, String?, [String: String]?) -> Void
     ) {
         source = GenerationActivitySource(snapshot: snapshot)
+        self.replyShowsProgress = replyShowsProgress
         self.isResponding = isResponding
         self.respond = respond
     }
@@ -376,8 +380,13 @@ struct GenerationActivityView: View, @MainActor Equatable {
             // ChatGPT-style presence: a single pulsing dot while the response
             // is being prepared or resumed. Once tokens flow, the streamed
             // text itself is the surface, and the old activity card is gone.
-            if showsThinkingDot {
-                GenerationPulsingDot()
+            if showsThinkingDot, !replyShowsProgress {
+                HStack(spacing: 10) {
+                    GenerationPulsingDot()
+                    if case .reconnecting = source.state {
+                        Text("Reconnecting").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
             }
 
             if let interaction = source.pendingInteraction,
@@ -424,6 +433,7 @@ struct GenerationActivityView: View, @MainActor Equatable {
 
     static func == (lhs: GenerationActivityView, rhs: GenerationActivityView) -> Bool {
         lhs.source == rhs.source && lhs.isResponding == rhs.isResponding
+            && lhs.replyShowsProgress == rhs.replyShowsProgress
     }
 }
 
