@@ -110,15 +110,15 @@ struct MessageRow: View, Equatable {
 
     var body: some View {
         Group {
-            if !message.hasText,
-               messageEditSelections.isEmpty,
-               promptResubmitSelection == nil,
-               responseRegenerationSelection == nil,
-               conversationForkSelection == nil,
-               positiveFeedbackSelection == nil,
-               negativeFeedbackSelection == nil,
-               readAloudAction == nil,
-               onPlaygroundInsert == nil {
+            if Without.holdMenu || (!message.hasText
+               && messageEditSelections.isEmpty
+               && promptResubmitSelection == nil
+               && responseRegenerationSelection == nil
+               && conversationForkSelection == nil
+               && positiveFeedbackSelection == nil
+               && negativeFeedbackSelection == nil
+               && readAloudAction == nil
+               && onPlaygroundInsert == nil) {
                 messageBody
             } else {
                 messageBody

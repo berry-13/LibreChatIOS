@@ -24,16 +24,16 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             Text(text)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
         case let .heading(level, text):
             Text(text)
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)
         case let .code(language, code):
-            CodeBlock(language: language, code: code)
+            if Without.code { Color.clear.frame(height: 200) } else { CodeBlock(language: language, code: code) }
         case let .quote(blocks):
             ReplyBlocksView(blocks: blocks)
                 .opacity(0.75)
@@ -44,7 +44,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         case let .list(items):
             ReplyListView(items: items)
         case let .table(table):
-            ReplyTableView(table: table)
+            if Without.tables { Color.clear.frame(height: 235) } else { ReplyTableView(table: table) }
         case .divider:
             Divider().padding(.vertical, 4)
         }
@@ -121,13 +121,13 @@ struct CodeBlock: View {
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground)) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
+                    .modifier(Selectable())
                     .padding(14)
             }
         }
         .foregroundStyle(.primary)
         .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .modifier(Clipped())
         // Code reads from the left in every language.
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
@@ -144,7 +144,11 @@ private struct SidewaysScroll<Content: View>: View {
     var body: some View {
         let scroll = ScrollView(.horizontal) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        if #available(iOS 18.0, *) {
+        if Without.scroll {
+            Color.clear.overlay(alignment: .topLeading) { content.fixedSize() }.clipped().frame(height: 200)
+        } else if Without.fades {
+            scroll
+        } else if #available(iOS 18.0, *) {
             scroll
                 .onScrollGeometryChange(for: SidewaysEdges.Hidden.self) { geometry in
                     SidewaysEdges.Hidden(
@@ -230,7 +234,7 @@ private struct ReplyTableView: View {
                 }
             }
         }
-        .textSelection(.enabled)
+        .modifier(Selectable())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Table")
     }
@@ -242,7 +246,7 @@ private struct ReplyTableView: View {
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
             .accessibilityLabel(Text(label(text, row: row, column: column)))
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-            .accessibilityHidden(text.characters.isEmpty)
+            .modifier(CellLabel(isEmpty: text.characters.isEmpty))
     }
 
     /// Below the first row a cell is read with the name of its column.
@@ -333,5 +337,24 @@ private struct ReplyTableLayout: Layout {
             rows[index / columnCount] = max(rows[index / columnCount], (height + 2 * rowPadding).rounded(.up))
         }
         return .init(columns: columns, rows: rows)
+    }
+}
+
+private struct CellLabel: ViewModifier {
+    let isEmpty: Bool
+    func body(content: Content) -> some View {
+        if Without.labels { content } else { content.accessibilityHidden(isEmpty) }
+    }
+}
+
+private struct Clipped: ViewModifier {
+    func body(content: Content) -> some View {
+        if Without.clip { content } else { content.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+    }
+}
+
+private struct Selectable: ViewModifier {
+    func body(content: Content) -> some View {
+        if Without.selection { content } else { content.textSelection(.enabled) }
     }
 }

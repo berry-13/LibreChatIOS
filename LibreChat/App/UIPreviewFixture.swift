@@ -488,6 +488,20 @@ struct PreviewControls: View {
     }
 }
 
+/// Profiling only: parts of the chat left out to see what they cost.
+enum Without {
+    static let parts = Set((ProcessInfo.processInfo.environment["PREVIEW_WITHOUT"] ?? "").split(separator: ",").map(String.init))
+    static let tables = parts.contains("tables")
+    static let code = parts.contains("code")
+    static let clip = parts.contains("clip")
+    static let selection = parts.contains("selection")
+    static let readAloud = parts.contains("readaloud")
+    static let holdMenu = parts.contains("holdmenu")
+    static let labels = parts.contains("labels")
+    static let scroll = parts.contains("scroll")
+    static let fades = parts.contains("fades")
+}
+
 /// Writes the time between screen updates to a file, so scrolling can be
 /// compared between two builds. A long gap means the app was busy drawing.
 @MainActor
