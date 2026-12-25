@@ -493,6 +493,11 @@ enum Without {
     static let readAloud = parts.contains("readaloud")
     static let holdMenu = parts.contains("holdmenu")
     static let copy = parts.contains("copy")
+    static let lines = parts.contains("lines")
+    static let labels = parts.contains("labels")
+    static let scroll = parts.contains("scroll")
+    static let fades = parts.contains("fades")
+    static let header = parts.contains("header")
 }
 
 /// Writes the time between screen updates to a file, so scrolling can be

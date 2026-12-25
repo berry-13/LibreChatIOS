@@ -108,11 +108,11 @@ struct CodeBlock: View {
                     .lineLimit(1)
                     .accessibilityLabel(language.map { "Code in \($0)" } ?? "Code")
                 Spacer(minLength: 12)
-                CopyButton(title: "Copy", spokenTitle: "Copy code", text: code)
+                if !Without.header { CopyButton(title: "Copy", spokenTitle: "Copy code", text: code)
                     .buttonStyle(QuietActionButtonStyle())
                     .fontWeight(.medium)
                     .lineLimit(1)
-                    .accessibilityIdentifier("copy-code")
+                    .accessibilityIdentifier("copy-code") }
             }
             .font(.footnote)
             .frame(minHeight: headerHeight)
@@ -144,7 +144,11 @@ private struct SidewaysScroll<Content: View>: View {
     var body: some View {
         let scroll = ScrollView(.horizontal) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        if #available(iOS 18.0, *) {
+        if Without.scroll {
+            Color.clear.overlay(alignment: .topLeading) { content.fixedSize() }.clipped().frame(height: 200)
+        } else if Without.fades {
+            scroll
+        } else if #available(iOS 18.0, *) {
             scroll
                 .onScrollGeometryChange(for: SidewaysEdges.Hidden.self) { geometry in
                     SidewaysEdges.Hidden(
@@ -239,12 +243,11 @@ private struct ReplyTableView: View {
                 alignment: alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
             )
             .overlay(alignment: .bottom) {
-                if row < table.rows.count - 1 {
+                if !Without.lines, row < table.rows.count - 1 {
                     Color(uiColor: .opaqueSeparator).frame(height: 1 / displayScale)
                 }
             }
-            .accessibilityLabel(label(text, row: row, column: column))
-            .accessibilityHidden(text.characters.isEmpty)
+            .modifier(CellLabel(text: { label(text, row: row, column: column) }, isEmpty: text.characters.isEmpty))
     }
 
     /// Below the first row a cell is read with the name of its column.
@@ -299,6 +302,15 @@ private struct ReplyTableLayout: Layout {
             }
             y += cache.rows[row]
         }
+    }
+}
+
+private struct CellLabel: ViewModifier {
+    let text: () -> String
+    let isEmpty: Bool
+
+    func body(content: Content) -> some View {
+        if Without.labels { content } else { content.accessibilityLabel(text()).accessibilityHidden(isEmpty) }
     }
 }
 

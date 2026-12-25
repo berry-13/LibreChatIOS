@@ -41,8 +41,8 @@ jobs:
             echo "== $1" >> /tmp/preview-scroll.txt
             if [ "${5:-}" = sample ]; then
               ( for _ in $(seq 300); do [ -f /tmp/preview-scrolling ] && break; sleep 0.5; done
-                pid=$(pgrep -f 'LibreChat.app/LibreChat$' | head -1)
-                sample "$pid" 40 1 -mayDie -fullPaths -file "$PWD/out/$1-$RANDOM.txt" ) > /dev/null 2>&1 &
+                pid=$(pgrep -f '/LibreChat.app/LibreChat ' | tail -1); ps -axo pid,command | grep '[L]ibreChat.app' | cut -c1-200 >> out/processes.txt
+                sample "$pid" 40 1 -mayDie -file "$PWD/out/$1-$RANDOM.txt" ) >> out/sample.log 2>&1 &
             fi
             (cd "$2" && TEST_RUNNER_PREVIEW_WITHOUT="$3" TEST_RUNNER_PREVIEW_QUIET="$4" xcodebuild test-without-building \
               -project LibreChatIOS.xcodeproj -scheme LibreChat -destination "platform=iOS Simulator,id=$UDID" \
@@ -51,16 +51,14 @@ jobs:
             wait
           }
           run warm . "" 0
-          for round in 1 2; do
-            run before ../before "" 0
-            run full . "" 0
-            for part in buttons copy tables code selection readaloud holdmenu; do run "no-$part" . "$part" 0; done
-            run before-quiet ../before "" 1
-            run full-quiet . "" 1
-          done
           run before-sampled ../before "" 0 sample
           run full-sampled . "" 0 sample
-          run full-quiet-sampled . "" 1 sample
+          run rest-sampled . "tables,code" 0 sample
+          run before ../before "" 0
+          run full . "" 0
+          for part in tables,code scroll fades lines labels lines,labels,fades header selection,header,buttons,readaloud,holdmenu; do run "no-$part" . "$part" 0; done
+          run before ../before "" 0
+          run full . "" 0
           cp /tmp/preview-scroll.txt out/ && cat out/preview-scroll.txt
       - uses: actions/upload-artifact@v4
         if: always()
