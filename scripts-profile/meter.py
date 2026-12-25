@@ -40,6 +40,6 @@ put('    @objc private func update() {','''    private var tick = 0
     }
 
     @objc private func update() {''')
-if 'import UIKit' not in s: s=s.replace('import SwiftUI\n','import SwiftUI\nimport UIKit\n',1)
+if 'import UIKit' not in s: s=s.replace('import QuartzCore\n','import QuartzCore\nimport UIKit\n',1)
 assert 'import UIKit' in s
 open(p,'w').write(s)
