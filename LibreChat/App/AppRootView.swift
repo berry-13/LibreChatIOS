@@ -314,7 +314,7 @@ private struct TermsAcceptanceView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .adaptiveProminentButtonStyle()
+        .buttonStyle(.main)
         .disabled(isAccepting || isDeclining)
     }
 

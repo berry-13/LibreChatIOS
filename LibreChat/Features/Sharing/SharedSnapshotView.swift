@@ -254,7 +254,7 @@ struct SharedSnapshotView: View {
                     Text(message)
                 } actions: {
                     Button("Try again") { Task { await model.reload() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.main)
                 }
             case .loaded:
                 snapshotContent
@@ -459,9 +459,8 @@ private struct SharedSnapshotMessageRow: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
             }
-            .foregroundStyle(isUser ? Color.white : Color.primary)
             .background(
-                isUser ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
+                Color(uiColor: isUser ? .secondarySystemFill : .secondarySystemGroupedBackground),
                 in: RoundedRectangle(cornerRadius: 18, style: .continuous)
             )
             .frame(maxWidth: 680, alignment: isUser ? .trailing : .leading)

@@ -575,7 +575,7 @@ private struct FileLibraryDetailView: View {
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
                 .accessibilityHint("Opens the system share sheet, including Save to Files when available.")
                 .accessibilityIdentifier("file-download-share")
             }

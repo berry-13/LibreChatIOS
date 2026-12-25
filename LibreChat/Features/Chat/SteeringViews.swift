@@ -529,7 +529,7 @@ struct RecoverableSteerStrip: View {
     @ViewBuilder
     private func controls(steer: PendingSteer, batch: RecoverableSteerBatch) -> some View {
         Button("Send as next message") { queue(steer, batch) }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.main)
             .disabled(isBusy || !canQueue(steer, batch))
             .accessibilityHint(
                 canQueue(steer, batch)

@@ -80,7 +80,7 @@ struct FileTrashView: View {
         .swipeActions(edge: .trailing) {
             Button("Delete permanently", systemImage: "trash", role: .destructive) { pendingPurge = file }
             Button("Restore", systemImage: "arrow.uturn.backward") { Task { await restore(file) } }
-                .tint(.accentColor)
+                .tint(.blue)
         }
         .contextMenu {
             Button("Restore", systemImage: "arrow.uturn.backward") { Task { await restore(file) } }

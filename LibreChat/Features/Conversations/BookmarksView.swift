@@ -384,7 +384,7 @@ struct BookmarksView: View {
                         Text("Create a bookmark, then assign it to conversations from the chat list.")
                     } actions: {
                         Button("New bookmark") { editor = .create }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.main)
                     }
                 case .loaded:
                     List(model.tags) { tag in

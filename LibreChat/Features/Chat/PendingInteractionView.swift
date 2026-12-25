@@ -37,7 +37,7 @@ struct PendingInteractionView: View {
                         Button(items.count == 1 ? "Submit decision" : "Submit \(items.count) decisions") {
                             respond(resolutions(for: items), nil, nil)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.main)
                         .disabled(resolutions(for: items) == nil)
                         .accessibilityHint("Submits one decision for every disclosed tool call")
                     } else {
@@ -89,7 +89,7 @@ struct PendingInteractionView: View {
                             }
                         }
                         Button("Submit answers") { respond(nil, nil, resolvedBatchAnswers(for: items)) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.main)
                             .disabled(!batchIsComplete(items))
                     } else {
                         Text(question.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
@@ -121,7 +121,7 @@ struct PendingInteractionView: View {
                                 }
                             }
                         Button("Submit") { respond(nil, resolvedAnswer(for: question), nil) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.main)
                             .disabled(resolvedAnswer(for: question).isEmpty)
                     }
                 }

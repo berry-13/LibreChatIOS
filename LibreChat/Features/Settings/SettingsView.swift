@@ -1152,7 +1152,7 @@ struct AppLockView: View {
             Image(systemName: "lock.shield.fill").font(.system(size: 52)).foregroundStyle(.tint)
             Text("LibreChat is locked").font(.title.bold())
             Button("Unlock") { Task { await appModel.unlockApp() } }
-                .adaptiveProminentButtonStyle()
+                .buttonStyle(.main)
         }
         .padding(32)
         .adaptiveSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous))

@@ -34,6 +34,7 @@
 		A100010000000000000F0008 /* CopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0008 /* CopyButton.swift */; };
 		A1000100000000000000000A /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000A /* AppBackground.swift */; };
 		A100010000000000000F0010 /* LaunchMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0010 /* LaunchMark.swift */; };
+		A100010000000000000F0011 /* MainButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0011 /* MainButtonStyle.swift */; };
 		A1000100000000000000000B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000B /* ServerSetupView.swift */; };
 		A1000100000000000000000C /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000C /* LoginView.swift */; };
 		C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */; };
@@ -365,6 +366,7 @@
 		A10001000000000000000051 /* VoiceCaptureSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000051 /* VoiceCaptureSession.swift */; };
 		A10001000000000000000052 /* VoiceDictationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000052 /* VoiceDictationViews.swift */; };
 		A10001000000000000000053 /* VoiceDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000053 /* VoiceDictationTests.swift */; };
+		A100010000000000000F0012 /* MainButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0012 /* MainButtonTests.swift */; };
 		A10001000000000000000054 /* ResponseAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000054 /* ResponseAudioPlayer.swift */; };
 		A10001000000000000000055 /* ReadAloudViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000055 /* ReadAloudViews.swift */; };
 		A10001000000000000000056 /* ReadAloudTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000056 /* ReadAloudTests.swift */; };
@@ -443,6 +445,7 @@
 		B200010000000000000F0008 /* CopyButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyButton.swift; sourceTree = "<group>"; };
 		B2000100000000000000000A /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
 		B200010000000000000F0010 /* LaunchMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchMark.swift; sourceTree = "<group>"; };
+		B200010000000000000F0011 /* MainButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainButtonStyle.swift; sourceTree = "<group>"; };
 		B2000100000000000000000B /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000C /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoFactorEnrollmentView.swift; sourceTree = "<group>"; };
@@ -773,6 +776,7 @@
 		B20001000000000000000051 /* VoiceCaptureSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCaptureSession.swift; sourceTree = "<group>"; };
 		B20001000000000000000052 /* VoiceDictationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationViews.swift; sourceTree = "<group>"; };
 		B20001000000000000000053 /* VoiceDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceDictationTests.swift; sourceTree = "<group>"; };
+		B200010000000000000F0012 /* MainButtonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainButtonTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000054 /* ResponseAudioPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponseAudioPlayer.swift; sourceTree = "<group>"; };
 		B20001000000000000000055 /* ReadAloudViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAloudViews.swift; sourceTree = "<group>"; };
 		B20001000000000000000056 /* ReadAloudTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadAloudTests.swift; sourceTree = "<group>"; };
@@ -934,6 +938,7 @@
 				B200010000000000000F0008 /* CopyButton.swift */,
 				B2000100000000000000000A /* AppBackground.swift */,
 				B200010000000000000F0010 /* LaunchMark.swift */,
+				B200010000000000000F0011 /* MainButtonStyle.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -1201,6 +1206,7 @@
 				B20001000000000000000046 /* AgentDirectoryModelTests.swift */,
 				B20001000000000000000049 /* MemoryCenterModelTests.swift */,
 				B20001000000000000000053 /* VoiceDictationTests.swift */,
+				B200010000000000000F0012 /* MainButtonTests.swift */,
 				B20001000000000000000056 /* ReadAloudTests.swift */,
 				B20001000000000000000058 /* GenerationActivityPresentationTests.swift */,
 				B2000100000000000000004C /* PromptLibraryModelTests.swift */,
@@ -1665,6 +1671,7 @@
 				A100010000000000000F0008 /* CopyButton.swift in Sources */,
 				A1000100000000000000000A /* AppBackground.swift in Sources */,
 				A100010000000000000F0010 /* LaunchMark.swift in Sources */,
+				A100010000000000000F0011 /* MainButtonStyle.swift in Sources */,
 				A1000100000000000000000B /* ServerSetupView.swift in Sources */,
 				A1000100000000000000000C /* LoginView.swift in Sources */,
 				C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */,
@@ -2010,6 +2017,7 @@
 				A1000100000000000000004F /* CameraCaptureTests.swift in Sources */,
 				A10001000000000000000050 /* UploadManagerTests.swift in Sources */,
 				A10001000000000000000053 /* VoiceDictationTests.swift in Sources */,
+				A100010000000000000F0012 /* MainButtonTests.swift in Sources */,
 				A10001000000000000000056 /* ReadAloudTests.swift in Sources */,
 				A10001000000000000000058 /* GenerationActivityPresentationTests.swift in Sources */,
 				A1000100000000000000005B /* MCPConnectionsModelTests.swift in Sources */,

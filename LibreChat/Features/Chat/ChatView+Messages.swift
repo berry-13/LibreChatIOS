@@ -28,7 +28,7 @@ extension ChatView {
                 Text(message)
             } actions: {
                 Button("Try again") { Task { await model.reload() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.main)
             }
         default:
             messageList
