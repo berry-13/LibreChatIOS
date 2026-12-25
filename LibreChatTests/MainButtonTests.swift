@@ -25,13 +25,13 @@ final class MainButtonTests: XCTestCase {
         let offenders = try files.filter { file in
             let source = try String(contentsOf: file, encoding: .utf8)
             return file.lastPathComponent != "MainButtonStyle.swift"
-                && [".borderedProminent", ".glassProminent"].contains { source.contains($0) }
+                && ["borderedProminent", "glassProminent"].contains { source.localizedCaseInsensitiveContains($0) }
         }
         XCTAssertEqual(offenders.map(\.lastPathComponent), [], "Use .buttonStyle(.main), it keeps text and fill apart.")
     }
 
-    /// The contrast ratio between the lightest and the darkest pixel in the
-    /// middle of the button, where only its fill and its text are.
+    /// The contrast ratio between text and fill in the middle of the button,
+    /// where nothing else is. Single odd pixels at either end do not count.
     private func contrast(of button: some View, in style: UIUserInterfaceStyle) throws -> Double {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
@@ -64,7 +64,8 @@ final class MainButtonTests: XCTestCase {
                 let value = Double(part.1) / 255
                 return sum + part.0 * (value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4))
             }
-        }
-        return try (XCTUnwrap(luminances.max()) + 0.05) / (XCTUnwrap(luminances.min()) + 0.05)
+        }.sorted()
+        let edge = luminances.count / 20
+        return (luminances[luminances.count - 1 - edge] + 0.05) / (luminances[edge] + 0.05)
     }
 }
