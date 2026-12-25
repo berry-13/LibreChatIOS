@@ -4,6 +4,7 @@ import LibreChatDomain
 import LibreChatProtocol
 import QuartzCore
 import SwiftUI
+import UIKit
 
 /// A small in-process chat server for owner previews (`-ui-preview`). It
 /// speaks the resumable generation protocol with timed events, so a reply can
@@ -35,6 +36,7 @@ final class UIPreviewServer: @unchecked Sendable {
     private var conversations: [[String: Any]]
     private var messages: [String: [[String: Any]]]
     private var turns: [String: Turn] = [:]
+    private var uploads = 0
 
     private init(state: String) {
         self.state = state
@@ -43,7 +45,8 @@ final class UIPreviewServer: @unchecked Sendable {
         }
         messages = [
             "preview-0": Self.history(conversationID: "preview-0", turns: Self.savedTurns),
-            "preview-1": Self.history(conversationID: "preview-1", turns: Self.longChatTurns)
+            "preview-1": Self.history(conversationID: "preview-1", turns: Self.longChatTurns),
+            "preview-4": Self.pictureHistory
         ]
         if let path = ProcessInfo.processInfo.environment["PREVIEW_METER"] {
             Task { @MainActor in PreviewFrameMeter.shared.start(path: path) }
@@ -93,6 +96,28 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (200, changed)
             case "/api/files/speech/config/get":
                 return (200, ["sttExternal": false, "ttsExternal": true] as [String: Any])
+            case "/api/files/images", "/api/files":
+                guard request.httpMethod == "POST" else { break }
+                uploads += 1
+                if state == "upload-fails" {
+                    return uploads == 1 ? (400, ["message": "This picture cannot be read."]) : (502, ["message": "No answer"])
+                }
+                let form = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                let id = form.components(separatedBy: "name=\"file_id\"\r\n\r\n").dropFirst().first?
+                    .components(separatedBy: "\r\n").first ?? "upload"
+                return (200, Self.picture("upload-\(uploads)", 1_200, 900, id: id))
+            case "/api/files/usage":
+                return (200, ["held": 1])
+            default:
+                break
+            }
+            if path.hasPrefix("/images/") {
+                guard !path.contains("missing") else { return (404, [String: String]()) }
+                return (200, Self.drawnPicture(named: request.url?.deletingPathExtension().lastPathComponent ?? ""))
+            }
+            switch path {
+            case "/api/files" where request.httpMethod == "DELETE":
+                return (200, ["message": "deleted"])
             case "/api/files", "/api/files/catalog":
                 return (200, ["files": [["file_id": "preview-file", "filename": "Budget.pdf", "filepath": "/preview/budget.pdf",
                                          "bytes": 2_048, "type": "application/pdf", "context": "message_attachment",
@@ -135,6 +160,8 @@ final class UIPreviewServer: @unchecked Sendable {
     func delay(for request: URLRequest) -> TimeInterval {
         let path = request.url?.path ?? ""
         if state == "loading", path.hasPrefix("/api/messages/") { return 20 }
+        if path.hasPrefix("/images/") { return 0.6 }
+        if request.httpMethod == "POST", path.hasPrefix("/api/files") { return path.hasSuffix("usage") ? 0.05 : 1.5 }
         if state == "slow-start", path == "/api/models" { return 12 }
         return ProcessInfo.processInfo.environment["PREVIEW_DELAY"].flatMap(TimeInterval.init) ?? 0.05
     }
@@ -158,7 +185,7 @@ final class UIPreviewServer: @unchecked Sendable {
         let isRetry = body["isRegenerate"] as? Bool == true
         if !isRetry { messages[conversationID, default: []].append([
             "messageId": messageID, "conversationId": conversationID, "text": text, "sender": "User",
-            "isCreatedByUser": true, "createdAt": "2026-12-24T09:41:00.000Z",
+            "isCreatedByUser": true, "createdAt": "2026-12-24T09:41:00.000Z", "files": body["files"] ?? [String](),
             "parentMessageId": body["parentMessageId"] as? String ?? "00000000-0000-0000-0000-000000000000"
         ]) }
         let createdAt = Int64(1_798_105_260_000) + Int64(turns.count + messages[conversationID]!.count)
@@ -370,6 +397,68 @@ final class UIPreviewServer: @unchecked Sendable {
                 "createdAt": "\(time):30.000Z"
             ]]
         }
+    }
+
+    // MARK: - Pictures
+
+    private static func picture(_ name: String, _ width: Int, _ height: Int, id: String? = nil) -> [String: Any] {
+        ["file_id": id ?? name, "temp_file_id": id ?? name, "filename": "\(name).jpg",
+         "filepath": "/images/preview/\(name)_\(width)x\(height).jpg",
+         "type": "image/jpeg", "bytes": 240_000, "width": width, "height": height]
+    }
+
+    /// Hills, a sun and water: enough to see cropping, corners and sharpness.
+    private static func drawnPicture(named name: String) -> Data {
+        let numbers = name.components(separatedBy: "_").last?.components(separatedBy: "x").compactMap(Double.init) ?? []
+        let size = numbers.count == 2 ? CGSize(width: numbers[0], height: numbers[1]) : CGSize(width: 1_200, height: 900)
+        let hue = CGFloat(name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 100) / 100
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { context in
+            UIColor(hue: hue, saturation: 0.35, brightness: 0.95, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let unit = min(size.width, size.height)
+            UIColor(hue: hue + 0.1, saturation: 0.6, brightness: 1, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: size.width * 0.65, y: size.height * 0.15, width: unit * 0.22, height: unit * 0.22))
+            for (index, top) in [0.45, 0.58, 0.72].enumerated() {
+                let hills = CGMutablePath()
+                hills.move(to: CGPoint(x: 0, y: size.height))
+                hills.addLine(to: CGPoint(x: 0, y: size.height * (top + 0.1)))
+                hills.addCurve(
+                    to: CGPoint(x: size.width, y: size.height * (top + 0.05)),
+                    control1: CGPoint(x: size.width * 0.3, y: size.height * (top - 0.15)),
+                    control2: CGPoint(x: size.width * 0.6, y: size.height * (top + 0.2))
+                )
+                hills.addLine(to: CGPoint(x: size.width, y: size.height))
+                hills.closeSubpath()
+                UIColor(hue: hue, saturation: 0.5, brightness: 0.75 - CGFloat(index) * 0.18, alpha: 1).setFill()
+                context.cgContext.addPath(hills)
+                context.cgContext.fillPath()
+            }
+        }
+    }
+
+    private static var pictureHistory: [[String: Any]] {
+        let files: [(String, [[String: Any]], String)] = [
+            ("Where was this taken?", [picture("valley", 1_600, 1_200)], "It looks like a valley with low hills and a lake."),
+            ("And this one, in portrait?", [picture("tower", 900, 1_600)], "The same hills, from a higher place."),
+            ("Which of these five is best for a card?", (1 ... 5).map { picture("card-\($0)", 1_200, 900 + $0 * 60) },
+             "The third one has the calmest sky."),
+            ("One wide picture and the plan as a file.", [
+                picture("panorama", 3_000, 700),
+                ["file_id": "plan", "filename": "Dinner plan.pdf", "filepath": "/uploads/plan.pdf",
+                 "type": "application/pdf", "bytes": 48_000]
+            ], "Got both."),
+            ("", [picture("no-words", 1_200, 1_200)], "A picture without a question. What should I look for?"),
+            ("Did this one arrive?", [picture("missing", 1_200, 900)], "I cannot open it.")
+        ]
+        var messages = history(conversationID: "preview-4", turns: files.map { ($0.0, $0.2) })
+        for (index, entry) in files.enumerated() { messages[index * 2]["files"] = entry.1 }
+        messages[5]["content"] = [
+            ["type": "text", "text": "The third one has the calmest sky. Here is a card made from it:"],
+            ["type": "image_file", "image_file": picture("answer", 1_024, 1_024).filter { $0.key != "type" }]
+        ] as [[String: Any]]
+        return messages
     }
 
     private static let richAnswer = """

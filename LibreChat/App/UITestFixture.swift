@@ -135,10 +135,11 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
         }
         guard let answer = server.response(for: request) else { return false }
         let status = answer.status
-        let data = try! JSONSerialization.data(withJSONObject: answer.body)
+        let picture = answer.body as? Data
+        let data = picture ?? (try! JSONSerialization.data(withJSONObject: answer.body))
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + server.delay(for: request)) { [self] in
             if isCancelled.withLock({ $0 }) { return }
-            respond(status: status, contentType: "application/json")
+            respond(status: status, contentType: picture == nil ? "application/json" : "image/jpeg")
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)
         }

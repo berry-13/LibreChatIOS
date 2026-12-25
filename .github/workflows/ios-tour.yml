@@ -60,21 +60,24 @@ jobs:
             jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
             while IFS=$'\t' read -r file shot; do
               if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
+              if [[ "$shot" =~ ^note-([a-z]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
             done
           }
           suite=LibreChatUITests/PreviewTourUITests
-          skip=(-skip-testing:$suite/testUpdateA_SaveState -skip-testing:$suite/testUpdateB_StateSurvives -skip-testing:$suite/testScrollLongChat)
+          # Only what this round touches; the round before ran everything.
+          tests=()
+          for test in test01FirstMessageToFinishedReply test07LoadingAndSavedChat test08LongTextAndMenus test10Attachment \
+            test11RichReply test23SharedChat test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
+            tests+=("-only-testing:$suite/$test")
+          done
           xcrun simctl ui "$UDID" appearance light
-          tour light -only-testing:$suite "${skip[@]}"
+          tour light "${tests[@]}"
           xcrun simctl ui "$UDID" appearance dark
-          tour dark -only-testing:$suite "${skip[@]}"
+          tour dark "${tests[@]}"
           xcrun simctl ui "$UDID" appearance light
           if [[ "${{ matrix.device }}" == phone ]]; then
             xcrun simctl ui "$UDID" content_size accessibility-large
-            tour large-text -only-testing:$suite "${skip[@]}"
-            xcrun simctl ui "$UDID" appearance dark
-            tour large-text-dark -only-testing:$suite/test20MainButtons -only-testing:$suite/test22Approval
-            xcrun simctl ui "$UDID" appearance light
+            tour large-text "${tests[@]}"
             xcrun simctl ui "$UDID" content_size large
           fi
           [ ! -f failed ]
@@ -93,7 +96,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 100
     env:
-      BEFORE: origin/preview/ios-ux-round4
+      BEFORE: origin/preview/ios-ux-round5
     steps:
       - uses: actions/checkout@v5
         with:

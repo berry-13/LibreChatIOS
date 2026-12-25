@@ -455,6 +455,105 @@ final class PreviewTourUITests: XCTestCase {
         shot("75-chat-not-loaded")
     }
 
+    // MARK: - Pictures and files
+
+    func test26PicturesInTheChat() {
+        launch()
+        openSavedChat("conversation-preview-4")
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        XCTAssertTrue(app.buttons.matching(identifier: "message-picture").firstMatch.waitForExistence(timeout: 10))
+        pause(1.5)
+        for page in 1 ... 5 {
+            shot("80-pictures-\(page)")
+            chat.swipeDown(velocity: .slow)
+            pause(1.2)
+        }
+        shot("80-pictures-6")
+    }
+
+    func test27PictureOpensLarge() {
+        launch()
+        openSavedChat("conversation-preview-4")
+        let pictures = app.buttons.matching(identifier: "message-picture")
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 10))
+        pause(1)
+        guard let picture = pictures.allElementsBoundByIndex.last(where: \.isHittable) else {
+            return XCTFail("No picture to tap")
+        }
+        picture.tap()
+        let done = app.buttons["Done"].firstMatch
+        let close = app.buttons["Close"].firstMatch
+        let isOpen = done.waitForExistence(timeout: 10) || close.exists
+        pause(0.8)
+        shot("81-picture-large")
+        guard isOpen else { return note("viewer", app.debugDescription) }
+        (done.exists ? done : close).tap()
+        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 5))
+        pause(0.8)
+        shot("81-picture-closed")
+    }
+
+    func test28SeveralPhotos() {
+        launch()
+        pickPhotos(3)
+        pause(0.4)
+        shot("83-uploading")
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'"))
+        XCTAssertTrue(remove.firstMatch.waitForExistence(timeout: 15))
+        pause(5)
+        shot("84-ready")
+        XCTAssertEqual(remove.count, 3)
+        remove.element(boundBy: 0).tap()
+        pause(0.6)
+        XCTAssertEqual(remove.count, 2, "A finished attachment can be taken out")
+        shot("85-one-removed")
+        openBox()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(0.4)
+        shot("86-just-sent")
+        XCTAssertEqual(app.buttons.matching(identifier: "message-picture").count, 2)
+        pause(4)
+        shot("87-reply-arriving")
+    }
+
+    func test29UploadFails() {
+        launch("upload-fails")
+        pickPhotos(2)
+        let retry = app.buttons["Try again"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 20))
+        pause(4)
+        shot("88-upload-failed")
+    }
+
+    /// The system's own photo picker with the simulator's sample photos.
+    private func pickPhotos(_ count: Int) {
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        element("attachment-menu").tap()
+        app.buttons["attach-photo"].tap()
+        let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'"))
+        guard photos.firstMatch.waitForExistence(timeout: 20) else {
+            note("picker", app.debugDescription)
+            return XCTFail("The photo picker did not show photos")
+        }
+        pause(1)
+        for index in 0 ..< count {
+            photos.element(boundBy: index).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            pause(0.3)
+        }
+        shot("82-picker")
+        let add = app.buttons["Add"].firstMatch
+        if !add.waitForExistence(timeout: 3) { note("picker", app.debugDescription) }
+        add.tap()
+    }
+
+    private func note(_ name: String, _ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "note-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func openList() {
         let opener = element("open-sidebar-button")
         if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }
