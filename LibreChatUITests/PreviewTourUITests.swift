@@ -334,7 +334,7 @@ final class PreviewTourUITests: XCTestCase {
     private func queueDraft() {
         let button = element("composer-queue")
         if button.waitForExistence(timeout: 1) {
-            button.tap()
+            tapSpot(of: button)
             pause(0.5)
             // The reply can end just before the tap, which leaves the words in the box.
             if draft.value as? String == "What should I pack?", !app.buttons["Stop response"].exists {
@@ -347,6 +347,13 @@ final class PreviewTourUITests: XCTestCase {
         element("attachment-menu").tap()
         let item = app.buttons["queue-follow-up"]
         if item.waitForExistence(timeout: 3) { item.tap() }
+    }
+
+    /// Taps where the button stands, as a finger does, also when the reply ends
+    /// meanwhile and the button gets another name.
+    private func tapSpot(of button: XCUIElement) {
+        let frame = button.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func openSavedChat(_ identifier: String = "conversation-preview-0") {
