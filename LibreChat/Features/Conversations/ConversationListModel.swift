@@ -105,6 +105,8 @@ final class ConversationListModel {
     /// The last list the server confirmed; optimistic edits roll back to it.
     private var confirmedFavorites: [ChatFavorite] = []
     private var hasLoadedFavorites = false
+    private var hasLoadedPinnedOrder = false
+    private var targetsLoad: Task<Void, Never>?
     /// Invoked when a draft canvas is discarded so its staged attachments
     /// (and any confirmed remote temp files) are torn down with it.
     var onDiscardUploads: (@MainActor (ConversationID) async -> Void)?
@@ -588,7 +590,9 @@ final class ConversationListModel {
     }
 
     func loadTargets(forceRefresh: Bool = false, waitsForPinned: Bool = true) async {
-        guard !isLoadingTargets else { return }
+        // Whoever asks while the models load, such as a tap on New Chat, wants
+        // them too and waits for the same answer.
+        if let targetsLoad { return await targetsLoad.value }
         guard !isOffline() else {
             targetCatalog = nil
             creationError = nil
@@ -605,7 +609,16 @@ final class ConversationListModel {
         // flicker). The stale catalog is presentation state only — creation
         // re-validates the chosen option against this catalog, and a FAILED
         // refresh revokes it below so stale evidence can never enable Create.
-        defer { isLoadingTargets = false }
+        let load = Task { await fetchTargets(waitsForPinned: waitsForPinned) }
+        targetsLoad = load
+        await load.value
+    }
+
+    private func fetchTargets(waitsForPinned: Bool) async {
+        defer {
+            isLoadingTargets = false
+            targetsLoad = nil
+        }
         do {
             let catalog = try await repository.newChatTargetCatalog()
             targetCatalog = catalog
@@ -919,6 +932,7 @@ final class ConversationListModel {
             // A reorder that started meanwhile owns the order now.
             guard revision == pinnedOrderRevision else { return }
             pinnedOrder = loaded
+            hasLoadedPinnedOrder = true
         } catch is CancellationError {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
@@ -935,6 +949,12 @@ final class ConversationListModel {
         to destination: Int
     ) async {
         guard !isOffline(), pinnedOrderWrite == nil else { return }
+        // The whole order is replaced, so the saved one has to be known first.
+        if !hasLoadedPinnedOrder { await loadPinnedOrder() }
+        guard hasLoadedPinnedOrder, pinnedOrderWrite == nil else {
+            paginationError = "The pinned order could not be saved."
+            return
+        }
         var moved = visible
         moved.move(fromOffsets: source, toOffset: destination)
         let previous = pinnedOrder
@@ -1110,7 +1130,10 @@ final class ConversationListModel {
             // flight wins; writing the stale page over it would leave the
             // list cache-backed until the next manual reload.
             guard !liveRefreshArrived else { return }
-            conversations = page.conversations
+            let cachedIDs = Set(page.conversations.map(\.id))
+            conversations = conversations.filter {
+                startedIDs.contains($0.id) && !cachedIDs.contains($0.id)
+            } + page.conversations
             freshness = page.fetchedAt
             isShowingCache = true
             state = .loaded
