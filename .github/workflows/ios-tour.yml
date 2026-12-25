@@ -1,7 +1,7 @@
 name: iOS Preview
 on:
   push:
-    branches: ['preview/ios-open-profile']
+    branches: ['preview/ios-open-profile-2']
 permissions:
   contents: read
 jobs:
@@ -51,7 +51,7 @@ jobs:
           }
           open_app warm-before ../before 0.05
           open_app warm-after . 0.05
-          for round in 1 2 3 4 5 6; do
+          for round in 1 2 3 4 5 6 7 8; do
             for delay in 0.05 0.2; do
               open_app "before-$delay-$round" ../before $delay
               open_app "after-$delay-$round" . $delay
@@ -64,59 +64,5 @@ jobs:
         if: always()
         with:
           name: opening
-          path: out
-          retention-days: 14
-  reading:
-    runs-on: macos-26
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [1, 2]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Build both
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
-          echo "UDID=$id" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$id" -b
-          git worktree add ../b48 origin/preview/ios-ux-blocks-before
-          git worktree add ../b50 origin/preview/ios-ux-round3
-          for folder in ../b48 ../b50; do
-            cp scripts-profile/ScrollTour.swift "$folder/LibreChatUITests/PreviewTourUITests.swift"
-            python3 scripts-profile/meter.py "$folder"
-            (cd "$folder" && xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
-          done
-      - name: Scroll
-        run: |
-          mkdir -p out
-          run() { # label, folder, drive
-            rm -f /tmp/preview-go /tmp/preview-done /tmp/preview-pid
-            echo "== $1" >> /tmp/preview-scroll.txt
-            (cd "$2" && TEST_RUNNER_PREVIEW_DRIVE="$3" xcodebuild test-without-building \
-              -project LibreChatIOS.xcodeproj -scheme LibreChat -destination "platform=iOS Simulator,id=$UDID" \
-              -derivedDataPath build -parallel-testing-enabled NO \
-              -only-testing:LibreChatUITests/PreviewTourUITests/testScrollLongChat CODE_SIGNING_ALLOWED=NO > /tmp/log.txt 2>&1) || tail -30 /tmp/log.txt
-          }
-          run warm ../b48 2
-          run warm ../b50 2
-          for round in 1 2 3 4 5; do
-            for mode in 2 3 0; do
-              run "mode$mode-build48" ../b48 $mode
-              run "mode$mode-build50" ../b50 $mode
-            done
-          done
-          cp /tmp/preview-scroll.txt out/ && cat out/preview-scroll.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: reading-${{ matrix.machine }}
           path: out
           retention-days: 14
