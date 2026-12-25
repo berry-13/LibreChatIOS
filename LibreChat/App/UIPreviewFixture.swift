@@ -73,8 +73,23 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (200, [String]())
             case "/api/agents":
                 return (200, ["data": [String](), "has_more": false] as [String: Any])
+            case "/api/convos" where request.httpMethod == "DELETE":
+                let id = (body["arg"] as? [String: Any])?["conversationId"] as? String
+                conversations.removeAll { $0["conversationId"] as? String == id }
+                return (201, ["acknowledged": true, "deletedCount": 1] as [String: Any])
             case "/api/convos":
                 return (200, conversations)
+            case "/api/convos/pin", "/api/convos/archive":
+                guard let change = body["arg"] as? [String: Any],
+                      let index = conversations.firstIndex(where: {
+                          $0["conversationId"] as? String == change["conversationId"] as? String
+                      }) else { return (404, [String: String]()) }
+                conversations[index].merge(change) { $1 }
+                let changed = conversations[index]
+                if changed["isArchived"] as? Bool == true { conversations.remove(at: index) }
+                return (200, changed)
+            case "/api/files/speech/config/get":
+                return (200, ["sttExternal": false, "ttsExternal": true] as [String: Any])
             case "/api/files", "/api/files/catalog":
                 return (200, ["files": [["file_id": "preview-file", "filename": "Budget.pdf", "filepath": "/preview/budget.pdf",
                                          "bytes": 2_048, "type": "application/pdf", "context": "message_attachment",

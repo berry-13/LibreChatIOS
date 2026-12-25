@@ -226,6 +226,103 @@ final class PreviewTourUITests: XCTestCase {
         shot("48-select-text")
     }
 
+    // MARK: - Actions, models, swipes and the chat list
+
+    func test13ReplyActions() {
+        launch()
+        openSavedChat()
+        let copy = app.buttons.matching(identifier: "copy-answer").allElementsBoundByIndex.last
+        guard let copy, copy.waitForExistence(timeout: 5) else { return XCTFail("No copy under the reply") }
+        shot("50-reply-actions")
+        copy.tap()
+        pause(0.5)
+        shot("51-answer-copied")
+        app.buttons.matching(identifier: "reply-actions").allElementsBoundByIndex.last?.tap()
+        pause(1)
+        shot("52-more-actions")
+    }
+
+    func test14RecentModels() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        openModels()
+        let provider = app.buttons["target-provider-endpoint:anthropic"]
+        guard provider.waitForExistence(timeout: 5) else { return XCTFail("No providers") }
+        provider.tap()
+        app.buttons["target-option-endpoint:anthropic:claude-sonnet-4-5"].tap()
+        pause(1)
+        openModels()
+        let recent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recent-option-'"))
+        XCTAssertTrue(recent.firstMatch.waitForExistence(timeout: 5))
+        pause(1)
+        shot("53-recent-models")
+        XCTAssertEqual(recent.count, 2, "The one from before and the one just picked")
+        recent.element(boundBy: 1).tap()
+        XCTAssertTrue(recent.firstMatch.waitForNonExistence(timeout: 5), "One tap picks a recent model")
+        pause(1)
+        shot("54-recent-picked")
+    }
+
+    func test15SwipeChats() {
+        launch()
+        openList()
+        let row = app.buttons["conversation-preview-2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.swipeRight(velocity: .slow)
+        pause(0.8)
+        shot("55-swipe-pin")
+        if app.buttons["Pin"].exists { app.buttons["Pin"].tap() }
+        XCTAssertTrue(app.staticTexts["Pinned"].waitForExistence(timeout: 5))
+        pause(1)
+        shot("56-pinned")
+        let other = app.buttons["conversation-preview-4"]
+        other.swipeLeft(velocity: .slow)
+        pause(0.8)
+        shot("57-swipe-archive-delete")
+        app.buttons["Delete"].firstMatch.tap()
+        pause(1)
+        shot("58-delete-question")
+        XCTAssertTrue(other.exists, "Nothing is deleted before the answer")
+    }
+
+    func test16SwipeOpensChats() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        launch()
+        openSavedChat()
+        pause(1)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.5))
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.buttons["close-chats"].waitForExistence(timeout: 3), "The swipe opens the list")
+        pause(1)
+        shot("59-list-from-edge")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["close-chats"].waitForNonExistence(timeout: 3), "A tap beside the list closes it")
+    }
+
+    func test17HapticsSwitch() {
+        launch()
+        openList()
+        app.buttons["account-menu-button"].firstMatch.tap()
+        let toggle = app.switches["settings-haptics"]
+        for _ in 0..<5 where !(toggle.exists && toggle.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(toggle.isHittable)
+        pause(1)
+        shot("60-haptics-switch")
+    }
+
+    private func openList() {
+        let opener = element("open-sidebar-button")
+        if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }
+    }
+
+    private func openModels() {
+        let model = element("execution-envelope")
+        if !model.waitForExistence(timeout: 2) { draft.tap() }
+        XCTAssertTrue(model.waitForExistence(timeout: 5))
+        model.tap()
+    }
+
     /// Run by the workflow on both builds, on the same machine.
     func testScrollLongChat() throws {
         let path = "/tmp/preview-frames-\(UUID().uuidString).txt"
@@ -313,6 +410,8 @@ final class PreviewTourUITests: XCTestCase {
     private func queueDraft() {
         let button = element("composer-queue")
         if button.waitForExistence(timeout: 1) { return button.tap() }
+        // A slow machine can finish the reply before the words are typed.
+        if !app.buttons["Stop response"].exists { return element("composer-send").tap() }
         element("attachment-menu").tap()
         let item = app.buttons["queue-follow-up"]
         if item.waitForExistence(timeout: 3) { item.tap() }
