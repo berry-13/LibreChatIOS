@@ -465,6 +465,7 @@ struct SignedInRootView: View {
     private func replaceCurrentChat(with conversation: LibreChatDomain.Conversation) {
         model.includeConversation(conversation)
         navigation.replaceCurrentChat(with: conversation.id, isPhone: isPhone)
+        dropLink()
     }
 
     /// Clears a conversation the chat screen just archived or deleted; the
