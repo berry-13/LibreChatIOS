@@ -173,4 +173,31 @@ final class CitationPresentationTests: XCTestCase {
             raw: .object([:])
         )
     }
+
+    func testCopyTakesOnlyTheAnswer() {
+        func answer(_ content: [MessageContent]) -> String {
+            ChatMessage(
+                id: MessageID(rawValue: "reply"), conversationID: ConversationID(rawValue: "chat"),
+                content: content, author: .assistant(name: "Model")
+            ).answerText
+        }
+        let search = MessageContent.tool(ToolCall(id: "call", name: "web_search", status: .completed, summary: "Searched"))
+
+        XCTAssertEqual(answer([.reasoning("Hm."), .text("First."), search, .text("Second.")]), "First.\n\nSecond.")
+        XCTAssertEqual(answer([.reasoning("Hm."), search]), "", "Nothing to copy without an answer")
+    }
+
+    func testThinkingTimeCountsOnlyWhatWasSeenFromTheStart() {
+        let start = Date(timeIntervalSince1970: 100)
+        var times = ThinkingTimes()
+        times.update(from: [.text("")], to: [.reasoning("Let me")], isFinal: false, now: start)
+        XCTAssertEqual(times.startedAt, start)
+        times.update(from: [.reasoning("Let me")], to: [.reasoning("Let me see.\n"), .text("Yes")], isFinal: false, now: start + 12)
+        XCTAssertNil(times.startedAt)
+        XCTAssertEqual(times.seconds(for: "Let me see."), 12, "The saved reply has the same words, trimmed")
+
+        var joined = ThinkingTimes()
+        joined.update(from: [.reasoning("Already")], to: [.reasoning("Already on it")], isFinal: false, now: start)
+        XCTAssertNil(joined.startedAt)
+    }
 }

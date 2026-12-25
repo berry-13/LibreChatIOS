@@ -44,6 +44,17 @@ extension LibreChatRepository {
         return catalog
     }
 
+    func recentChatTargetOptionIDs(
+        profileID requestedProfileID: ServerProfileID,
+        accountID requestedAccountID: AccountID
+    ) async -> [String] {
+        guard profile.id == requestedProfileID, accountID == requestedAccountID else { return [] }
+        return (try? await cache.recentChatTargetOptionIDs(
+            profileID: requestedProfileID,
+            accountID: requestedAccountID
+        )) ?? []
+    }
+
     func rememberRecentChatTargetOptionID(
         _ optionID: String,
         profileID requestedProfileID: ServerProfileID,

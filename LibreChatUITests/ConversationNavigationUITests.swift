@@ -457,10 +457,8 @@ final class ConversationNavigationUITests: XCTestCase {
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        openLastResponseMenu(in: app)
-
-        let regenerate = app.buttons["Regenerate response"]
-        XCTAssertTrue(regenerate.waitForExistence(timeout: 6))
+        let regenerate = app.otherElements["message-fixture-message-80"].buttons["regenerate-answer"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(regenerate, timeout: 6))
         regenerate.tap()
 
         XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForExistence(timeout: 3))
@@ -629,7 +627,8 @@ final class AuditUITests: XCTestCase {
         XCTAssertTrue(actions.waitForExistence(timeout: 8))
         actions.tap()
         shot("message")
-        try tap("Regenerate response")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        app.otherElements["message-fixture-message-80"].buttons["regenerate-answer"].tap()
         shot("regenerate")
     }
 

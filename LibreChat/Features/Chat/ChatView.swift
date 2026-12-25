@@ -360,13 +360,13 @@ struct ChatView: View {
             .onChange(of: model.generationSnapshot?.state.isTerminal) { _, isTerminal in
                 if isTerminal == true {
                     if model.generationSnapshot?.state == .completed {
-                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        Haptics.impact(.soft)
                     }
                     UIAccessibility.post(notification: .announcement, argument: "LibreChat response complete")
                 }
             }
             .onChange(of: model.errorMessage) { _, message in
-                if message != nil { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+                if message != nil { Haptics.error() }
                 if let announcement = errorAnnouncementState.announcement(for: message) {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }

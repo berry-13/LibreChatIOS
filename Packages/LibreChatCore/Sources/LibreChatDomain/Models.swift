@@ -775,6 +775,22 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
     }
 
     public var plainText: String { cleanedPlainText }
+
+    /// What the message says, without the thinking, tool steps and generated
+    /// code around it. A failed reply says why it failed.
+    public var answerText: String {
+        let parts = content.compactMap { part -> String? in
+            switch part {
+            case let .text(text): text.isEmpty ? nil : text
+            case let .error(error): error.message
+            default: nil
+            }
+        }
+        return CitationMarkerResolver.resolve(
+            parts.joined(separator: "\n\n"),
+            sources: CitationSourceCatalog(attachments: citationAttachments)
+        ).cleanedText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 public enum ToolApprovalDecision: String, Codable, CaseIterable, Equatable, Hashable, Sendable {

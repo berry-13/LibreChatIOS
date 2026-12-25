@@ -6,6 +6,22 @@ import XCTest
 
 @MainActor
 final class RecentChatTargetTests: XCTestCase {
+    func testRecentModelsAreNewestFirstWithoutRepeats() async throws {
+        let cache = try AppDependencies(inMemory: true).cache
+        let profile = ServerProfileID(rawValue: "profile")
+        let account = AccountID(rawValue: "account")
+        try await cache.saveAccount(profileID: profile, account: UserAccount(id: account))
+        for id in ["first", "second", "third", "first"] {
+            try await cache.saveRecentChatTargetOptionID(id, profileID: profile, accountID: account)
+        }
+
+        let recent = try await cache.recentChatTargetOptionIDs(profileID: profile, accountID: account)
+        XCTAssertEqual(recent, ["first", "third", "second"])
+        // What a build before this one saved still names one model.
+        let older = Data(#"{"optionID":"old","selectedAt":0}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(RecentChatTargetPreference.self, from: older).earlierOptionIDs)
+    }
+
     func testPreferenceReopensWithExactAccountIsolationAndProfilePurge() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: "LibreChatRecentTarget-\(UUID().uuidString)", directoryHint: .isDirectory)

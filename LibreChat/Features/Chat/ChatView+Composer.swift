@@ -396,7 +396,7 @@ extension ChatView {
     /// Lines up what was typed while a reply is still arriving.
     private var composerQueueButton: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.queueDraftFollowUp()
         } label: {
             filledCircle("arrow.up", isEnabled: model.canQueueFollowUp)
@@ -463,7 +463,7 @@ extension ChatView {
         let sendFill = colorScheme == .dark ? Color.white : Color.black
         let sendGlyph = colorScheme == .dark ? Color.black : Color.white
         return Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.send()
             // The reply needs the room the keyboard takes on a phone.
             if horizontalSizeClass != .regular { isComposerFocused = false }
@@ -489,7 +489,7 @@ extension ChatView {
 
     private var composerStopButton: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.stop()
         } label: {
             // One filled circle at a time: Stop steps back while the queue
@@ -519,7 +519,7 @@ extension ChatView {
     private var composerCancelQueuedButton: some View {
         Button {
             guard let item = nextQueuedFollowUpItem else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.removeQueuedFollowUp(item)
         } label: {
             Image(systemName: "xmark")

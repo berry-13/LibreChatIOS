@@ -336,6 +336,7 @@ final class ChatModel {
     var uncertainFeedbackTargets: Set<MessageID> = []
     var optimisticUserID: MessageID?
     var optimisticAssistantID: MessageID?
+    var thinkingTimes = ThinkingTimes()
     var branchSelectionBeforeOptimisticSend: [MessageTree.BranchParent: MessageID]?
     var preferredBranchFocusID: MessageID?
     var preferredBranchFallbackID: MessageID?

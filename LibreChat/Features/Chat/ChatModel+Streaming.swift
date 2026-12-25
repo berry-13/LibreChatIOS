@@ -133,6 +133,12 @@ extension ChatModel {
            response.responseAgents.isEmpty, !snapshot.state.isTerminal { return }
         preferredBranchFocusID = response.id
         preferredBranchFallbackID = response.parentMessageID
+        let shown = messages.first { $0.id == optimisticAssistantID } ?? messages.first { $0.id == response.id }
+        thinkingTimes.update(
+            from: shown?.content ?? response.content,
+            to: response.content,
+            isFinal: snapshot.state.isTerminal
+        )
         if let optimisticAssistantID,
            messages.contains(where: { $0.id == optimisticAssistantID }) {
             updateMessage(id: optimisticAssistantID) { message in

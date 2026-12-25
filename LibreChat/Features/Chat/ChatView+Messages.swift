@@ -161,6 +161,7 @@ extension ChatView {
                                 message: entry.message,
                                 isStreaming: isArriving(entry.message),
                                 showsAuthor: showsAuthor,
+                                thinkingTimes: model.thinkingTimes,
                                 onCitationSelected: { citationSelection = $0 },
                                 onArtifactSelected: { artifactSelection = $0 },
                                 onGeneratedFileSelected: { generatedFileSelection = $0 },

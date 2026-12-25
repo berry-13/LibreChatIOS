@@ -24,6 +24,7 @@ struct SettingsView: View {
         let refreshing: Bool
     }
 
+    @AppStorage(Haptics.isEnabledKey) private var hapticsEnabled = true
     @State private var setup: EventContext?
     @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
@@ -72,6 +73,9 @@ struct SettingsView: View {
                     Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Toggle("Haptic feedback", isOn: $hapticsEnabled)
+                        .accessibilityHint("Vibrates when you send or stop, and when a reply is done.")
+                        .accessibilityIdentifier("settings-haptics")
                     NavigationLink {
                         DataStorageSettingsPage(appModel: appModel)
                     } label: {

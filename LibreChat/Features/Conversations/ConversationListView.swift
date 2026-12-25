@@ -127,7 +127,13 @@ struct ConversationListView: View {
             Button("Delete", role: .destructive) {
                 guard let conversation = conversationToDelete else { return }
                 conversationToDelete = nil
-                Task { await model.delete(conversation) }
+                Task {
+                    if model.draftCanvases.contains(where: { $0.id == conversation.id }) {
+                        await model.discardDraftCanvas(conversation.id)
+                    } else {
+                        await model.delete(conversation)
+                    }
+                }
             }
             Button("Cancel", role: .cancel) { conversationToDelete = nil }
         } message: {
@@ -457,10 +463,17 @@ struct ConversationListView: View {
         .listRowBackground(Color.clear)
         .contextMenu {
             Button(role: .destructive) {
-                Task { await model.discardDraftCanvas(canvas.id) }
+                conversationToDelete = canvas
             } label: {
                 Label("Delete draft", systemImage: "trash")
             }
+        }
+        .modifier(rowSwipes(for: canvas))
+    }
+
+    private func rowSwipes(for conversation: LibreChatDomain.Conversation) -> ConversationSwipeActions {
+        ConversationSwipeActions(conversation: conversation, isOffline: appModel.isOffline, model: model) {
+            conversationToDelete = conversation
         }
     }
 
@@ -495,6 +508,7 @@ struct ConversationListView: View {
         .contextMenu {
             conversationActions(for: conversation)
         }
+        .modifier(rowSwipes(for: conversation))
         .disabled(model.activeOperationID == conversation.id)
     }
 
@@ -527,6 +541,7 @@ struct ConversationListView: View {
         .contextMenu {
             conversationActions(for: conversation)
         }
+        .modifier(rowSwipes(for: conversation))
         .disabled(model.activeOperationID == conversation.id)
     }
 

@@ -121,7 +121,7 @@ struct SignedInRootView: View {
 
     private var phoneNavigation: some View {
         phoneChatLayer
-            .sheet(isPresented: $isShowingChats, onDismiss: {
+            .modifier(ChatListDrawer(isOpen: $isShowingChats, onClosed: {
                 waitingForChatsDismissal = false
             }) {
                 NavigationStack {
@@ -152,7 +152,7 @@ struct SignedInRootView: View {
                     .task { await model.refreshDraftCanvases() }
                 }
                 .accessibilityIdentifier("sidebar-panel")
-            }
+            })
     }
 
     @ViewBuilder
