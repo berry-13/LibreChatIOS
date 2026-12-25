@@ -118,7 +118,7 @@ struct CodeBlock: View {
             .frame(minHeight: headerHeight)
             .padding(.horizontal, 14)
             BlockLine()
-            SidewaysScroll(background: Color(uiColor: .secondarySystemBackground)) {
+            SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
@@ -126,8 +126,8 @@ struct CodeBlock: View {
             }
         }
         .foregroundStyle(.primary)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Nothing inside reaches the corners, so the block needs no mask.
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14, style: .continuous))
         // Code reads from the left in every language.
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
@@ -138,6 +138,8 @@ struct CodeBlock: View {
 /// while there is more behind it, instead of cutting a letter in half.
 private struct SidewaysScroll<Content: View>: View {
     let background: Color
+    /// Of the corners below, which the fades leave free.
+    var cornerRadius: CGFloat = 0
     @ViewBuilder let content: Content
     @State private var edges = SidewaysEdges()
 
@@ -154,7 +156,7 @@ private struct SidewaysScroll<Content: View>: View {
                 } action: { _, hidden in
                     edges.hidden = hidden
                 }
-                .overlay { SidewaysFades(edges: edges, background: background) }
+                .overlay { SidewaysFades(edges: edges, background: background).padding(.bottom, cornerRadius) }
         } else {
             scroll
         }
