@@ -133,36 +133,53 @@ struct CodeBlock: View {
     }
 }
 
-/// What is wider than the chat scrolls inside its own block. The edge fades
-/// while there is more to see, instead of cutting a letter in half.
+/// What is wider than the chat scrolls inside its own block. An edge fades
+/// while there is more behind it, instead of cutting a letter in half.
 private struct SidewaysScroll<Content: View>: View {
+    private struct Hidden: Equatable {
+        var left = false
+        var right = false
+    }
+
     let background: Color
     @ViewBuilder let content: Content
-    @Environment(\.layoutDirection) private var layoutDirection
-    @State private var hasMore = false
+    @State private var hidden = Hidden()
 
     var body: some View {
         let scroll = ScrollView(.horizontal) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         if #available(iOS 18.0, *) {
-            let isRightToLeft = layoutDirection == .rightToLeft
             scroll
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    isRightToLeft
-                        ? geometry.contentOffset.x > 1
-                        : geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 1
-                } action: { _, hasMore in
-                    self.hasMore = hasMore
+                .onScrollGeometryChange(for: Hidden.self) { geometry in
+                    Hidden(
+                        left: geometry.contentOffset.x > 1,
+                        right: geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 1
+                    )
+                } action: { _, hidden in
+                    self.hidden = hidden
                 }
-                .overlay(alignment: .trailing) {
-                    LinearGradient(colors: [background.opacity(0), background], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 28)
-                        .opacity(hasMore ? 1 : 0)
-                        .allowsHitTesting(false)
+                .overlay {
+                    HStack(spacing: 0) {
+                        fade(from: .leading, isShown: hidden.left)
+                        Spacer(minLength: 0)
+                        fade(from: .trailing, isShown: hidden.right)
+                    }
+                    // Sides of the screen, also where text reads from the right.
+                    .environment(\.layoutDirection, .leftToRight)
+                    .allowsHitTesting(false)
                 }
         } else {
             scroll
         }
+    }
+
+    private func fade(from edge: UnitPoint, isShown: Bool) -> some View {
+        LinearGradient(
+            colors: [background, background.opacity(0)],
+            startPoint: edge, endPoint: edge == .leading ? .trailing : .leading
+        )
+        .frame(width: 28)
+        .opacity(isShown ? 1 : 0)
     }
 }
 
