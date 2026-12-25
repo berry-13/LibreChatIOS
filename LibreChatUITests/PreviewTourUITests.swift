@@ -45,6 +45,7 @@ final class PreviewTourUITests: XCTestCase {
         pause(1.6)
         shot("05-thinking")
         let sent = app.staticTexts[question].firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 20))
         XCTAssertLessThan(sent.frame.minY, app.frame.height * 0.35, "The sent message moves to the top")
         pause(2.2)
         shot("06-tool-running")
