@@ -196,7 +196,8 @@ struct ChatView: View {
     let onUnauthorized: @MainActor () async -> Void
     let onConversationForked: @MainActor (LibreChatDomain.Conversation) -> Void
     private let onConversationDismissed: @MainActor (ConversationID) -> Void
-    private let onOpenSidebar: @MainActor () -> Void
+    /// Nil where the list is beside the chat, with the system's own button.
+    private let onOpenSidebar: (@MainActor () -> Void)?
 
     /// The unread reply this chat is showing: set only when the transcript
     /// has loaded and contains the reply the sidebar row names.
@@ -244,7 +245,7 @@ struct ChatView: View {
         onUnauthorized: @escaping @MainActor () async -> Void,
         onConversationForked: @escaping @MainActor (LibreChatDomain.Conversation) -> Void,
         onConversationDismissed: @escaping @MainActor (ConversationID) -> Void = { _ in },
-        onOpenSidebar: @escaping @MainActor () -> Void = {},
+        onOpenSidebar: (@MainActor () -> Void)? = nil,
         onConversationIdentityChanged: @escaping @MainActor (ConversationID, LibreChatDomain.Conversation) -> Void
     ) {
         self.serverBaseURL = serverBaseURL
@@ -426,10 +427,12 @@ struct ChatView: View {
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Chats", systemImage: "list.bullet", action: onOpenSidebar)
-                    .accessibilityHint("Opens the conversation list.")
-                    .accessibilityIdentifier("open-sidebar-button")
+            if let onOpenSidebar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Chats", systemImage: "list.bullet", action: onOpenSidebar)
+                        .accessibilityHint("Opens the conversation list.")
+                        .accessibilityIdentifier("open-sidebar-button")
+                }
             }
             if model.messages.isEmpty, model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {
