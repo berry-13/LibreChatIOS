@@ -118,6 +118,14 @@ struct SignedInRootView: View {
         .alert("Conversation unavailable", isPresented: $linkFailed) {
             Button("OK", role: .cancel) {}
         }
+        .onChange(of: isOpeningLinkedChat) { _, isOpening in
+            guard !isOpening else { return }
+            Task {
+                await openLandingCanvasIfPossible()
+                // An open chat needs no landing, but its drawer shows drafts and pins.
+                await model.loadTargets()
+            }
+        }
         .onChange(of: model.conversations.map(\.id)) { reconcileNavigation() }
         .onChange(of: Set(model.unsentCanvases.keys)) { reconcileNavigation() }
         .onChange(of: navigation.selectedConversationID) { _, selectedID in
@@ -143,6 +151,7 @@ struct SignedInRootView: View {
                         selectedConversationID: $navigation.selectedConversationID,
                         selectConversation: { id in
                             navigation.replaceCurrentChat(with: id, isPhone: true)
+                            dropLink()
                             isShowingChats = false
                         },
                         selectMessage: { messageID, conversationID in
@@ -151,6 +160,7 @@ struct SignedInRootView: View {
                                 in: conversationID,
                                 isPhone: true
                             )
+                            dropLink()
                             isShowingChats = false
                         }
                     )
@@ -259,13 +269,17 @@ struct SignedInRootView: View {
                 searchModel: searchModel,
                 appModel: appModel,
                 selectedConversationID: $navigation.selectedConversationID,
-                selectConversation: { navigation.select($0, isPhone: false) },
+                selectConversation: { id in
+                    navigation.select(id, isPhone: false)
+                    dropLink()
+                },
                 selectMessage: { messageID, conversationID in
                     navigation.selectMessage(
                         messageID,
                         in: conversationID,
                         isPhone: false
                     )
+                    dropLink()
                 }
             )
         } detail: {
@@ -346,6 +360,11 @@ struct SignedInRootView: View {
         guard let link = pendingLink, case .conversation = link.destination,
               let server = appModel.selectedServer else { return false }
         return UniversalChatLink.matches(server.baseURL)
+    }
+
+    /// A chat picked by hand wins over a linked one that is still on its way.
+    private func dropLink() {
+        if isOpeningLinkedChat { pendingLink = nil }
     }
 
     private func reconcileNavigation() {
@@ -435,7 +454,6 @@ struct SignedInRootView: View {
             }
         }
         pendingLink = nil
-        await openLandingCanvasIfPossible()
     }
 
     private func includeAndSelectConversation(_ conversation: LibreChatDomain.Conversation) {

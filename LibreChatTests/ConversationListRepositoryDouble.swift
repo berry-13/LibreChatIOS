@@ -23,6 +23,8 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
     /// The pins on the server; nil when it does not answer.
     private var serverFavorites: [ChatFavorite]?
     private(set) var savedFavorites: [[ChatFavorite]] = []
+    /// Runs after a list was read and before its answer arrives.
+    private var beforeListAnswer: (@Sendable () async -> Void)?
 
     init(
         pages: [ConversationPage],
@@ -38,9 +40,14 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
 
     func cachedConversations(limit: Int) -> ConversationPage? { nil }
 
-    func conversations(cursor: String?, limit: Int) -> ConversationPage {
+    func whileAListIsOnItsWay(_ action: @escaping @Sendable () async -> Void) { beforeListAnswer = action }
+
+    func conversations(cursor: String?, limit: Int) async -> ConversationPage {
         guard !pages.isEmpty else { return ConversationPage(conversations: []) }
-        return pages.removeFirst()
+        let page = pages.removeFirst()
+        await beforeListAnswer?()
+        beforeListAnswer = nil
+        return page
     }
     func archivedConversations(cursor: String?, limit: Int) -> ConversationPage {
         ConversationPage(conversations: [])
