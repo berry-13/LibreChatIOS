@@ -94,6 +94,9 @@ final class MessageReadAloudModel {
     private var pollTask: Task<Void, Never>?
     private var playbackID: ResponseAudioPlaybackID?
     private var operationID = UUID()
+    /// The whole chat is asked for on each change, and leaving out code and
+    /// links reads every line of a reply.
+    @ObservationIgnored private var spokenTexts: [MessageID: (message: ChatMessage, text: SpokenMessageText?)] = [:]
 
     private(set) var phase: ReadAloudPhase = .idle
     private(set) var voiceCatalogState: ReadAloudVoiceCatalogState = .idle
@@ -221,7 +224,7 @@ final class MessageReadAloudModel {
     }
 
     func selection(for message: ChatMessage) -> ReadAloudSelection? {
-        guard let projection = MessageSpeechProjector.project(message) else { return nil }
+        guard let projection = spokenText(of: message) else { return nil }
         return ReadAloudSelection(
             profileID: profileID,
             accountID: accountID,
@@ -230,6 +233,13 @@ final class MessageReadAloudModel {
             contentRevision: projection.revision,
             text: projection.text
         )
+    }
+
+    private func spokenText(of message: ChatMessage) -> SpokenMessageText? {
+        if let known = spokenTexts[message.id], known.message == message { return known.text }
+        let text = MessageSpeechProjector.project(message)
+        spokenTexts[message.id] = (message, text)
+        return text
     }
 
     func action(for selection: ReadAloudSelection) -> ReadAloudActionPresentation {

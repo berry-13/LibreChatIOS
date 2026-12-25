@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A piece of a reply that is drawn on its own. While a reply arrives only
 /// its last block changes, so the ones above are not laid out again.
@@ -33,6 +34,9 @@ struct ReplyTable: Equatable {
     let columns: [Alignment]
     /// The first row names the columns. Every row has a cell for each column.
     let rows: [[AttributedString]]
+    /// Kept with the reply, so a table that scrolls back into sight is not
+    /// measured again.
+    let measured = ReplyTableSizes()
 }
 
 extension ReplyBlock {
@@ -133,6 +137,32 @@ extension ReplyBlock {
     private static func text(of group: ArraySlice<Piece>) -> AttributedString {
         group.reduce(into: AttributedString()) { $0.append($1.text) }
     }
+}
+
+/// How wide and high the columns and rows of a table came out. It says nothing
+/// about what is in the table, so all of them are equal.
+final class ReplyTableSizes: Equatable, Sendable {
+    struct Sizes {
+        var columns: [CGFloat] = []
+        var rows: [CGFloat] = []
+    }
+
+    /// Everything besides the table itself that changes how large it is.
+    struct TextStyle: Equatable {
+        let widestColumn: CGFloat
+        let isBold: Bool
+    }
+
+    private let last = OSAllocatedUnfairLock<(style: TextStyle, sizes: Sizes)?>(initialState: nil)
+
+    func sizes(for style: TextStyle, measure: () -> Sizes) -> Sizes {
+        if let last = last.withLock({ $0 }), last.style == style { return last.sizes }
+        let sizes = measure()
+        last.withLock { $0 = (style, sizes) }
+        return sizes
+    }
+
+    static func == (_: ReplyTableSizes, _: ReplyTableSizes) -> Bool { true }
 }
 
 /// What can already be drawn of Markdown that is still arriving. Markdown is

@@ -4,12 +4,21 @@ import SwiftUI
 /// Quiet press feedback shared by floating controls: a small scale dip
 /// instead of SwiftUI's default opacity flash, disabled under Reduce Motion.
 struct PressingScaleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(PressingScale(isPressed: configuration.isPressed))
+    }
+}
+
+/// A modifier, so every style that uses it can read Reduce Motion. A style
+/// made inside another one has no environment, and each try is logged.
+private struct PressingScale: ViewModifier {
+    let isPressed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: configuration.isPressed)
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isPressed && !reduceMotion ? 0.94 : 1)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: isPressed)
     }
 }
 
@@ -19,7 +28,8 @@ struct QuietActionButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        PressingScaleButtonStyle().makeBody(configuration: configuration)
+        configuration.label
+            .modifier(PressingScale(isPressed: configuration.isPressed))
             .foregroundStyle(.secondary)
             .opacity(isEnabled ? 1 : 0.4)
             .frame(minWidth: 44, minHeight: 44)

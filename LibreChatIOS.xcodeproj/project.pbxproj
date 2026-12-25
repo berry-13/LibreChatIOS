@@ -153,6 +153,7 @@
 		A100010000000000000F000C /* ChatListDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000C /* ChatListDrawer.swift */; };
 		A100010000000000000F000D /* ThinkingTimes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000D /* ThinkingTimes.swift */; };
 		A100010000000000000F000E /* SelectTextSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000E /* SelectTextSheet.swift */; };
+		A100010000000000000F000F /* CodeColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000F /* CodeColors.swift */; };
 		A100010000000000000F0007 /* ReplyBlocksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0007 /* ReplyBlocksView.swift */; };
 		A100010000000000000F0003 /* ReplyStepDisclosure.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0003 /* ReplyStepDisclosure.swift */; };
 		3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */; };
@@ -558,6 +559,7 @@
 		B200010000000000000F000C /* ChatListDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListDrawer.swift; sourceTree = "<group>"; };
 		B200010000000000000F000D /* ThinkingTimes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkingTimes.swift; sourceTree = "<group>"; };
 		B200010000000000000F000E /* SelectTextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectTextSheet.swift; sourceTree = "<group>"; };
+		B200010000000000000F000F /* CodeColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeColors.swift; sourceTree = "<group>"; };
 		B200010000000000000F0007 /* ReplyBlocksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyBlocksView.swift; sourceTree = "<group>"; };
 		B200010000000000000F0003 /* ReplyStepDisclosure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyStepDisclosure.swift; sourceTree = "<group>"; };
 		2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppViews.swift; sourceTree = "<group>"; };
@@ -1094,6 +1096,7 @@
 				B200010000000000000F000A /* ReplyActionRow.swift */,
 				B200010000000000000F000D /* ThinkingTimes.swift */,
 				B200010000000000000F000E /* SelectTextSheet.swift */,
+				B200010000000000000F000F /* CodeColors.swift */,
 				B200010000000000000F0007 /* ReplyBlocksView.swift */,
 				B200010000000000000F0006 /* ReplyBlocks.swift */,
 				2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */,
@@ -1776,6 +1779,7 @@
 				A100010000000000000F000C /* ChatListDrawer.swift in Sources */,
 				A100010000000000000F000D /* ThinkingTimes.swift in Sources */,
 				A100010000000000000F000E /* SelectTextSheet.swift in Sources */,
+				A100010000000000000F000F /* CodeColors.swift in Sources */,
 				A100010000000000000F0007 /* ReplyBlocksView.swift in Sources */,
 				A100010000000000000F0006 /* ReplyBlocks.swift in Sources */,
 				3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */,

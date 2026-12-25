@@ -118,16 +118,16 @@ struct CodeBlock: View {
             .frame(minHeight: headerHeight)
             .padding(.horizontal, 14)
             BlockLine()
-            SidewaysScroll(background: Color(uiColor: .secondarySystemBackground)) {
-                Text(code)
+            SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
+                Text(CodeColors.colored(code, language: language))
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
             }
         }
         .foregroundStyle(.primary)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Nothing inside reaches the corners, so the block needs no mask.
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14, style: .continuous))
         // Code reads from the left in every language.
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
@@ -138,6 +138,8 @@ struct CodeBlock: View {
 /// while there is more behind it, instead of cutting a letter in half.
 private struct SidewaysScroll<Content: View>: View {
     let background: Color
+    /// Of the corners below, which the fades leave free.
+    var cornerRadius: CGFloat = 0
     @ViewBuilder let content: Content
     @State private var edges = SidewaysEdges()
 
@@ -154,7 +156,7 @@ private struct SidewaysScroll<Content: View>: View {
                 } action: { _, hidden in
                     edges.hidden = hidden
                 }
-                .overlay { SidewaysFades(edges: edges, background: background) }
+                .overlay { SidewaysFades(edges: edges, background: background).padding(.bottom, cornerRadius) }
         } else {
             scroll
         }
@@ -211,14 +213,22 @@ private struct ReplyTableView: View {
     let table: ReplyTable
     @ScaledMetric private var widestColumn: CGFloat = 220
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.legibilityWeight) private var legibilityWeight
 
     var body: some View {
         SidewaysScroll(background: Color(uiColor: .systemBackground)) {
-            ReplyTableLayout(columnCount: table.columns.count, widestColumn: widestColumn) {
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIndex, row in
-                    ForEach(Array(row.enumerated()), id: \.offset) { column, text in
-                        cell(text, row: rowIndex, column: column)
-                    }
+            // A long chat has hundreds of cells, so a cell is only its text.
+            // The layout adds the space around it and places the lines.
+            ReplyTableLayout(
+                table: table,
+                style: .init(widestColumn: widestColumn, isBold: legibilityWeight == .bold),
+                lineHeight: 1 / displayScale
+            ) {
+                ForEach(0..<table.rows.count * table.columns.count, id: \.self) { index in
+                    cell(row: index / table.columns.count, column: index % table.columns.count)
+                }
+                ForEach(0..<max(table.rows.count - 1, 0), id: \.self) { _ in
+                    Color(uiColor: .opaqueSeparator)
                 }
             }
         }
@@ -227,23 +237,13 @@ private struct ReplyTableView: View {
         .accessibilityLabel("Table")
     }
 
-    private func cell(_ text: AttributedString, row: Int, column: Int) -> some View {
+    private func cell(row: Int, column: Int) -> some View {
+        let text = table.rows[row][column]
         let alignment = table.columns[column]
         return Text(text)
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
+            .accessibilityLabel(Text(label(text, row: row, column: column)))
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-            .padding(.vertical, 10)
-            .padding(.trailing, column == table.columns.count - 1 ? 0 : 20)
-            .frame(
-                maxWidth: .infinity, maxHeight: .infinity,
-                alignment: alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
-            )
-            .overlay(alignment: .bottom) {
-                if row < table.rows.count - 1 {
-                    Color(uiColor: .opaqueSeparator).frame(height: 1 / displayScale)
-                }
-            }
-            .accessibilityLabel(label(text, row: row, column: column))
             .accessibilityHidden(text.characters.isEmpty)
     }
 
@@ -256,48 +256,84 @@ private struct ReplyTableView: View {
 }
 
 /// Columns as wide as their longest cell, up to a limit where text wraps.
-/// `Grid` never wraps inside a sideways scroll view.
+/// `Grid` never wraps inside a sideways scroll view. First come the cells, row
+/// by row, then the lines between the rows.
 private struct ReplyTableLayout: Layout {
-    struct Sizes {
-        var columns: [CGFloat]
-        var rows: [CGFloat]
+    let table: ReplyTable
+    let style: ReplyTableSizes.TextStyle
+    let lineHeight: CGFloat
+    private let rowPadding: CGFloat = 10
+
+    init(table: ReplyTable, style: ReplyTableSizes.TextStyle, lineHeight: CGFloat) {
+        self.table = table
+        self.style = style
+        self.lineHeight = lineHeight
     }
 
-    let columnCount: Int
-    let widestColumn: CGFloat
-
-    func makeCache(subviews: Subviews) -> Sizes {
-        guard columnCount > 0 else { return Sizes(columns: [], rows: []) }
-        var columns = Array(repeating: CGFloat.zero, count: columnCount)
-        let unwrapped = subviews.map { $0.sizeThatFits(.unspecified) }
-        for (index, size) in unwrapped.enumerated() {
-            columns[index % columnCount] = max(columns[index % columnCount], min(size.width, widestColumn).rounded(.up))
-        }
-        var rows = Array(repeating: CGFloat.zero, count: subviews.count / columnCount)
-        for (index, cell) in subviews.enumerated() where rows.indices.contains(index / columnCount) {
-            // Only a cell that has to wrap is measured again.
-            let height = unwrapped[index].width <= widestColumn
-                ? unwrapped[index].height
-                : cell.sizeThatFits(ProposedViewSize(width: columns[index % columnCount], height: nil)).height
-            rows[index / columnCount] = max(rows[index / columnCount], height.rounded(.up))
-        }
-        return Sizes(columns: columns, rows: rows)
+    func makeCache(subviews: Subviews) -> ReplyTableSizes.Sizes {
+        table.measured.sizes(for: style) { measure(subviews) }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes) -> CGSize {
+    func sizeThatFits(
+        proposal: ProposedViewSize, subviews: Subviews, cache: inout ReplyTableSizes.Sizes
+    ) -> CGSize {
         CGSize(width: cache.columns.reduce(0, +), height: cache.rows.reduce(0, +))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Sizes) {
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ReplyTableSizes.Sizes
+    ) {
+        let cellCount = cache.rows.count * cache.columns.count
+        guard subviews.count >= cellCount else { return }
         var y = bounds.minY
         for row in cache.rows.indices {
             var x = bounds.minX
             for column in cache.columns.indices {
-                let size = CGSize(width: cache.columns[column], height: cache.rows[row])
-                subviews[row * columnCount + column].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-                x += size.width
+                let width = cache.columns[column] - gap(after: column)
+                let (offset, anchor): (CGFloat, UnitPoint) = switch table.columns[column] {
+                case .leading: (0, .topLeading)
+                case .center: (width / 2, .top)
+                case .trailing: (width, .topTrailing)
+                }
+                subviews[row * cache.columns.count + column].place(
+                    at: CGPoint(x: x + offset, y: y + rowPadding), anchor: anchor,
+                    proposal: ProposedViewSize(width: width, height: nil)
+                )
+                x += cache.columns[column]
             }
             y += cache.rows[row]
+            if subviews.indices.contains(cellCount + row) {
+                subviews[cellCount + row].place(
+                    at: CGPoint(x: bounds.minX, y: y - lineHeight),
+                    proposal: ProposedViewSize(width: bounds.width, height: lineHeight)
+                )
+            }
         }
+    }
+
+    private func gap(after column: Int) -> CGFloat {
+        column == table.columns.count - 1 ? 0 : 20
+    }
+
+    private func measure(_ subviews: Subviews) -> ReplyTableSizes.Sizes {
+        let columnCount = table.columns.count
+        let cells = subviews.prefix(table.rows.count * columnCount)
+        var columns = Array(repeating: CGFloat.zero, count: columnCount)
+        let unwrapped = cells.map { $0.sizeThatFits(.unspecified) }
+        for (index, size) in unwrapped.enumerated() {
+            let column = index % columnCount
+            columns[column] = max(columns[column], min(size.width + gap(after: column), style.widestColumn).rounded(.up))
+        }
+        var rows = Array(repeating: CGFloat.zero, count: table.rows.count)
+        for (index, cell) in cells.enumerated() {
+            let column = index % columnCount
+            let width = columns[column] - gap(after: column)
+            // Only a cell that has to wrap is measured again.
+            let height = unwrapped[index].width <= width
+                ? unwrapped[index].height
+                : cell.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            rows[index / columnCount] = max(rows[index / columnCount], (height + 2 * rowPadding).rounded(.up))
+        }
+        return .init(columns: columns, rows: rows)
     }
 }

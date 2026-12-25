@@ -1429,24 +1429,15 @@ final class ResponseRegenerationPresentationTests: XCTestCase {
             user(id: "source", text: "Prompt", catalog: []),
             user(id: "source", text: "Prompt", endpoint: "different")
         ]
+        let pendingFile = GeneratedFile(fileID: "file", lifecycle: .pending)
         let richAssistantFixtures: [ChatMessage] = [
-            assistant(id: "target", parent: sourceID, content: [.toolReference("tool")]),
+            assistant(id: "target", parent: sourceID, content: [.summary(.init(text: "What was said so far"))]),
+            assistant(id: "target", parent: sourceID, content: [
+                .text("Answer"), .error(.init(message: "Failed", isRecoverable: false))
+            ]),
+            assistant(id: "target", parent: sourceID, content: [.text("Answer"), .generatedFile(pendingFile)]),
             assistant(id: "target", parent: sourceID, text: "Answer", manualSkills: ["skill"]),
             assistant(id: "target", parent: sourceID, text: "Answer", quotes: ["quote"]),
-            assistant(id: "target", parent: sourceID, text: "Answer", citationAttachments: [
-                CitationAttachment(
-                    identity: CitationAttachmentIdentity(
-                        messageID: MessageID(rawValue: "target"),
-                        toolCallID: "tool",
-                        name: "search"
-                    ),
-                    payload: .webSearch(WebSearchCitationData(
-                        turn: 0,
-                        organic: [],
-                        raw: .object([:])
-                    ))
-                )
-            ]),
             assistant(id: "target", parent: sourceID, text: "Answer", endpoint: "different"),
             assistant(id: "local-assistant-target", parent: sourceID, text: "Answer"),
             assistant(id: "target", parent: sourceID, text: "Answer", unfinished: true),
@@ -1472,6 +1463,34 @@ final class ResponseRegenerationPresentationTests: XCTestCase {
                 "Unexpected assistant eligibility: \(target)"
             )
         }
+    }
+
+    /// The server answers the question again and does not read the old reply.
+    func testRepliesWithThinkingToolsAndSourcesCanBeRegenerated() async throws {
+        let source = user(id: "source", text: "Prompt")
+        let target = assistant(id: "target", parent: source.id, content: [
+            .reasoning("Let me look that up."),
+            .tool(ToolCall(id: "tool", name: "web_search", status: .completed)),
+            .summary(.init(text: "Shortened on the way")),
+            .text("Answer")
+        ], citationAttachments: [
+            CitationAttachment(
+                identity: CitationAttachmentIdentity(
+                    messageID: MessageID(rawValue: "target"), toolCallID: "tool", name: "search"
+                ),
+                payload: .webSearch(WebSearchCitationData(turn: 0, organic: [], raw: .object([:])))
+            )
+        ])
+        let repository = ResponseRegenerationRepositoryDouble(messages: [source, target], behavior: .settled)
+        let model = makeModel(repository: repository)
+        await model.loadIfNeeded()
+        let selection = try XCTUnwrap(model.responseRegenerationSelection(for: target.id))
+
+        let result = try await model.regenerateResponse(selection)
+
+        XCTAssertEqual(result, .settled)
+        XCTAssertTrue(model.messages.contains(target))
+        XCTAssertEqual(model.visibleMessages.last?.id, MessageID(rawValue: "server-regenerated"))
     }
 
     func testSuspendedAdmissionHasNoOptimismAndStreamingCreatesOnlyAssistantSibling() async throws {
