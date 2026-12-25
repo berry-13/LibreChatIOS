@@ -20,7 +20,7 @@ struct CopyButton: View {
         let isCopied = copiedAt != nil
         Button {
             UIPasteboard.general.string = text
-            copiedAt = .now
+            showCopied()
             UIAccessibility.post(notification: .announcement, argument: "Copied")
             onCopy()
         } label: {
@@ -29,9 +29,16 @@ struct CopyButton: View {
         }
         .accessibilityLabel(isCopied ? "Copied" : spokenTitle ?? title)
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: isCopied)
-        .task(id: copiedAt) {
-            guard copiedAt != nil, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            copiedAt = nil
+    }
+
+    /// Started by the tap: a long chat brings many of these buttons into sight.
+    private func showCopied() {
+        let now = Date.now
+        copiedAt = now
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            // A later tap has its own two seconds.
+            if copiedAt == now { copiedAt = nil }
         }
     }
 }
