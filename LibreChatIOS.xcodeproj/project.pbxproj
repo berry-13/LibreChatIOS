@@ -33,6 +33,7 @@
 		A1000100000000000000007A /* Skeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007A /* Skeleton.swift */; };
 		A100010000000000000F0008 /* CopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0008 /* CopyButton.swift */; };
 		A1000100000000000000000A /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000A /* AppBackground.swift */; };
+		A100010000000000000F0010 /* LaunchMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0010 /* LaunchMark.swift */; };
 		A1000100000000000000000B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000B /* ServerSetupView.swift */; };
 		A1000100000000000000000C /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000C /* LoginView.swift */; };
 		C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */; };
@@ -439,6 +440,7 @@
 		B2000100000000000000007A /* Skeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skeleton.swift; sourceTree = "<group>"; };
 		B200010000000000000F0008 /* CopyButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyButton.swift; sourceTree = "<group>"; };
 		B2000100000000000000000A /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
+		B200010000000000000F0010 /* LaunchMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchMark.swift; sourceTree = "<group>"; };
 		B2000100000000000000000B /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000C /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		988E08D4CA4E35A020C4A70A /* TwoFactorEnrollmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoFactorEnrollmentView.swift; sourceTree = "<group>"; };
@@ -926,6 +928,7 @@
 				B2000100000000000000007A /* Skeleton.swift */,
 				B200010000000000000F0008 /* CopyButton.swift */,
 				B2000100000000000000000A /* AppBackground.swift */,
+				B200010000000000000F0010 /* LaunchMark.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -1655,6 +1658,7 @@
 				A1000100000000000000007A /* Skeleton.swift in Sources */,
 				A100010000000000000F0008 /* CopyButton.swift in Sources */,
 				A1000100000000000000000A /* AppBackground.swift in Sources */,
+				A100010000000000000F0010 /* LaunchMark.swift in Sources */,
 				A1000100000000000000000B /* ServerSetupView.swift in Sources */,
 				A1000100000000000000000C /* LoginView.swift in Sources */,
 				C831755FE1D78B1BFB28BD1B /* TwoFactorEnrollmentView.swift in Sources */,

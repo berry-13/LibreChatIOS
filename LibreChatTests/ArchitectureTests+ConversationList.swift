@@ -254,6 +254,23 @@ extension ArchitectureTests {
         )
     }
 
+    func testPinningAModelBeforeThePinsAreLoadedNeverDropsTheOthers() async {
+        let option = ChatTargetOption(
+            id: "endpoint:openAI:next",
+            label: "Next model",
+            target: ConversationTarget(endpoint: "openAI", model: "next")
+        )
+        for pins in [[ChatFavorite.agent(id: "earlier")], nil] {
+            let repository = ConversationListRepositoryDouble(pages: [], serverFavorites: pins)
+            let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+
+            await model.toggleFavorite(option)
+
+            let saved = await repository.savedFavorites
+            XCTAssertEqual(saved, pins.map { [$0 + [.model(endpoint: "openAI", model: "next")]] } ?? [])
+        }
+    }
+
     func testTargetPickerSearchMatchesEveryTermAcrossSafePresentationMetadata() {
         let spec = ChatTargetOption(
             id: "spec:careful",

@@ -101,6 +101,7 @@ final class ConversationListModel {
     private var favoritesMutationSequence = 0
     /// The last list the server confirmed; optimistic edits roll back to it.
     private var confirmedFavorites: [ChatFavorite] = []
+    private var hasLoadedFavorites = false
     /// Invoked when a draft canvas is discarded so its staged attachments
     /// (and any confirmed remote temp files) are torn down with it.
     var onDiscardUploads: (@MainActor (ConversationID) async -> Void)?
@@ -579,7 +580,7 @@ final class ConversationListModel {
         duplicationUncertainIDs.contains(conversation.id)
     }
 
-    func loadTargets(forceRefresh: Bool = false) async {
+    func loadTargets(forceRefresh: Bool = false, waitsForPinned: Bool = true) async {
         guard !isLoadingTargets else { return }
         guard !isOffline() else {
             targetCatalog = nil
@@ -602,7 +603,7 @@ final class ConversationListModel {
             let catalog = try await repository.newChatTargetCatalog()
             targetCatalog = catalog
             await loadRecentOptions(of: catalog)
-            await loadFavorites()
+            if waitsForPinned { await loadFavorites() } else { Task { await loadFavorites() } }
             // The catalog carries the session identity the manifest
             // namespace is keyed on, so restored canvases attach here.
             restoreUnsentCanvasManifests()
@@ -877,15 +878,21 @@ final class ConversationListModel {
     private func loadFavorites() async {
         guard !isOffline() else { return }
         await loadPinnedOrder()
+        let sequence = favoritesMutationSequence
         do {
             let loaded = try await repository.chatFavorites()
+            // A pin made meanwhile owns the list now.
+            guard sequence == favoritesMutationSequence else { return }
             favorites = loaded
             confirmedFavorites = loaded
+            hasLoadedFavorites = true
         } catch is CancellationError {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
+            guard sequence == favoritesMutationSequence else { return }
             favorites = []
             confirmedFavorites = []
+            hasLoadedFavorites = false
         }
     }
 
@@ -941,6 +948,13 @@ final class ConversationListModel {
     /// list once; failures roll the optimistic change back.
     func toggleFavorite(_ option: ChatTargetOption) async {
         guard let identity = favoriteIdentity(of: option) else { return }
+        // A change replaces the whole list on the server, so the pins already
+        // there have to be known first.
+        if !hasLoadedFavorites { await loadFavorites() }
+        guard hasLoadedFavorites else {
+            reportOperationError("Pinned models could not be loaded. Try again.")
+            return
+        }
         // Each queued replacement is based on the current optimistic list so
         // pending edits are never dropped; a chain failure rolls everything
         // back to the last confirmed list.

@@ -13,9 +13,14 @@ extension ChatView {
     @ViewBuilder
     var chatStateContent: some View {
         switch model.state {
+        // A new chat has nothing to load, so it is there from the first moment.
+        case .idle where model.conversation.id.isLocalDraft,
+             .loaded where model.messages.isEmpty && model.generationSnapshot == nil:
+            newChat
         case .idle, .loading:
             ProgressView("Loading messages…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .appearsLate()
         case let .failed(message) where model.messages.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
@@ -25,8 +30,6 @@ extension ChatView {
                 Button("Try again") { Task { await model.reload() } }
                     .buttonStyle(.borderedProminent)
             }
-        case .loaded where model.messages.isEmpty && model.generationSnapshot == nil:
-            newChat
         default:
             messageList
         }

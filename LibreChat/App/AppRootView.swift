@@ -29,6 +29,9 @@ struct AppRootView: View {
     /// inset permanently.
     @State private var isCacheNoticeDismissed = false
 
+    /// The signed-in screen has something to use, so the launch screen can go.
+    @State private var isFirstScreenReady = false
+
     @State private var pendingLink: UniversalChatLink?
     @Environment(\.openURL) private var openURL
 
@@ -38,16 +41,38 @@ struct AppRootView: View {
         return model.selectedServer.map { !UniversalChatLink.matches($0.baseURL) } ?? true
     }
 
+    /// The lock screen is presented when the app-level lock has engaged, or,
+    /// with the lock enabled, whenever THIS scene is not active: iOS snapshots
+    /// a scene as soon as it resigns, even while a sibling window stays active
+    /// and unlocked.
+    private var isLocked: Bool {
+        model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active)
+    }
+
+    /// One launch screen covers every step up to the first usable screen.
+    private var isOpening: Bool {
+        switch model.phase {
+        case .restoring: true
+        case .signedIn: !isLocked && !isFirstScreenReady
+        case .needsServer, .signedOut: false
+        }
+    }
+
     @ViewBuilder private var signedInContent: some View {
         #if DEBUG
         if let audit = ParityAudit.current, let repository = model.repository {
             ParityPreview(audit: audit, model: model, repository: repository)
+                .onAppear { isFirstScreenReady = true }
         } else {
-            SignedInRootView(appModel: model, pendingLink: $pendingLink)
+            signedInRoot
         }
         #else
-        SignedInRootView(appModel: model, pendingLink: $pendingLink)
+        signedInRoot
         #endif
+    }
+
+    private var signedInRoot: some View {
+        SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
     }
 
     var body: some View {
@@ -56,7 +81,7 @@ struct AppRootView: View {
 
             switch model.phase {
             case .restoring:
-                LaunchLoadingView()
+                EmptyView()
             case .needsServer:
                 ServerSetupView(model: model)
             case .signedOut:
@@ -66,11 +91,7 @@ struct AppRootView: View {
                     LoginView(model: model)
                 }
             case .signedIn:
-                // The lock screen is presented when the app-level lock has
-                // engaged, or — with the lock enabled — whenever THIS scene
-                // is not active: iOS snapshots a scene as soon as it resigns,
-                // even while a sibling window stays active and unlocked.
-                if model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active) {
+                if isLocked {
                     AppLockView(appModel: model)
                 } else {
                     signedInContent
@@ -134,6 +155,20 @@ struct AppRootView: View {
         }
         .animation(reduceMotion ? nil : .smooth, value: model.phase)
         .animation(reduceMotion ? nil : .smooth, value: isCacheNoticeDismissed)
+        // What is still being built below can neither be seen, read nor tapped.
+        .allowsHitTesting(!isOpening)
+        .accessibilityHidden(isOpening)
+        .overlay {
+            if isOpening {
+                LaunchLoadingView()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isOpening)
+        .onChange(of: model.phase != .signedIn || isLocked) { _, isAway in
+            if isAway { isFirstScreenReady = false }
+        }
     }
 
     private var pendingTermsBinding: Binding<PublicTermsOfService?> {
@@ -309,39 +344,5 @@ private struct TermsAcceptanceView: View {
             }
             await model.declinePendingTerms()
         }
-    }
-}
-
-/// The app's launch/restore screen: the LibreChat mark with a single
-/// breathing dot underneath — quiet, theme-monochrome, no skeleton chrome.
-/// Static under Reduce Motion.
-struct LaunchLoadingView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPulsing = false
-
-    var body: some View {
-        VStack(spacing: 22) {
-            Image("LogoMark")
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 84, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .accessibilityHidden(true)
-
-            Circle()
-                .fill(Color.secondary)
-                .frame(width: 8, height: 8)
-                .scaleEffect(isPulsing ? 0.6 : 1)
-                .opacity(isPulsing ? 0.35 : 1)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
-                        isPulsing = true
-                    }
-                }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading")
     }
 }
