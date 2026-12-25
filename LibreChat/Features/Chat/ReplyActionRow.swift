@@ -37,7 +37,7 @@ struct ReplyActionRow<MoreActions: View>: View {
             .accessibilityLabel("Reply actions")
             .accessibilityIdentifier("reply-actions")
         }
-        .font(.subheadline)
+        .font(.callout)
         .buttonStyle(QuietActionButtonStyle())
         // The first icon starts where the text does, not its touch area.
         .padding(.leading, -12)
