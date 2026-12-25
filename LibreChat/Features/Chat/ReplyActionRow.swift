@@ -3,7 +3,8 @@ import SwiftUI
 /// The actions people use most, in sight under a finished reply. Everything
 /// else is in the menu at the end.
 struct ReplyActionRow<MoreActions: View>: View {
-    let answer: String
+    /// Nothing to copy without an answer.
+    let answer: (() -> String)?
     let regenerate: (() -> Void)?
     let readAloud: ReadAloudActionPresentation?
     let onReadAloud: () -> Void
@@ -13,8 +14,8 @@ struct ReplyActionRow<MoreActions: View>: View {
     var body: some View {
         // Large icons outgrow their touch area and keep a gap of their own.
         HStack(spacing: max(0, iconWidth - 28)) {
-            if !answer.isEmpty {
-                CopyButton(title: "Copy", spokenTitle: "Copy answer", text: answer)
+            if let answer {
+                CopyButton(title: "Copy", spokenTitle: "Copy answer", text: answer())
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("copy-answer")
             }

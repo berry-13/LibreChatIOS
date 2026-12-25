@@ -776,6 +776,22 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
 
     public var plainText: String { cleanedPlainText }
 
+    /// Whether there is `plainText`, without putting it together.
+    public var hasText: Bool {
+        content.contains { $0.textualValue?.isEmpty == false }
+    }
+
+    /// Whether there is `answerText`, without putting it together.
+    public var hasAnswer: Bool {
+        content.contains { part in
+            switch part {
+            case let .text(text): text.contains { !$0.isWhitespace }
+            case .error: true
+            default: false
+            }
+        }
+    }
+
     /// What the message says, without the thinking, tool steps and generated
     /// code around it. A failed reply says why it failed.
     public var answerText: String {

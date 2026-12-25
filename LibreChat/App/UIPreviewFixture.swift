@@ -449,7 +449,7 @@ struct PreviewControls: View {
                 Section("Reply: code") { CodeBlock(language: "python", code: "print(\"Left: 12\")") }
                 Section("Reply: actions") {
                     ReplyActionRow(
-                        answer: "Answer", regenerate: {},
+                        answer: { "Answer" }, regenerate: {},
                         readAloud: .init(title: "Read response aloud", systemImage: "speaker.wave.2", accessibilityHint: ""),
                         onReadAloud: {}
                     ) { Button("Select text") {} }

@@ -110,7 +110,7 @@ struct MessageRow: View, Equatable {
 
     var body: some View {
         Group {
-            if message.plainText.isEmpty,
+            if !message.hasText,
                messageEditSelections.isEmpty,
                promptResubmitSelection == nil,
                responseRegenerationSelection == nil,
@@ -268,9 +268,9 @@ struct MessageRow: View, Equatable {
                     .padding(.horizontal, isUser ? 16 : 2)
                     .padding(.vertical, isUser ? 10 : 2)
 
-                    if !isUser, !isStreaming, !message.plainText.isEmpty {
+                    if !isUser, !isStreaming, message.hasText {
                         ReplyActionRow(
-                            answer: message.answerText,
+                            answer: message.hasAnswer ? { message.answerText } : nil,
                             regenerate: responseRegenerationSelection.map { selection in
                                 { onResponseRegenerationSelected(selection) }
                             },
@@ -319,10 +319,9 @@ struct MessageRow: View, Equatable {
             .accessibilityHint("Writes a user or assistant message into the history after this one.")
             .accessibilityIdentifier("playground-insert-\(message.id.rawValue)")
         }
-        let answer = message.answerText
-        if !besideRow, !answer.isEmpty {
+        if !besideRow, message.hasAnswer {
             Button {
-                UIPasteboard.general.string = answer
+                UIPasteboard.general.string = message.answerText
                 UIAccessibility.post(
                     notification: .announcement,
                     argument: "Message copied"
@@ -333,7 +332,7 @@ struct MessageRow: View, Equatable {
             .accessibilityHint("Copies the answer without the thinking and tool steps.")
             .accessibilityIdentifier("copy-message-\(message.id.rawValue)")
         }
-        if !answer.isEmpty {
+        if message.hasAnswer {
             Button { isSelectingText = true } label: {
                 Label("Select text", systemImage: "selection.pin.in.out")
             }

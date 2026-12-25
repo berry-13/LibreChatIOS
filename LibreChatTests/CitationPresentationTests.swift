@@ -175,16 +175,17 @@ final class CitationPresentationTests: XCTestCase {
     }
 
     func testCopyTakesOnlyTheAnswer() {
-        func answer(_ content: [MessageContent]) -> String {
-            ChatMessage(
+        func answer(_ content: [MessageContent]) -> String? {
+            let reply = ChatMessage(
                 id: MessageID(rawValue: "reply"), conversationID: ConversationID(rawValue: "chat"),
                 content: content, author: .assistant(name: "Model")
-            ).answerText
+            )
+            return reply.hasAnswer ? reply.answerText : nil
         }
         let search = MessageContent.tool(ToolCall(id: "call", name: "web_search", status: .completed, summary: "Searched"))
 
         XCTAssertEqual(answer([.reasoning("Hm."), .text("First."), search, .text("Second.")]), "First.\n\nSecond.")
-        XCTAssertEqual(answer([.reasoning("Hm."), search]), "", "Nothing to copy without an answer")
+        XCTAssertNil(answer([.reasoning("Hm."), search, .text("\n")]), "Nothing to copy without an answer")
     }
 
     @MainActor
