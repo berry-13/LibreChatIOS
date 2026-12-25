@@ -244,10 +244,13 @@ final class UIPreviewServer: @unchecked Sendable {
             }
             content.append(["type": "text", "text": turn.delivered])
             let failed = state == "fails"
+            let conversation = conversations.first { $0["conversationId"] as? String == streamID }
+            let model = conversation?["model"] as? String ?? "gpt-5.2"
             var response: [String: Any] = [
                 "messageId": "\(turn.userMessageID)_", "conversationId": streamID, "parentMessageId": turn.userMessageID,
-                "sender": "GPT-5.2", "isCreatedByUser": false, "text": "", "content": content, "endpoint": "openAI",
-                "model": "gpt-5.2", "createdAt": "2026-12-24T09:41:05.000Z"
+                "sender": model, "isCreatedByUser": false, "text": "", "content": content,
+                "endpoint": conversation?["endpoint"] as? String ?? "openAI",
+                "model": model, "createdAt": "2026-12-24T09:41:05.000Z"
             ]
             if turn.isStopped { response["unfinished"] = true }
             messages[streamID, default: []].append(response)

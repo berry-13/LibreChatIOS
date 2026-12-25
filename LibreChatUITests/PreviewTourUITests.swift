@@ -190,6 +190,12 @@ final class PreviewTourUITests: XCTestCase {
         waitForReply(containing: "def left")
         shot("42-rich-code-arriving")
         waitForReply(containing: "lists current prices")
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        // The same pictures in every version: the whole screen for the reply.
+        if app.keyboards.firstMatch.exists {
+            chat.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "A tap in the chat closes the keyboard")
+        }
         pause(2)
         if latest.exists { latest.tap() }
         pause(1)
@@ -200,7 +206,6 @@ final class PreviewTourUITests: XCTestCase {
             pause(0.4)
             shot("44-rich-copied")
         }
-        let chat = app.scrollViews.firstMatch
         chat.swipeDown(velocity: .slow)
         pause(1)
         shot("45-rich-middle")
@@ -218,7 +223,7 @@ final class PreviewTourUITests: XCTestCase {
 
     func test12SelectText() {
         launch()
-        openSavedChat()
+        openSavedChat("conversation-preview-1")
         let actions = app.buttons.matching(identifier: "reply-actions").allElementsBoundByIndex.last
         guard let actions, actions.waitForExistence(timeout: 5) else { return XCTFail("No reply actions") }
         actions.tap()
@@ -228,6 +233,9 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
         pause(1)
         shot("48-select-text")
+        app.textViews.firstMatch.swipeUp(velocity: .slow)
+        pause(1)
+        shot("48-select-text-end")
     }
 
     // MARK: - Actions, models, swipes and the chat list
