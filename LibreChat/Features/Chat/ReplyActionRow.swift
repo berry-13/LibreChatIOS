@@ -8,6 +8,7 @@ struct ReplyActionRow<MoreActions: View>: View {
     let readAloud: ReadAloudActionPresentation?
     let onReadAloud: () -> Void
     @ViewBuilder let moreActions: MoreActions
+    @ScaledMetric(relativeTo: .callout) private var iconWidth: CGFloat = 20
 
     var body: some View {
         HStack(spacing: 0) {
@@ -40,7 +41,7 @@ struct ReplyActionRow<MoreActions: View>: View {
         .font(.callout)
         .buttonStyle(QuietActionButtonStyle())
         // The first icon starts where the text does, not its touch area.
-        .padding(.leading, -12)
+        .padding(.leading, min(0, (iconWidth - 44) / 2))
         .accessibilityElement(children: .contain)
     }
 }

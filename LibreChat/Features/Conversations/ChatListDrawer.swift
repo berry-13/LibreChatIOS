@@ -11,6 +11,7 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.displayScale) private var displayScale
     /// 0 is closed, 1 is open.
     @State private var openness: CGFloat = 0
     @State private var isMounted = false
@@ -48,6 +49,10 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
             drawer()
                 .frame(width: width)
                 .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+                // The dimmed chat is as black as the list in dark mode.
+                .overlay(alignment: .trailing) {
+                    Color(uiColor: .separator).frame(width: 1 / displayScale).ignoresSafeArea()
+                }
                 .offset(x: (openness - 1) * width * (layoutDirection == .rightToLeft ? -1 : 1))
                 .accessibilityAddTraits(.isModal)
                 .accessibilityAction(.escape) { isOpen = false }

@@ -116,13 +116,13 @@ struct ConversationListView: View {
         } message: {
             Text("The new title will be saved to this LibreChat server.")
         }
-        .confirmationDialog(
-            conversationToDelete?.id.isLocalDraft == true ? "Delete this draft?" : "Delete this conversation?",
+        // An alert, because a dialog points its arrow at some other chat.
+        .alert(
+            deleteQuestion,
             isPresented: Binding(
                 get: { conversationToDelete != nil },
                 set: { if !$0 { conversationToDelete = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Delete", role: .destructive) {
                 guard let conversation = conversationToDelete else { return }
@@ -202,6 +202,11 @@ struct ConversationListView: View {
         } message: {
             Text("Its conversations remain in LibreChat and become unassigned.")
         }
+    }
+
+    private var deleteQuestion: String {
+        guard let conversation = conversationToDelete else { return "Delete this conversation?" }
+        return conversation.id.isLocalDraft ? "Delete this draft?" : "Delete “\(conversation.title)”?"
     }
 
     private struct ConversationSection: Identifiable {
