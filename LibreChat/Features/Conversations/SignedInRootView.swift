@@ -646,7 +646,7 @@ struct NewChatPreparingPlaceholder: View {
     var body: some View {
         Group {
             if isPreparing {
-                LaunchMark {
+                LaunchMark(fillsScreen: onOpenSidebar != nil) {
                     VStack(spacing: 14) {
                         LaunchDot()
                         if isTakingLong { chatsButton }
@@ -654,7 +654,7 @@ struct NewChatPreparingPlaceholder: View {
                 }
                 .appearsLate()
             } else {
-                LaunchMark {
+                LaunchMark(fillsScreen: onOpenSidebar != nil) {
                     VStack(spacing: 14) {
                         if let reason = isOffline ? "Reconnect to LibreChat to start a new chat." : problem {
                             Text(reason)
