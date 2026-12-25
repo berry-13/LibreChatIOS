@@ -432,12 +432,19 @@ final class PreviewTourUITests: XCTestCase {
     /// Older builds keep the queue in the plus menu.
     private func queueDraft() {
         let button = element("composer-queue")
-        if button.waitForExistence(timeout: 1) { return button.tap() }
+        if button.waitForExistence(timeout: 1) { return tapSpot(of: button) }
         // A slow machine can finish the reply before the words are typed.
         if !app.buttons["Stop response"].exists { return element("composer-send").tap() }
         element("attachment-menu").tap()
         let item = app.buttons["queue-follow-up"]
         if item.waitForExistence(timeout: 3) { item.tap() }
+    }
+
+    /// Taps where the button stands, as a finger does, also when the reply ends
+    /// meanwhile and the button gets another name.
+    private func tapSpot(of button: XCUIElement) {
+        let frame = button.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func openSavedChat(_ identifier: String = "conversation-preview-0") {
