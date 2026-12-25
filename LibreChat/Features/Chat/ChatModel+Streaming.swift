@@ -153,6 +153,7 @@ extension ChatModel {
             optimisticAssistantID = response.id
         }
         reconcileBranchSelection()
+        sendPendingDraft()
     }
 
     /// Rebuilds the message graph and its render-facing branch exactly when

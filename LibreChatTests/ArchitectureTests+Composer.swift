@@ -194,4 +194,108 @@ extension ArchitectureTests {
 
         await repository.finishStreams()
     }
+
+    /// The reply ends just before or just after the tap on the up arrow.
+    func testOneTapSendsOnceWhenTheReplyEndsAtTheSameMoment() async throws {
+        enum Tap: CaseIterable { case whileItIsSaved, afterStop, afterItEnded, beforeItEnded, beforeItEndedAndStored }
+        let failure = GenerationFailure(code: "timeout", message: "No answer", isRecoverable: false)
+        for end in [GenerationState.completed, .aborted, .failed(failure)] {
+            for tap in Tap.allCases {
+                if tap == .afterStop, end != .aborted { continue }
+                // After a finished reply the queue itself sends what it holds.
+                if tap == .beforeItEndedAndStored, end == .completed { continue }
+                let label = "\(end), \(tap)"
+                let profileID = ServerProfileID(rawValue: "profile")
+                let accountID = AccountID(rawValue: "account")
+                let conversationID = ConversationID(rawValue: "conversation")
+                let handle = GenerationHandle(
+                    profileID: profileID, accountID: accountID, clientRequestID: UUID(),
+                    streamID: conversationID.rawValue, conversationID: conversationID,
+                    generationCreatedAt: 1_000, protocolVersion: 2
+                )
+                let question = ChatMessage(
+                    id: MessageID(rawValue: "server-user-1"), conversationID: conversationID,
+                    content: [.text("First")], author: .user
+                )
+                let answer = ChatMessage(
+                    id: MessageID(rawValue: "server-answer-1"), conversationID: conversationID,
+                    parentMessageID: question.id, content: [.text("Working")], author: .assistant(name: "Assistant")
+                )
+                let repository = ChatFeatureRepositoryDouble(
+                    sendOutcome: .streaming(handle),
+                    serverMessages: [question, answer],
+                    streamSnapshots: [handle: [GenerationSnapshot(handle: handle, state: .streaming, response: answer)]],
+                    keepsStreamsOpen: true
+                )
+                await repository.seedFollowUpQueue(try FollowUpQueueSnapshot(namespace: FollowUpQueueNamespace(
+                    profileID: profileID, accountID: accountID, conversationID: conversationID
+                )))
+                let model = ChatModel(
+                    conversation: Conversation(
+                        id: conversationID, title: "Test",
+                        target: ConversationTarget(endpoint: "agents", agentID: "agent")
+                    ),
+                    profileID: profileID, accountID: accountID, repository: repository, uploadManager: nil,
+                    canGenerate: { true }, compatibilityWarning: { nil }, onUnauthorized: {},
+                    onConversationIdentityChanged: { _, _ in }
+                )
+                func wait(_ what: String, until condition: () async -> Bool) async {
+                    for _ in 0..<400 {
+                        if await condition() { return }
+                        try? await Task.sleep(for: .milliseconds(5))
+                    }
+                    XCTFail("\(label): \(what)")
+                }
+                let terminal = GenerationSnapshot(handle: handle, state: end, response: answer)
+                await model.loadIfNeeded()
+                model.draft = "First"
+                model.submitDraft()
+                await wait("the reply runs") { model.activeFollowUpSource != nil }
+                model.draft = "Second"
+
+                switch tap {
+                case .whileItIsSaved:
+                    await repository.holdMessages(true)
+                    await repository.endStream(of: handle, with: terminal)
+                    await wait("the reply is being saved") { model.generationSnapshot?.state == end }
+                    XCTAssertTrue(model.isStreaming && model.canSubmitDuringReply, label)
+                    model.submitDraft()
+                    await repository.holdMessages(false)
+                case .afterStop:
+                    model.stop()
+                    XCTAssertTrue(model.canSubmitDuringReply, label)
+                    model.submitDraft()
+                    await repository.endStream(of: handle, with: terminal)
+                case .afterItEnded:
+                    await repository.endStream(of: handle, with: terminal)
+                    await wait("the chat is free") { model.canSend }
+                    model.submitDraft()
+                case .beforeItEnded:
+                    await repository.holdFollowUpQueue(true)
+                    model.submitDraft()
+                    await repository.endStream(of: handle, with: terminal)
+                    await wait("the reply has ended") { model.generationSnapshot?.state == end }
+                    await repository.holdFollowUpQueue(false)
+                case .beforeItEndedAndStored:
+                    await repository.holdStoredFollowUp(true)
+                    model.submitDraft()
+                    await wait("the message is stored") {
+                        await (try? repository.followUpQueue(conversationID: conversationID))?.items.count == 1
+                    }
+                    await repository.endStream(of: handle, with: terminal)
+                    await wait("the reply has ended") { model.generationSnapshot?.state == end }
+                    await repository.holdStoredFollowUp(false)
+                }
+
+                await wait("the message is sent") { await repository.sendCount() == 2 }
+                await wait("the second reply runs") { model.activeFollowUpSource != nil }
+                try await Task.sleep(for: .milliseconds(50))
+                let sends = await repository.sendCount()
+                XCTAssertEqual(sends, 2, "\(label): sent once")
+                XCTAssertEqual(model.draft, "", label)
+                XCTAssertTrue(model.activeFollowUpItems.isEmpty, label)
+                await repository.finishStreams()
+            }
+        }
+    }
 }

@@ -10,6 +10,7 @@ extension ChatModel {
             errorMessage = generationDisabledReason
             return
         }
+        pendingSend = nil
         startSend(text: text, fromComposer: true)
     }
 
@@ -437,5 +438,6 @@ extension ChatModel {
         sendTask = nil
         stopTask?.cancel()
         stopTask = nil
+        sendPendingDraft()
     }
 }
