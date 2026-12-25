@@ -123,7 +123,7 @@ extension ChatModel {
     }
 
     var followUpAttachmentCandidates: [FollowUpQueuedAttachment]? {
-        guard let target = conversation.target else { return nil }
+        guard preparingAttachmentCount == 0, let target = conversation.target else { return nil }
         var result: [FollowUpQueuedAttachment] = []
         for upload in uploads {
             guard upload.profileID == profileID,

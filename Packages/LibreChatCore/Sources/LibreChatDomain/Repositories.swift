@@ -531,6 +531,9 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
     /// Present while a server queue request owns this upload, including
     /// after a relaunch when the POST may have lost its acknowledgement.
     public var queuedTurnRequestID: String?
+    /// Attachments keep the order someone added them in. Missing in records
+    /// from before this was stored.
+    public var addedAt: Date?
 
     public init(
         id: UUID = UUID(),
@@ -549,7 +552,8 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
         state: State = .staged,
         remoteIdentifier: String? = nil,
         remoteFile: UploadedFile? = nil,
-        isExistingFile: Bool? = nil
+        isExistingFile: Bool? = nil,
+        addedAt: Date? = nil
     ) {
         self.id = id
         self.profileID = profileID
@@ -568,5 +572,6 @@ public struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
         self.remoteIdentifier = remoteIdentifier
         self.remoteFile = remoteFile
         self.isExistingFile = isExistingFile
+        self.addedAt = addedAt
     }
 }

@@ -33,12 +33,15 @@ extension View {
 private struct PictureViewer: ViewModifier {
     @Environment(\.fetchServerImage) private var fetchServerImage
     @State private var opened: URL?
+    @State private var isOpening = false
     @State private var couldNotOpen = false
 
     func body(content: Content) -> some View {
         content
             .environment(\.openPicture, OpenPictureAction { url, name in
-                guard opened == nil else { return }
+                guard opened == nil, !isOpening else { return }
+                isOpening = true
+                defer { isOpening = false }
                 guard let data = await fetchServerImage(url),
                       let file = await Task.detached(operation: { PictureFile.write(data, name: name) }).value else {
                     couldNotOpen = true

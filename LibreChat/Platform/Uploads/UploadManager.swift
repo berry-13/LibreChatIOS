@@ -17,8 +17,6 @@ actor UploadManager: UploadRepository {
     private let runtime: LibreChatRuntime
     private let cache: CacheCoordinator
     private var uploadsByID: [UUID: PendingUpload] = [:]
-    /// Attachments keep the order someone added them in.
-    private var addedAt: [UUID: Date] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
     /// Advanced on every resetAfterCachePurge; a stage() call that began
     /// under a previous session must never enqueue against stale credentials.
@@ -70,7 +68,6 @@ actor UploadManager: UploadRepository {
                 upload.state = .deliveryUncertain
             }
             uploadsByID[upload.id] = upload
-            addedAt[upload.id] = (try? upload.localURL.resourceValues(forKeys: [.creationDateKey]))?.creationDate
             if upload.state == .staged {
                 // Staging is persisted before dispatch, so a staged record
                 // never reached the network and can be uploaded now instead
@@ -105,7 +102,6 @@ actor UploadManager: UploadRepository {
         await immediateUsageRenewalTask?.value
         immediateUsageRenewalTask = nil
         uploadsByID.removeAll()
-        addedAt.removeAll()
         publish()
     }
 
@@ -214,10 +210,10 @@ actor UploadManager: UploadRepository {
             endpointType: target.endpointType,
             isTemporary: isTemporary,
             width: dimensions?.width,
-            height: dimensions?.height
+            height: dimensions?.height,
+            addedAt: Date()
         )
         uploadsByID[id] = upload
-        addedAt[id] = Date()
         do {
             try await cache.save(upload: upload)
         } catch {
@@ -313,10 +309,10 @@ actor UploadManager: UploadRepository {
             state: .completed,
             remoteIdentifier: file.id,
             remoteFile: file,
-            isExistingFile: true
+            isExistingFile: true,
+            addedAt: Date()
         )
         uploadsByID[id] = upload
-        addedAt[id] = Date()
         do {
             try await cache.save(upload: upload)
         } catch {
@@ -661,7 +657,7 @@ actor UploadManager: UploadRepository {
 
     private func currentUploads() -> [PendingUpload] {
         uploadsByID.values.sorted { first, second in
-            let dates = (addedAt[first.id] ?? .distantPast, addedAt[second.id] ?? .distantPast)
+            let dates = (first.addedAt ?? .distantPast, second.addedAt ?? .distantPast)
             guard dates.0 == dates.1 else { return dates.0 < dates.1 }
             return first.filename.localizedCaseInsensitiveCompare(second.filename) == .orderedAscending
         }

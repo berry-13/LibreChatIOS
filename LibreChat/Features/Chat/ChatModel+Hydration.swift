@@ -60,6 +60,9 @@ extension ChatModel {
     /// promotion does, so navigation and the sidebar stay on this page.
     func replaceUnsentDraft(with newConversation: LibreChatDomain.Conversation) {
         guard conversation.id != newConversation.id, messages.isEmpty else { return }
+        // Picked for the chat being replaced, which may keep files for a
+        // shorter time than the new one.
+        cancelPreparingAttachments()
         let previousID = conversation.id
         // The typed draft must follow the identity: the manifest moves with
         // the canvas, so text left under the old key becomes unreachable.
