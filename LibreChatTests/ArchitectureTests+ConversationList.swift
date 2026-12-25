@@ -300,7 +300,10 @@ extension ArchitectureTests {
         await model.reload()
         XCTAssertEqual(model.conversations.map(\.id.rawValue), ["started", "old"])
 
-        // The same while an earlier page is read: only what the server dropped goes.
+        // Opening a listed chat is no start: when the server drops it, it goes.
+        await repository.whileAListIsOnItsWay {
+            await MainActor.run { model.replaceConversation(id: started.id, with: started) }
+        }
         await model.reload()
         model.includeConversation(chat("second"))
         await model.loadMoreIfNeeded(after: model.conversations.last!)

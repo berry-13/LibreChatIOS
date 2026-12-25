@@ -94,6 +94,9 @@ final class ConversationListModel {
     /// Server-side ids observed across the current pagination traversal; the
     /// final page prunes rows that never appeared.
     private var authoritativeIDs = Set<ConversationID>()
+    /// Chats that began here after the last list request left, so its answer
+    /// cannot know them.
+    private var startedIDs = Set<ConversationID>()
     /// Whole-list favorite replacements run strictly one at a time.
     private var favoritesMutationChain: Task<[ChatFavorite], Error>?
     /// Monotonic sequence for queued replacements; only the newest may
@@ -315,19 +318,18 @@ final class ConversationListModel {
         }
         listingRevision &+= 1
         let revision = listingRevision
-        authoritativeIDs = Set()
+        startedIDs = []
         do {
             let page = try await repository.conversations(cursor: nil, limit: 25)
             guard revision == listingRevision else { return }
             let refreshedIDs = Set(page.conversations.map(\.id))
-            // A chat that started after this request left is not in its answer.
             let startedMeanwhile = conversations.filter {
-                authoritativeIDs.contains($0.id) && !refreshedIDs.contains($0.id)
+                startedIDs.contains($0.id) && !refreshedIDs.contains($0.id)
             }
             liveRefreshArrived = true
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
-            authoritativeIDs.formUnion(refreshedIDs)
+            authoritativeIDs = refreshedIDs.union(startedIDs)
             if page.nextCursor == nil {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
@@ -369,7 +371,7 @@ final class ConversationListModel {
 
         do {
             let page = try await repository.conversations(cursor: nextCursor, limit: 25)
-            guard revision == listingRevision else { return }
+            guard revision == listingRevision, nextCursor == self.nextCursor else { return }
             for conversation in page.conversations {
                 authoritativeIDs.insert(conversation.id)
             }
@@ -612,6 +614,7 @@ final class ConversationListModel {
             // The catalog carries the session identity the manifest
             // namespace is keyed on, so restored canvases attach here.
             restoreUnsentCanvasManifests()
+            Task { await refreshDraftCanvases() }
         }
         catch {
             targetCatalog = nil
@@ -863,7 +866,7 @@ final class ConversationListModel {
         with conversation: LibreChatDomain.Conversation
     ) {
         unregisterUnsentCanvas(id)
-        authoritativeIDs.insert(conversation.id)
+        if !conversations.contains(where: { $0.id == conversation.id }) { noteStarted(conversation.id) }
         conversations.removeAll { $0.id == conversation.id && $0.id != id }
         if let index = conversations.firstIndex(where: { $0.id == id }) {
             conversations[index] = conversation
@@ -877,15 +880,20 @@ final class ConversationListModel {
         if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
             conversations[index] = conversation
         } else {
-            authoritativeIDs.insert(conversation.id)
+            noteStarted(conversation.id)
             conversations.insert(conversation, at: 0)
         }
     }
 
+    private func noteStarted(_ id: ConversationID) {
+        startedIDs.insert(id)
+        authoritativeIDs.insert(id)
+    }
+
     private func loadFavorites() async {
         guard !isOffline() else { return }
-        await loadPinnedOrder()
         let sequence = favoritesMutationSequence
+        await loadPinnedOrder()
         do {
             let loaded = try await repository.chatFavorites()
             // A pin made meanwhile owns the list now.
