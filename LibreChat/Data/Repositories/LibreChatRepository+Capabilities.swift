@@ -18,19 +18,35 @@ extension LibreChatRepository {
             authorization: authenticated ? .bearer : .none,
             retryPolicy: .idempotent(maximumAttempts: 2)
         )
-        let config = try await runtime.restClient.send(request)
+        let mobileRequest = APIRequest<MobileAuthenticationConfigDTO>(
+            path: "api/auth/mobile/config",
+            authorization: .none,
+            retryPolicy: .idempotent(maximumAttempts: 1)
+        )
+        let endpointsRequest = APIRequest<JSONValue>(
+            path: "api/endpoints",
+            authorization: .bearer,
+            retryPolicy: .idempotent(maximumAttempts: 2)
+        )
+        // None of these needs another one's answer, and opening the app waits
+        // for all of them, so they travel together.
+        let client = runtime.restClient
+        let roleName = authenticated ? activeUserRole.flatMap { $0.isEmpty ? nil : $0 } : nil
+        async let configResponse = client.send(request)
+        async let mobileResponse = client.send(mobileRequest)
+        async let endpointsResponse: JSONValue? = try await (authenticated ? client.send(endpointsRequest) : nil)
+        async let roleResponse = Self.role(named: roleName, from: client)
+        async let speechResponse: SpeechCapabilities? = try await (
+            authenticated ? client.send(LibreChatSpeechAPI.configuration()).domainModel() : nil
+        )
+        let config = try await configResponse
         if discovery == scheduleDiscovery { startupConfiguration = config }
         var result = CapabilityDetector().detect(
             startup: config,
             authenticated: authenticated
         )
         do {
-            let mobileRequest = APIRequest<MobileAuthenticationConfigDTO>(
-                path: "api/auth/mobile/config",
-                authorization: .none,
-                retryPolicy: .idempotent(maximumAttempts: 1)
-            )
-            let mobile = try await runtime.restClient.send(mobileRequest)
+            let mobile = try await mobileResponse
             if mobile.protocolVersion == 1 {
                 result.capabilities.supportsMobileAuthentication = true
             }
@@ -39,20 +55,14 @@ extension LibreChatRepository {
         }
         if authenticated {
             do {
-                let endpointConfiguration = try await runtime.restClient.send(
-                    APIRequest<JSONValue>(
-                        path: "api/endpoints",
-                        authorization: .bearer,
-                        retryPolicy: .idempotent(maximumAttempts: 2)
-                    )
-                )
+                let endpointConfiguration = try await endpointsResponse
                 // `/api/config` deliberately does not expose endpoint
                 // configuration. Agent availability must be derived from the
                 // authenticated endpoint catalog rather than a startup-config
                 // heuristic or build version.
-                result.capabilities.supportsAgents = endpointConfiguration
+                result.capabilities.supportsAgents = endpointConfiguration?
                     .objectValue?["agents"]?.objectValue != nil
-                result.capabilities.supportsSkills = endpointConfiguration
+                result.capabilities.supportsSkills = endpointConfiguration?
                     .objectValue?["agents"]?.objectValue?["capabilities"]?.arrayValue?
                     .contains(where: { $0.stringValue == "skills" }) == true
             } catch LibreChatProtocolError.unauthorized {
@@ -62,11 +72,9 @@ extension LibreChatRepository {
                 result.warnings.append(.featureUnavailable("Agent discovery"))
             }
         }
-        if authenticated, let roleName = activeUserRole, !roleName.isEmpty {
+        if let roleName {
             do {
-                let role = try await runtime.restClient.send(
-                    LibreChatRolesAPI.get(roleName: roleName)
-                )
+                guard let role = try await roleResponse else { throw LibreChatProtocolError.invalidResponse }
                 if discovery == scheduleDiscovery, let accountID, roleName == activeUserRole,
                    AgentEventsAPI.available(config: config, role: role) {
                     events = EventContext(profile: profile.id, account: accountID, role: roleName,
@@ -102,9 +110,7 @@ extension LibreChatRepository {
         }
         if authenticated {
             do {
-                let speech = try await runtime.restClient.send(
-                    LibreChatSpeechAPI.configuration()
-                ).domainModel()
+                guard let speech = try await speechResponse else { throw LibreChatProtocolError.invalidResponse }
                 result.capabilities.speechCapabilities = speech
                 result.capabilities.supportsSpeech = result.capabilities.supportsSpeech
                     || speech.supportsSpeechToText
@@ -134,6 +140,11 @@ extension LibreChatRepository {
         profile.capabilities = result.capabilities
         try? await cache.save(profile: profile)
         return result
+    }
+
+    private static func role(named name: String?, from client: RESTClient) async throws -> LibreChatRoleDTO? {
+        guard let name else { return nil }
+        return try await client.send(LibreChatRolesAPI.get(roleName: name))
     }
 }
 
