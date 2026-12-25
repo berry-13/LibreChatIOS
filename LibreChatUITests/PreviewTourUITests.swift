@@ -224,8 +224,7 @@ final class PreviewTourUITests: XCTestCase {
     func test12SelectText() {
         launch()
         openSavedChat("conversation-preview-1")
-        let actions = app.buttons.matching(identifier: "reply-actions").allElementsBoundByIndex.last
-        guard let actions, actions.waitForExistence(timeout: 5) else { return XCTFail("No reply actions") }
+        guard let actions = lastButton("reply-actions") else { return XCTFail("No reply actions") }
         actions.tap()
         let select = app.buttons["Select text"]
         guard select.waitForExistence(timeout: 3) else { return }
@@ -243,8 +242,7 @@ final class PreviewTourUITests: XCTestCase {
     func test13ReplyActions() {
         launch()
         openSavedChat()
-        let copy = app.buttons.matching(identifier: "copy-answer").allElementsBoundByIndex.last
-        guard let copy, copy.waitForExistence(timeout: 5) else { return XCTFail("No copy under the reply") }
+        guard let copy = lastButton("copy-answer") else { return XCTFail("No copy under the reply") }
         shot("50-reply-actions")
         copy.tap()
         pause(0.5)
@@ -467,6 +465,13 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
         pause(1)
+    }
+
+    /// The one under the last reply on screen, once the chat has been drawn.
+    private func lastButton(_ identifier: String) -> XCUIElement? {
+        let buttons = app.buttons.matching(identifier: identifier)
+        guard buttons.firstMatch.waitForExistence(timeout: 10) else { return nil }
+        return buttons.allElementsBoundByIndex.last
     }
 
     private func waitForReply(containing text: String) {
