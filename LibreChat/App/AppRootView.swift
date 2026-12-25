@@ -40,7 +40,9 @@ struct AppRootView: View {
 
     @ViewBuilder private var signedInContent: some View {
         #if DEBUG
-        if let audit = ParityAudit.current, let repository = model.repository {
+        if PreviewControls.isRequested {
+            PreviewControls().accessibilityIdentifier("signed-in-root")
+        } else if let audit = ParityAudit.current, let repository = model.repository {
             ParityPreview(audit: audit, model: model, repository: repository)
         } else {
             SignedInRootView(appModel: model, pendingLink: $pendingLink)

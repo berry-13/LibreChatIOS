@@ -311,6 +311,17 @@ final class PreviewTourUITests: XCTestCase {
         shot("60-haptics-switch")
     }
 
+    func test18Controls() {
+        launch("controls")
+        pause(1)
+        shot("61-controls")
+        for name in ["copy-code", "copy-answer"] { element(name).tap() }
+        for name in ["Copy key", "Copy setup key", "Copy artifact source"] { app.buttons[name].firstMatch.tap() }
+        shot("62-controls-copied")
+        pause(2.5)
+        shot("63-controls-again")
+    }
+
     private func openList() {
         let opener = element("open-sidebar-button")
         if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }
