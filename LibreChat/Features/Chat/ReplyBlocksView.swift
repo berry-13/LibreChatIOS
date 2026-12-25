@@ -35,7 +35,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             CodeBlock(language: language, code: code)
         case let .quote(blocks):
             ReplyBlocksView(blocks: blocks)
-                .foregroundStyle(.secondary)
+                .opacity(0.75)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule().fill(.tertiary).frame(width: 3)
@@ -77,7 +77,7 @@ private struct ReplyListView: View {
         let content = HStack(alignment: .firstTextBaseline, spacing: 8) {
             ZStack(alignment: .trailing) {
                 Text(widestMarker).hidden()
-                Text(item.marker).foregroundStyle(.secondary)
+                Text(item.marker)
             }
             .monospacedDigit()
             .accessibilityHidden(!item.isNumbered)
@@ -97,31 +97,32 @@ private struct ReplyListView: View {
 struct CodeBlock: View {
     let language: String?
     let code: String
+    @ScaledMetric private var headerHeight: CGFloat = 44
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language ?? "Code")
-                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .accessibilityLabel(language.map { "Code in \($0)" } ?? "Code")
                 Spacer(minLength: 12)
                 CopyButton(title: "Copy", spokenTitle: "Copy code", text: code)
                     .buttonStyle(QuietActionButtonStyle())
-                    .font(.caption.weight(.medium))
+                    .fontWeight(.medium)
                     .lineLimit(1)
                     .accessibilityIdentifier("copy-code")
             }
+            .font(.footnote)
+            .frame(minHeight: headerHeight)
             .padding(.horizontal, 14)
-            Divider()
-            ScrollView(.horizontal) {
+            BlockLine()
+            SidewaysScroll(background: Color(uiColor: .secondarySystemBackground)) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
             }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
         .foregroundStyle(.primary)
         .background(Color(uiColor: .secondarySystemBackground))
@@ -132,12 +133,54 @@ struct CodeBlock: View {
     }
 }
 
+/// What is wider than the chat scrolls inside its own block. The edge fades
+/// while there is more to see, instead of cutting a letter in half.
+private struct SidewaysScroll<Content: View>: View {
+    let background: Color
+    @ViewBuilder let content: Content
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var hasMore = false
+
+    var body: some View {
+        let scroll = ScrollView(.horizontal) { content }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        if #available(iOS 18.0, *) {
+            let isRightToLeft = layoutDirection == .rightToLeft
+            scroll
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    isRightToLeft
+                        ? geometry.contentOffset.x > 1
+                        : geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 1
+                } action: { _, hasMore in
+                    self.hasMore = hasMore
+                }
+                .overlay(alignment: .trailing) {
+                    LinearGradient(colors: [background.opacity(0), background], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 28)
+                        .opacity(hasMore ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+        } else {
+            scroll
+        }
+    }
+}
+
+/// `Divider` nearly disappears on the darker block backgrounds.
+private struct BlockLine: View {
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Color(uiColor: .opaqueSeparator).frame(height: 1 / displayScale)
+    }
+}
+
 private struct ReplyTableView: View {
     let table: ReplyTable
     @ScaledMetric private var widestColumn: CGFloat = 220
 
     var body: some View {
-        ScrollView(.horizontal) {
+        SidewaysScroll(background: Color(uiColor: .systemBackground)) {
             ReplyTableLayout(columnCount: table.columns.count, widestColumn: widestColumn) {
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIndex, row in
                     ForEach(Array(row.enumerated()), id: \.offset) { column, text in
@@ -146,7 +189,6 @@ private struct ReplyTableView: View {
                 }
             }
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Table")
     }
@@ -164,7 +206,7 @@ private struct ReplyTableView: View {
                 alignment: alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
             )
             .overlay(alignment: .bottom) {
-                if row < table.rows.count - 1 { Divider() }
+                if row < table.rows.count - 1 { BlockLine() }
             }
             .accessibilityLabel(label(text, row: row, column: column))
             .accessibilityHidden(text.characters.isEmpty)
