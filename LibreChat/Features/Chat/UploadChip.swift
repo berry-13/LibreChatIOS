@@ -15,6 +15,7 @@ struct UploadChip: View {
 
     @Environment(\.fetchServerImage) private var fetchServerImage
     @State private var thumbnail: UIImage?
+    @State private var session = 0
 
     private var isPicture: Bool { upload.width != nil && upload.height != nil }
 
@@ -37,6 +38,7 @@ struct UploadChip: View {
         .task(id: upload.localURL) {
             guard thumbnail == nil, isPicture else { return }
             let file = upload.localURL
+            session = ChatPictureStore.session
             // Large enough to stand in for the sent picture in the chat.
             thumbnail = await Task.detached {
                 ChatPictureStore.downsampled(fileAt: file, maxPixel: 1_024)
@@ -55,7 +57,7 @@ struct UploadChip: View {
     /// loading from the server what the phone already has.
     private func handOverToChat() {
         guard let thumbnail, let url = upload.remoteFile?.pictureURL else { return }
-        ChatPictureStore.remember(thumbnail, for: url)
+        ChatPictureStore.remember(thumbnail, for: url, session: session)
     }
 
     // MARK: - Picture

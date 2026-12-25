@@ -7,11 +7,15 @@ import OSLog
 extension ChatModel {
     @discardableResult
     func attach(data: Data, filename: String, mimeType: String?) async -> Bool {
+        await stagedUpload(data: data, filename: filename, mimeType: mimeType) != nil
+    }
+
+    private func stagedUpload(data: Data, filename: String, mimeType: String?) async -> PendingUpload? {
         guard canStageAttachments,
               let uploadManager,
               let target = conversation.target else {
             errorMessage = attachmentDisabledReason ?? "Attachments are not available right now."
-            return false
+            return nil
         }
         do {
             let upload = try await uploadManager.stage(
@@ -30,7 +34,7 @@ extension ChatModel {
                 uploads.append(staged)
             }
             transientNotice = nil
-            return true
+            return upload
         } catch let rejection as FileUploadRejection {
             // Size and count limits surface as a toast: no persistent inline
             // strip, no dismiss button, the composer stays clean.
@@ -38,7 +42,7 @@ extension ChatModel {
         } catch {
             errorMessage = error.userFacingMessage
         }
-        return false
+        return nil
     }
 
     /// Loads and attaches what someone picked, one after another in their
@@ -62,7 +66,11 @@ extension ChatModel {
                     let picked = try await load(pick)
                     guard !preparation.isCancelled else { return }
                     transientNotice = nil
-                    if await !attach(data: picked.data, filename: picked.filename, mimeType: picked.mimeType) {
+                    let upload = await stagedUpload(
+                        data: picked.data, filename: picked.filename, mimeType: picked.mimeType
+                    )
+                    if let upload, preparation.isCancelled { cancelUpload(upload) }
+                    if upload == nil {
                         if let transientNotice { refusal = transientNotice } else { failure = errorMessage }
                     }
                 } catch {
@@ -111,6 +119,10 @@ extension ChatModel {
     }
 
     func cancelUpload(_ upload: PendingUpload) {
+        guard upload.queuedTurnRequestID == nil, !sendingUploadIDs.contains(upload.id) else { return }
+        // Gone at once: a message sent right after must not take it along.
+        removedUploadIDs.insert(upload.id)
+        uploads.removeAll { $0.id == upload.id }
         Task { await uploadManager?.cancel(id: upload.id) }
     }
 
@@ -148,6 +160,7 @@ extension ChatModel {
                         && $0.queuedTurnRequestID == nil
                         && $0.state != .attached
                         && $0.state != .cancelled
+                        && !self.removedUploadIDs.contains($0.id)
                         && !queueOwned.contains($0.id)
                 }
             }

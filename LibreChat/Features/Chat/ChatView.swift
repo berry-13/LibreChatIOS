@@ -17,11 +17,11 @@ struct ChatView: View {
         return CGImageSourceGetCount(source) > 1
     }
 
-    nonisolated private static func boundedDownsampledImageData(
+    nonisolated private static func boundedDownsampledImage(
         at url: URL,
         limit: Int,
         maxPixel: Int
-    ) throws -> Data {
+    ) throws -> UIImage {
         struct PhotoTooLarge: LocalizedError {
             let limit: Int
             var errorDescription: String? {
@@ -37,11 +37,10 @@ struct ChatView: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let jpeg = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.92) else {
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw CameraCaptureFailure.encodingFailed
         }
-        return jpeg
+        return UIImage(cgImage: cgImage)
     }
 
     /// Copies the security-scoped file to a staging file in bounded chunks,
@@ -120,8 +119,7 @@ struct ChatView: View {
                 mimeType: nil
             )
         }
-        let data = try boundedDownsampledImageData(at: asset.url, limit: maximumPhotoImportBytes, maxPixel: 4096)
-        guard let image = UIImage(data: data) else { throw CameraCaptureFailure.encodingFailed }
+        let image = try boundedDownsampledImage(at: asset.url, limit: maximumPhotoImportBytes, maxPixel: 4096)
         let photo = try CameraPhotoEncoder.encode(image)
         return PickedAttachment(
             data: photo.data,

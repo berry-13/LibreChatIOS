@@ -29,35 +29,39 @@ enum ChatPictureStore {
         cache.totalCostLimit = 96 * 1_048_576
         return cache
     }()
-    private static var generation = 0
+    /// Changes with the account. A picture that was still being prepared for
+    /// the account before is not kept.
+    private(set) static var session = 0
 
     static func picture(for url: URL) -> UIImage? {
         pictures.object(forKey: url.absoluteString as NSString)
     }
 
-    static func remember(_ picture: UIImage, for url: URL) {
+    static func remember(_ picture: UIImage, for url: URL, session: Int) {
+        guard session == Self.session else { return }
         let pixels = picture.size.width * picture.scale * picture.size.height * picture.scale
         pictures.setObject(picture, forKey: url.absoluteString as NSString, cost: Int(pixels) * 4)
     }
 
     static func load(_ url: URL, fetch: ServerImageFetchAction) async -> UIImage? {
         if let known = picture(for: url) { return known }
-        let started = generation
+        let started = Self.session
         guard let data = await fetch(url),
               let picture = await Task.detached(operation: { downsampled(data) }).value,
-              started == generation else { return nil }
-        remember(picture, for: url)
+              started == Self.session else { return nil }
+        remember(picture, for: url, session: started)
         return picture
     }
 
     static func removeAll() {
-        generation &+= 1
+        session &+= 1
         pictures.removeAllObjects()
     }
 
     /// A small file can unpack to hundreds of megabytes, so the decoder is
-    /// given a pixel limit instead of the whole picture.
-    nonisolated static func downsampled(_ data: Data, maxPixel: Int = 2_048) -> UIImage? {
+    /// given a pixel limit instead of the whole picture. The limit covers the
+    /// widest place in the chat; the viewer opens the original.
+    nonisolated static func downsampled(_ data: Data, maxPixel: Int = 1_400) -> UIImage? {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { decoded($0, maxPixel: maxPixel) }
     }
 
@@ -94,7 +98,7 @@ struct MessagePicture: View {
 
     @Environment(\.fetchServerImage) private var fetchServerImage
     @Environment(\.openPicture) private var openPicture
-    @State private var picture: UIImage?
+    @State private var loaded: Loaded?
     @State private var didFail = false
     @State private var attempt = 0
     @State private var isOpening = false
@@ -104,7 +108,15 @@ struct MessagePicture: View {
         let attempt: Int
     }
 
-    private var shown: UIImage? { picture ?? ChatPictureStore.picture(for: url) }
+    private struct Loaded {
+        let url: URL
+        let picture: UIImage
+    }
+
+    private var shown: UIImage? {
+        if let loaded, loaded.url == url { return loaded.picture }
+        return ChatPictureStore.picture(for: url)
+    }
 
     private var aspect: CGFloat {
         if kind == .square { return 1 }
@@ -128,13 +140,15 @@ struct MessagePicture: View {
             .clipShape(RoundedRectangle(cornerRadius: kind == .square ? 14 : 18, style: .continuous))
             .frame(maxWidth: maximumWidth)
             .task(id: Load(url: url, attempt: attempt)) {
-                guard picture == nil else { return }
                 didFail = false
-                let loaded = await ChatPictureStore.load(url, fetch: fetchServerImage)
+                let picture = await ChatPictureStore.load(url, fetch: fetchServerImage)
                 guard !Task.isCancelled else { return }
-                picture = loaded
-                didFail = loaded == nil
+                loaded = picture.map { Loaded(url: url, picture: $0) }
+                didFail = picture == nil
             }
+            // Only the store keeps pictures that are off the screen, so its
+            // limit holds in a long chat.
+            .onDisappear { loaded = nil }
     }
 
     @ViewBuilder

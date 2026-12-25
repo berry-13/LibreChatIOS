@@ -744,6 +744,10 @@ final class ChatModelHydrationTests: XCTestCase {
 
         XCTAssertEqual(model.composerUploads.map(\.filename), ["photo.jpg"])
         XCTAssertEqual(model.draft, "Look")
+
+        // Without waiting for the server, so the next message cannot take it.
+        model.cancelUpload(model.uploads[0])
+        XCTAssertTrue(model.uploads.isEmpty)
     }
 
     func testStructuralMessageAnomalyFailsClosedBeforeGeneration() async {

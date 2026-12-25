@@ -136,7 +136,6 @@ enum CameraCaptureFailure: LocalizedError, Equatable {
     }
 }
 
-@MainActor
 struct CameraPhotoEncoder {
     static let defaultMaximumPixelDimension: CGFloat = 4_096
     static let defaultCompressionQuality: CGFloat = 0.88
