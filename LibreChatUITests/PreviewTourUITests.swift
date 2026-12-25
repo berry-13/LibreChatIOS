@@ -341,6 +341,24 @@ final class PreviewTourUITests: XCTestCase {
         shot("63-controls-again")
     }
 
+    func test19TryAgainAfterThinking() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send(question)
+        let again = app.buttons["regenerate-answer"]
+        XCTAssertTrue(again.waitForExistence(timeout: 60), "A reply with thinking and a tool can be tried again")
+        pause(1)
+        shot("64-try-again")
+        again.tap()
+        let confirm = app.buttons["response-regeneration-submit"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 60), "Both replies are kept")
+        XCTAssertTrue(again.waitForExistence(timeout: 60))
+        pause(1)
+        shot("65-second-reply")
+    }
+
     private func openList() {
         let opener = element("open-sidebar-button")
         if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }

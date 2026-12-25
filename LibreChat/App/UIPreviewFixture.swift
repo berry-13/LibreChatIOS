@@ -21,6 +21,7 @@ final class UIPreviewServer: @unchecked Sendable {
     private struct Turn {
         let conversationID: String
         let userMessageID: String
+        let responseID: String
         let createdAt: Int64
         let prompt: String
         var delivered = ""
@@ -147,13 +148,17 @@ final class UIPreviewServer: @unchecked Sendable {
                 endpoint: body["endpoint"] as? String ?? "openAI", model: body["model"] as? String ?? "gpt-5.2"
             ), at: 0)
         }
-        messages[conversationID, default: []].append([
+        let isRetry = body["isRegenerate"] as? Bool == true
+        if !isRetry { messages[conversationID, default: []].append([
             "messageId": messageID, "conversationId": conversationID, "text": text, "sender": "User",
             "isCreatedByUser": true, "createdAt": "2026-12-24T09:41:00.000Z",
             "parentMessageId": body["parentMessageId"] as? String ?? "00000000-0000-0000-0000-000000000000"
-        ])
+        ]) }
         let createdAt = Int64(1_798_105_260_000) + Int64(turns.count + messages[conversationID]!.count)
-        turns[conversationID] = Turn(conversationID: conversationID, userMessageID: messageID, createdAt: createdAt, prompt: text)
+        turns[conversationID] = Turn(
+            conversationID: conversationID, userMessageID: messageID,
+            responseID: isRetry ? "retry-\(createdAt)" : "\(messageID)_", createdAt: createdAt, prompt: text
+        )
         return (200, ["streamId": conversationID, "conversationId": conversationID, "generationCreatedAt": createdAt,
                       "generationProtocolVersion": 2, "status": "started"] as [String: Any])
     }
@@ -175,7 +180,7 @@ final class UIPreviewServer: @unchecked Sendable {
     func frames(streamID: String) -> [Frame] {
         guard let turn = lock.withLock({ turns[streamID] }) else { return [] }
         let script = Self.script(for: turn.prompt)
-        let responseID = "\(turn.userMessageID)_"
+        let responseID = turn.responseID
         var frames = [Self.frame(0.5, ["created": true, "message": [
             "messageId": responseID, "conversationId": streamID, "parentMessageId": turn.userMessageID,
             "sender": "Assistant", "isCreatedByUser": false, "text": ""
@@ -247,7 +252,7 @@ final class UIPreviewServer: @unchecked Sendable {
             let conversation = conversations.first { $0["conversationId"] as? String == streamID }
             let model = conversation?["model"] as? String ?? "gpt-5.2"
             var response: [String: Any] = [
-                "messageId": "\(turn.userMessageID)_", "conversationId": streamID, "parentMessageId": turn.userMessageID,
+                "messageId": turn.responseID, "conversationId": streamID, "parentMessageId": turn.userMessageID,
                 "sender": model, "isCreatedByUser": false, "text": "", "content": content,
                 "endpoint": conversation?["endpoint"] as? String ?? "openAI",
                 "model": model, "createdAt": "2026-12-24T09:41:05.000Z"

@@ -218,18 +218,7 @@ extension ChatModel {
               let assistant = candidateMessages.first(where: { $0.id == messageID }),
               assistant.conversationID == conversation.id,
               !Self.isUnsavedMessageID(assistant.id),
-              assistant.isUnfinished != true,
-              assistant.finishReason?.lowercased() != "error",
-              case .assistant = assistant.author,
-              !assistant.content.isEmpty,
-              assistant.content.allSatisfy({ content in
-                  if case .text = content { return true }
-                  return false
-              }),
-              assistant.manualSkills?.isEmpty ?? true,
-              assistant.quotes?.isEmpty ?? true,
-              assistant.citationAttachments.isEmpty,
-              assistant.artifactCatalog.isEmpty,
+              assistant.canBeRegenerated,
               let assistantSelection = messageTree.siblings(containing: assistant.id),
               assistantSelection.selectedMessage.id == assistant.id,
               let sourceUserMessageID = assistantSelection.parentMessageID,
