@@ -105,13 +105,15 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           git worktree add ../before "$BEFORE"
           mkdir -p preview
-          half() { # folder, test, result name
+          half() { # folder, test, result name, build folder, settings...
             (
               cd "$1"
+              test=$2 name=${3:-$2} folder=${4:-build}
+              shift "$(( $# < 4 ? $# : 4 ))"
               xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
-                -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
-                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$2" \
-                -resultBundlePath "$GITHUB_WORKSPACE/${3:-$2}.xcresult" CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+                -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$folder" \
+                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$test" \
+                -resultBundlePath "$GITHUB_WORKSPACE/$name.xcresult" CODE_SIGNING_ALLOWED=NO "$@" | xcbeautify --renderer github-actions
             )
           }
           status=0
@@ -125,11 +127,13 @@ jobs:
             done
           done
           # Both builds in turn on this machine, so its speed does not decide.
-          for round in 1 2 3; do
+          # Optimized like the app people install; a debug build is far slower.
+          for round in 1 2 3 4 5; do
             for build in ../before .; do
               echo "== round $round $( [ "$build" = . ] && echo after || echo before )" >> /tmp/preview-scroll.txt
               rm -rf "$GITHUB_WORKSPACE/scroll.xcresult"
-              half "$build" testScrollLongChat scroll || status=1
+              half "$build" testScrollLongChat scroll build-fast \
+                SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule || status=1
             done
           done
           cp /tmp/preview-scroll.txt preview/ && cat preview/preview-scroll.txt
