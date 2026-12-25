@@ -72,6 +72,25 @@ extension ArchitectureTests {
         XCTAssertTrue(phoneNavigation.phonePath.isEmpty)
     }
 
+    func testARefreshedListKeepsANewChatOpenUntilItIsDiscarded() {
+        let savedID = ConversationID(rawValue: "saved")
+        let newID = ConversationID(localDraftID: UUID())
+        for isPhone in [true, false] {
+            var navigation = ConversationNavigationState()
+            navigation.select(newID, isPhone: isPhone)
+            let presentation = navigation.detailPresentationGeneration
+
+            navigation.reconcile(
+                availableConversationIDs: [savedID], unsentConversationIDs: [newID], isPhone: isPhone
+            )
+            XCTAssertEqual(navigation.selectedConversationID, newID)
+            XCTAssertEqual(navigation.detailPresentationGeneration, presentation)
+
+            navigation.reconcile(availableConversationIDs: [savedID], isPhone: isPhone)
+            XCTAssertEqual(navigation.selectedConversationID, isPhone ? nil : savedID)
+        }
+    }
+
     func testMessageSearchNavigationCarriesExactOneShotFocusAndNormalSelectionClearsIt() throws {
         let conversationID = ConversationID(rawValue: "conversation")
         let messageID = MessageID(rawValue: "matched-message")

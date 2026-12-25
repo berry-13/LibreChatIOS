@@ -254,6 +254,62 @@ extension ArchitectureTests {
         )
     }
 
+    func testPinningAModelBeforeThePinsAreLoadedNeverDropsTheOthers() async {
+        let option = ChatTargetOption(
+            id: "endpoint:openAI:next",
+            label: "Next model",
+            target: ConversationTarget(endpoint: "openAI", model: "next")
+        )
+        for pins in [[ChatFavorite.agent(id: "earlier")], nil] {
+            let repository = ConversationListRepositoryDouble(pages: [], serverFavorites: pins)
+            let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+
+            await model.toggleFavorite(option)
+
+            let saved = await repository.savedFavorites
+            XCTAssertEqual(saved, pins.map { [$0 + [.model(endpoint: "openAI", model: "next")]] } ?? [])
+        }
+
+        // Shown as not pinned only because the pins were still loading.
+        let repository = ConversationListRepositoryDouble(
+            pages: [], serverFavorites: [.model(endpoint: "openAI", model: "next")]
+        )
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        await model.toggleFavorite(option)
+        let saved = await repository.savedFavorites
+        XCTAssertTrue(saved.isEmpty)
+        XCTAssertTrue(model.isFavorite(option))
+    }
+
+    func testAChatThatStartsWhileTheListLoadsStaysInIt() async {
+        func chat(_ id: String) -> Conversation {
+            Conversation(id: ConversationID(rawValue: id), title: id, target: ConversationTarget(endpoint: "openAI", model: "next"))
+        }
+        let draftID = ConversationID(localDraftID: UUID())
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: [chat("old")]),
+            ConversationPage(conversations: [chat("old")], nextCursor: "2"),
+            ConversationPage(conversations: [chat("older")])
+        ])
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        let started = chat("started")
+        await repository.whileAListIsOnItsWay {
+            await MainActor.run { model.replaceConversation(id: draftID, with: started) }
+        }
+
+        await model.reload()
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["started", "old"])
+
+        // Opening a listed chat is no start: when the server drops it, it goes.
+        await repository.whileAListIsOnItsWay {
+            await MainActor.run { model.replaceConversation(id: started.id, with: started) }
+        }
+        await model.reload()
+        model.includeConversation(chat("second"))
+        await model.loadMoreIfNeeded(after: model.conversations.last!)
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["second", "old", "older"])
+    }
+
     func testTargetPickerSearchMatchesEveryTermAcrossSafePresentationMetadata() {
         let spec = ChatTargetOption(
             id: "spec:careful",

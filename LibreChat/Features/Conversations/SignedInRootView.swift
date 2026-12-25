@@ -16,9 +16,13 @@ struct SignedInRootView: View {
     @State private var snapshotLink: UniversalChatLink?
     @State private var linkFailed = false
     @State private var listLoaded = false
+    @State private var isTakingLong = false
+    private let onReady: () -> Void
 
-    init(appModel: AppModel, pendingLink: Binding<UniversalChatLink?>) {
+    /// `onReady` tells the launch screen that it can go.
+    init(appModel: AppModel, pendingLink: Binding<UniversalChatLink?>, onReady: @escaping () -> Void) {
         _pendingLink = pendingLink
+        self.onReady = onReady
         self.appModel = appModel
         guard let repository = appModel.repository else {
             preconditionFailure("A signed-in AppModel must expose an active repository.")
@@ -67,14 +71,25 @@ struct SignedInRootView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signed-in-root")
+        .onChange(of: isReady, initial: true) { _, isReady in
+            if isReady { onReady() }
+        }
+        .task {
+            // A phone opens on a new chat, which needs the models but not the list.
+            if isPhone { await openLandingCanvasIfPossible() }
+        }
         .task {
             await model.loadIfNeeded()
-            navigation.reconcile(
-                availableConversationIDs: model.conversations.map(\.id),
-                isPhone: isPhone
-            )
+            reconcileNavigation()
             listLoaded = true
             await openLandingCanvasIfPossible()
+        }
+        .task {
+            // On a slow network the saved chats are worth more than the logo.
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            isTakingLong = true
+            onReady()
         }
         .task(id: listLoaded && !waitingForChatsDismissal ? pendingLink?.id : nil) {
             guard listLoaded, !waitingForChatsDismissal, let link = pendingLink else { return }
@@ -103,12 +118,16 @@ struct SignedInRootView: View {
         .alert("Conversation unavailable", isPresented: $linkFailed) {
             Button("OK", role: .cancel) {}
         }
-        .onChange(of: model.conversations.map(\.id)) { _, conversationIDs in
-            navigation.reconcile(
-                availableConversationIDs: conversationIDs,
-                isPhone: isPhone
-            )
+        .onChange(of: isOpeningLinkedChat) { _, isOpening in
+            guard !isOpening else { return }
+            Task {
+                await openLandingCanvasIfPossible()
+                // An open chat needs no landing, but its drawer shows drafts and pins.
+                await model.loadTargets()
+            }
         }
+        .onChange(of: model.conversations.map(\.id)) { reconcileNavigation() }
+        .onChange(of: Set(model.unsentCanvases.keys)) { reconcileNavigation() }
         .onChange(of: navigation.selectedConversationID) { _, selectedID in
             // Any navigation state that used to fall back to "choose a
             // conversation" (deleted or archived the open chat, returned with
@@ -132,6 +151,7 @@ struct SignedInRootView: View {
                         selectedConversationID: $navigation.selectedConversationID,
                         selectConversation: { id in
                             navigation.replaceCurrentChat(with: id, isPhone: true)
+                            dropLink()
                             isShowingChats = false
                         },
                         selectMessage: { messageID, conversationID in
@@ -140,6 +160,7 @@ struct SignedInRootView: View {
                                 in: conversationID,
                                 isPhone: true
                             )
+                            dropLink()
                             isShowingChats = false
                         }
                     )
@@ -174,7 +195,8 @@ struct SignedInRootView: View {
             // New Chat canvas is the default empty-chat state.
             NavigationStack {
                 NewChatPreparingPlaceholder(
-                    isPreparing: isPreparingLandingCanvas,
+                    isPreparing: !isReady,
+                    isTakingLong: isTakingLong,
                     isOffline: appModel.isOffline,
                     problem: modelProblem,
                     onOpenSidebar: { isShowingChats = true }
@@ -247,13 +269,17 @@ struct SignedInRootView: View {
                 searchModel: searchModel,
                 appModel: appModel,
                 selectedConversationID: $navigation.selectedConversationID,
-                selectConversation: { navigation.select($0, isPhone: false) },
+                selectConversation: { id in
+                    navigation.select(id, isPhone: false)
+                    dropLink()
+                },
                 selectMessage: { messageID, conversationID in
                     navigation.selectMessage(
                         messageID,
                         in: conversationID,
                         isPhone: false
                     )
+                    dropLink()
                 }
             )
         } detail: {
@@ -305,7 +331,8 @@ struct SignedInRootView: View {
                 // account (or a still-hydrating one) shows the blank canvas
                 // instead of a "choose a conversation" placeholder.
                 NewChatPreparingPlaceholder(
-                    isPreparing: isPreparingLandingCanvas,
+                    isPreparing: !isReady,
+                    isTakingLong: isTakingLong,
                     isOffline: appModel.isOffline,
                     problem: modelProblem,
                     onOpenSidebar: nil
@@ -322,6 +349,30 @@ struct SignedInRootView: View {
 
     private var isPhone: Bool {
         UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    /// A chat is on screen, or there is a reason why none can be.
+    private var isReady: Bool {
+        currentChatConversation != nil || (listLoaded && !isPreparingLandingCanvas && !isOpeningLinkedChat)
+    }
+
+    private var isOpeningLinkedChat: Bool {
+        guard let link = pendingLink, case .conversation = link.destination,
+              let server = appModel.selectedServer else { return false }
+        return UniversalChatLink.matches(server.baseURL)
+    }
+
+    /// A chat picked by hand wins over a linked one that is still on its way.
+    private func dropLink() {
+        if isOpeningLinkedChat { pendingLink = nil }
+    }
+
+    private func reconcileNavigation() {
+        navigation.reconcile(
+            availableConversationIDs: model.conversations.map(\.id),
+            unsentConversationIDs: Set(model.unsentCanvases.keys),
+            isPhone: isPhone
+        )
     }
 
     private var modelProblem: String? {
@@ -342,10 +393,12 @@ struct SignedInRootView: View {
         #endif
         guard navigation.selectedConversationID == nil,
               !isPreparingLandingCanvas,
+              !isOpeningLinkedChat,
               !appModel.isOffline else { return }
         isPreparingLandingCanvas = true
         defer { isPreparingLandingCanvas = false }
-        await model.loadTargets()
+        // Pinned models are only needed once the model list opens.
+        await model.loadTargets(waitsForPinned: false)
         // The catalog already resolves the persisted last-used target
         // (recent-option preference) into its effective default, so a fresh
         // canvas lands on the model or agent the user actually last chose —
@@ -412,6 +465,7 @@ struct SignedInRootView: View {
     private func replaceCurrentChat(with conversation: LibreChatDomain.Conversation) {
         model.includeConversation(conversation)
         navigation.replaceCurrentChat(with: conversation.id, isPhone: isPhone)
+        dropLink()
     }
 
     /// Clears a conversation the chat screen just archived or deleted; the
@@ -535,11 +589,13 @@ struct ConversationNavigationState: Equatable {
         }
     }
 
+    /// A new chat is in no server list, so a refreshed list must not close it.
     mutating func reconcile(
         availableConversationIDs: [ConversationID],
+        unsentConversationIDs: Set<ConversationID> = [],
         isPhone: Bool
     ) {
-        let availableIDs = Set(availableConversationIDs)
+        let availableIDs = unsentConversationIDs.union(availableConversationIDs)
         if let selectedConversationID {
             let resolvedID = resolvedConversationID(for: selectedConversationID)
             if availableIDs.contains(resolvedID) {
@@ -599,6 +655,7 @@ struct ConversationNavigationState: Equatable {
 /// limitation.
 struct NewChatPreparingPlaceholder: View {
     let isPreparing: Bool
+    let isTakingLong: Bool
     let isOffline: Bool
     /// Why no chat could be started while online.
     var problem: String? = nil
@@ -606,41 +663,44 @@ struct NewChatPreparingPlaceholder: View {
     var onOpenSidebar: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image("LogoMark")
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .accessibilityHidden(true)
-
+        Group {
             if isPreparing {
-                ProgressView()
-                    .padding(.top, 2)
-            } else {
-                if let reason = isOffline ? "Reconnect to LibreChat to start a new chat." : problem {
-                    Text(reason)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                if let onOpenSidebar {
-                    // The settled fallback keeps the drawer one tap away on
-                    // phone (offline state, and the list-first UI-test
-                    // fixtures that opt out of the auto canvas).
-                    Button {
-                        onOpenSidebar()
-                    } label: {
-                        Label("Chats", systemImage: "list.bullet")
+                LaunchMark(fillsScreen: onOpenSidebar != nil) {
+                    VStack(spacing: 14) {
+                        LaunchDot()
+                        if isTakingLong { chatsButton }
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("placeholder-open-sidebar")
+                }
+                .appearsLate()
+            } else {
+                LaunchMark(fillsScreen: onOpenSidebar != nil) {
+                    VStack(spacing: 14) {
+                        if let reason = isOffline ? "Reconnect to LibreChat to start a new chat." : problem {
+                            Text(reason)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        // The settled fallback keeps the drawer one tap away on
+                        // phone (offline state, and the list-first UI-test
+                        // fixtures that opt out of the auto canvas).
+                        chatsButton
+                    }
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("new-chat-preparing")
+    }
+
+    @ViewBuilder private var chatsButton: some View {
+        if let onOpenSidebar {
+            Button(action: onOpenSidebar) {
+                Label("Chats", systemImage: "list.bullet")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("placeholder-open-sidebar")
+        }
     }
 }

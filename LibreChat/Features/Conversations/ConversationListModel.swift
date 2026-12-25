@@ -94,6 +94,9 @@ final class ConversationListModel {
     /// Server-side ids observed across the current pagination traversal; the
     /// final page prunes rows that never appeared.
     private var authoritativeIDs = Set<ConversationID>()
+    /// Chats that began here after the last list request left, so its answer
+    /// cannot know them.
+    private var startedIDs = Set<ConversationID>()
     /// Whole-list favorite replacements run strictly one at a time.
     private var favoritesMutationChain: Task<[ChatFavorite], Error>?
     /// Monotonic sequence for queued replacements; only the newest may
@@ -101,6 +104,9 @@ final class ConversationListModel {
     private var favoritesMutationSequence = 0
     /// The last list the server confirmed; optimistic edits roll back to it.
     private var confirmedFavorites: [ChatFavorite] = []
+    private var hasLoadedFavorites = false
+    private var hasLoadedPinnedOrder = false
+    private var targetsLoad: Task<Void, Never>?
     /// Invoked when a draft canvas is discarded so its staged attachments
     /// (and any confirmed remote temp files) are torn down with it.
     var onDiscardUploads: (@MainActor (ConversationID) async -> Void)?
@@ -314,22 +320,26 @@ final class ConversationListModel {
         }
         listingRevision &+= 1
         let revision = listingRevision
-        authoritativeIDs = Set()
+        startedIDs = []
         do {
             let page = try await repository.conversations(cursor: nil, limit: 25)
             guard revision == listingRevision else { return }
             let refreshedIDs = Set(page.conversations.map(\.id))
+            let startedMeanwhile = conversations.filter {
+                startedIDs.contains($0.id) && !refreshedIDs.contains($0.id)
+            }
             liveRefreshArrived = true
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
-            authoritativeIDs = refreshedIDs
+            authoritativeIDs = refreshedIDs.union(startedIDs)
             if page.nextCursor == nil {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
-                let serverIDs = refreshedIDs
-                let localDrafts = conversations.filter { $0.id.isLocalDraft && !serverIDs.contains($0.id) }
-                conversations = page.conversations + localDrafts
+                let localDrafts = conversations.filter {
+                    $0.id.isLocalDraft && !authoritativeIDs.contains($0.id)
+                }
+                conversations = startedMeanwhile + page.conversations + localDrafts
             } else {
                 conversations = page.conversations + conversations.filter { !refreshedIDs.contains($0.id) }
             }
@@ -363,7 +373,7 @@ final class ConversationListModel {
 
         do {
             let page = try await repository.conversations(cursor: nextCursor, limit: 25)
-            guard revision == listingRevision else { return }
+            guard revision == listingRevision, nextCursor == self.nextCursor else { return }
             for conversation in page.conversations {
                 authoritativeIDs.insert(conversation.id)
             }
@@ -579,8 +589,10 @@ final class ConversationListModel {
         duplicationUncertainIDs.contains(conversation.id)
     }
 
-    func loadTargets(forceRefresh: Bool = false) async {
-        guard !isLoadingTargets else { return }
+    func loadTargets(forceRefresh: Bool = false, waitsForPinned: Bool = true) async {
+        // Whoever asks while the models load, such as a tap on New Chat, wants
+        // them too and waits for the same answer.
+        if let targetsLoad { return await targetsLoad.value }
         guard !isOffline() else {
             targetCatalog = nil
             creationError = nil
@@ -597,15 +609,25 @@ final class ConversationListModel {
         // flicker). The stale catalog is presentation state only — creation
         // re-validates the chosen option against this catalog, and a FAILED
         // refresh revokes it below so stale evidence can never enable Create.
-        defer { isLoadingTargets = false }
+        let load = Task { await fetchTargets(waitsForPinned: waitsForPinned) }
+        targetsLoad = load
+        await load.value
+    }
+
+    private func fetchTargets(waitsForPinned: Bool) async {
+        defer {
+            isLoadingTargets = false
+            targetsLoad = nil
+        }
         do {
             let catalog = try await repository.newChatTargetCatalog()
             targetCatalog = catalog
             await loadRecentOptions(of: catalog)
-            await loadFavorites()
+            if waitsForPinned { await loadFavorites() } else { Task { await loadFavorites() } }
             // The catalog carries the session identity the manifest
             // namespace is keyed on, so restored canvases attach here.
             restoreUnsentCanvasManifests()
+            Task { await refreshDraftCanvases() }
         }
         catch {
             targetCatalog = nil
@@ -857,6 +879,7 @@ final class ConversationListModel {
         with conversation: LibreChatDomain.Conversation
     ) {
         unregisterUnsentCanvas(id)
+        if !conversations.contains(where: { $0.id == conversation.id }) { noteStarted(conversation.id) }
         conversations.removeAll { $0.id == conversation.id && $0.id != id }
         if let index = conversations.firstIndex(where: { $0.id == id }) {
             conversations[index] = conversation
@@ -870,22 +893,34 @@ final class ConversationListModel {
         if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
             conversations[index] = conversation
         } else {
+            noteStarted(conversation.id)
             conversations.insert(conversation, at: 0)
         }
     }
 
+    private func noteStarted(_ id: ConversationID) {
+        startedIDs.insert(id)
+        authoritativeIDs.insert(id)
+    }
+
     private func loadFavorites() async {
         guard !isOffline() else { return }
+        let sequence = favoritesMutationSequence
         await loadPinnedOrder()
         do {
             let loaded = try await repository.chatFavorites()
+            // A pin made meanwhile owns the list now.
+            guard sequence == favoritesMutationSequence else { return }
             favorites = loaded
             confirmedFavorites = loaded
+            hasLoadedFavorites = true
         } catch is CancellationError {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
+            guard sequence == favoritesMutationSequence else { return }
             favorites = []
             confirmedFavorites = []
+            hasLoadedFavorites = false
         }
     }
 
@@ -897,6 +932,7 @@ final class ConversationListModel {
             // A reorder that started meanwhile owns the order now.
             guard revision == pinnedOrderRevision else { return }
             pinnedOrder = loaded
+            hasLoadedPinnedOrder = true
         } catch is CancellationError {
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
@@ -913,6 +949,12 @@ final class ConversationListModel {
         to destination: Int
     ) async {
         guard !isOffline(), pinnedOrderWrite == nil else { return }
+        // The whole order is replaced, so the saved one has to be known first.
+        if !hasLoadedPinnedOrder { await loadPinnedOrder() }
+        guard hasLoadedPinnedOrder, pinnedOrderWrite == nil else {
+            paginationError = "The pinned order could not be saved."
+            return
+        }
         var moved = visible
         moved.move(fromOffsets: source, toOffset: destination)
         let previous = pinnedOrder
@@ -941,6 +983,16 @@ final class ConversationListModel {
     /// list once; failures roll the optimistic change back.
     func toggleFavorite(_ option: ChatTargetOption) async {
         guard let identity = favoriteIdentity(of: option) else { return }
+        // A change replaces the whole list on the server, so the pins already
+        // there have to be known first.
+        let isPinning = !favorites.contains(identity)
+        if !hasLoadedFavorites { await loadFavorites() }
+        guard hasLoadedFavorites else {
+            reportOperationError("Pinned models could not be loaded. Try again.")
+            return
+        }
+        // Already as asked for, it only did not show yet.
+        guard favorites.contains(identity) != isPinning else { return }
         // Each queued replacement is based on the current optimistic list so
         // pending edits are never dropped; a chain failure rolls everything
         // back to the last confirmed list.
@@ -1078,7 +1130,10 @@ final class ConversationListModel {
             // flight wins; writing the stale page over it would leave the
             // list cache-backed until the next manual reload.
             guard !liveRefreshArrived else { return }
-            conversations = page.conversations
+            let cachedIDs = Set(page.conversations.map(\.id))
+            conversations = conversations.filter {
+                startedIDs.contains($0.id) && !cachedIDs.contains($0.id)
+            } + page.conversations
             freshness = page.fetchedAt
             isShowingCache = true
             state = .loaded
