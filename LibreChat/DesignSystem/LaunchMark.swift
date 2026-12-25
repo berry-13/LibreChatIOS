@@ -34,7 +34,6 @@ struct LaunchMark<Details: View>: View {
 struct LaunchLoadingView: View {
     var body: some View {
         LaunchMark { LaunchDot() }
-            .background(AppBackground())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading")
     }
