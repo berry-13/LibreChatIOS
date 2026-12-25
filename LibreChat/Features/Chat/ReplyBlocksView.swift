@@ -269,13 +269,16 @@ private struct ReplyTableLayout: Layout {
     func makeCache(subviews: Subviews) -> Sizes {
         guard columnCount > 0 else { return Sizes(columns: [], rows: []) }
         var columns = Array(repeating: CGFloat.zero, count: columnCount)
-        for (index, cell) in subviews.enumerated() {
-            let width = min(cell.sizeThatFits(.unspecified).width, widestColumn)
-            columns[index % columnCount] = max(columns[index % columnCount], width.rounded(.up))
+        let unwrapped = subviews.map { $0.sizeThatFits(.unspecified) }
+        for (index, size) in unwrapped.enumerated() {
+            columns[index % columnCount] = max(columns[index % columnCount], min(size.width, widestColumn).rounded(.up))
         }
         var rows = Array(repeating: CGFloat.zero, count: subviews.count / columnCount)
         for (index, cell) in subviews.enumerated() where rows.indices.contains(index / columnCount) {
-            let height = cell.sizeThatFits(ProposedViewSize(width: columns[index % columnCount], height: nil)).height
+            // Only a cell that has to wrap is measured again.
+            let height = unwrapped[index].width <= widestColumn
+                ? unwrapped[index].height
+                : cell.sizeThatFits(ProposedViewSize(width: columns[index % columnCount], height: nil)).height
             rows[index / columnCount] = max(rows[index / columnCount], height.rounded(.up))
         }
         return Sizes(columns: columns, rows: rows)
