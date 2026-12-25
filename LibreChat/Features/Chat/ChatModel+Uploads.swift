@@ -14,7 +14,7 @@ extension ChatModel {
             return false
         }
         do {
-            _ = try await uploadManager.stage(
+            let upload = try await uploadManager.stage(
                 data: data,
                 filename: filename,
                 mimeType: mimeType,
@@ -22,6 +22,13 @@ extension ChatModel {
                 target: target,
                 isTemporary: conversation.isTemporaryConversation
             )
+            // The stream of uploads arrives a moment later. Until then a
+            // message could leave without this file.
+            let current = await uploadManager.pendingUploads(conversationID: conversation.id)
+            if let staged = current.first(where: { $0.id == upload.id }),
+               !uploads.contains(where: { $0.id == upload.id }) {
+                uploads.append(staged)
+            }
             transientNotice = nil
             return true
         } catch let rejection as FileUploadRejection {
@@ -32,6 +39,52 @@ extension ChatModel {
             errorMessage = error.userFacingMessage
         }
         return false
+    }
+
+    /// Loads and attaches what someone picked, one after another in their
+    /// order. A file that is refused does not stop the others, and its notice
+    /// is still there at the end.
+    func attachPicked<Pick: Sendable>(
+        _ picks: [Pick],
+        load: @escaping @Sendable (Pick) async throws -> PickedAttachment
+    ) {
+        guard !picks.isEmpty else { return }
+        preparingAttachmentCount += picks.count
+        let preparation = attachmentPreparation
+        let earlier = preparation.last
+        preparation.last = Task {
+            await earlier?.value
+            var refusal: String?
+            var failure: String?
+            for pick in picks {
+                guard !preparation.isCancelled else { return }
+                do {
+                    let picked = try await load(pick)
+                    guard !preparation.isCancelled else { return }
+                    transientNotice = nil
+                    if await !attach(data: picked.data, filename: picked.filename, mimeType: picked.mimeType) {
+                        if let transientNotice { refusal = transientNotice } else { failure = errorMessage }
+                    }
+                } catch {
+                    guard !preparation.isCancelled else { return }
+                    failure = error.userFacingMessage
+                }
+                guard !preparation.isCancelled else { return }
+                preparingAttachmentCount -= 1
+            }
+            if let refusal { transientNotice = refusal }
+            if let failure { errorMessage = failure }
+            sendPendingDraft()
+        }
+    }
+
+    /// Gives up on picks that have not become uploads yet, such as photos
+    /// that still come from iCloud.
+    func cancelPreparingAttachments() {
+        attachmentPreparation.isCancelled = true
+        attachmentPreparation.last?.cancel()
+        attachmentPreparation = AttachmentPreparation()
+        preparingAttachmentCount = 0
     }
 
     /// Attaches a file already in the user's library.
@@ -156,4 +209,16 @@ extension ChatModel {
         }
         removeQueueOwnedUploadsFromComposer()
     }
+}
+
+struct PickedAttachment: Sendable {
+    let data: Data
+    let filename: String
+    let mimeType: String?
+}
+
+@MainActor
+final class AttachmentPreparation {
+    var last: Task<Void, Never>?
+    var isCancelled = false
 }

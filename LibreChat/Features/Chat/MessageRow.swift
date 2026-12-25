@@ -100,6 +100,25 @@ struct MessageRow: View, Equatable {
         return false
     }
 
+    /// Pictures someone sent stand above their text, not inside the bubble.
+    private func isSentPicture(_ content: MessageContent) -> Bool {
+        guard isUser, case let .file(file) = content else { return false }
+        return file.pictureURL != nil
+    }
+
+    private var sentPictures: [UploadedFile] {
+        guard isUser else { return [] }
+        return message.content.compactMap { content in
+            guard case let .file(file) = content, file.pictureURL != nil else { return nil }
+            return file
+        }
+    }
+
+    private var isOnlyPictures: Bool {
+        isUser && message.content.contains { isSentPicture($0) }
+            && message.content.allSatisfy { isSentPicture($0) || $0 == .text("") }
+    }
+
     private var canEditArtifacts: Bool {
         guard allowsArtifactEditing,
               !isStreaming,
@@ -172,7 +191,7 @@ struct MessageRow: View, Equatable {
                     if let first = section.first, let agent = message.responseAgents[first] {
                         responseHeading(agent)
                     }
-                    ForEach(section, id: \.self) { index in
+                    ForEach(section.filter { !isSentPicture(message.content[$0]) }, id: \.self) { index in
                         MessageContentView(
                             conversationID: message.conversationID,
                             messageID: message.id,
@@ -202,6 +221,9 @@ struct MessageRow: View, Equatable {
             if isUser { Spacer(minLength: 44) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+                let pictures = sentPictures
+                if !pictures.isEmpty { SentPictures(files: pictures) }
+
                 if !isUser, showsAuthor {
                     Text(message.author.displayName)
                         .font(.caption.weight(.semibold))
@@ -213,7 +235,7 @@ struct MessageRow: View, Equatable {
                     TypingDots()
                         .padding(.horizontal, 2)
                         .padding(.vertical, 8)
-                } else {
+                } else if !isOnlyPictures {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
                         responsePanes(offsets: scan.offsets)
@@ -267,6 +289,22 @@ struct MessageRow: View, Equatable {
                     }
                     .padding(.horizontal, isUser ? 16 : 2)
                     .padding(.vertical, isUser ? 10 : 2)
+                    // ChatGPT thread pattern: user prompts sit in a neutral gray
+                    // bubble with a tight tail corner; responses render as plain
+                    // editorial text with only a small provenance caption, since
+                    // LibreChat threads can mix many models and agents.
+                    .background {
+                        if isUser {
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 20,
+                                bottomLeadingRadius: 20,
+                                bottomTrailingRadius: 6,
+                                topTrailingRadius: 20,
+                                style: .continuous
+                            )
+                            .fill(Color(uiColor: .secondarySystemFill))
+                        }
+                    }
 
                     if !isUser, !isStreaming, message.hasText {
                         ReplyActionRow(
@@ -283,22 +321,6 @@ struct MessageRow: View, Equatable {
                 }
             }
             .foregroundStyle(Color.primary)
-            // ChatGPT thread pattern: user prompts sit in a neutral gray
-            // bubble with a tight tail corner; responses render as plain
-            // editorial text with only a small provenance caption, since
-            // LibreChat threads can mix many models and agents.
-            .background {
-                if isUser {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 20,
-                        bottomLeadingRadius: 20,
-                        bottomTrailingRadius: 6,
-                        topTrailingRadius: 20,
-                        style: .continuous
-                    )
-                    .fill(Color(uiColor: .secondarySystemFill))
-                }
-            }
             .frame(maxWidth: 680, alignment: isUser ? .trailing : .leading)
 
             if !isUser { Spacer(minLength: 0) }
@@ -617,7 +639,7 @@ struct MessageContentView: View {
         case let .code(code):
             CodeBlock(language: code.language, code: code.code)
         case let .image(url, alternativeText):
-            BoundedMessageImage(url: url, alternativeText: alternativeText)
+            MessagePicture(url: url, name: alternativeText ?? "attached image")
         case let .video(url, alternativeText):
             // Model-controlled destinations must be web links: custom
             // schemes (tel:, facetime:, installed-app handlers) never fire.
@@ -649,19 +671,23 @@ struct MessageContentView: View {
                     .foregroundStyle(.secondary)
             }
         case let .file(file):
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(file.filename).lineLimit(2)
-                    if let bytes = file.bytes {
-                        Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            if let url = file.pictureURL {
+                MessagePicture(url: url, name: file.filename, size: file.pictureSize)
+            } else {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.filename).lineLimit(2)
+                        if let bytes = file.bytes {
+                            Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                } icon: {
+                    Image(systemName: "doc.fill")
                 }
-            } icon: {
-                Image(systemName: "doc.fill")
+                .accessibilityLabel("Attached file \(file.filename)")
             }
-            .accessibilityLabel("Attached file \(file.filename)")
         case let .generatedFile(file):
             GeneratedFileCardView(file: file) {
                 onGeneratedFileSelected(GeneratedFileSheetSelection(file: file))
@@ -752,86 +778,6 @@ struct MessageContentView: View {
 private func isWebURL(_ url: URL) -> Bool {
     guard let scheme = url.scheme?.lowercased() else { return false }
     return scheme == "https" || scheme == "http"
-}
-
-private struct BoundedMessageImage: View {
-    let url: URL
-    let alternativeText: String?
-
-    @Environment(\.fetchServerImage) private var fetchServerImage
-    @State private var image: UIImage?
-
-    private static let maximumBytes = 25 * 1_048_576
-    private static let maximumPixel = 2_048
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-            } else {
-                ProgressView()
-                    .frame(minWidth: 120, minHeight: 80)
-            }
-        }
-        .accessibilityLabel(alternativeText ?? "Attached image")
-        .task(id: url) {
-            // All content rides the app's authenticated, bounded pipeline:
-            // relative and same-origin URLs use the profile transport, and
-            // cross-origin URLs use the bounded external branch. A direct
-            // URLSession fallback would drop cookies/UA and can trip the
-            // server's non-browser policy.
-            if let data = try? await fetchServerImage(url) {
-                image = Self.downsampled(data)
-            }
-        }
-    }
-
-    private static func downsampled(_ data: Data) -> UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximumPixel,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return UIImage(cgImage: cgImage)
-    }
-
-    private static func load(from url: URL) async -> UIImage? {
-        guard let (bytes, response) = try? await URLSession.shared.bytes(for: URLRequest(url: url)) else {
-            return nil
-        }
-        if let http = response as? HTTPURLResponse,
-           http.expectedContentLength > maximumBytes {
-            return nil
-        }
-        var data = Data()
-        data.reserveCapacity(256 * 1_024)
-        do {
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count > maximumBytes { return nil }
-            }
-        } catch {
-            return nil
-        }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximumPixel,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return UIImage(cgImage: cgImage)
-    }
 }
 
 /// Unlike a menu these are built with every row, so only for people whose

@@ -105,6 +105,7 @@ extension ChatModel {
         isStopping = false
         stopRequested = false
         activeOperationID = operationID
+        sendingUploadIDs = Set(completedUploads.map(\.id))
 
         sendTask = Task { [weak self] in
             guard let self else { return }
@@ -375,6 +376,7 @@ extension ChatModel {
     }
 
     private func rollbackOptimisticMessages(restoring originalDraft: String?) {
+        sendingUploadIDs = []
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
         // An unsent turn gives its thinking pick back with its draft.
         if pendingReasoning == nil, let optimisticUserID {
@@ -394,6 +396,7 @@ extension ChatModel {
     }
 
     private func removeLosingOptimisticMessages(restoring originalDraft: String?) {
+        sendingUploadIDs = []
         let ids = Set([optimisticUserID, optimisticAssistantID].compactMap { $0 })
         // An unsent turn gives its thinking pick back with its draft.
         if pendingReasoning == nil, let optimisticUserID {
@@ -417,6 +420,7 @@ extension ChatModel {
 
     func finishOperation(_ operationID: UUID) {
         guard activeOperationID == operationID else { return }
+        sendingUploadIDs = []
         thinkingTimes.finish(in: messages.first { $0.id == optimisticAssistantID }?.content ?? [])
         activeOperationID = nil
         admittedComparison = nil

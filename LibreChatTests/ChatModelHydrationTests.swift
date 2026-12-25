@@ -660,6 +660,92 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertTrue(model.serverQueuedTurns.isEmpty)
     }
 
+    func testPickingSeveralKeepsTheOrderAndTheNoticeAboutARefusedOne() async throws {
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let model = makeModel(
+            conversation: Conversation(
+                id: ConversationID(localDraftID: UUID()), title: "New chat",
+                target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+            ),
+            profileID: profileID, accountID: accountID,
+            repository: HydrationRepositoryDouble(),
+            uploadManager: try makeUploadManager(profileID: profileID, accountID: accountID)
+        )
+        await model.loadIfNeeded()
+        model.draft = "What is in these?"
+        XCTAssertTrue(model.canSend)
+
+        model.attachPicked(["zebra.txt", "empty.txt", "apple.txt"]) { name in
+            PickedAttachment(data: name == "empty.txt" ? Data() : Data(name.utf8), filename: name, mimeType: "text/plain")
+        }
+        XCTAssertFalse(model.canSend, "A message must not leave without the files that were picked")
+        await settle { model.preparingAttachmentCount == 0 }
+
+        XCTAssertEqual(model.uploads.map(\.filename), ["zebra.txt", "apple.txt"])
+        XCTAssertEqual(model.errorMessage, "That file is empty.")
+        XCTAssertFalse(model.canSend)
+    }
+
+    func testPicksGivenUpDoNotBlockTheMessage() async throws {
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let model = makeModel(
+            conversation: Conversation(
+                id: ConversationID(localDraftID: UUID()), title: "New chat",
+                target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+            ),
+            profileID: profileID, accountID: accountID,
+            repository: HydrationRepositoryDouble(),
+            uploadManager: try makeUploadManager(profileID: profileID, accountID: accountID)
+        )
+        await model.loadIfNeeded()
+        model.draft = "Never mind"
+
+        model.attachPicked(["slow.txt"]) { name in
+            try await Task.sleep(for: .seconds(60))
+            return PickedAttachment(data: Data(name.utf8), filename: name, mimeType: nil)
+        }
+        XCTAssertFalse(model.canSend)
+        model.cancelPreparingAttachments()
+
+        XCTAssertTrue(model.canSend)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(model.uploads.isEmpty)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testFilesOfAMessageOnItsWayLeaveTheMessageBoxAndReturnWhenItFails() async {
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let conversationID = ConversationID(localDraftID: UUID())
+        let model = makeModel(
+            conversation: Conversation(
+                id: conversationID, title: "New chat",
+                target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+            ),
+            profileID: profileID, accountID: accountID,
+            // Without an outcome the send fails.
+            repository: HydrationRepositoryDouble()
+        )
+        await model.loadIfNeeded()
+        let file = UploadedFile(id: "stored", filename: "photo.jpg", mimeType: "image/jpeg")
+        model.uploads = [PendingUpload(
+            profileID: profileID, accountID: accountID, conversationID: conversationID,
+            localURL: URL(fileURLWithPath: "/dev/null"), filename: "photo.jpg", mimeType: "image/jpeg",
+            state: .completed, remoteFile: file
+        )]
+        model.draft = "Look"
+        XCTAssertEqual(model.composerUploads.count, 1)
+
+        model.send()
+        XCTAssertTrue(model.composerUploads.isEmpty)
+        await settle { !model.isStreaming }
+
+        XCTAssertEqual(model.composerUploads.map(\.filename), ["photo.jpg"])
+        XCTAssertEqual(model.draft, "Look")
+    }
+
     func testStructuralMessageAnomalyFailsClosedBeforeGeneration() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")
@@ -857,6 +943,7 @@ final class ChatModelHydrationTests: XCTestCase {
             secretStore: HydrationSecretStore()
         )
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MissingServerURLProtocol.self]
         configuration.httpShouldSetCookies = false
         let transport = HTTPTransport(
             baseURL: baseURL,
@@ -878,6 +965,13 @@ final class ChatModelHydrationTests: XCTestCase {
         )
     }
 
+    private func settle(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<500 where !condition() {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(condition())
+    }
+
     private func waitUntil(
         _ condition: @escaping @MainActor () -> Bool
     ) async {
@@ -887,6 +981,20 @@ final class ChatModelHydrationTests: XCTestCase {
         }
         XCTFail("Timed out waiting for ChatModel async work")
     }
+}
+
+private final class MissingServerURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 private actor HydrationRepositoryDouble: ChatFeatureRepository {
