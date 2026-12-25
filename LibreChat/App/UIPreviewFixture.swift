@@ -457,8 +457,11 @@ struct PreviewControls: View {
                 Section("Settings: new API key") { CopyButton(title: "Copy key", text: secret) }
                 Section("Agent: agent ID") {
                     LabeledContent("Agent ID") {
-                        CopyButton(title: "agent_preview", copiedTitle: "agent_preview", text: "agent_preview")
+                        CopyButton(title: "agent_preview", copiedTitle: "agent_preview", spokenTitle: "Copy agent ID", text: "agent_preview")
+                            .labelStyle(.titleAndIcon)
                             .font(.caption.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 }
                 Section("Sign-in: setup key") {

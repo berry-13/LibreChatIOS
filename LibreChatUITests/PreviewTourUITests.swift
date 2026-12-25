@@ -316,9 +316,11 @@ final class PreviewTourUITests: XCTestCase {
         launch("controls")
         pause(1)
         shot("61-controls")
-        for name in ["copy-code", "copy-answer"] { element(name).tap() }
-        for name in ["Copy key", "Copy setup key", "Copy artifact source"] { app.buttons[name].firstMatch.tap() }
-        shot("62-controls-copied")
+        for (index, name) in ["copy-code", "copy-answer", "Copy key", "Copy agent ID", "Copy setup key"].enumerated() {
+            app.buttons[name].firstMatch.tap()
+            pause(0.4)
+            shot("62-copied-\(index + 1)")
+        }
         pause(2.5)
         shot("63-controls-again")
     }
