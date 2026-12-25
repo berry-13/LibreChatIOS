@@ -13,8 +13,9 @@ struct SelectTextSheet: View {
             GeometryReader { geometry in
                 SelectableText(blocks: message.selectableBlocks, width: geometry.size.width)
             }
-            .ignoresSafeArea(edges: .bottom)
-            .navigationTitle("Select Text")
+            // The text runs on under the bar and fades there, as in the chat.
+            .ignoresSafeArea(edges: .vertical)
+            .navigationTitle("Select text")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -151,7 +152,8 @@ struct ReplyText {
             let start = text.length
             add(blocks, indent: indent + 14)
             let range = NSRange(location: start, length: text.length - start)
-            text.addAttributes([.replyQuote: NSObject(), .foregroundColor: UIColor.secondaryLabel], range: range)
+            let color = UIColor.label.withAlphaComponent(0.75)
+            text.addAttributes([.replyQuote: NSObject(), .foregroundColor: color], range: range)
         case let .list(items):
             add(items, indent: indent, spacing: spacing)
         case let .table(table):
@@ -229,7 +231,7 @@ struct ReplyText {
                 }
                 line.append(rows[index][column])
                 let endsRow = column == filled.last
-                let after = endsRow ? (index == rows.count - 1 ? spacing : 12) : 2
+                let after = endsRow ? (index == rows.count - 1 ? spacing : 12) : 5
                 add(line, Style(firstIndent: indent, indent: indent + 14, after: after))
             }
         }
@@ -252,9 +254,11 @@ struct ReplyText {
             paragraph.firstLineHeadIndent = location == start ? style.firstIndent : style.indent
             paragraph.headIndent = style.indent
             paragraph.tailIndent = style.isCode ? -ReplyTextLayout.codePadding : 0
-            paragraph.lineSpacing = style.isCode ? 0 : 3
+            let lineSpacing: CGFloat = style.isCode ? 0 : 3
+            paragraph.lineSpacing = lineSpacing
             paragraph.paragraphSpacingBefore = location == start ? style.before : 0
-            paragraph.paragraphSpacing = NSMaxRange(range) == text.length ? style.after : 0
+            // The last line has the space between lines below it as well.
+            paragraph.paragraphSpacing = NSMaxRange(range) == text.length ? max(0, style.after - lineSpacing) : 0
             paragraph.tabStops = style.tabs
             paragraph.defaultTabInterval = 28
             // Code reads from the left in every language.
