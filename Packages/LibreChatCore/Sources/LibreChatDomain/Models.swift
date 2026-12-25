@@ -792,6 +792,29 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         }
     }
 
+    /// Whether the server can answer the question behind this reply again. It
+    /// reads only the reply's ID, so thinking, tool steps, sources and artifacts
+    /// do not matter. A summary of the chat answers no question, and a file that
+    /// is still being made changes the reply while it is compared.
+    public var canBeRegenerated: Bool {
+        guard case .assistant = author,
+              isUnfinished != true,
+              finishReason?.lowercased() != "error",
+              manualSkills?.isEmpty ?? true,
+              quotes?.isEmpty ?? true,
+              !content.isEmpty else { return false }
+        var isOnlySummary = true
+        for part in content {
+            switch part {
+            case .summary: continue
+            case .error: return false
+            case let .generatedFile(file) where file.lifecycle == .pending: return false
+            default: isOnlySummary = false
+            }
+        }
+        return !isOnlySummary
+    }
+
     /// What the message says, without the thinking, tool steps and generated
     /// code around it. A failed reply says why it failed.
     public var answerText: String {

@@ -126,7 +126,7 @@ struct MessageRow: View, Equatable {
                         // The author moves here when its caption is hidden.
                         Section(isUser ? "" : message.author.displayName) { messageActions() }
                     }
-                    .accessibilityActions { messageActions() }
+                    .modifier(SpokenActions { messageActions() })
             }
         }
     }
@@ -831,5 +831,21 @@ private struct BoundedMessageImage: View {
             return nil
         }
         return UIImage(cgImage: cgImage)
+    }
+}
+
+/// Unlike a menu these are built with every row, so only for people whose
+/// device offers them.
+private struct SpokenActions<Actions: View>: ViewModifier {
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
+    @ViewBuilder let actions: () -> Actions
+
+    func body(content: Content) -> some View {
+        if isVoiceOverOn || isSwitchControlOn {
+            content.accessibilityActions { actions() }
+        } else {
+            content
+        }
     }
 }

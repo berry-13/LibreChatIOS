@@ -18,7 +18,7 @@ extension ArchitectureTests {
                 let history = #"""
                 [
                   {"messageId":"source-user","conversationId":"conversation","text":"Original prompt","isCreatedByUser":true},
-                  {"messageId":"target-assistant__","conversationId":"conversation","parentMessageId":"source-user","text":"Previous answer","isCreatedByUser":false,"sender":"Assistant"}
+                  {"messageId":"target-assistant__","conversationId":"conversation","parentMessageId":"source-user","text":"","content":[{"type":"think","think":"Let me look that up."},{"type":"tool_call","tool_call":{"id":"call","name":"search","args":"{}","output":"Found","progress":1}},{"type":"text","text":"Previous answer"}],"isCreatedByUser":false,"sender":"Assistant"}
                 ]
                 """#
                 return (Self.response(for: request, status: 200), Data(history.utf8))
@@ -146,7 +146,7 @@ extension ArchitectureTests {
             ("unfinished", #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","unfinished":true,"isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","text":"Answer","isCreatedByUser":false}]"#),
             ("files", #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","files":[{"file_id":"file-1"}],"isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","text":"Answer","isCreatedByUser":false}]"#),
             ("replay-metadata", #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","manualSkills":["skill"],"quotes":["quote"],"isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","text":"Answer","isCreatedByUser":false}]"#),
-            ("rich-target", #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","content":[{"type":"tool_call","name":"search"}],"isCreatedByUser":false}]"#),
+            ("summary-target", #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","content":[{"type":"summary","text":"So far","initiatedBy":"user"}],"isCreatedByUser":false}]"#),
             ("endpoint-mismatch", #"[{"messageId":"source-user","conversationId":"conversation","endpoint":"other-endpoint","text":"Original","isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","text":"Answer","isCreatedByUser":false}]"#)
         ]
 
