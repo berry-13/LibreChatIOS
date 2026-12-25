@@ -304,7 +304,7 @@ extension ChatView {
     // MARK: - Read aloud
 
     private func readAloudSelection(for message: ChatMessage) -> ReadAloudSelection? {
-        guard canUseReadAloud(), !isOffline() else { return nil }
+        guard !Without.readAloud, canUseReadAloud(), !isOffline() else { return nil }
         // The projector enforces the finished-assistant-prose boundary;
         // message.plainText would also send reasoning, code, and tool
         // output to the server's TTS provider.

@@ -24,16 +24,16 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             Text(text)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
         case let .heading(level, text):
             Text(text)
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)
         case let .code(language, code):
-            CodeBlock(language: language, code: code)
+            if Without.code { Color.clear.frame(height: 200) } else { CodeBlock(language: language, code: code) }
         case let .quote(blocks):
             ReplyBlocksView(blocks: blocks)
                 .opacity(0.75)
@@ -44,7 +44,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         case let .list(items):
             ReplyListView(items: items)
         case let .table(table):
-            ReplyTableView(table: table)
+            if Without.tables { Color.clear.frame(height: 235) } else { ReplyTableView(table: table) }
         case .divider:
             Divider().padding(.vertical, 4)
         }
@@ -121,7 +121,7 @@ struct CodeBlock: View {
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground)) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
+                    .modifier(Selectable())
                     .padding(14)
             }
         }
@@ -222,7 +222,7 @@ private struct ReplyTableView: View {
                 }
             }
         }
-        .textSelection(.enabled)
+        .modifier(Selectable())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Table")
     }
@@ -299,5 +299,11 @@ private struct ReplyTableLayout: Layout {
             }
             y += cache.rows[row]
         }
+    }
+}
+
+private struct Selectable: ViewModifier {
+    func body(content: Content) -> some View {
+        if Without.selection { content } else { content.textSelection(.enabled) }
     }
 }

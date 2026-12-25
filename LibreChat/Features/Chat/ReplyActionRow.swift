@@ -14,7 +14,7 @@ struct ReplyActionRow<MoreActions: View>: View {
     var body: some View {
         // Large icons outgrow their touch area and keep a gap of their own.
         HStack(spacing: max(0, iconWidth - 28)) {
-            if let answer {
+            if let answer, !Without.copy {
                 CopyButton(title: "Copy", spokenTitle: "Copy answer", text: answer())
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("copy-answer")

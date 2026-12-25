@@ -1,146 +1,70 @@
 name: iOS Preview
-
-# Owner previews on preview/** branches: the same scripted steps on iPhone and
-# iPad, in light, dark and large text, with pictures and a recording. Uses the
-# sample data in the app; no server, no accounts, no signing.
 on:
   push:
-    branches: ['preview/**']
-
+    branches: ['preview/ios-scroll-profile']
 permissions:
   contents: read
-
 jobs:
-  tour:
-    name: Tour (${{ matrix.device }})
+  profile:
     runs-on: macos-26
-    timeout-minutes: 100
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, pad]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare the simulator
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          device="iPhone 17 Pro"
-          if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
-          id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-          echo "UDID=$id" >> "$GITHUB_ENV"
-      - name: Build
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
-            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-      - name: Record the tour
-        run: |
-          mkdir -p preview
-          tour() { # name, tests...
-            local name=$1; shift
-            xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$name.mp4" &
-            local recorder=$!
-            sleep 2
-            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-              -parallel-testing-enabled NO "$@" -resultBundlePath "$name.xcresult" \
-              CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-            local status=${PIPESTATUS[0]}
-            kill -INT "$recorder"; wait "$recorder" || true
-            [ "$status" = 0 ] || { echo "::error::Tour '$name' had failing steps"; echo "$name" >> failed; }
-            mkdir -p "raw-$name" "preview/$name"
-            xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "raw-$name"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
-            done
-          }
-          suite=LibreChatUITests/PreviewTourUITests
-          skip=(-skip-testing:$suite/testUpdateA_SaveState -skip-testing:$suite/testUpdateB_StateSurvives -skip-testing:$suite/testScrollLongChat)
-          xcrun simctl ui "$UDID" appearance light
-          tour light -only-testing:$suite "${skip[@]}"
-          xcrun simctl ui "$UDID" appearance dark
-          tour dark -only-testing:$suite "${skip[@]}"
-          xcrun simctl ui "$UDID" appearance light
-          if [[ "${{ matrix.device }}" == phone ]]; then
-            xcrun simctl ui "$UDID" content_size accessibility-large
-            tour large-text -only-testing:$suite "${skip[@]}"
-            xcrun simctl ui "$UDID" content_size large
-          fi
-          [ ! -f failed ]
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tour-${{ matrix.device }}
-          path: preview
-          if-no-files-found: error
-          retention-days: 30
-
-  # Saves a draft and a queued message with the previous interface, installs
-  # this build over it and checks that both are still there.
-  update:
-    name: Update keeps drafts
-    runs-on: macos-26
-    timeout-minutes: 100
-    env:
-      BEFORE: origin/preview/ios-ux-blocks-before
+        machine: [1, 2]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Run the two halves
+      - name: Build both
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
-          git worktree add ../before "$BEFORE"
-          mkdir -p preview
-          half() { # folder, test, result name, build folder, settings...
-            (
-              cd "$1"
-              test=$2 name=${3:-$2} folder=${4:-build}
-              shift "$(( $# < 4 ? $# : 4 ))"
-              xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
-                -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$folder" \
-                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$test" \
-                -resultBundlePath "$GITHUB_WORKSPACE/$name.xcresult" CODE_SIGNING_ALLOWED=NO "$@" | xcbeautify --renderer github-actions
-            )
+          git worktree add ../before origin/preview/ios-ux-blocks-before
+          cp LibreChatUITests/PreviewTourUITests.swift ../before/LibreChatUITests/
+          python3 scripts-profile/meter.py .
+          python3 scripts-profile/meter.py ../before
+          for folder in ../before .; do
+            (cd "$folder" && xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
+          done
+      - name: Scroll
+        run: |
+          mkdir -p out
+          run() { # label, folder, without, quiet, sample
+            rm -f /tmp/preview-scrolling
+            echo "== $1" >> /tmp/preview-scroll.txt
+            if [ "${5:-}" = sample ]; then
+              ( for _ in $(seq 300); do [ -f /tmp/preview-scrolling ] && break; sleep 0.5; done
+                pid=$(pgrep -f 'LibreChat.app/LibreChat$' | head -1)
+                sample "$pid" 40 1 -mayDie -fullPaths -file "$PWD/out/$1-$RANDOM.txt" ) > /dev/null 2>&1 &
+            fi
+            (cd "$2" && TEST_RUNNER_PREVIEW_WITHOUT="$3" TEST_RUNNER_PREVIEW_QUIET="$4" xcodebuild test-without-building \
+              -project LibreChatIOS.xcodeproj -scheme LibreChat -destination "platform=iOS Simulator,id=$UDID" \
+              -derivedDataPath build -parallel-testing-enabled NO \
+              -only-testing:LibreChatUITests/PreviewTourUITests/testScrollLongChat CODE_SIGNING_ALLOWED=NO > /tmp/log.txt 2>&1) || tail -30 /tmp/log.txt
+            wait
           }
-          status=0
-          half ../before testUpdateA_SaveState || status=1
-          half . testUpdateB_StateSurvives || status=1
-          for test in testUpdateA_SaveState testUpdateB_StateSurvives; do
-            xcrun xcresulttool export attachments --path "$test.xcresult" --output-path "raw-$test"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$test/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$test/$file" "preview/${BASH_REMATCH[1]}.png"; fi
-            done
+          run warm . "" 0
+          for round in 1 2; do
+            run before ../before "" 0
+            run full . "" 0
+            for part in buttons copy tables code selection readaloud holdmenu; do run "no-$part" . "$part" 0; done
+            run before-quiet ../before "" 1
+            run full-quiet . "" 1
           done
-          # Both builds in turn on this machine, so its speed does not decide.
-          # Optimized like the app people install; a debug build is far slower.
-          for round in 1 2 3 4 5; do
-            for build in ../before .; do
-              echo "== round $round $( [ "$build" = . ] && echo after || echo before )" >> /tmp/preview-scroll.txt
-              rm -rf "$GITHUB_WORKSPACE/scroll.xcresult"
-              half "$build" testScrollLongChat scroll build-fast \
-                SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule || status=1
-            done
-          done
-          cp /tmp/preview-scroll.txt preview/ && cat preview/preview-scroll.txt
-          exit $status
+          run before-sampled ../before "" 0 sample
+          run full-sampled . "" 0 sample
+          run full-quiet-sampled . "" 1 sample
+          cp /tmp/preview-scroll.txt out/ && cat out/preview-scroll.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-update
-          path: preview
-          retention-days: 30
+          name: profile-${{ matrix.machine }}
+          path: out
+          retention-days: 7

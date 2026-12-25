@@ -356,32 +356,43 @@ final class PreviewTourUITests: XCTestCase {
     /// Run by the workflow on both builds, on the same machine.
     func testScrollLongChat() throws {
         let path = "/tmp/preview-frames-\(UUID().uuidString).txt"
-        launch(environment: ["PREVIEW_METER": path])
+        let settings = ProcessInfo.processInfo.environment
+        launch(environment: ["PREVIEW_METER": path, "PREVIEW_WITHOUT": settings["PREVIEW_WITHOUT"] ?? ""])
+        let quiet = settings["PREVIEW_QUIET"] == "1"
+        func swipe(_ chat: XCUIElement, down: Bool) {
+            if !quiet { return down ? chat.swipeDown(velocity: .fast) : chat.swipeUp(velocity: .fast) }
+            let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            (down ? high : low).press(forDuration: 0.01, thenDragTo: down ? low : high, withVelocity: .fast, thenHoldForDuration: 0)
+        }
         openSavedChat("conversation-preview-1")
         pause(3)
         let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
         var spans: [(String, Date, Date)] = []
         let first = Date()
-        for _ in 0..<12 { chat.swipeDown(velocity: .fast) }
+        FileManager.default.createFile(atPath: "/tmp/preview-scrolling", contents: nil)
+        for _ in 0..<12 { swipe(chat, down: true) }
         spans.append(("back", first, Date()))
         let second = Date()
-        for _ in 0..<12 { chat.swipeUp(velocity: .fast) }
+        for _ in 0..<12 { swipe(chat, down: false) }
         spans.append(("again", second, Date()))
         shot("49-long-chat")
         pause(2)
-        let frames = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").compactMap { line -> (Double, Double)? in
+        let frames = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").compactMap { line -> (Double, Double, Double)? in
             let parts = line.split(separator: " ").compactMap { Double($0) }
-            return parts.count == 2 ? (parts[0], parts[1]) : nil
+            return parts.count == 3 ? (parts[0], parts[1], parts[2]) : nil
         }
         var report = ""
         for (name, start, end) in spans {
             let gaps = frames.filter { $0.0 >= start.timeIntervalSince1970 && $0.0 <= end.timeIntervalSince1970 }.map(\.1)
             XCTAssertGreaterThan(gaps.count, 100)
+            let work = frames.filter { $0.0 >= start.timeIntervalSince1970 && $0.0 <= end.timeIntervalSince1970 }.map(\.2)
             let late = gaps.filter { $0 > 0.025 }
             let lost = late.reduce(0) { $0 + $1 - 1.0 / 60 }
             report += String(
-                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f\n",
-                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000
+                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f cpu_ms=%.0f seconds=%.1f\n",
+                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000,
+                ((work.last ?? 0) - (work.first ?? 0)) / 1e6, end.timeIntervalSince(start)
             )
         }
         let results = URL(fileURLWithPath: "/tmp/preview-scroll.txt")
