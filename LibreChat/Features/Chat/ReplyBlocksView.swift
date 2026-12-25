@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 import UIKit
 
@@ -136,50 +137,64 @@ struct CodeBlock: View {
 /// What is wider than the chat scrolls inside its own block. An edge fades
 /// while there is more behind it, instead of cutting a letter in half.
 private struct SidewaysScroll<Content: View>: View {
-    private struct Hidden: Equatable {
-        var left = false
-        var right = false
-    }
-
     let background: Color
     @ViewBuilder let content: Content
-    @State private var hidden = Hidden()
+    @State private var edges = SidewaysEdges()
 
     var body: some View {
         let scroll = ScrollView(.horizontal) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         if #available(iOS 18.0, *) {
             scroll
-                .onScrollGeometryChange(for: Hidden.self) { geometry in
-                    Hidden(
+                .onScrollGeometryChange(for: SidewaysEdges.Hidden.self) { geometry in
+                    SidewaysEdges.Hidden(
                         left: geometry.contentOffset.x > 1,
                         right: geometry.contentOffset.x + geometry.containerSize.width < geometry.contentSize.width - 1
                     )
                 } action: { _, hidden in
-                    self.hidden = hidden
+                    edges.hidden = hidden
                 }
-                .overlay {
-                    HStack(spacing: 0) {
-                        fade(from: .leading, isShown: hidden.left)
-                        Spacer(minLength: 0)
-                        fade(from: .trailing, isShown: hidden.right)
-                    }
-                    // Sides of the screen, also where text reads from the right.
-                    .environment(\.layoutDirection, .leftToRight)
-                    .allowsHitTesting(false)
-                }
+                .overlay { SidewaysFades(edges: edges, background: background) }
         } else {
             scroll
         }
     }
+}
 
-    private func fade(from edge: UnitPoint, isShown: Bool) -> some View {
+/// Kept off `SidewaysScroll`, which would build its whole table or code again
+/// each time an edge changes, also while the block first comes into sight.
+@MainActor
+@Observable
+private final class SidewaysEdges {
+    struct Hidden: Equatable {
+        var left = false
+        var right = false
+    }
+
+    var hidden = Hidden()
+}
+
+private struct SidewaysFades: View {
+    let edges: SidewaysEdges
+    let background: Color
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if edges.hidden.left { fade(from: .leading) }
+            Spacer(minLength: 0)
+            if edges.hidden.right { fade(from: .trailing) }
+        }
+        // Sides of the screen, also where text reads from the right.
+        .environment(\.layoutDirection, .leftToRight)
+        .allowsHitTesting(false)
+    }
+
+    private func fade(from edge: UnitPoint) -> some View {
         LinearGradient(
             colors: [background, background.opacity(0)],
             startPoint: edge, endPoint: edge == .leading ? .trailing : .leading
         )
         .frame(width: 28)
-        .opacity(isShown ? 1 : 0)
     }
 }
 
