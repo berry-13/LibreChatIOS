@@ -320,17 +320,22 @@ final class ConversationListModel {
             let page = try await repository.conversations(cursor: nil, limit: 25)
             guard revision == listingRevision else { return }
             let refreshedIDs = Set(page.conversations.map(\.id))
+            // A chat that started after this request left is not in its answer.
+            let startedMeanwhile = conversations.filter {
+                authoritativeIDs.contains($0.id) && !refreshedIDs.contains($0.id)
+            }
             liveRefreshArrived = true
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
-            authoritativeIDs = refreshedIDs
+            authoritativeIDs.formUnion(refreshedIDs)
             if page.nextCursor == nil {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
-                let serverIDs = refreshedIDs
-                let localDrafts = conversations.filter { $0.id.isLocalDraft && !serverIDs.contains($0.id) }
-                conversations = page.conversations + localDrafts
+                let localDrafts = conversations.filter {
+                    $0.id.isLocalDraft && !authoritativeIDs.contains($0.id)
+                }
+                conversations = startedMeanwhile + page.conversations + localDrafts
             } else {
                 conversations = page.conversations + conversations.filter { !refreshedIDs.contains($0.id) }
             }
@@ -858,6 +863,7 @@ final class ConversationListModel {
         with conversation: LibreChatDomain.Conversation
     ) {
         unregisterUnsentCanvas(id)
+        authoritativeIDs.insert(conversation.id)
         conversations.removeAll { $0.id == conversation.id && $0.id != id }
         if let index = conversations.firstIndex(where: { $0.id == id }) {
             conversations[index] = conversation
@@ -871,6 +877,7 @@ final class ConversationListModel {
         if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
             conversations[index] = conversation
         } else {
+            authoritativeIDs.insert(conversation.id)
             conversations.insert(conversation, at: 0)
         }
     }
@@ -950,11 +957,14 @@ final class ConversationListModel {
         guard let identity = favoriteIdentity(of: option) else { return }
         // A change replaces the whole list on the server, so the pins already
         // there have to be known first.
+        let isPinning = !favorites.contains(identity)
         if !hasLoadedFavorites { await loadFavorites() }
         guard hasLoadedFavorites else {
             reportOperationError("Pinned models could not be loaded. Try again.")
             return
         }
+        // Already as asked for, it only did not show yet.
+        guard favorites.contains(identity) != isPinning else { return }
         // Each queued replacement is based on the current optimistic list so
         // pending edits are never dropped; a chain failure rolls everything
         // back to the last confirmed list.

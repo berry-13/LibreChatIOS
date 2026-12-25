@@ -137,8 +137,11 @@ extension LibreChatRepository {
                 setupContext = EventContext(profile: profile.id, account: accountID, role: role)
             }
         }
-        profile.capabilities = result.capabilities
-        try? await cache.save(profile: profile)
+        // An answer for the account before this one must not decide its rights.
+        if discovery == scheduleDiscovery {
+            profile.capabilities = result.capabilities
+            try? await cache.save(profile: profile)
+        }
         return result
     }
 
