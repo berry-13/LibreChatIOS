@@ -59,11 +59,14 @@ final class PreviewTourUITests: XCTestCase {
         queueDraft()
         pause(0.8)
         shot("09-queued")
+        // Only a closed keyboard leaves room for this whole reply and its question.
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         waitForReply(containing: "small backpack")
         pause(4)
         let next = app.staticTexts["What should I pack?"].firstMatch
-        // Large letters make this reply taller than the space above the
-        // keyboard, and then its end is followed instead.
+        // Large letters make this reply taller than the screen, and then its
+        // end is followed instead.
         let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
         XCTAssertTrue(isLargeText || (next.isHittable && next.frame.minY < app.frame.height * 0.35), "A queued message moves to the top too")
         shot("10-finished")
@@ -317,7 +320,9 @@ final class PreviewTourUITests: XCTestCase {
         pause(1)
         shot("61-controls")
         for (index, name) in ["copy-code", "copy-answer", "Copy key", "Copy agent ID", "Copy setup key"].enumerated() {
-            app.buttons[name].firstMatch.tap()
+            let button = app.buttons[name].firstMatch
+            for _ in 0..<5 where !(button.exists && button.isHittable) { app.swipeUp(velocity: .slow) }
+            button.tap()
             pause(0.4)
             shot("62-copied-\(index + 1)")
         }
