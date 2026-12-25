@@ -333,7 +333,15 @@ final class PreviewTourUITests: XCTestCase {
     /// Older builds keep the queue in the plus menu.
     private func queueDraft() {
         let button = element("composer-queue")
-        if button.waitForExistence(timeout: 1) { return button.tap() }
+        if button.waitForExistence(timeout: 1) {
+            button.tap()
+            pause(0.5)
+            // The reply can end just before the tap, which leaves the words in the box.
+            if draft.value as? String == "What should I pack?", !app.buttons["Stop response"].exists {
+                element("composer-send").tap()
+            }
+            return
+        }
         // A slow machine can finish the reply before the words are typed.
         if !app.buttons["Stop response"].exists { return element("composer-send").tap() }
         element("attachment-menu").tap()
