@@ -94,6 +94,26 @@ final class CitationPresentationTests: XCTestCase {
         XCTAssertEqual(height(widestColumn: 300, isBold: true, measures: 62), 62)
     }
 
+    func testCodeIsColouredOnlyWhereItsLanguageIsKnown() {
+        XCTAssertEqual(colours("x = 3.5  # it's \"half\"", "python"), ["number 3.5", "comment # it's \"half\""])
+        XCTAssertEqual(colours("print(f\"é # {x}\")\nreturn", "py"), ["text \"é # {x}\"", "keyword return"])
+        XCTAssertEqual(colours("echo $# don't", "bash"), [])
+        XCTAssertEqual(colours("SELECT 'a\\'b' -- all", "sql"), ["keyword SELECT", "text 'a\\'b'", "comment -- all"])
+        XCTAssertEqual(colours("let s = `a\n${b}", "ts"), ["keyword let", "text `a\n${b}"], "Still arriving")
+        XCTAssertEqual(colours("fn f<'a>(x: &'a str)", "rust"), ["keyword fn", "keyword str"])
+        for language in [nil, "text", "brainfuck"] {
+            XCTAssertEqual(CodeColors.colored("if 1 # x", language: language), AttributedString("if 1 # x"))
+        }
+        XCTAssertEqual(String(CodeColors.colored("let é = \"ü\" // ß", language: "swift").characters), "let é = \"ü\" // ß")
+    }
+
+    private func colours(_ code: String, _ language: String) -> [String] {
+        let bytes = Array(code.utf8)
+        return CodeColors.tokens(in: bytes, language: CodeLanguage(name: language)!).map {
+            "\($0.kind) \(String(decoding: bytes[$0.range], as: UTF8.self))"
+        }
+    }
+
     private func arriving(_ text: String) -> [String] { outline(ArrivingMarkdown.drawable(text)) }
 
     private func outline(_ text: String, keepsLineBreaks: Bool = false) -> [String] {
