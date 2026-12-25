@@ -1,146 +1,55 @@
 name: iOS Preview
-
-# Owner previews on preview/** branches: the same scripted steps on iPhone and
-# iPad, in light, dark and large text, with pictures and a recording. Uses the
-# sample data in the app; no server, no accounts, no signing.
 on:
   push:
-    branches: ['preview/**']
-
+    branches: ['preview/ios-open-profile-4']
 permissions:
   contents: read
-
 jobs:
-  tour:
-    name: Tour (${{ matrix.device }})
+  opening:
     runs-on: macos-26
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [phone, pad]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare the simulator
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          device="iPhone 17 Pro"
-          if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
-          id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-          echo "UDID=$id" >> "$GITHUB_ENV"
-      - name: Build
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
-            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-      - name: Record the tour
-        run: |
-          mkdir -p preview
-          tour() { # name, tests...
-            local name=$1; shift
-            xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$name.mp4" &
-            local recorder=$!
-            sleep 2
-            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-              -parallel-testing-enabled NO "$@" -resultBundlePath "$name.xcresult" \
-              CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-            local status=${PIPESTATUS[0]}
-            kill -INT "$recorder"; wait "$recorder" || true
-            [ "$status" = 0 ] || { echo "::error::Tour '$name' had failing steps"; echo "$name" >> failed; }
-            mkdir -p "raw-$name" "preview/$name"
-            xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "raw-$name"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
-            done
-          }
-          suite=LibreChatUITests/PreviewTourUITests
-          skip=(-skip-testing:$suite/testUpdateA_SaveState -skip-testing:$suite/testUpdateB_StateSurvives -skip-testing:$suite/testScrollLongChat)
-          xcrun simctl ui "$UDID" appearance light
-          tour light -only-testing:$suite "${skip[@]}"
-          xcrun simctl ui "$UDID" appearance dark
-          tour dark -only-testing:$suite "${skip[@]}"
-          xcrun simctl ui "$UDID" appearance light
-          if [[ "${{ matrix.device }}" == phone ]]; then
-            xcrun simctl ui "$UDID" content_size accessibility-large
-            tour large-text -only-testing:$suite "${skip[@]}"
-            xcrun simctl ui "$UDID" content_size large
-          fi
-          [ ! -f failed ]
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tour-${{ matrix.device }}
-          path: preview
-          if-no-files-found: error
-          retention-days: 30
-
-  # Saves a draft and a queued message with the previous interface, installs
-  # this build over it and checks that both are still there.
-  update:
-    name: Update keeps drafts
-    runs-on: macos-26
-    timeout-minutes: 100
-    env:
-      BEFORE: origin/preview/ios-ux-round3
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Run the two halves
+      - name: Build both
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
-          git worktree add ../before "$BEFORE"
-          mkdir -p preview
-          half() { # folder, test, result name, build folder, settings...
-            (
-              cd "$1"
-              test=$2 name=${3:-$2} folder=${4:-build}
-              shift "$(( $# < 4 ? $# : 4 ))"
-              xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
-                -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$folder" \
-                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$test" \
-                -resultBundlePath "$GITHUB_WORKSPACE/$name.xcresult" CODE_SIGNING_ALLOWED=NO "$@" | xcbeautify --renderer github-actions
-            )
+          for folder in .; do
+            (cd "$folder" && xcodebuild build -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
+          done
+      - name: Open each build in turn
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          open_app() { # label, folder, seconds each request takes
+            app=$(find "$2/build/Build/Products" -maxdepth 2 -name '*.app' ! -name '*Runner*' | head -1)
+            bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+            xcrun simctl install "$UDID" "$app"
+            sleep 2
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "out/$1.mp4" & recorder=$!
+            sleep 3
+            SIMCTL_CHILD_PREVIEW_DELAY="$3" xcrun simctl launch "$UDID" "$bundle" -ui-test-fixtures -ui-preview
+            sleep 7
+            kill -INT "$recorder"; wait "$recorder" || true
+            xcrun simctl terminate "$UDID" "$bundle" || true
+            sleep 1
           }
-          status=0
-          half ../before testUpdateA_SaveState || status=1
-          half . testUpdateB_StateSurvives || status=1
-          for test in testUpdateA_SaveState testUpdateB_StateSurvives; do
-            xcrun xcresulttool export attachments --path "$test.xcresult" --output-path "raw-$test"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$test/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$test/$file" "preview/${BASH_REMATCH[1]}.png"; fi
-            done
-          done
-          # Both builds in turn on this machine, so its speed does not decide.
-          # Optimized like the app people install; a debug build is far slower.
-          for round in 1 2 3 4 5; do
-            for build in ../before .; do
-              echo "== round $round $( [ "$build" = . ] && echo after || echo before )" >> /tmp/preview-scroll.txt
-              rm -rf "$GITHUB_WORKSPACE/scroll.xcresult"
-              half "$build" testScrollLongChat scroll build-fast \
-                SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule || status=1
-            done
-          done
-          cp /tmp/preview-scroll.txt preview/ && cat preview/preview-scroll.txt
-          exit $status
+          open_app warm-after . 0.05
+          for round in 1 2 3 4; do open_app "after-0.05-$round" . 0.05; done
+          open_app after-slow . 0.8
+          xcrun simctl ui "$UDID" appearance dark
+          for round in 1 2; do open_app "after-dark-$round" . 0.05; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-update
-          path: preview
-          retention-days: 30
+          name: opening
+          path: out
+          retention-days: 14
