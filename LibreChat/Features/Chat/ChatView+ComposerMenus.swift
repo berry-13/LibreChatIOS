@@ -16,9 +16,9 @@ extension ChatView {
                     .accessibilityIdentifier("guide-current-response")
                 }
                 Button("Queue as next message", systemImage: "text.append") {
-                    model.queueDraftFollowUp()
+                    model.submitDraft()
                 }
-                .disabled(!model.canQueueFollowUp)
+                .disabled(!model.canSubmitDuringReply)
                 .accessibilityHint(model.followUpQueueDisabledReason ?? "Send after the current response finishes.")
                 .accessibilityIdentifier("queue-follow-up")
             }

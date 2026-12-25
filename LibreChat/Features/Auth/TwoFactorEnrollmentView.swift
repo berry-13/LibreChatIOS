@@ -25,7 +25,6 @@ struct TwoFactorEnrollmentView: View {
     /// that step, never the spent finalization token.
     @State private var enrolledSession: AuthenticatedSession?
     @State private var errorMessage: String?
-    @State private var didCopyKey = false
     @FocusState private var isCodeFocused: Bool
 
     var body: some View {
@@ -118,13 +117,8 @@ struct TwoFactorEnrollmentView: View {
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        UIPasteboard.general.string = secret
-                        didCopyKey = true
-                    } label: {
-                        Image(systemName: didCopyKey ? "checkmark" : "doc.on.doc")
-                    }
-                    .accessibilityLabel(didCopyKey ? "Setup key copied" : "Copy setup key")
+                    CopyButton(title: "Copy setup key", text: secret)
+                        .labelStyle(.iconOnly)
                 }
                 .padding(14)
                 .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -159,17 +153,13 @@ struct TwoFactorEnrollmentView: View {
         .accessibilityLabel("Backup codes")
 
         HStack {
-            Button {
-                UIPasteboard.general.string = codes
-                hasSavedCodes = true
-            } label: {
-                Label("Copy", systemImage: "doc.on.doc").frame(maxWidth: .infinity)
-            }
+            CopyButton(title: "Copy", spokenTitle: "Copy backup codes", text: codes) { hasSavedCodes = true }
             ShareLink(item: codes) {
-                Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                Label("Share", systemImage: "square.and.arrow.up")
             }
             .simultaneousGesture(TapGesture().onEnded { hasSavedCodes = true })
         }
+        .labelStyle(FullWidthLabelStyle())
         .buttonStyle(.bordered)
         .controlSize(.large)
 
@@ -246,5 +236,11 @@ struct TwoFactorEnrollmentView: View {
                 errorMessage = error.userFacingMessage
             }
         }
+    }
+}
+
+private struct FullWidthLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label(configuration).frame(maxWidth: .infinity)
     }
 }

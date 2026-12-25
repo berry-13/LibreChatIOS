@@ -378,7 +378,7 @@ extension ChatView {
                 ZStack {
                     switch composerTrailingState {
                     case .stop:
-                        if isQueueing { composerQueueButton } else { composerStopButton }
+                        composerStopButton
                     case .send:
                         composerSendButton
                     case .cancelQueued:
@@ -391,34 +391,6 @@ extension ChatView {
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: composerTrailingState)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: hasDraftText)
-    }
-
-    /// Lines up what was typed while a reply is still arriving.
-    private var composerQueueButton: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            model.queueDraftFollowUp()
-        } label: {
-            filledCircle("arrow.up", isEnabled: model.canQueueFollowUp)
-        }
-        .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
-        .disabled(!model.canQueueFollowUp)
-        .accessibilityLabel("Queue message")
-        .accessibilityHint(model.followUpQueueDisabledReason ?? "Sends after the current response finishes.")
-        .accessibilityIdentifier("composer-queue")
-    }
-
-    private func filledCircle(_ systemImage: String, isEnabled: Bool) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(isEnabled && colorScheme == .dark ? Color.black : Color.white)
-            .frame(width: 38, height: 38)
-            .background(
-                isEnabled ? (colorScheme == .dark ? Color.white : Color.black) : Color.secondary,
-                in: Circle()
-            )
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
     }
 
     // MARK: - Composer trailing state
@@ -436,6 +408,8 @@ extension ChatView {
     }
 
     private var composerTrailingState: ComposerTrailingState {
+        // With words typed the arrow stands here and Stop moves aside.
+        if model.isStreaming, hasDraftText { return .send }
         if model.isStreaming || model.isStopping { return .stop }
         if nextQueuedFollowUpItem != nil { return .cancelQueued }
         return .send
@@ -455,18 +429,23 @@ extension ChatView {
         }
     }
 
+    /// One button for sending and queueing: a reply that ends under the finger
+    /// must not take the button, and with it the tap, away.
     private var composerSendButton: some View {
-        let canSubmit = model.canSend && !model.isSteeringMutationInProgress
+        let isQueueing = model.isStreaming
+        let canSubmit = isQueueing
+            ? model.canSubmitDuringReply
+            : model.canSend && !model.isSteeringMutationInProgress
         // Enabled is pure black/white (never a tinted or translucent fill);
         // the not-ready state is a solid gray circle that stays clearly
         // visible in both appearances.
         let sendFill = colorScheme == .dark ? Color.white : Color.black
         let sendGlyph = colorScheme == .dark ? Color.black : Color.white
         return Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            model.send()
+            Haptics.impact(.light)
             // The reply needs the room the keyboard takes on a phone.
-            if horizontalSizeClass != .regular { isComposerFocused = false }
+            if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
+            model.submitDraft()
         } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 17, weight: .bold))
@@ -481,15 +460,17 @@ extension ChatView {
         }
         .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
         .disabled(!canSubmit)
-        .accessibilityLabel("Send message")
-        .accessibilityHint(model.generationDisabledReason ?? "Send the message and its attachments.")
-        .accessibilityIdentifier("composer-send")
+        .accessibilityLabel(isQueueing ? "Queue message" : "Send message")
+        .accessibilityHint(isQueueing
+            ? (canSubmit ? nil : model.followUpQueueDisabledReason) ?? "Sends after the current response finishes."
+            : model.generationDisabledReason ?? "Send the message and its attachments.")
+        .accessibilityIdentifier(isQueueing ? "composer-queue" : "composer-send")
         .transition(reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .center).combined(with: .opacity))
     }
 
     private var composerStopButton: some View {
         Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.stop()
         } label: {
             // One filled circle at a time: Stop steps back while the queue
@@ -519,7 +500,7 @@ extension ChatView {
     private var composerCancelQueuedButton: some View {
         Button {
             guard let item = nextQueuedFollowUpItem else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.impact(.light)
             model.removeQueuedFollowUp(item)
         } label: {
             Image(systemName: "xmark")

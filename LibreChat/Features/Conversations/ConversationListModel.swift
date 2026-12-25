@@ -11,6 +11,8 @@ protocol ConversationListFeatureRepository: ConversationRepository, TargetCatalo
         profileID: ServerProfileID,
         accountID: AccountID
     ) async
+    /// The options chats were last started with, newest first.
+    func recentChatTargetOptionIDs(profileID: ServerProfileID, accountID: AccountID) async -> [String]
     /// Reads one saved composer draft; backs the sidebar's unsent-draft rows.
     func draft(conversationID: ConversationID) async -> String
     func saveDraft(_ text: String, conversationID: ConversationID) async
@@ -42,6 +44,7 @@ extension ConversationListFeatureRepository {
     func pinnedOrder() async throws -> [String] { [] }
     func replacePinnedOrder(_ keys: [String]) async throws -> [String] { keys }
     func replaceChatFavorites(_ favorites: [ChatFavorite]) async throws -> [ChatFavorite] { favorites }
+    func recentChatTargetOptionIDs(profileID: ServerProfileID, accountID: AccountID) async -> [String] { [] }
     func draft(conversationID: ConversationID) async -> String { "" }
     func saveDraft(_ text: String, conversationID: ConversationID) async {}
 }
@@ -68,6 +71,8 @@ final class ConversationListModel {
     private let draftCanvasProbe: (@MainActor (ConversationID) async -> Bool)?
     private(set) var state: State = .idle
     private(set) var conversations: [LibreChatDomain.Conversation] = []
+    /// The options chats were last started with, newest first.
+    private(set) var recentOptionIDs: [ChatTargetOption.ID] = []
     /// Unsent canvases by identity. They are deliberately absent from
     /// `conversations` (no sidebar row until the server assigns one), but
     /// navigation must still resolve them to present the chat page.
@@ -594,7 +599,9 @@ final class ConversationListModel {
         // refresh revokes it below so stale evidence can never enable Create.
         defer { isLoadingTargets = false }
         do {
-            targetCatalog = try await repository.newChatTargetCatalog()
+            let catalog = try await repository.newChatTargetCatalog()
+            targetCatalog = catalog
+            await loadRecentOptions(of: catalog)
             await loadFavorites()
             // The catalog carries the session identity the manifest
             // namespace is keyed on, so restored canvases attach here.
@@ -605,6 +612,13 @@ final class ConversationListModel {
             if error.isUnauthorized { await onUnauthorized() }
             targetError = error.userFacingMessage
         }
+    }
+
+    private func loadRecentOptions(of catalog: TargetCatalogSnapshot) async {
+        recentOptionIDs = await repository.recentChatTargetOptionIDs(
+            profileID: catalog.profileID,
+            accountID: catalog.accountID
+        )
     }
 
     func loadPresets(forceRefresh: Bool = false) async {
@@ -828,6 +842,7 @@ final class ConversationListModel {
                     profileID: catalog.profileID,
                     accountID: catalog.accountID
                 )
+                await loadRecentOptions(of: catalog)
             }
             return canvas
         } catch {

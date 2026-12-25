@@ -17,33 +17,6 @@ public struct ServerBadge: View {
     }
 }
 
-public struct CodeBlock: View {
-    private let language: String?
-    private let code: String
-
-    public init(language: String? = nil, code: String) {
-        self.language = language
-        self.code = code
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let language, !language.isEmpty {
-                Text(language).font(.caption).foregroundStyle(.secondary)
-            }
-            ScrollView(.horizontal) {
-                Text(code)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-        }
-        .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Code\(language.map { " in \($0)" } ?? "")")
-    }
-}
-
 public struct LoadingIndicator: View {
     private let label: String
 

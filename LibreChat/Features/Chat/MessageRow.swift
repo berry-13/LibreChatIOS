@@ -1,4 +1,3 @@
-import DesignKit
 import LibreChatDomain
 import SwiftUI
 import UIKit
@@ -9,12 +8,14 @@ import UIKit
 struct MessageRow: View, Equatable {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isSelectingText = false
     let message: ChatMessage
     let onBranch: ((String) -> Void)?
     let isBranching: Bool
     let isStreaming: Bool
     /// Off when every reply in the chat has the same author.
     let showsAuthor: Bool
+    let thinkingTimes: ThinkingTimes
     let onCitationSelected: (CitationSheetSelection) -> Void
     let onArtifactSelected: (ArtifactWorkspaceSelection) -> Void
     let onGeneratedFileSelected: (GeneratedFileSheetSelection) -> Void
@@ -40,6 +41,7 @@ struct MessageRow: View, Equatable {
         message: ChatMessage,
         isStreaming: Bool,
         showsAuthor: Bool = true,
+        thinkingTimes: ThinkingTimes = ThinkingTimes(),
         onCitationSelected: @escaping (CitationSheetSelection) -> Void,
         onArtifactSelected: @escaping (ArtifactWorkspaceSelection) -> Void,
         onGeneratedFileSelected: @escaping (GeneratedFileSheetSelection) -> Void,
@@ -67,6 +69,7 @@ struct MessageRow: View, Equatable {
         self.message = message
         self.isStreaming = isStreaming
         self.showsAuthor = showsAuthor
+        self.thinkingTimes = thinkingTimes
         self.onCitationSelected = onCitationSelected
         self.onArtifactSelected = onArtifactSelected
         self.onGeneratedFileSelected = onGeneratedFileSelected
@@ -107,7 +110,7 @@ struct MessageRow: View, Equatable {
 
     var body: some View {
         Group {
-            if message.plainText.isEmpty,
+            if !message.hasText,
                messageEditSelections.isEmpty,
                promptResubmitSelection == nil,
                responseRegenerationSelection == nil,
@@ -121,9 +124,9 @@ struct MessageRow: View, Equatable {
                 messageBody
                     .contextMenu {
                         // The author moves here when its caption is hidden.
-                        Section(isUser ? "" : message.author.displayName) { messageActions }
+                        Section(isUser ? "" : message.author.displayName) { messageActions() }
                     }
-                    .accessibilityActions { messageActions }
+                    .accessibilityActions { messageActions() }
             }
         }
     }
@@ -176,6 +179,8 @@ struct MessageRow: View, Equatable {
                             content: message.content[index],
                             isActive: isStreaming && index == message.content.count - 1,
                             isReplyArriving: isStreaming,
+                            thinkingTimes: thinkingTimes,
+                            isOwnMessage: isUser,
                             artifactDocumentOrderOffset: offsets[index],
                             canEditArtifacts: canEditArtifacts,
                             citationAttachments: message.citationAttachments,
@@ -263,10 +268,17 @@ struct MessageRow: View, Equatable {
                     .padding(.horizontal, isUser ? 16 : 2)
                     .padding(.vertical, isUser ? 10 : 2)
 
-                    // Holding the text selects words, and the author caption
-                    // that could be held instead is gone.
-                    if !isUser, !showsAuthor, !isStreaming, !message.plainText.isEmpty {
-                        replyActionsButton
+                    if !isUser, !isStreaming, message.hasText {
+                        ReplyActionRow(
+                            answer: message.hasAnswer ? { message.answerText } : nil,
+                            regenerate: responseRegenerationSelection.map { selection in
+                                { onResponseRegenerationSelected(selection) }
+                            },
+                            readAloud: readAloudAction,
+                            onReadAloud: onReadAloud
+                        ) {
+                            Section(message.author.displayName) { messageActions(besideRow: true) }
+                        }
                     }
                 }
             }
@@ -289,30 +301,17 @@ struct MessageRow: View, Equatable {
             }
             .frame(maxWidth: 680, alignment: isUser ? .trailing : .leading)
 
-            if !isUser { Spacer(minLength: 20) }
+            if !isUser { Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-\(message.id.rawValue)")
+        .sheet(isPresented: $isSelectingText) { SelectTextSheet(message: message) }
     }
 
-    private var replyActionsButton: some View {
-        Menu {
-            Section(message.author.displayName) { messageActions }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 32, alignment: .leading)
-                .padding(.leading, 2)
-                .contentShape(Rectangle().inset(by: -6))
-        }
-        .accessibilityLabel("Reply actions")
-        .accessibilityIdentifier("reply-actions")
-    }
-
+    /// `besideRow` leaves out what the row under the reply already shows.
     @ViewBuilder
-    private var messageActions: some View {
+    private func messageActions(besideRow: Bool = false) -> some View {
         if let onPlaygroundInsert {
             Button(action: onPlaygroundInsert) {
                 Label("Add message below", systemImage: "text.badge.plus")
@@ -320,9 +319,9 @@ struct MessageRow: View, Equatable {
             .accessibilityHint("Writes a user or assistant message into the history after this one.")
             .accessibilityIdentifier("playground-insert-\(message.id.rawValue)")
         }
-        if !message.plainText.isEmpty {
+        if !besideRow, message.hasAnswer {
             Button {
-                UIPasteboard.general.string = message.plainText
+                UIPasteboard.general.string = message.answerText
                 UIAccessibility.post(
                     notification: .announcement,
                     argument: "Message copied"
@@ -330,15 +329,24 @@ struct MessageRow: View, Equatable {
             } label: {
                 Label("Copy message", systemImage: "doc.on.doc")
             }
-            .accessibilityHint("Copies the visible message text without hidden protocol metadata.")
+            .accessibilityHint("Copies the answer without the thinking and tool steps.")
             .accessibilityIdentifier("copy-message-\(message.id.rawValue)")
         }
-        if let readAloudAction {
-            Button(action: onReadAloud) {
-                Label(readAloudAction.title, systemImage: readAloudAction.systemImage)
+        if message.hasAnswer {
+            Button { isSelectingText = true } label: {
+                Label("Select text", systemImage: "selection.pin.in.out")
             }
-            .accessibilityHint(readAloudAction.accessibilityHint)
-            .accessibilityIdentifier("read-aloud-action-\(message.id.rawValue)")
+            .accessibilityHint("Opens the message as one text, to select any part of it.")
+            .accessibilityIdentifier("select-text-\(message.id.rawValue)")
+        }
+        if let readAloudAction {
+            if !besideRow {
+                Button(action: onReadAloud) {
+                    Label(readAloudAction.title, systemImage: readAloudAction.systemImage)
+                }
+                .accessibilityHint(readAloudAction.accessibilityHint)
+                .accessibilityIdentifier("read-aloud-action-\(message.id.rawValue)")
+            }
 
             Button(action: onChooseReadAloudVoice) {
                 Label("Choose reading voice", systemImage: "waveform.and.person.filled")
@@ -368,7 +376,7 @@ struct MessageRow: View, Equatable {
                 "prompt-resubmit-action-\(message.id.rawValue)"
             )
         }
-        if let responseRegenerationSelection {
+        if !besideRow, let responseRegenerationSelection {
             Button {
                 onResponseRegenerationSelected(responseRegenerationSelection)
             } label: {
@@ -467,6 +475,7 @@ extension MessageRow {
             && lhs.isBranching == rhs.isBranching
             && lhs.isStreaming == rhs.isStreaming
             && lhs.showsAuthor == rhs.showsAuthor
+            && lhs.thinkingTimes == rhs.thinkingTimes
             && lhs.messageEditSelections == rhs.messageEditSelections
             && lhs.promptResubmitSelection == rhs.promptResubmitSelection
             && lhs.responseRegenerationSelection == rhs.responseRegenerationSelection
@@ -518,6 +527,8 @@ struct MessageContentView: View {
     let isActive: Bool
     /// Several tools can run at once, so each goes by its own status.
     let isReplyArriving: Bool
+    let thinkingTimes: ThinkingTimes
+    let isOwnMessage: Bool
     let artifactDocumentOrderOffset: Int
     let canEditArtifacts: Bool
     let citationAttachments: [CitationAttachment]
@@ -532,6 +543,8 @@ struct MessageContentView: View {
         content: MessageContent,
         isActive: Bool = false,
         isReplyArriving: Bool = false,
+        thinkingTimes: ThinkingTimes = ThinkingTimes(),
+        isOwnMessage: Bool = false,
         artifactDocumentOrderOffset: Int = 0,
         canEditArtifacts: Bool = false,
         citationAttachments: [CitationAttachment] = [],
@@ -545,6 +558,8 @@ struct MessageContentView: View {
         self.content = content
         self.isActive = isActive
         self.isReplyArriving = isReplyArriving
+        self.thinkingTimes = thinkingTimes
+        self.isOwnMessage = isOwnMessage
         self.artifactDocumentOrderOffset = artifactDocumentOrderOffset
         self.canEditArtifacts = canEditArtifacts
         self.citationAttachments = citationAttachments
@@ -552,6 +567,12 @@ struct MessageContentView: View {
         self.onCitationSelected = onCitationSelected
         self.onArtifactSelected = onArtifactSelected
         self.onGeneratedFileSelected = onGeneratedFileSelected
+    }
+
+    private func thoughtTitle(_ text: String) -> String {
+        guard let seconds = thinkingTimes.seconds(for: text) else { return "Thoughts" }
+        let time = Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        return "Thought for \(time)"
     }
 
     var body: some View {
@@ -563,6 +584,8 @@ struct MessageContentView: View {
                 text: text,
                 documentOrderOffset: artifactDocumentOrderOffset,
                 canEdit: canEditArtifacts,
+                isArriving: isActive,
+                isOwnMessage: isOwnMessage,
                 citationAttachments: citationAttachments,
                 citationSelectionIDPrefix: citationSelectionIDPrefix,
                 onCitationSelected: onCitationSelected,
@@ -570,16 +593,17 @@ struct MessageContentView: View {
             )
         case let .reasoning(text):
             ReplyStepDisclosure(
-                title: isActive ? "Thinking" : "Thoughts",
+                title: isActive ? "Thinking" : thoughtTitle(text),
                 state: isActive ? .working : .done,
-                systemImage: "lightbulb"
+                systemImage: "lightbulb",
+                runningSince: isActive ? thinkingTimes.startedAt : nil
             ) {
-                Text(markdown(text)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                plainBlocks(text).font(.callout).foregroundStyle(.secondary)
             }
         case let .summary(summary):
             DisclosureGroup(summary.isInProgress ? "Summarizing…" : "Summary") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(markdown(summary.text)).textSelection(.enabled)
+                    plainBlocks(summary.text)
                     let details = [summary.provider, summary.model].compactMap { $0 }.joined(separator: " · ")
                     if !details.isEmpty || summary.tokenCount != nil {
                         Text([details, summary.tokenCount.map { "\($0) tokens" }]
@@ -711,38 +735,13 @@ struct MessageContentView: View {
         }
     }
 
-    /// Parsed markdown is cached per source string: scrolling back through a
-    /// long conversation re-renders rows whose AttributedString would
-    /// otherwise be rebuilt from scratch every time.
-    private nonisolated(unsafe) static let markdownCache: NSCache<NSString, CachedMarkdown> = {
-        let cache = NSCache<NSString, CachedMarkdown>()
-        cache.totalCostLimit = 48 * 1024 * 1024
-        return cache
-    }()
-
-    private func markdown(_ source: String) -> AttributedString {
-        if let box = Self.markdownCache.object(forKey: source as NSString) {
-            return box.value
-        }
-        let parsed = (try? AttributedString(
-            markdown: source,
-            options: .init(interpretedSyntax: .full)
-        )) ?? AttributedString(source)
-        Self.markdownCache.setObject(
-            CachedMarkdown(value: parsed),
-            forKey: source as NSString,
-            cost: source.utf16.count
+    /// Thoughts and summaries have no sources, but the same blocks.
+    private func plainBlocks(_ text: String) -> some View {
+        CitationTextView(
+            text: text, attachments: [], selectionIDPrefix: citationSelectionIDPrefix, isArriving: isActive, onSelect: { _ in }
         )
-        return parsed
     }
 }
-
-/// NSCache requires class values.
-private final class CachedMarkdown {
-    let value: AttributedString
-    init(value: AttributedString) { self.value = value }
-}
-
 
 /// A message image that loads through the app's bounded fetch: declared-
 /// length and streaming byte caps, then a pixel-limited decode — an

@@ -31,6 +31,7 @@
 		A10001000000000000000009 /* AdaptiveGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000009 /* AdaptiveGlass.swift */; };
 		A10001000000000000000099 /* InitialsAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000099 /* InitialsAvatar.swift */; };
 		A1000100000000000000007A /* Skeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007A /* Skeleton.swift */; };
+		A100010000000000000F0008 /* CopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0008 /* CopyButton.swift */; };
 		A1000100000000000000000A /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000A /* AppBackground.swift */; };
 		A1000100000000000000000B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000B /* ServerSetupView.swift */; };
 		A1000100000000000000000C /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000C /* LoginView.swift */; };
@@ -145,6 +146,14 @@
 		A10001000000000000000011 /* MessageRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000011 /* MessageRow.swift */; };
 		A100010000000000000F0005 /* MessageBoxLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0005 /* MessageBoxLayout.swift */; };
 		A100010000000000000F0004 /* ChatTurnFill.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0004 /* ChatTurnFill.swift */; };
+		A100010000000000000F0006 /* ReplyBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0006 /* ReplyBlocks.swift */; };
+		A100010000000000000F0009 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0009 /* Haptics.swift */; };
+		A100010000000000000F000A /* ReplyActionRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000A /* ReplyActionRow.swift */; };
+		A100010000000000000F000B /* ConversationSwipeActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000B /* ConversationSwipeActions.swift */; };
+		A100010000000000000F000C /* ChatListDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000C /* ChatListDrawer.swift */; };
+		A100010000000000000F000D /* ThinkingTimes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000D /* ThinkingTimes.swift */; };
+		A100010000000000000F000E /* SelectTextSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F000E /* SelectTextSheet.swift */; };
+		A100010000000000000F0007 /* ReplyBlocksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0007 /* ReplyBlocksView.swift */; };
 		A100010000000000000F0003 /* ReplyStepDisclosure.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0003 /* ReplyStepDisclosure.swift */; };
 		3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */; };
 		7676E7B760F5ECBFD291C19B /* MCPAppHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */; };
@@ -427,6 +436,7 @@
 		B20001000000000000000009 /* AdaptiveGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlass.swift; sourceTree = "<group>"; };
 		B20001000000000000000099 /* InitialsAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InitialsAvatar.swift; sourceTree = "<group>"; };
 		B2000100000000000000007A /* Skeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skeleton.swift; sourceTree = "<group>"; };
+		B200010000000000000F0008 /* CopyButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyButton.swift; sourceTree = "<group>"; };
 		B2000100000000000000000A /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
 		B2000100000000000000000B /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000C /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -541,6 +551,14 @@
 		B20001000000000000000011 /* MessageRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRow.swift; sourceTree = "<group>"; };
 		B200010000000000000F0005 /* MessageBoxLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBoxLayout.swift; sourceTree = "<group>"; };
 		B200010000000000000F0004 /* ChatTurnFill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTurnFill.swift; sourceTree = "<group>"; };
+		B200010000000000000F0006 /* ReplyBlocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyBlocks.swift; sourceTree = "<group>"; };
+		B200010000000000000F0009 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		B200010000000000000F000A /* ReplyActionRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyActionRow.swift; sourceTree = "<group>"; };
+		B200010000000000000F000B /* ConversationSwipeActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSwipeActions.swift; sourceTree = "<group>"; };
+		B200010000000000000F000C /* ChatListDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListDrawer.swift; sourceTree = "<group>"; };
+		B200010000000000000F000D /* ThinkingTimes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkingTimes.swift; sourceTree = "<group>"; };
+		B200010000000000000F000E /* SelectTextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectTextSheet.swift; sourceTree = "<group>"; };
+		B200010000000000000F0007 /* ReplyBlocksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyBlocksView.swift; sourceTree = "<group>"; };
 		B200010000000000000F0003 /* ReplyStepDisclosure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplyStepDisclosure.swift; sourceTree = "<group>"; };
 		2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppViews.swift; sourceTree = "<group>"; };
 		7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAppHost.swift; sourceTree = "<group>"; };
@@ -904,6 +922,7 @@
 				B20001000000000000000009 /* AdaptiveGlass.swift */,
 				B20001000000000000000099 /* InitialsAvatar.swift */,
 				B2000100000000000000007A /* Skeleton.swift */,
+				B200010000000000000F0008 /* CopyButton.swift */,
 				B2000100000000000000000A /* AppBackground.swift */,
 			);
 			path = DesignSystem;
@@ -951,6 +970,8 @@
 				B20001000000000000000018 /* SignedInRootView.swift */,
 				4090139FEB79223EA5D697E7 /* ServerBannerView.swift */,
 				B2000100000000000000000D /* ConversationListView.swift */,
+				B200010000000000000F000B /* ConversationSwipeActions.swift */,
+				B200010000000000000F000C /* ChatListDrawer.swift */,
 				64A0C70503DB9E81A64091DC /* PressingScaleButtonStyle.swift */,
 				69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */,
 				B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */,
@@ -1070,6 +1091,11 @@
 				B200010000000000000F0005 /* MessageBoxLayout.swift */,
 				B200010000000000000F0004 /* ChatTurnFill.swift */,
 				B200010000000000000F0003 /* ReplyStepDisclosure.swift */,
+				B200010000000000000F000A /* ReplyActionRow.swift */,
+				B200010000000000000F000D /* ThinkingTimes.swift */,
+				B200010000000000000F000E /* SelectTextSheet.swift */,
+				B200010000000000000F0007 /* ReplyBlocksView.swift */,
+				B200010000000000000F0006 /* ReplyBlocks.swift */,
 				2ED38E350D5FF16E733536A1 /* MCPAppViews.swift */,
 				7018BEAD3D71C779B15DA421 /* MCPAppHost.swift */,
 				B2000100000000000000003A /* MessageEditViews.swift */,
@@ -1279,6 +1305,7 @@
 		C30001000000000000000013 /* Platform */ = {
 			isa = PBXGroup;
 			children = (
+				B200010000000000000F0009 /* Haptics.swift */,
 				C30001000000000000000014 /* WebAuthentication */,
 				C30001000000000000000016 /* Biometrics */,
 				C3000100000000000000001E /* Camera */,
@@ -1623,6 +1650,7 @@
 				A10001000000000000000009 /* AdaptiveGlass.swift in Sources */,
 				A10001000000000000000099 /* InitialsAvatar.swift in Sources */,
 				A1000100000000000000007A /* Skeleton.swift in Sources */,
+				A100010000000000000F0008 /* CopyButton.swift in Sources */,
 				A1000100000000000000000A /* AppBackground.swift in Sources */,
 				A1000100000000000000000B /* ServerSetupView.swift in Sources */,
 				A1000100000000000000000C /* LoginView.swift in Sources */,
@@ -1742,6 +1770,14 @@
 				A100010000000000000F0005 /* MessageBoxLayout.swift in Sources */,
 				A100010000000000000F0004 /* ChatTurnFill.swift in Sources */,
 				A100010000000000000F0003 /* ReplyStepDisclosure.swift in Sources */,
+				A100010000000000000F0009 /* Haptics.swift in Sources */,
+				A100010000000000000F000A /* ReplyActionRow.swift in Sources */,
+				A100010000000000000F000B /* ConversationSwipeActions.swift in Sources */,
+				A100010000000000000F000C /* ChatListDrawer.swift in Sources */,
+				A100010000000000000F000D /* ThinkingTimes.swift in Sources */,
+				A100010000000000000F000E /* SelectTextSheet.swift in Sources */,
+				A100010000000000000F0007 /* ReplyBlocksView.swift in Sources */,
+				A100010000000000000F0006 /* ReplyBlocks.swift in Sources */,
 				3F53B0E58FD2240C83E87C2B /* MCPAppViews.swift in Sources */,
 				7676E7B760F5ECBFD291C19B /* MCPAppHost.swift in Sources */,
 				A1000100000000000000003A /* MessageEditViews.swift in Sources */,

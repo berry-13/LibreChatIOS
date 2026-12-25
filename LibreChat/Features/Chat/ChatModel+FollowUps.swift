@@ -83,6 +83,78 @@ extension ChatModel {
         return followUpOperation == nil ? nil : "Finishing the current queue action."
     }
 
+    /// What the up arrow does. A reply takes a moment to end, and it can end
+    /// under the finger, so the choice is made at the tap: queue behind the
+    /// reply, or send when it is over.
+    func submitDraft() {
+        guard isStreaming else { return send() }
+        guard canSendWhenFree else { return queueDraftFollowUp() }
+        pendingSend = PendingSend(
+            text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
+            uploadIDs: Set(uploads.map(\.id))
+        )
+    }
+
+    var canSubmitDuringReply: Bool { canQueueFollowUp || canSendWhenFree }
+
+    /// The reply is over but still being saved, or Stop was pressed: nothing
+    /// queued now would be sent after it.
+    private var canSendWhenFree: Bool {
+        isStreaming
+            && activeGeneration != nil
+            && (isStopping || hasEnded(activeGeneration))
+            && canGenerateRemotely()
+            && followUpOperation == nil
+            && uploadStatusMessage == nil
+            && skillSelectionDisabledReason == nil
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func hasEnded(_ handle: GenerationHandle?) -> Bool {
+        guard let handle, handle == activeGeneration else { return true }
+        return generationSnapshot?.handle == handle && generationSnapshot?.state.isTerminal == true
+    }
+
+    /// Sends the remembered message once, or queues it when another reply
+    /// started first. A draft changed since the tap stays in the composer.
+    func sendPendingDraft() {
+        guard let pending = pendingSend, followUpOperation == nil else { return }
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else {
+            pendingSend = nil
+            return
+        }
+        guard pending.uploadIDs.isSubset(of: uploads.map(\.id)) else { return }
+        if canSend {
+            send()
+        } else if canQueueFollowUp, !isStopping {
+            pendingSend = nil
+            queueDraftFollowUp()
+        }
+    }
+
+    /// The reply ended while `text` was on its way into a queue that no longer
+    /// waits for anything, so it is sent instead.
+    func sendInsteadOfQueueing(_ text: String, uploadIDs: [UUID]) {
+        if draft.isEmpty {
+            draft = text
+            draftChanged()
+        }
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines) == text else {
+            restoreUnqueuedText(text)
+            return
+        }
+        pendingSend = PendingSend(text: text, uploadIDs: Set(uploadIDs))
+        sendPendingDraft()
+    }
+
+    func finishFollowUpOperation(_ operation: FollowUpOperationKey) {
+        guard followUpOperation == operation else { return }
+        followUpOperation = nil
+        sendPendingDraft()
+    }
+
+    func hasReplyEnded(for source: FollowUpSourceContext) -> Bool { hasEnded(source.handle) }
+
     func queueDraftFollowUp() {
         guard canQueueFollowUp,
               let source = activeFollowUpSource,
@@ -129,16 +201,17 @@ extension ChatModel {
         Task { [weak self] in
             guard let self else { return }
             defer {
-                if followUpOperation == operation { followUpOperation = nil }
+                finishFollowUpOperation(operation)
             }
             do {
                 let current = try await repository.followUpQueue(
                     conversationID: operation.conversationID
                 )
                 try Task.checkCancellation()
-                guard isCurrentFollowUpOperation(operation),
-                      activeGeneration == source.handle else {
-                    throw FollowUpQueueError.contextMismatch
+                guard isCurrentFollowUpOperation(operation) else { return }
+                guard !hasReplyEnded(for: source) else {
+                    sendInsteadOfQueueing(normalizedText, uploadIDs: queuedAttachments.map(\.uploadID))
+                    return
                 }
                 let nextOrder = try Self.nextFollowUpOrder(after: current)
                 let namespace = try FollowUpQueueNamespace(
@@ -161,6 +234,20 @@ extension ChatModel {
                 let updated = try await repository.enqueueFollowUp(item)
                 try Task.checkCancellation()
                 guard isCurrentFollowUpOperation(operation) else { return }
+                // Nothing queued is sent on its own after Stop or a failure.
+                // This one was tapped at that very moment, so it still is.
+                if hasReplyEnded(for: source),
+                   generationSnapshot?.handle == source.handle,
+                   generationSnapshot?.state != .completed,
+                   let withoutItem = try? await repository.removeQueuedFollowUp(
+                       itemID: item.id,
+                       conversationID: operation.conversationID
+                   ) {
+                    guard isCurrentFollowUpOperation(operation) else { return }
+                    followUpQueue = withoutItem
+                    sendInsteadOfQueueing(normalizedText, uploadIDs: queuedAttachments.map(\.uploadID))
+                    return
+                }
                 followUpQueue = updated
                 if !queuedAttachments.isEmpty {
                     do {
@@ -441,4 +528,9 @@ extension ChatModel {
         preferredBranchFallbackID = attempt.fingerprint.parentMessageID
         reconcileBranchSelection()
     }
+}
+
+struct PendingSend: Equatable {
+    let text: String
+    let uploadIDs: Set<UUID>
 }

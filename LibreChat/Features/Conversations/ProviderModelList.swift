@@ -13,25 +13,13 @@ struct ProviderModelList: View {
         List {
             Section {
                 ForEach(provider.options) { option in
-                    Button {
-                        start(option)
-                    } label: {
-                        ChatTargetOptionRow(
-                            option: option,
-                            category: provider.category,
-                            isSelected: option.id == currentOptionID
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(chatModel?.isCreating == true)
-                    .contextMenu {
-                        if let chatModel {
-                            let pinned = chatModel.isFavorite(option)
-                            Button(pinned ? "Unpin" : "Pin to top of chats", systemImage: pinned ? "pin.slash" : "pin") {
-                                Task { await chatModel.toggleFavorite(option) }
-                            }
-                        }
-                    }
+                    ChatTargetOptionButton(
+                        option: option,
+                        category: provider.category,
+                        isSelected: option.id == currentOptionID,
+                        chatModel: chatModel,
+                        start: start
+                    )
                     .accessibilityIdentifier("target-option-\(option.id)")
                 }
             } footer: {
@@ -44,5 +32,32 @@ struct ProviderModelList: View {
         .navigationTitle(provider.name)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("provider-model-list")
+    }
+}
+
+/// One model or agent to start with, among the recent ones and in its provider.
+struct ChatTargetOptionButton: View {
+    let option: ChatTargetOption
+    let category: ChatTargetPickerIndex.Category
+    let isSelected: Bool
+    let chatModel: ConversationListModel?
+    let start: @MainActor (ChatTargetOption) -> Void
+
+    var body: some View {
+        Button {
+            start(option)
+        } label: {
+            ChatTargetOptionRow(option: option, category: category, isSelected: isSelected)
+        }
+        .buttonStyle(.plain)
+        .disabled(chatModel?.isCreating == true)
+        .contextMenu {
+            if let chatModel {
+                let pinned = chatModel.isFavorite(option)
+                Button(pinned ? "Unpin" : "Pin to top of chats", systemImage: pinned ? "pin.slash" : "pin") {
+                    Task { await chatModel.toggleFavorite(option) }
+                }
+            }
+        }
     }
 }

@@ -10,6 +10,7 @@ extension ChatModel {
             errorMessage = generationDisabledReason
             return
         }
+        pendingSend = nil
         startSend(text: text, fromComposer: true)
     }
 
@@ -416,6 +417,7 @@ extension ChatModel {
 
     func finishOperation(_ operationID: UUID) {
         guard activeOperationID == operationID else { return }
+        thinkingTimes.finish(in: messages.first { $0.id == optimisticAssistantID }?.content ?? [])
         activeOperationID = nil
         admittedComparison = nil
         activeGeneration = nil
@@ -436,5 +438,6 @@ extension ChatModel {
         sendTask = nil
         stopTask?.cancel()
         stopTask = nil
+        sendPendingDraft()
     }
 }

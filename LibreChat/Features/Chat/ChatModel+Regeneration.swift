@@ -77,6 +77,7 @@ extension ChatModel {
         defer {
             if responseRegenerationOperation == operation {
                 responseRegenerationOperation = nil
+                sendPendingDraft()
             }
         }
 

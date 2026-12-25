@@ -49,7 +49,10 @@ extension ChatModel {
         )
         promptResubmitOperation = operation
         defer {
-            if promptResubmitOperation == operation { promptResubmitOperation = nil }
+            if promptResubmitOperation == operation {
+                promptResubmitOperation = nil
+                sendPendingDraft()
+            }
         }
 
         do {

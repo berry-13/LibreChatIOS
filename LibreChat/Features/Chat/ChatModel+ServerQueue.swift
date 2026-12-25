@@ -75,9 +75,7 @@ extension ChatModel {
         )
         Task { [weak self] in
             guard let self else { return }
-            defer {
-                if followUpOperation == operation { followUpOperation = nil }
-            }
+            defer { finishFollowUpOperation(operation) }
             if !uploadIDs.isEmpty {
                 do {
                     guard let uploadManager else { throw LibreChatProtocolError.invalidResponse }
@@ -122,9 +120,14 @@ extension ChatModel {
                 return
             } catch let QueuedTurnFailure.rejected(_, message) {
                 await settleFiles(requestID, in: conversationID)
-                // Nothing was committed: the text goes back to the composer.
+                // Nothing was committed: the text is sent when the reply is
+                // already over, and otherwise goes back to the composer.
                 serverQueuedTurns.removeAll { $0.id == requestID }
-                restoreUnqueuedText(text, reason: message)
+                if conversation.id == conversationID, hasReplyEnded(for: source) {
+                    sendInsteadOfQueueing(text, uploadIDs: uploadIDs)
+                } else {
+                    restoreUnqueuedText(text, reason: message)
+                }
             } catch {
                 if error.isUnauthorized { await onUnauthorized() }
                 updateServerQueuedTurn(requestID) { $0.state = .uncertain }

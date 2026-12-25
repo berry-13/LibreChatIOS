@@ -12,3 +12,17 @@ struct PressingScaleButtonStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: configuration.isPressed)
     }
 }
+
+/// Small grey controls that belong to a text above or beside them, such as the
+/// actions under a reply: the same press feedback, with a full-size touch area.
+struct QuietActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        PressingScaleButtonStyle().makeBody(configuration: configuration)
+            .foregroundStyle(.secondary)
+            .opacity(isEnabled ? 1 : 0.4)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}

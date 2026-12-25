@@ -262,7 +262,7 @@ final class MessageReadAloudModel {
         case .failed:
             return ReadAloudActionPresentation(
                 title: "Try read aloud again",
-                systemImage: "arrow.clockwise",
+                systemImage: "exclamationmark.triangle",
                 accessibilityHint: "Makes a new synthesis request that may repeat provider work."
             )
         case .idle:

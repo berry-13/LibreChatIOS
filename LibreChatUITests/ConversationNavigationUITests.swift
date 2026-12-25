@@ -348,16 +348,26 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(element("artifact-workspace", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Fixture artifact"].exists)
         XCTAssertTrue(element("artifact-workspace-provenance", in: app).waitForExistence(timeout: 5))
-        // The native Markdown renderer exposes the heading and body as one label.
-        let preview = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@ AND label ENDSWITH %@",
-            "Native artifact workspace", "This stays native and readable."
-        )).firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        // The heading and the text are read one after the other.
+        XCTAssertTrue(app.staticTexts["Native artifact workspace"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label ENDSWITH %@", "This stays native and readable.")
+        ).firstMatch.exists)
 
-        app.navigationBars["Fixture artifact"].buttons.element(boundBy: 0).tap()
+        // One swipe from the edge goes back to the chat, the next opens the list.
+        func swipeFromEdge() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.5)).press(
+                forDuration: 0.05,
+                thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            )
+        }
+        swipeFromEdge()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["message-fixture-message-80"].exists)
+        XCTAssertTrue(element("artifact-workspace", in: app).waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["conversation-fixture-conversation"].exists)
+        swipeFromEdge()
+        XCTAssertTrue(app.buttons["conversation-fixture-conversation"].waitForExistence(timeout: 3))
     }
 
     func testExistingChatTargetSelectionStartsANewConversationWithoutRetargetingHistory() throws {
@@ -457,10 +467,8 @@ final class ConversationNavigationUITests: XCTestCase {
         let app = launchFixtureApp()
         app.buttons["conversation-fixture-conversation"].tap()
 
-        openLastResponseMenu(in: app)
-
-        let regenerate = app.buttons["Regenerate response"]
-        XCTAssertTrue(regenerate.waitForExistence(timeout: 6))
+        let regenerate = app.otherElements["message-fixture-message-80"].buttons["regenerate-answer"]
+        XCTAssertTrue(waitUntilEnabledAndHittable(regenerate, timeout: 6))
         regenerate.tap()
 
         XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForExistence(timeout: 3))
@@ -629,7 +637,8 @@ final class AuditUITests: XCTestCase {
         XCTAssertTrue(actions.waitForExistence(timeout: 8))
         actions.tap()
         shot("message")
-        try tap("Regenerate response")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        app.otherElements["message-fixture-message-80"].buttons["regenerate-answer"].tap()
         shot("regenerate")
     }
 

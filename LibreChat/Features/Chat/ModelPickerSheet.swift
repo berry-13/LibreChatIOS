@@ -9,6 +9,18 @@ struct ModelPickerSheet: View {
     let select: @MainActor (ChatTargetOption) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    /// The last models and agents used, as far as they are still offered.
+    private var recent: [ChatTargetOption] {
+        let options = providers.flatMap(\.options)
+        let recent = (chatModel?.recentOptionIDs ?? []).compactMap { id in options.first { $0.id == id } }
+        // The current model alone is no choice.
+        return recent.count == 1 && recent[0].id == currentOptionID ? [] : Array(recent.prefix(3))
+    }
+
+    private func category(of option: ChatTargetOption) -> ChatTargetPickerIndex.Category {
+        providers.first { $0.options.contains(option) }?.category ?? .models
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -27,18 +39,38 @@ struct ModelPickerSheet: View {
                         }
                     }
                 } else {
-                    List(providers) { provider in
-                        NavigationLink {
-                            ProviderModelList(
-                                provider: provider,
-                                currentOptionID: currentOptionID,
-                                chatModel: chatModel,
-                                start: select
-                            )
-                        } label: {
-                            ProviderRow(provider: provider)
+                    List {
+                        if !recent.isEmpty {
+                            Section("Recent") {
+                                ForEach(recent) { option in
+                                    ChatTargetOptionButton(
+                                        option: option,
+                                        category: category(of: option),
+                                        isSelected: option.id == currentOptionID,
+                                        chatModel: chatModel,
+                                        start: select
+                                    )
+                                    .accessibilityIdentifier("recent-option-\(option.id)")
+                                }
+                            }
                         }
-                        .accessibilityIdentifier("target-provider-\(provider.id)")
+                        Section {
+                            ForEach(providers) { provider in
+                                NavigationLink {
+                                    ProviderModelList(
+                                        provider: provider,
+                                        currentOptionID: currentOptionID,
+                                        chatModel: chatModel,
+                                        start: select
+                                    )
+                                } label: {
+                                    ProviderRow(provider: provider)
+                                }
+                                .accessibilityIdentifier("target-provider-\(provider.id)")
+                            }
+                        } header: {
+                            if !recent.isEmpty { Text("All") }
+                        }
                     }
                     .accessibilityIdentifier("target-dropdown")
                 }

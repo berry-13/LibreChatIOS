@@ -27,11 +27,80 @@ final class CitationPresentationTests: XCTestCase {
             selectionIDPrefix: "message:0"
         )
 
-        XCTAssertEqual(String(presentation.attributedText.characters), "Important \u{202F}[1] fact")
-        XCTAssertEqual(presentation.cleanedText, "Important  fact")
+        guard case let .paragraph(text)? = presentation.blocks.first?.kind else { return XCTFail("Expected a paragraph") }
+        XCTAssertEqual(presentation.blocks.count, 1)
+        XCTAssertEqual(String(text.characters), "Important \u{202F}[1] fact")
         XCTAssertEqual(presentation.selections[0]?.references, [reference])
-        let links = presentation.attributedText.runs.compactMap(\.link)
-        XCTAssertEqual(links.map(\.scheme), [CitationTextPresentation.selectionScheme])
+        XCTAssertEqual(text.runs.compactMap(\.link).map(\.scheme), [CitationTextPresentation.selectionScheme])
+    }
+
+    func testReplyIsSplitIntoBlocks() {
+        XCTAssertEqual(outline("""
+        ## Title
+        Two lines
+        in one paragraph.
+
+        3. Third
+           ```python
+           print("a  b")
+
+           print("c")
+           ```
+        4. Fourth
+           - Inner
+
+        > Quoted
+        > - In a quote
+
+        | Name | Cost |
+        | :-- | --: |
+        | Tea | 2 |
+        | Water |
+
+        ---
+        """), [
+            "h2 Title",
+            "p Two lines in one paragraph.",
+            "3. [p Third | code(python) print(\"a  b\")\n\nprint(\"c\")]",
+            "4. [p Fourth | • [p Inner]]",
+            "quote [p Quoted | • [p In a quote]]",
+            "table leading,trailing: Name,Cost / Tea,2 / Water,",
+            "divider"
+        ])
+        XCTAssertEqual(outline("One\nTwo", keepsLineBreaks: true), ["p One\nTwo"])
+    }
+
+    func testArrivingTextIsDrawnAsWhatItBecomes() {
+        XCTAssertEqual(arriving("Intro\n-"), ["p Intro"])
+        XCTAssertEqual(arriving("Intro\n\n| Name | Co"), ["p Intro"])
+        XCTAssertEqual(arriving("Intro\n\n| Name | Cost |\n| --- | -"), ["p Intro"])
+        XCTAssertEqual(arriving("| Name | Cost |\n| --- | --- |\n| Tea"), ["table leading,leading: Name,Cost / Tea,"])
+        XCTAssertEqual(arriving("```swift\nlet a = 2 ** b"), ["code(swift) let a = 2 ** b"])
+        XCTAssertEqual(arriving("Take **good sho"), ["p Take good sho"])
+        XCTAssertEqual(arriving("Run `ls -"), ["p Run ls -"])
+    }
+
+    private func arriving(_ text: String) -> [String] { outline(ArrivingMarkdown.drawable(text)) }
+
+    private func outline(_ text: String, keepsLineBreaks: Bool = false) -> [String] {
+        CitationTextPresentation(
+            text: text, attachments: [], selectionIDPrefix: "test", keepsLineBreaks: keepsLineBreaks
+        ).blocks.flatMap(outline)
+    }
+
+    private func outline(_ block: ReplyBlock) -> [String] {
+        func joined(_ blocks: [ReplyBlock]) -> String { blocks.flatMap(outline).joined(separator: " | ") }
+        switch block.kind {
+        case let .paragraph(text): return ["p \(String(text.characters))"]
+        case let .heading(level, text): return ["h\(level) \(String(text.characters))"]
+        case let .code(language, code): return ["code(\(language ?? "")) \(code)"]
+        case let .quote(blocks): return ["quote [\(joined(blocks))]"]
+        case let .list(items): return items.map { "\($0.marker) [\(joined($0.blocks))]" }
+        case let .table(table):
+            let rows = table.rows.map { $0.map { String($0.characters) }.joined(separator: ",") }
+            return ["table \(table.columns.map { "\($0)" }.joined(separator: ",")): \(rows.joined(separator: " / "))"]
+        case .divider: return ["divider"]
+        }
     }
 
     func testSourceCollectionIncludesFullWebDirectoryAndFileMetadata() throws {
@@ -103,5 +172,67 @@ final class CitationPresentationTests: XCTestCase {
             link: URL(string: url),
             raw: .object([:])
         )
+    }
+
+    func testCopyTakesOnlyTheAnswer() {
+        func answer(_ content: [MessageContent]) -> String? {
+            let reply = ChatMessage(
+                id: MessageID(rawValue: "reply"), conversationID: ConversationID(rawValue: "chat"),
+                content: content, author: .assistant(name: "Model")
+            )
+            return reply.hasAnswer ? reply.answerText : nil
+        }
+        let search = MessageContent.tool(ToolCall(id: "call", name: "web_search", status: .completed, summary: "Searched"))
+
+        XCTAssertEqual(answer([.reasoning("Hm."), .text("First."), search, .text("Second.")]), "First.\n\nSecond.")
+        XCTAssertNil(answer([.reasoning("Hm."), search, .text("\n")]), "Nothing to copy without an answer")
+    }
+
+    @MainActor
+    func testSelectedTextReadsLikeTheReply() {
+        let reply = ChatMessage(
+            id: MessageID(rawValue: "reply"), conversationID: ConversationID(rawValue: "chat"),
+            content: [.reasoning("Hm."), .text("""
+            ## Plan
+
+            1. **Go** early
+               - Bring `water`
+
+            | Item | Cost |
+            | --- | ---: |
+            | Hotel | €110 |
+
+            > Book now.
+
+            ```python
+            x = 1
+
+            y = 2
+            ```
+            """)],
+            author: .assistant(name: "Model")
+        )
+        func text(width: CGFloat) -> String { ReplyText.attributed(reply.selectableBlocks, width: width).string }
+        let end = "Book now.\nx = 1\n\ny = 2"
+
+        XCTAssertEqual(text(width: 600), "Plan\n1.\tGo early\n•\tBring water\nItem\tCost\nHotel\t€110\n" + end)
+        XCTAssertEqual(
+            text(width: 40), "Plan\n1.\tGo early\n•\tBring water\nItem: Hotel\nCost: €110\n" + end,
+            "Without room for columns each value names its own"
+        )
+    }
+
+    func testThinkingTimeCountsOnlyWhatWasSeenFromTheStart() {
+        let start = Date(timeIntervalSince1970: 100)
+        var times = ThinkingTimes()
+        times.update(from: [.text("")], to: [.reasoning("Let me")], isFinal: false, now: start)
+        XCTAssertEqual(times.startedAt, start)
+        times.update(from: [.reasoning("Let me")], to: [.reasoning("Let me see.\n"), .text("Yes")], isFinal: false, now: start + 12)
+        XCTAssertNil(times.startedAt)
+        XCTAssertEqual(times.seconds(for: "Let me see."), 12, "The saved reply has the same words, trimmed")
+
+        var joined = ThinkingTimes()
+        joined.update(from: [.reasoning("Already")], to: [.reasoning("Already on it")], isFinal: false, now: start)
+        XCTAssertNil(joined.startedAt)
     }
 }

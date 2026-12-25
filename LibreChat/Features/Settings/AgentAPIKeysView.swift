@@ -253,8 +253,6 @@ private struct RevealAgentAPIKeySheet: View {
     let created: CreatedAgentAPIKey
     let onDone: () -> Void
 
-    @State private var didCopy = false
-
     var body: some View {
         NavigationStack {
             Form {
@@ -262,10 +260,7 @@ private struct RevealAgentAPIKeySheet: View {
                     Text(created.secret)
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
-                    Button(didCopy ? "Copied" : "Copy key", systemImage: didCopy ? "checkmark" : "doc.on.doc") {
-                        UIPasteboard.general.string = created.secret
-                        didCopy = true
-                    }
+                    CopyButton(title: "Copy key", text: created.secret)
                 } header: {
                     Text(created.key.name)
                 } footer: {

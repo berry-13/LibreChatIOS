@@ -238,7 +238,10 @@ final class ChatModel {
     var isStopping = false
     var isRespondingToInteraction = false
     var isShowingCache = false
-    var uploads: [PendingUpload] = []
+    var uploads: [PendingUpload] = [] {
+        // Files handed back by a queue can be what a pending message waits for.
+        didSet { sendPendingDraft() }
+    }
     var routingState: RoutingState
     var historyState: HistoryState
     var isDraftLoaded = false
@@ -326,6 +329,8 @@ final class ChatModel {
     var uncertainSteering: UncertainSteeringKey?
     var conversationForkOperation: ConversationForkOperationKey?
     var followUpOperation: FollowUpOperationKey?
+    /// A message sent while the reply was ending. It leaves once the chat is free.
+    var pendingSend: PendingSend?
     /// Follow-ups the server queued for this chat, in submission order.
     var serverQueuedTurns: [ServerQueuedTurn] = []
     /// The server answered that it has no queue here: follow-ups stay local.
@@ -336,6 +341,7 @@ final class ChatModel {
     var uncertainFeedbackTargets: Set<MessageID> = []
     var optimisticUserID: MessageID?
     var optimisticAssistantID: MessageID?
+    var thinkingTimes = ThinkingTimes()
     var branchSelectionBeforeOptimisticSend: [MessageTree.BranchParent: MessageID]?
     var preferredBranchFocusID: MessageID?
     var preferredBranchFallbackID: MessageID?

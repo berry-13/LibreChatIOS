@@ -84,20 +84,21 @@ struct CitationTextView: View {
     let text: String
     let attachments: [CitationAttachment]
     let selectionIDPrefix: String
+    /// More text is coming, so an unfinished end is held back or closed.
+    var isArriving = false
+    /// A person's own line breaks are kept where they typed them.
+    var keepsLineBreaks = false
     let onSelect: (CitationSheetSelection) -> Void
 
-    private var presentation: CitationTextPresentation {
-        CitationTextPresentation(
-            text: text,
-            attachments: attachments,
-            selectionIDPrefix: selectionIDPrefix
-        )
-    }
-
     var body: some View {
-        let presentation = presentation
-        Text(presentation.attributedText)
-            .textSelection(.enabled)
+        let presentation = CitationTextPresentation.cached(
+            text: isArriving ? ArrivingMarkdown.drawable(text) : text,
+            attachments: attachments,
+            selectionIDPrefix: selectionIDPrefix,
+            keepsLineBreaks: keepsLineBreaks,
+            remembers: !isArriving
+        )
+        ReplyBlocksView(blocks: presentation.blocks)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == CitationTextPresentation.selectionScheme {
                     guard let indexText = url.pathComponents.last,
@@ -113,7 +114,6 @@ struct CitationTextView: View {
                 }
                 return .systemAction
             })
-            .accessibilityLabel(presentation.cleanedText)
     }
 }
 
@@ -262,11 +262,10 @@ private struct FileSourceMetadata: View {
 struct CitationTextPresentation {
     static let selectionScheme = "librechat-citation"
 
-    let attributedText: AttributedString
-    let cleanedText: String
+    let blocks: [ReplyBlock]
     let selections: [Int: CitationSheetSelection]
 
-    init(text: String, attachments: [CitationAttachment], selectionIDPrefix: String) {
+    init(text: String, attachments: [CitationAttachment], selectionIDPrefix: String, keepsLineBreaks: Bool = false) {
         let resolution = CitationMarkerResolver.resolve(
             text,
             sources: CitationSourceCatalog(attachments: attachments)
@@ -303,19 +302,77 @@ struct CitationTextPresentation {
             }
         }
 
-        attributedText = (try? AttributedString(
+        var attributed = (try? AttributedString(
             markdown: markdownSource,
             options: .init(interpretedSyntax: .full)
         )) ?? fallbackText
-        cleanedText = Self.accessibilityText(from: resolution.cleanedText)
+        // The app's tint is black, so colour alone does not show a link.
+        for (link, range) in attributed.runs[\.link] where link != nil && link?.scheme != Self.selectionScheme {
+            attributed[range].underlineStyle = .single
+        }
+        blocks = ReplyBlock.blocks(from: keepsLineBreaks ? Self.keepingLineBreaks(in: attributed) : attributed)
         self.selections = selections
     }
 
-    private static func accessibilityText(from markdown: String) -> String {
-        guard let attributed = try? AttributedString(
-            markdown: markdown,
-            options: .init(interpretedSyntax: .full)
-        ) else { return markdown }
-        return String(attributed.characters)
+    /// Markdown turns a single line break into a space.
+    private static func keepingLineBreaks(in text: AttributedString) -> AttributedString {
+        text.runs.reduce(into: AttributedString()) { result, run in
+            var piece = AttributedString(text[run.range])
+            if run.inlinePresentationIntent?.contains(.softBreak) == true {
+                piece = AttributedString("\n")
+                piece.presentationIntent = run.presentationIntent
+            }
+            result.append(piece)
+        }
+    }
+
+    // MARK: - Remembered texts
+
+    /// Scrolling back through a long chat draws the same texts again.
+    private nonisolated(unsafe) static let cache: NSCache<Key, Box> = {
+        let cache = NSCache<Key, Box>()
+        cache.totalCostLimit = 48 * 1_024 * 1_024
+        return cache
+    }()
+
+    static func cached(
+        text: String, attachments: [CitationAttachment], selectionIDPrefix: String,
+        keepsLineBreaks: Bool, remembers: Bool
+    ) -> CitationTextPresentation {
+        let key = Key(
+            text: text, attachments: attachments, selectionIDPrefix: selectionIDPrefix, keepsLineBreaks: keepsLineBreaks
+        )
+        if let box = cache.object(forKey: key) { return box.value }
+        let presentation = CitationTextPresentation(
+            text: text, attachments: attachments, selectionIDPrefix: selectionIDPrefix, keepsLineBreaks: keepsLineBreaks
+        )
+        if remembers { cache.setObject(Box(presentation), forKey: key, cost: text.utf16.count) }
+        return presentation
+    }
+
+    private final class Key: NSObject {
+        private struct Value: Hashable {
+            let text: String
+            let attachments: [CitationAttachment]
+            let selectionIDPrefix: String
+            let keepsLineBreaks: Bool
+        }
+
+        private let value: Value
+
+        init(text: String, attachments: [CitationAttachment], selectionIDPrefix: String, keepsLineBreaks: Bool) {
+            value = Value(
+                text: text, attachments: attachments, selectionIDPrefix: selectionIDPrefix, keepsLineBreaks: keepsLineBreaks
+            )
+        }
+
+        override var hash: Int { value.text.hashValue }
+        override func isEqual(_ object: Any?) -> Bool { (object as? Key)?.value == value }
+    }
+
+    /// NSCache requires class values.
+    private final class Box {
+        let value: CitationTextPresentation
+        init(_ value: CitationTextPresentation) { self.value = value }
     }
 }

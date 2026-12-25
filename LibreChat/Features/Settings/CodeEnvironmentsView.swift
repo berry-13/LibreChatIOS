@@ -291,7 +291,6 @@ private struct CodeEnvironmentStatusBadge: View {
 private struct WorkerCommandSection: View {
     let pairing: CodeWorkerPairing
     @State private var shell: CodeWorkerShell = .posix
-    @State private var copied = false
 
     var body: some View {
         let command = shell.setupCommand(for: pairing)
@@ -303,15 +302,11 @@ private struct WorkerCommandSection: View {
             Text(command)
                 .font(.caption.monospaced())
                 .textSelection(.enabled)
-            Button(copied ? "Copied" : "Copy to clipboard", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                UIPasteboard.general.string = command
-                copied = true
-            }
+            CopyButton(title: "Copy command", text: command).id(shell)
         } header: {
             Text("One-time worker command")
         } footer: {
             Text("Run these commands on your machine to pair the worker and start a persistent default workspace with the native sandbox. The pairing code expires shortly and is shown only once.")
         }
-        .onChange(of: shell) { _, _ in copied = false }
     }
 }

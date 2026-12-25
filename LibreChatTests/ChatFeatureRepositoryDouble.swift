@@ -30,6 +30,9 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     ] = [:]
     private var followUpSnapshot: FollowUpQueueSnapshot?
     private var holdsFollowUpDrain = false
+    private var holdsMessages = false
+    private var holdsFollowUpQueue = false
+    private var holdsStoredFollowUp = false
 
     init(sendError: LibreChatProtocolError) {
         self.sendError = sendError
@@ -113,6 +116,13 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     func artifactUpdateCount() -> Int { artifactRequests.count }
     func seedFollowUpQueue(_ snapshot: FollowUpQueueSnapshot) { followUpSnapshot = snapshot }
     func holdFollowUpDrain(_ holds: Bool) { holdsFollowUpDrain = holds }
+    func holdMessages(_ holds: Bool) { holdsMessages = holds }
+    func holdFollowUpQueue(_ holds: Bool) { holdsFollowUpQueue = holds }
+    func holdStoredFollowUp(_ holds: Bool) { holdsStoredFollowUp = holds }
+    func endStream(of handle: GenerationHandle, with snapshot: GenerationSnapshot) {
+        streamContinuations[handle]?.yield(snapshot)
+        streamContinuations.removeValue(forKey: handle)?.finish()
+    }
     func finishStreams() {
         streamContinuations.values.forEach { $0.finish() }
         streamContinuations.removeAll()
@@ -133,7 +143,8 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         )
     }
     func cachedMessages(conversationID: ConversationID) -> [ChatMessage] { [] }
-    func messages(conversationID: ConversationID) throws -> [ChatMessage] {
+    func messages(conversationID: ConversationID) async throws -> [ChatMessage] {
+        while holdsMessages { try await Task.sleep(for: .milliseconds(5)) }
         if let messagesError { throw messagesError }
         return serverMessages
     }
@@ -221,7 +232,8 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         drafts[conversationID] = text
     }
 
-    func followUpQueue(conversationID: ConversationID) throws -> FollowUpQueueSnapshot {
+    func followUpQueue(conversationID: ConversationID) async throws -> FollowUpQueueSnapshot {
+        while holdsFollowUpQueue { try await Task.sleep(for: .milliseconds(5)) }
         guard let followUpSnapshot,
               followUpSnapshot.namespace.conversationID == conversationID else {
             throw FollowUpQueueError.invalidConversation
@@ -234,7 +246,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         throw FollowUpQueueError.invalidTransition
     }
 
-    func enqueueFollowUp(_ item: FollowUpQueueItem) throws -> FollowUpQueueSnapshot {
+    func enqueueFollowUp(_ item: FollowUpQueueItem) async throws -> FollowUpQueueSnapshot {
         guard var snapshot = followUpSnapshot else {
             throw FollowUpQueueError.invalidConversation
         }
@@ -242,6 +254,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         try reducer.enqueue(item)
         snapshot = reducer.snapshot
         followUpSnapshot = snapshot
+        while holdsStoredFollowUp { try await Task.sleep(for: .milliseconds(5)) }
         return snapshot
     }
 

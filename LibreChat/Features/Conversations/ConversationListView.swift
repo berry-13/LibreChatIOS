@@ -116,18 +116,24 @@ struct ConversationListView: View {
         } message: {
             Text("The new title will be saved to this LibreChat server.")
         }
-        .confirmationDialog(
-            conversationToDelete?.id.isLocalDraft == true ? "Delete this draft?" : "Delete this conversation?",
+        // An alert, because a dialog points its arrow at some other chat.
+        .alert(
+            deleteQuestion,
             isPresented: Binding(
                 get: { conversationToDelete != nil },
                 set: { if !$0 { conversationToDelete = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Delete", role: .destructive) {
                 guard let conversation = conversationToDelete else { return }
                 conversationToDelete = nil
-                Task { await model.delete(conversation) }
+                Task {
+                    if model.draftCanvases.contains(where: { $0.id == conversation.id }) {
+                        await model.discardDraftCanvas(conversation.id)
+                    } else {
+                        await model.delete(conversation)
+                    }
+                }
             }
             Button("Cancel", role: .cancel) { conversationToDelete = nil }
         } message: {
@@ -196,6 +202,11 @@ struct ConversationListView: View {
         } message: {
             Text("Its conversations remain in LibreChat and become unassigned.")
         }
+    }
+
+    private var deleteQuestion: String {
+        guard let conversation = conversationToDelete else { return "Delete this conversation?" }
+        return conversation.id.isLocalDraft ? "Delete this draft?" : "Delete “\(conversation.title)”?"
     }
 
     private struct ConversationSection: Identifiable {
@@ -278,9 +289,9 @@ struct ConversationListView: View {
         }
     }
 
-    /// Section headers get a solid backing so conversation titles scrolling
-    /// beneath them never bleed through the label. The label sits slightly
-    /// further left than conversation rows to build the visual hierarchy.
+    /// A header scrolls along with its rows, on the same ground as the list.
+    /// The label sits slightly further left than conversation rows to build
+    /// the visual hierarchy.
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .font(.caption.weight(.semibold))
@@ -289,7 +300,6 @@ struct ConversationListView: View {
             .padding(.leading, 8)
             .padding(.top, 6)
             .padding(.bottom, 2)
-            .background(Color(uiColor: .systemBackground))
             .listSectionSeparator(.hidden)
             .accessibilityAddTraits(.isHeader)
     }
@@ -457,10 +467,17 @@ struct ConversationListView: View {
         .listRowBackground(Color.clear)
         .contextMenu {
             Button(role: .destructive) {
-                Task { await model.discardDraftCanvas(canvas.id) }
+                conversationToDelete = canvas
             } label: {
                 Label("Delete draft", systemImage: "trash")
             }
+        }
+        .modifier(rowSwipes(for: canvas))
+    }
+
+    private func rowSwipes(for conversation: LibreChatDomain.Conversation) -> ConversationSwipeActions {
+        ConversationSwipeActions(conversation: conversation, isOffline: appModel.isOffline, model: model) {
+            conversationToDelete = conversation
         }
     }
 
@@ -495,6 +512,7 @@ struct ConversationListView: View {
         .contextMenu {
             conversationActions(for: conversation)
         }
+        .modifier(rowSwipes(for: conversation))
         .disabled(model.activeOperationID == conversation.id)
     }
 
@@ -527,6 +545,7 @@ struct ConversationListView: View {
         .contextMenu {
             conversationActions(for: conversation)
         }
+        .modifier(rowSwipes(for: conversation))
         .disabled(model.activeOperationID == conversation.id)
     }
 

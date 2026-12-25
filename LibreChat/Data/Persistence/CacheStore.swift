@@ -293,6 +293,8 @@ enum CacheNamespace {
 struct RecentChatTargetPreference: Codable, Equatable, Sendable {
     let optionID: String
     let selectedAt: Date
+    /// The ones before `optionID`, newest first. Missing in older payloads.
+    var earlierOptionIDs: [String]?
 }
 
 enum RecentChatTargetPreferenceError: Error, Equatable {
@@ -757,6 +759,14 @@ actor CacheCoordinator: GenerationCheckpointStore {
         profileID: ServerProfileID,
         accountID: AccountID
     ) throws -> String? {
+        try recentChatTargetOptionIDs(profileID: profileID, accountID: accountID).first
+    }
+
+    /// The options chats were last started with, newest first.
+    func recentChatTargetOptionIDs(
+        profileID: ServerProfileID,
+        accountID: AccountID
+    ) throws -> [String] {
         let context = ModelContext(container)
         let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
         let kind = Self.recentChatTargetKind
@@ -768,9 +778,9 @@ actor CacheCoordinator: GenerationCheckpointStore {
                 RecentChatTargetPreference.self,
                 from: record.payload
               ), Self.isValidTargetOptionID(preference.optionID) else {
-            return nil
+            return []
         }
-        return preference.optionID
+        return [preference.optionID] + (preference.earlierOptionIDs ?? []).filter(Self.isValidTargetOptionID)
     }
 
     func saveRecentChatTargetOptionID(
@@ -785,9 +795,13 @@ actor CacheCoordinator: GenerationCheckpointStore {
         let context = ModelContext(container)
         let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
         let kind = Self.recentChatTargetKind
+        let earlier = try recentChatTargetOptionIDs(profileID: profileID, accountID: accountID)
+            .filter { $0 != optionID }
         let payload = try JSONEncoder().encode(RecentChatTargetPreference(
             optionID: optionID,
-            selectedAt: selectedAt
+            selectedAt: selectedAt,
+            // A few more than are shown, for models that disappear.
+            earlierOptionIDs: Array(earlier.prefix(7))
         ))
         let descriptor = FetchDescriptor<ConfigurationSnapshotRecord>(
             predicate: #Predicate { $0.namespace == namespace && $0.kind == kind }

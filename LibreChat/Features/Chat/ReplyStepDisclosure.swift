@@ -11,6 +11,8 @@ struct ReplyStepDisclosure<Details: View>: View {
     let title: String
     let state: StepState
     let systemImage: String
+    /// Counts the seconds behind the title while a step runs.
+    var runningSince: Date?
     @ViewBuilder let details: Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,7 +25,7 @@ struct ReplyStepDisclosure<Details: View>: View {
             } label: {
                 HStack(spacing: 8) {
                     icon.frame(minWidth: 20)
-                    Text(title)
+                    runningTitle
                         .multilineTextAlignment(.leading)
                         .modifier(WorkingPulse(isActive: state == .working && !reduceMotion))
                     Image(systemName: "chevron.forward")
@@ -51,6 +53,20 @@ struct ReplyStepDisclosure<Details: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var runningTitle: some View {
+        if let runningSince {
+            TimelineView(.periodic(from: runningSince, by: 1)) { context in
+                let seconds = Int(context.date.timeIntervalSince(runningSince))
+                Text(seconds < ThinkingTimes.shortest
+                    ? title
+                    : "\(title) \(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow)))")
+                    .monospacedDigit()
+            }
+        } else {
+            Text(title)
+        }
     }
 
     @ViewBuilder private var icon: some View {
