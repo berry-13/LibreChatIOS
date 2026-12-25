@@ -104,7 +104,7 @@ final class UploadManagerTests: XCTestCase {
             case ("POST", "/api/files/images"):
                 let clientID = try XCTUnwrap(Self.multipartField("file_id", in: try Self.bodyData(request)))
                 let json = """
-                {"file_id":"stored","temp_file_id":"\(clientID)","filename":"a.jpg","type":"image/jpeg","width":20,"height":10}
+                {"file_id":"6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f","temp_file_id":"\(clientID)","filename":"a.jpg","filepath":"/images/user/a.jpg","source":"local","type":"image/jpeg","width":20,"height":10}
                 """
                 return (Self.response(request, status: 200), Data(json.utf8))
             case ("DELETE", "/api/files"):
