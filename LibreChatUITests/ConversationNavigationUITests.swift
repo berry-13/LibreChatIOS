@@ -354,9 +354,15 @@ final class ConversationNavigationUITests: XCTestCase {
             NSPredicate(format: "label ENDSWITH %@", "This stays native and readable.")
         ).firstMatch.exists)
 
-        app.navigationBars["Fixture artifact"].buttons.element(boundBy: 0).tap()
+        // The same swipe opens the chat list on the chat itself.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.5)).press(
+            forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        )
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["message-fixture-message-80"].exists)
+        XCTAssertFalse(element("artifact-workspace", in: app).exists)
+        XCTAssertFalse(app.buttons["conversation-fixture-conversation"].exists)
     }
 
     func testExistingChatTargetSelectionStartsANewConversationWithoutRetargetingHistory() throws {

@@ -154,7 +154,16 @@ private struct LeadingEdgeSwipe: UIViewRepresentable {
             }
         }
 
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { isEnabled }
+        /// A page opened from the chat keeps the system's swipe back.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isEnabled, let screen = recognizer.view?.next as? UIViewController else { return false }
+            return !Self.showsOpenedPage(screen)
+        }
+
+        private static func showsOpenedPage(_ screen: UIViewController) -> Bool {
+            if let pages = screen as? UINavigationController, pages.viewControllers.count > 1 { return true }
+            return screen.children.contains { showsOpenedPage($0) }
+        }
 
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
