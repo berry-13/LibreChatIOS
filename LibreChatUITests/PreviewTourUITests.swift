@@ -322,7 +322,10 @@ final class PreviewTourUITests: XCTestCase {
         pause(1)
         shot("61-controls")
         for (index, name) in ["copy-code", "copy-answer", "Copy key", "Copy agent ID", "Copy setup key"].enumerated() {
-            let button = app.buttons[name].firstMatch
+            // A row with a title reads both together.
+            let button = name == "Copy agent ID"
+                ? app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'agent ID'")).firstMatch
+                : app.buttons[name].firstMatch
             for _ in 0..<5 where !(button.exists && button.isHittable) { app.swipeUp(velocity: .slow) }
             button.tap()
             pause(0.4)
