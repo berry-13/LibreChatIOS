@@ -187,6 +187,40 @@ final class CitationPresentationTests: XCTestCase {
         XCTAssertEqual(answer([.reasoning("Hm."), search]), "", "Nothing to copy without an answer")
     }
 
+    @MainActor
+    func testSelectedTextReadsLikeTheReply() {
+        let reply = ChatMessage(
+            id: MessageID(rawValue: "reply"), conversationID: ConversationID(rawValue: "chat"),
+            content: [.reasoning("Hm."), .text("""
+            ## Plan
+
+            1. **Go** early
+               - Bring `water`
+
+            | Item | Cost |
+            | --- | ---: |
+            | Hotel | €110 |
+
+            > Book now.
+
+            ```python
+            x = 1
+
+            y = 2
+            ```
+            """)],
+            author: .assistant(name: "Model")
+        )
+        func text(width: CGFloat) -> String { ReplyText.attributed(reply.selectableBlocks, width: width).string }
+        let end = "Book now.\nx = 1\n\ny = 2"
+
+        XCTAssertEqual(text(width: 600), "Plan\n1.\tGo early\n•\tBring water\nItem\tCost\nHotel\t€110\n" + end)
+        XCTAssertEqual(
+            text(width: 40), "Plan\n1.\tGo early\n•\tBring water\nItem: Hotel\nCost: €110\n" + end,
+            "Without room for columns each value names its own"
+        )
+    }
+
     func testThinkingTimeCountsOnlyWhatWasSeenFromTheStart() {
         let start = Date(timeIntervalSince1970: 100)
         var times = ThinkingTimes()

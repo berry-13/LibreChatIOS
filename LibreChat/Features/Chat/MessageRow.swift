@@ -306,7 +306,7 @@ struct MessageRow: View, Equatable {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-\(message.id.rawValue)")
-        .sheet(isPresented: $isSelectingText) { SelectTextSheet(text: message.plainText) }
+        .sheet(isPresented: $isSelectingText) { SelectTextSheet(message: message) }
     }
 
     /// `besideRow` leaves out what the row under the reply already shows.
@@ -333,7 +333,7 @@ struct MessageRow: View, Equatable {
             .accessibilityHint("Copies the answer without the thinking and tool steps.")
             .accessibilityIdentifier("copy-message-\(message.id.rawValue)")
         }
-        if !message.plainText.isEmpty {
+        if !answer.isEmpty {
             Button { isSelectingText = true } label: {
                 Label("Select text", systemImage: "selection.pin.in.out")
             }
