@@ -31,6 +31,7 @@
 		A10001000000000000000009 /* AdaptiveGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000009 /* AdaptiveGlass.swift */; };
 		A10001000000000000000099 /* InitialsAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000099 /* InitialsAvatar.swift */; };
 		A1000100000000000000007A /* Skeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007A /* Skeleton.swift */; };
+		A100010000000000000F0008 /* CopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0008 /* CopyButton.swift */; };
 		A1000100000000000000000A /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000A /* AppBackground.swift */; };
 		A1000100000000000000000B /* ServerSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000B /* ServerSetupView.swift */; };
 		A1000100000000000000000C /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000000C /* LoginView.swift */; };
@@ -431,6 +432,7 @@
 		B20001000000000000000009 /* AdaptiveGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveGlass.swift; sourceTree = "<group>"; };
 		B20001000000000000000099 /* InitialsAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InitialsAvatar.swift; sourceTree = "<group>"; };
 		B2000100000000000000007A /* Skeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skeleton.swift; sourceTree = "<group>"; };
+		B200010000000000000F0008 /* CopyButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyButton.swift; sourceTree = "<group>"; };
 		B2000100000000000000000A /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
 		B2000100000000000000000B /* ServerSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSetupView.swift; sourceTree = "<group>"; };
 		B2000100000000000000000C /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -913,6 +915,7 @@
 				B20001000000000000000009 /* AdaptiveGlass.swift */,
 				B20001000000000000000099 /* InitialsAvatar.swift */,
 				B2000100000000000000007A /* Skeleton.swift */,
+				B200010000000000000F0008 /* CopyButton.swift */,
 				B2000100000000000000000A /* AppBackground.swift */,
 			);
 			path = DesignSystem;
@@ -1635,6 +1638,7 @@
 				A10001000000000000000009 /* AdaptiveGlass.swift in Sources */,
 				A10001000000000000000099 /* InitialsAvatar.swift in Sources */,
 				A1000100000000000000007A /* Skeleton.swift in Sources */,
+				A100010000000000000F0008 /* CopyButton.swift in Sources */,
 				A1000100000000000000000A /* AppBackground.swift in Sources */,
 				A1000100000000000000000B /* ServerSetupView.swift in Sources */,
 				A1000100000000000000000C /* LoginView.swift in Sources */,

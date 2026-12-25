@@ -97,7 +97,6 @@ private struct ReplyListView: View {
 struct CodeBlock: View {
     let language: String?
     let code: String
-    @State private var isCopied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -108,17 +107,11 @@ struct CodeBlock: View {
                     .lineLimit(1)
                     .accessibilityLabel(language.map { "Code in \($0)" } ?? "Code")
                 Spacer(minLength: 12)
-                Button(action: copy) {
-                    Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
-                        .font(.caption.weight(.medium))
-                        .lineLimit(1)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(isCopied ? "Copied" : "Copy code")
-                .accessibilityIdentifier("copy-code")
+                CopyButton(title: "Copy", spokenTitle: "Copy code", text: code)
+                    .buttonStyle(QuietActionButtonStyle())
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .accessibilityIdentifier("copy-code")
             }
             .padding(.horizontal, 14)
             Divider()
@@ -136,16 +129,6 @@ struct CodeBlock: View {
         // Code reads from the left in every language.
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
-        .task(id: isCopied) {
-            guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            isCopied = false
-        }
-    }
-
-    private func copy() {
-        UIPasteboard.general.string = code
-        isCopied = true
-        UIAccessibility.post(notification: .announcement, argument: "Code copied")
     }
 }
 

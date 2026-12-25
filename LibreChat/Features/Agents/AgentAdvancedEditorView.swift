@@ -67,7 +67,6 @@ struct AgentAdvancedEditorView: View {
     @State private var loadError: String?
     @State private var saveError: String?
     @State private var isSaving = false
-    @State private var copiedID = false
 
     private enum TargetsState { case loading, loaded, failed }
 
@@ -144,17 +143,16 @@ struct AgentAdvancedEditorView: View {
                     stepsSection
                     Section {
                         LabeledContent("Agent ID") {
-                            Button {
-                                UIPasteboard.general.string = agentID.rawValue
-                                copiedID = true
-                            } label: {
-                                Label(agentID.rawValue, systemImage: copiedID ? "checkmark" : "doc.on.doc")
-                                    .labelStyle(.titleAndIcon)
-                                    .font(.caption.monospaced())
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            .accessibilityLabel(copiedID ? "Agent ID copied to clipboard" : "Copy agent ID")
+                            CopyButton(
+                                title: agentID.rawValue,
+                                copiedTitle: agentID.rawValue,
+                                spokenTitle: "Copy agent ID",
+                                text: agentID.rawValue
+                            )
+                            .labelStyle(.titleAndIcon)
+                            .font(.caption.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         }
                     }
                 }

@@ -268,13 +268,9 @@ struct ArtifactWorkspaceView: View {
             .accessibilityLabel("Share artifact source")
             .disabled(isSaving)
 
-            Button {
-                UIPasteboard.general.string = sourceContent
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .accessibilityLabel("Copy artifact source")
-            .disabled(isSaving)
+            CopyButton(title: "Copy artifact source", text: sourceContent)
+                .labelStyle(.iconOnly)
+                .disabled(isSaving)
 
             if selection.canEdit {
                 if isEditing {

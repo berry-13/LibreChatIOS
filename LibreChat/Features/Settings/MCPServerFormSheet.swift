@@ -262,7 +262,7 @@ struct MCPServerFormSheet: View {
         Section {
             if let uri = redirectURI(for: name) {
                 Text(uri).textSelection(.enabled)
-                Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = uri }
+                CopyButton(title: "Copy", spokenTitle: "Copy redirect URI", text: uri)
             }
         } header: {
             Text("Redirect URI")

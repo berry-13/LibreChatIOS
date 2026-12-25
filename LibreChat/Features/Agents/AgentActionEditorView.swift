@@ -105,9 +105,7 @@ struct AgentActionEditorView: View {
                         Text(callbackURL)
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
-                        Button("Copy Link", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.string = callbackURL
-                        }
+                        CopyButton(title: "Copy link", text: callbackURL)
                     }
                 }
                 if let background {
