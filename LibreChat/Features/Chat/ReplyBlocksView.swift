@@ -24,16 +24,16 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             Text(text)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
         case let .heading(level, text):
             Text(text)
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(Selectable())
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)
         case let .code(language, code):
-            CodeBlock(language: language, code: code)
+            if Without.code { Color.clear.frame(height: 200) } else { CodeBlock(language: language, code: code) }
         case let .quote(blocks):
             ReplyBlocksView(blocks: blocks)
                 .opacity(0.75)
@@ -44,7 +44,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         case let .list(items):
             ReplyListView(items: items)
         case let .table(table):
-            ReplyTableView(table: table)
+            if Without.tables { Color.clear.frame(height: 235) } else { ReplyTableView(table: table) }
         case .divider:
             Divider().padding(.vertical, 4)
         }
@@ -121,7 +121,7 @@ struct CodeBlock: View {
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
                 Text(code)
                     .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
+                    .modifier(Selectable())
                     .padding(14)
             }
         }
@@ -146,7 +146,9 @@ private struct SidewaysScroll<Content: View>: View {
     var body: some View {
         let scroll = ScrollView(.horizontal) { content }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        if #available(iOS 18.0, *) {
+        if Without.fades {
+            scroll
+        } else if #available(iOS 18.0, *) {
             scroll
                 .onScrollGeometryChange(for: SidewaysEdges.Hidden.self) { geometry in
                     SidewaysEdges.Hidden(
@@ -232,9 +234,8 @@ private struct ReplyTableView: View {
                 }
             }
         }
-        .textSelection(.enabled)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Table")
+        .modifier(Selectable(isTable: true))
+        .modifier(Contained())
     }
 
     private func cell(row: Int, column: Int) -> some View {
@@ -335,5 +336,20 @@ private struct ReplyTableLayout: Layout {
             rows[index / columnCount] = max(rows[index / columnCount], (height + 2 * rowPadding).rounded(.up))
         }
         return .init(columns: columns, rows: rows)
+    }
+}
+
+private struct Contained: ViewModifier {
+    func body(content: Content) -> some View {
+        if Without.contain { content } else {
+            content.accessibilityElement(children: .contain).accessibilityLabel("Table")
+        }
+    }
+}
+
+private struct Selectable: ViewModifier {
+    var isTable = false
+    func body(content: Content) -> some View {
+        if Without.selection || (isTable && Without.tableSelection) { content } else { content.textSelection(.enabled) }
     }
 }

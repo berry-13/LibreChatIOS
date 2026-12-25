@@ -110,15 +110,15 @@ struct MessageRow: View, Equatable {
 
     var body: some View {
         Group {
-            if !message.hasText,
-               messageEditSelections.isEmpty,
-               promptResubmitSelection == nil,
-               responseRegenerationSelection == nil,
-               conversationForkSelection == nil,
-               positiveFeedbackSelection == nil,
-               negativeFeedbackSelection == nil,
-               readAloudAction == nil,
-               onPlaygroundInsert == nil {
+            if Without.holdMenu || (!message.hasText
+               && messageEditSelections.isEmpty
+               && promptResubmitSelection == nil
+               && responseRegenerationSelection == nil
+               && conversationForkSelection == nil
+               && positiveFeedbackSelection == nil
+               && negativeFeedbackSelection == nil
+               && readAloudAction == nil
+               && onPlaygroundInsert == nil) {
                 messageBody
             } else {
                 messageBody
@@ -268,7 +268,9 @@ struct MessageRow: View, Equatable {
                     .padding(.horizontal, isUser ? 16 : 2)
                     .padding(.vertical, isUser ? 10 : 2)
 
-                    if !isUser, !isStreaming, message.hasText {
+                    if Without.buttons, !isUser {
+                        Color.clear.frame(height: 44)
+                    } else if !isUser, !isStreaming, message.hasText {
                         ReplyActionRow(
                             answer: message.hasAnswer ? { message.answerText } : nil,
                             regenerate: responseRegenerationSelection.map { selection in
