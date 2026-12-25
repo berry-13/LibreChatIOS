@@ -165,6 +165,8 @@ struct AppRootView: View {
                     AppBackground()
                         .transition(.opacity.animation(reduceMotion ? nil : .easeInOut(duration: 0.2)))
                     LaunchLoadingView()
+                        // Without it the background covers the mark while both leave.
+                        .zIndex(1)
                         .transition(.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1)))
                 }
             }
