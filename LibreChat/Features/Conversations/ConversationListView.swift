@@ -289,9 +289,9 @@ struct ConversationListView: View {
         }
     }
 
-    /// Section headers get a solid backing so conversation titles scrolling
-    /// beneath them never bleed through the label. The label sits slightly
-    /// further left than conversation rows to build the visual hierarchy.
+    /// A header scrolls along with its rows, on the same ground as the list.
+    /// The label sits slightly further left than conversation rows to build
+    /// the visual hierarchy.
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .font(.caption.weight(.semibold))
@@ -300,7 +300,6 @@ struct ConversationListView: View {
             .padding(.leading, 8)
             .padding(.top, 6)
             .padding(.bottom, 2)
-            .background(Color(uiColor: .systemBackground))
             .listSectionSeparator(.hidden)
             .accessibilityAddTraits(.isHeader)
     }
