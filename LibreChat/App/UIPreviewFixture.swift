@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import LibreChatDomain
 import LibreChatProtocol
 import QuartzCore
 import SwiftUI
@@ -119,6 +120,9 @@ final class UIPreviewServer: @unchecked Sendable {
             if path.hasPrefix("/api/convos/") {
                 let id = String(path.dropFirst("/api/convos/".count))
                 return conversations.first { $0["conversationId"] as? String == id }.map { (200, $0) }
+            }
+            if state == "messages-failed", path.hasPrefix("/api/messages/") {
+                return (500, ["message": "The server could not read this chat."])
             }
             if path.hasPrefix("/api/messages/") {
                 return (200, messages[String(path.dropFirst("/api/messages/".count))] ?? [])
@@ -445,10 +449,172 @@ final class UIPreviewServer: @unchecked Sendable {
 
 /// The small controls of the app next to each other, in the surroundings they
 /// have on their own screens, so one that looks or moves differently shows.
-struct PreviewControls: View {
-    static let isRequested = ProcessInfo.processInfo.arguments.contains("-ui-preview")
-        && ProcessInfo.processInfo.environment["PREVIEW_STATE"] == "controls"
+struct PreviewScreens: View {
+    static let state = ProcessInfo.processInfo.arguments.contains("-ui-preview")
+        ? ProcessInfo.processInfo.environment["PREVIEW_STATE"] ?? "" : ""
+    static let isRequested = ["controls", "buttons", "buttons-old", "approval", "shared-chat"].contains(state)
 
+    var body: some View {
+        switch Self.state {
+        case "controls": PreviewControls()
+        case "approval": PreviewApproval()
+        case "shared-chat":
+            NavigationStack {
+                SharedSnapshotView(
+                    shareID: .init(rawValue: "preview"), baseURL: URL(string: "https://ui-test.invalid")!,
+                    repository: PreviewSharedChat(), canFork: false, onUnauthorized: {}, onForked: { _ in }
+                )
+            }
+        default: PreviewButtons(isOld: Self.state == "buttons-old")
+        }
+    }
+}
+
+/// Every place with a filled main button, usable on the left and switched off
+/// on the right. The old look is kept here only for the comparison.
+private struct PreviewButtons: View {
+    struct Place {
+        let screen: String
+        let title: String
+        var symbol: String?
+        var working: String?
+        var isWide = false
+        var isLarge = false
+        var isShare = false
+        var wasGlass = false
+    }
+
+    static let places: [Place] = [
+        .init(screen: "Terms of service", title: "Accept", working: "Accepting…", isWide: true, wasGlass: true),
+        .init(screen: "Sign-up, finished", title: "Return to sign in", wasGlass: true),
+        .init(screen: "Sign-up", title: "Create account", working: "Creating account…", isWide: true, wasGlass: true),
+        .init(screen: "Password help, link", title: "Open reset link", symbol: "arrow.up.right.square", wasGlass: true),
+        .init(screen: "Password help", title: "Send recovery instructions", working: "Requesting…", isWide: true, wasGlass: true),
+        .init(screen: "Lock screen", title: "Unlock", wasGlass: true),
+        .init(screen: "Chat could not be loaded", title: "Try again"),
+        .init(screen: "File made by a reply", title: "Download", symbol: "arrow.down.circle"),
+        .init(screen: "Tool approval", title: "Submit decision"),
+        .init(screen: "Several questions", title: "Submit answers"),
+        .init(screen: "One question", title: "Submit"),
+        .init(screen: "Direction not sent", title: "Send as next message"),
+        .init(screen: "Dictation, recording", title: "Stop and transcribe", symbol: "stop.fill", isWide: true, isLarge: true),
+        .init(screen: "Dictation, interrupted", title: "Transcribe captured audio", symbol: "text.badge.checkmark", isWide: true, isLarge: true),
+        .init(screen: "Dictation, failed", title: "Retry transcription", isWide: true, isLarge: true),
+        .init(screen: "Dictation, not allowed", title: "Open Settings"),
+        .init(screen: "Dictation, once more", title: "Try recording again"),
+        .init(screen: "No bookmarks", title: "New bookmark"),
+        .init(screen: "Chat list could not be loaded", title: "Try again"),
+        .init(screen: "Downloaded file", title: "Share or save file", symbol: "square.and.arrow.up", isWide: true, isShare: true),
+        .init(screen: "Sharing could not be loaded", title: "Try again"),
+        .init(screen: "Share a chat", title: "Create shared link"),
+        .init(screen: "Share a chat, link", title: "Share link", symbol: "square.and.arrow.up", isWide: true, isShare: true),
+        .init(screen: "Shared chat could not be loaded", title: "Try again")
+    ]
+
+    let isOld: Bool
+    private let page = Int(ProcessInfo.processInfo.environment["PREVIEW_PAGE"] ?? "") ?? 0
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(page * 6..<page * 6 + 6, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(Self.places[index].screen).font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                button(Self.places[index], isWorking: false).accessibilityIdentifier("main-\(index)")
+                                button(Self.places[index], isWorking: true).disabled(true)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .navigationTitle(isOld ? "Before" : "Main buttons")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    @ViewBuilder private func button(_ place: Place, isWorking: Bool) -> some View {
+        Group {
+            if place.isShare {
+                ShareLink(item: URL(string: "https://example.org/shared")!) { label(place, isWorking: false) }
+            } else {
+                Button {} label: { label(place, isWorking: isWorking) }
+            }
+        }
+        .modifier(Look(isOld: isOld, wasGlass: place.wasGlass))
+        .controlSize(place.isLarge ? .large : .regular)
+    }
+
+    private func label(_ place: Place, isWorking: Bool) -> some View {
+        HStack {
+            if isWorking, place.working != nil { ProgressView() }
+            if let symbol = place.symbol {
+                Label(place.title, systemImage: symbol)
+            } else {
+                Text(isWorking ? place.working ?? place.title : place.title)
+            }
+        }
+        .frame(maxWidth: place.isWide ? .infinity : nil)
+    }
+
+    private struct Look: ViewModifier {
+        let isOld: Bool
+        let wasGlass: Bool
+
+        func body(content: Content) -> some View {
+            if !isOld {
+                content.buttonStyle(.main)
+            } else if wasGlass, #available(iOS 26.0, *) {
+                content.buttonStyle(.glassProminent)
+            } else {
+                content.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+private struct PreviewApproval: View {
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    PendingInteractionView(interaction: .toolApproval(.init(
+                        id: "approval", toolName: "calendar", items: [.init(
+                            id: "call", name: "Create event", arguments: "{\"title\": \"Feed the starter\"}",
+                            summary: "Adds an event to your calendar.", allowedDecisions: [.approve, .reject]
+                        )]
+                    )), isResponding: false) { _, _, _ in }
+                    PendingInteractionView(interaction: .userQuestion(.init(
+                        id: "question", prompt: "Which day suits you?", options: ["Friday", "Saturday"]
+                    )), isResponding: false) { _, _, _ in }
+                }
+                .padding()
+            }
+            .navigationTitle("Approval")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private struct PreviewSharedChat: SharedSnapshotRepository {
+    func sharedSnapshot(for shareID: SharedLinkID) -> SharedConversationSnapshot {
+        let chat = SharedConversationID(rawValue: "preview")
+        return .init(shareID: shareID, conversationID: chat, title: "Sourdough starter schedule", messages: [
+            .init(id: .init(rawValue: "one"), conversationID: chat, author: .user,
+                  content: [.text("How often should I feed a new sourdough starter? See [this guide](https://example.org).")]),
+            .init(id: .init(rawValue: "two"), conversationID: chat, author: .assistant(name: "Claude"),
+                  content: [.text("Feed it **once a day** for the first week, then twice a day when it starts to rise.")])
+        ])
+    }
+
+    func forkSharedConversation(_ request: SharedConversationForkRequest) throws -> SharedConversationForkResult {
+        throw CancellationError()
+    }
+}
+
+struct PreviewControls: View {
     private let secret = "sk-preview-4f1c"
 
     var body: some View {

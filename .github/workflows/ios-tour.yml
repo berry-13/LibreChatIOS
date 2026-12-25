@@ -72,6 +72,9 @@ jobs:
           if [[ "${{ matrix.device }}" == phone ]]; then
             xcrun simctl ui "$UDID" content_size accessibility-large
             tour large-text -only-testing:$suite "${skip[@]}"
+            xcrun simctl ui "$UDID" appearance dark
+            tour large-text-dark -only-testing:$suite/test20MainButtons -only-testing:$suite/test22Approval
+            xcrun simctl ui "$UDID" appearance light
             xcrun simctl ui "$UDID" content_size large
           fi
           [ ! -f failed ]
@@ -90,7 +93,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 100
     env:
-      BEFORE: origin/preview/ios-ux-round3
+      BEFORE: origin/preview/ios-ux-round4
     steps:
       - uses: actions/checkout@v5
         with:

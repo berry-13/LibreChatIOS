@@ -391,6 +391,70 @@ final class PreviewTourUITests: XCTestCase {
         shot("65-second-reply")
     }
 
+    // MARK: - Main buttons
+
+    /// Every place with a filled button; the recording shows each one pressed.
+    func test20MainButtons() {
+        for page in 0..<4 {
+            launch("buttons", environment: ["PREVIEW_PAGE": "\(page)"])
+            pause(1)
+            shot("70-buttons-\(page + 1)")
+            for index in page * 6..<page * 6 + 6 {
+                let button = app.buttons["main-\(index)"]
+                XCTAssertTrue(button.waitForExistence(timeout: 5))
+                if !button.isHittable { app.swipeUp(velocity: .slow) }
+                // Leaving the button before lifting the finger keeps it from acting.
+                let start = button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.8, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)))
+                pause(0.3)
+            }
+            app.swipeUp()
+            pause(0.6)
+            shot("70-buttons-\(page + 1)-end")
+        }
+    }
+
+    func test21MainButtonsBefore() {
+        for page in 0..<4 {
+            launch("buttons-old", environment: ["PREVIEW_PAGE": "\(page)"])
+            pause(1)
+            shot("71-before-\(page + 1)")
+        }
+    }
+
+    func test22Approval() {
+        launch("approval")
+        pause(1)
+        shot("72-approval")
+        app.buttons["Approve"].tap()
+        app.buttons["Saturday"].tap()
+        pause(0.6)
+        shot("72-approval-chosen")
+        XCTAssertTrue(app.buttons["Submit decision"].isEnabled)
+    }
+
+    func test23SharedChat() {
+        launch("shared-chat")
+        pause(1.5)
+        shot("73-shared-chat")
+    }
+
+    func test24ShareButtonOpensTheShareSheet() {
+        launch("buttons", environment: ["PREVIEW_PAGE": "3"])
+        app.buttons["main-19"].tap()
+        let sheet = app.otherElements["ActivityListView"]
+        let isOpen = sheet.waitForExistence(timeout: 10)
+        shot("74-share-sheet")
+        XCTAssertTrue(isOpen, "A share button in the shared style must still share")
+    }
+
+    func test25ChatNotLoaded() {
+        launch("messages-failed")
+        openSavedChat()
+        XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 10))
+        shot("75-chat-not-loaded")
+    }
+
     private func openList() {
         let opener = element("open-sidebar-button")
         if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }
