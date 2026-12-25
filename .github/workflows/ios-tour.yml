@@ -1,68 +1,28 @@
 name: iOS Preview
 on:
   push:
-    branches: ['preview/ios-open-profile-2']
+    branches: ['preview/ios-launch-colour']
 permissions:
   contents: read
 jobs:
-  opening:
+  colour:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Build both
+      - name: Show each launch screen and then the app's own picture
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
-          echo "UDID=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
-          git worktree add ../before origin/preview/ios-ux-round3
-          python3 - ../before/LibreChat/App/UIPreviewFixture.swift <<'P'
-          import sys
-          p=sys.argv[1]; s=open(p).read(); a='== true ? 20 : 0.05\n'
-          assert s.count(a)==1
-          open(p,'w').write(s.replace(a,'== true ? 20 : (ProcessInfo.processInfo.environment["PREVIEW_DELAY"].flatMap(TimeInterval.init) ?? 0.05)\n'))
-          P
-          for folder in ../before .; do
-            (cd "$folder" && xcodebuild build -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
-              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
-          done
-      - name: Open each build in turn
-        run: |
-          set -euo pipefail
-          mkdir -p out
-          open_app() { # label, folder, seconds each request takes
-            app=$(find "$2/build/Build/Products" -maxdepth 2 -name '*.app' ! -name '*Runner*' | head -1)
-            bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-            xcrun simctl install "$UDID" "$app"
-            sleep 2
-            xcrun simctl io "$UDID" recordVideo --codec h264 --force "out/$1.mp4" & recorder=$!
-            sleep 3
-            SIMCTL_CHILD_PREVIEW_DELAY="$3" xcrun simctl launch "$UDID" "$bundle" -ui-test-fixtures -ui-preview
-            sleep 7
-            kill -INT "$recorder"; wait "$recorder" || true
-            xcrun simctl terminate "$UDID" "$bundle" || true
-            sleep 1
-          }
-          open_app warm-before ../before 0.05
-          open_app warm-after . 0.05
-          for round in 1 2 3 4 5 6 7 8; do
-            for delay in 0.05 0.2; do
-              open_app "before-$delay-$round" ../before $delay
-              open_app "after-$delay-$round" . $delay
-            done
-          done
-          xcrun simctl ui "$UDID" appearance dark
-          open_app before-dark ../before 0.2
-          open_app after-dark . 0.2
+          python3 .github/launch-lab.py "$id"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: opening
+          name: colour
           path: out
           retention-days: 14
