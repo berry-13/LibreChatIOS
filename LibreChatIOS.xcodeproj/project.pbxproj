@@ -320,9 +320,7 @@
 		A10001000000000000000033 /* GeneratedFilePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000033 /* GeneratedFilePresentationTests.swift */; };
 		A10001000000000000000034 /* ChatScrollFollowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000034 /* ChatScrollFollowTests.swift */; };
 		A10001000000000000000035 /* UITestFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000035 /* UITestFixture.swift */; };
-		A100010000000000000F0001 /* UIPreviewFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0001 /* UIPreviewFixture.swift */; };
 		A10001000000000000000036 /* ConversationNavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000036 /* ConversationNavigationUITests.swift */; };
-		A100010000000000000F0002 /* PreviewTourUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0002 /* PreviewTourUITests.swift */; };
 		A1000100000000000000007C /* LiveServerE2EUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007C /* LiveServerE2EUITests.swift */; };
 		A1000100000000000000007D /* ChatGPTComposerProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007D /* ChatGPTComposerProbe.swift */; };
 		A1000100000000000000007E /* ComposerMenuProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000100000000000000007E /* ComposerMenuProbe.swift */; };
@@ -725,9 +723,7 @@
 		B20001000000000000000033 /* GeneratedFilePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedFilePresentationTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000034 /* ChatScrollFollowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatScrollFollowTests.swift; sourceTree = "<group>"; };
 		B20001000000000000000035 /* UITestFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestFixture.swift; sourceTree = "<group>"; };
-		B200010000000000000F0001 /* UIPreviewFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIPreviewFixture.swift; sourceTree = "<group>"; };
 		B20001000000000000000036 /* ConversationNavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationNavigationUITests.swift; sourceTree = "<group>"; };
-		B200010000000000000F0002 /* PreviewTourUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewTourUITests.swift; sourceTree = "<group>"; };
 		B2000100000000000000007C /* LiveServerE2EUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveServerE2EUITests.swift; sourceTree = "<group>"; };
 		B2000100000000000000007D /* ChatGPTComposerProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTComposerProbe.swift; sourceTree = "<group>"; };
 		B2000100000000000000007E /* ComposerMenuProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMenuProbe.swift; sourceTree = "<group>"; };
@@ -883,7 +879,6 @@
 				724128A261731B63F17D1302 /* AppModel+Capabilities.swift */,
 				B20001000000000000000019 /* AppDependencies.swift */,
 				B20001000000000000000035 /* UITestFixture.swift */,
-				B200010000000000000F0001 /* UIPreviewFixture.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -1425,7 +1420,6 @@
 			isa = PBXGroup;
 			children = (
 				B20001000000000000000036 /* ConversationNavigationUITests.swift */,
-				B200010000000000000F0002 /* PreviewTourUITests.swift */,
 				B2000100000000000000007C /* LiveServerE2EUITests.swift */,
 				B2000100000000000000007D /* ChatGPTComposerProbe.swift */,
 				B2000100000000000000007E /* ComposerMenuProbe.swift */,
@@ -1929,7 +1923,6 @@
 				36FFEDB39B4BEC05CFA20D2B /* ResourceShareView.swift in Sources */,
 				A10001000000000000000029 /* SharedSnapshotView.swift in Sources */,
 				A10001000000000000000035 /* UITestFixture.swift in Sources */,
-				A100010000000000000F0001 /* UIPreviewFixture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2016,7 +2009,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10001000000000000000036 /* ConversationNavigationUITests.swift in Sources */,
-				A100010000000000000F0002 /* PreviewTourUITests.swift in Sources */,
 				A1000100000000000000007C /* LiveServerE2EUITests.swift in Sources */,
 				A1000100000000000000007D /* ChatGPTComposerProbe.swift in Sources */,
 				A1000100000000000000007E /* ComposerMenuProbe.swift in Sources */,

@@ -1,7 +1,6 @@
 #if DEBUG
 import SwiftUI
 import Foundation
-import os
 import LibreChatDomain
 import LibreChatProtocol
 
@@ -22,8 +21,7 @@ struct UITestFixture {
         )
         let user = UserAccount(
             id: AccountID(rawValue: "ui-test-account"),
-            name: UIPreviewServer.current != nil ? "Alex"
-                : ProcessInfo.processInfo.environment["FIXTURE_LONG_NAME"] == "1"
+            name: ProcessInfo.processInfo.environment["FIXTURE_LONG_NAME"] == "1"
                 ? "Alexandra Maria Elizabeth Montgomery de la Cruz" : "UI Test User",
             role: "USER"
         )
@@ -44,10 +42,9 @@ struct UITestFixture {
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.protocolClasses = [UITestFixtureURLProtocol.self]
-        let session = URLSession(configuration: configuration)
         let transport = HTTPTransport(
             baseURL: profile.baseURL,
-            session: session,
+            session: URLSession(configuration: configuration),
             cookieJar: cookieJar
         )
         let authSession = AuthSession(transport: transport)
@@ -58,10 +55,7 @@ struct UITestFixture {
             authSession: authSession,
             restClient: restClient
         )
-        let repository = LibreChatRepository(
-            profile: profile, runtime: runtime, cache: cache,
-            eventStreamTransport: URLSessionEventStreamTransport(session: session)
-        )
+        let repository = LibreChatRepository(profile: profile, runtime: runtime, cache: cache)
         return ProfileRuntime(profile: profile, protocolRuntime: runtime, repository: repository)
     }
 }
@@ -101,7 +95,6 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         if ["/api/presets", "/api/schedules"].contains(request.url?.path ?? ""), ParityAudit.current?.loading == true { return }
-        if let server = UIPreviewServer.current, startPreview(server) { return }
         let payload = UITestFixtureResponse.payload(for: request)
         let response = HTTPURLResponse(
             url: request.url ?? URL(string: "https://ui-test.invalid")!,
@@ -114,44 +107,7 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() { isCancelled.withLock { $0 = true } }
-
-    private let isCancelled = OSAllocatedUnfairLock(initialState: false)
-
-    private func startPreview(_ server: UIPreviewServer) -> Bool {
-        if let streamID = server.streamID(for: request) {
-            respond(status: 200, contentType: "text/event-stream")
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                for frame in server.frames(streamID: streamID) {
-                    Thread.sleep(forTimeInterval: frame.delay)
-                    if isCancelled.withLock({ $0 }) { return }
-                    guard server.deliver(streamID: streamID, frame: frame) else { break }
-                    client?.urlProtocol(self, didLoad: frame.data)
-                }
-                client?.urlProtocol(self, didLoad: server.finish(streamID: streamID).data)
-                client?.urlProtocolDidFinishLoading(self)
-            }
-            return true
-        }
-        guard let answer = server.response(for: request) else { return false }
-        let status = answer.status
-        let data = try! JSONSerialization.data(withJSONObject: answer.body)
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + server.delay(for: request)) { [self] in
-            if isCancelled.withLock({ $0 }) { return }
-            respond(status: status, contentType: "application/json")
-            client?.urlProtocol(self, didLoad: data)
-            client?.urlProtocolDidFinishLoading(self)
-        }
-        return true
-    }
-
-    private func respond(status: Int, contentType: String) {
-        let response = HTTPURLResponse(
-            url: request.url ?? URL(string: "https://ui-test.invalid")!, statusCode: status,
-            httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-    }
+    override func stopLoading() {}
 }
 
 private enum UITestFixtureResponse {
