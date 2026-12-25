@@ -899,9 +899,12 @@ public struct LibreChatMessageDTO: Codable, Equatable, Sendable {
         case "image_file":
             let fileValue = object["image_file"] ?? part
             guard let data = try? JSONEncoder().encode(fileValue),
-                  let file = try? JSONDecoder().decode(LibreChatFileDTO.self, from: data).domainModel(
+                  var file = try? JSONDecoder().decode(LibreChatFileDTO.self, from: data).domainModel(
                     fallbackFilename: "Image"
                   ) else { return .unsupported(kind: type) }
+            // The part itself says that it is a picture; not every sender
+            // repeats that in the file.
+            file.mimeType = file.mimeType ?? "image/*"
             return .file(file)
         case "video_url":
             guard let url = mediaURL(from: object, nestedKey: "video_url") else {
