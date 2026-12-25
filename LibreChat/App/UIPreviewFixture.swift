@@ -2,6 +2,7 @@
 import Foundation
 import LibreChatProtocol
 import QuartzCore
+import SwiftUI
 
 /// A small in-process chat server for owner previews (`-ui-preview`). It
 /// speaks the resumable generation protocol with timed events, so a reply can
@@ -413,6 +414,44 @@ final class UIPreviewServer: @unchecked Sendable {
 
     private static func object(in frame: Frame) -> [String: Any]? {
         try? JSONSerialization.jsonObject(with: frame.data.dropFirst("data: ".utf8.count)) as? [String: Any]
+    }
+}
+
+/// The small controls of the app next to each other, in the surroundings they
+/// have on their own screens, so one that looks or moves differently shows.
+struct PreviewControls: View {
+    static let isRequested = ProcessInfo.processInfo.arguments.contains("-ui-preview")
+        && ProcessInfo.processInfo.environment["PREVIEW_STATE"] == "controls"
+
+    private let secret = "sk-preview-4f1c"
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Reply: code") { CodeBlock(language: "python", code: "print(\"Left: 12\")") }
+                Section("Reply: a step") {
+                    ReplyStepDisclosure(title: "Thought for 12 seconds", state: .done, systemImage: "lightbulb") { Text("Details") }
+                }
+                Section("Settings: new API key") { CopyButton(title: "Copy key", text: secret) }
+                Section("Agent: agent ID") {
+                    LabeledContent("Agent ID") {
+                        CopyButton(title: "agent_preview", copiedTitle: "agent_preview", text: "agent_preview")
+                            .font(.caption.monospaced())
+                    }
+                }
+                Section("Sign-in: setup key") {
+                    HStack {
+                        Text(secret).font(.system(.body, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                        CopyButton(title: "Copy setup key", text: secret).labelStyle(.iconOnly)
+                    }
+                }
+            }
+            .navigationTitle("Controls")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                CopyButton(title: "Copy artifact source", text: secret).labelStyle(.iconOnly)
+            }
+        }
     }
 }
 

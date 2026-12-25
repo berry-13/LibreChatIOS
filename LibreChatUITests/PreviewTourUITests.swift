@@ -294,6 +294,17 @@ final class PreviewTourUITests: XCTestCase {
 
     // MARK: - Helpers
 
+    func test18Controls() {
+        launch("controls")
+        pause(1)
+        shot("61-controls")
+        element("copy-code").tap()
+        for name in ["Copy key", "Copy setup key", "Copy artifact source"] { app.buttons[name].firstMatch.tap() }
+        shot("62-controls-copied")
+        pause(2.5)
+        shot("63-controls-again")
+    }
+
     private var draft: XCUIElement { element("composer-draft") }
 
     /// Older iPad builds only take the tap on the words, not on the empty line.
@@ -315,6 +326,8 @@ final class PreviewTourUITests: XCTestCase {
     private func queueDraft() {
         let button = element("composer-queue")
         if button.waitForExistence(timeout: 1) { return button.tap() }
+        // A slow machine can finish the reply before the words are typed.
+        if !app.buttons["Stop response"].exists { return element("composer-send").tap() }
         element("attachment-menu").tap()
         let item = app.buttons["queue-follow-up"]
         if item.waitForExistence(timeout: 3) { item.tap() }
