@@ -17,6 +17,8 @@ actor UploadManager: UploadRepository {
     private let runtime: LibreChatRuntime
     private let cache: CacheCoordinator
     private var uploadsByID: [UUID: PendingUpload] = [:]
+    /// Attachments keep the order someone added them in.
+    private var addedAt: [UUID: Date] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
     /// Advanced on every resetAfterCachePurge; a stage() call that began
     /// under a previous session must never enqueue against stale credentials.
@@ -68,6 +70,7 @@ actor UploadManager: UploadRepository {
                 upload.state = .deliveryUncertain
             }
             uploadsByID[upload.id] = upload
+            addedAt[upload.id] = (try? upload.localURL.resourceValues(forKeys: [.creationDateKey]))?.creationDate
             if upload.state == .staged {
                 // Staging is persisted before dispatch, so a staged record
                 // never reached the network and can be uploaded now instead
@@ -102,6 +105,7 @@ actor UploadManager: UploadRepository {
         await immediateUsageRenewalTask?.value
         immediateUsageRenewalTask = nil
         uploadsByID.removeAll()
+        addedAt.removeAll()
         publish()
     }
 
@@ -213,6 +217,7 @@ actor UploadManager: UploadRepository {
             height: dimensions?.height
         )
         uploadsByID[id] = upload
+        addedAt[id] = Date()
         do {
             try await cache.save(upload: upload)
         } catch {
@@ -311,6 +316,7 @@ actor UploadManager: UploadRepository {
             isExistingFile: true
         )
         uploadsByID[id] = upload
+        addedAt[id] = Date()
         do {
             try await cache.save(upload: upload)
         } catch {
@@ -378,20 +384,23 @@ actor UploadManager: UploadRepository {
             other.id != id && other.state != .cancelled
                 && (other.remoteFile?.id ?? other.remoteIdentifier) == upload.remoteFile?.id
         }
-        if upload.state == .completed, upload.isExistingFile != true, !referencedElsewhere,
-           let remoteFile = upload.remoteFile {
-            do {
-                try await deleteRemoteFile(remoteFile)
-            } catch {
-                // The server's upload TTL remains the final orphan cleanup path.
-                AppLog.uploads.error("Remote attachment cleanup failed; local removal will continue.")
-            }
-        }
+        let storedFile = upload.state == .completed && upload.isExistingFile != true && !referencedElsewhere
+            ? upload.remoteFile : nil
+        // It leaves the message box before the server answers, so a message
+        // cannot go out with a file that is being deleted.
         upload.state = .cancelled
         uploadsByID[id] = upload
         try? FileManager.default.removeItem(at: upload.localURL)
-        try? await cache.save(upload: upload)
         publish()
+        try? await cache.save(upload: upload)
+        if let storedFile {
+            do {
+                try await deleteRemoteFile(storedFile)
+            } catch {
+                // The server's upload TTL remains the final orphan cleanup path.
+                AppLog.uploads.error("Remote attachment cleanup failed after local removal.")
+            }
+        }
         await scheduleUsageRenewal(immediate: false)
     }
 
@@ -651,7 +660,11 @@ actor UploadManager: UploadRepository {
     }
 
     private func currentUploads() -> [PendingUpload] {
-        uploadsByID.values.sorted { $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending }
+        uploadsByID.values.sorted { first, second in
+            let dates = (addedAt[first.id] ?? .distantPast, addedAt[second.id] ?? .distantPast)
+            guard dates.0 == dates.1 else { return dates.0 < dates.1 }
+            return first.filename.localizedCaseInsensitiveCompare(second.filename) == .orderedAscending
+        }
     }
 
     private func publish() {

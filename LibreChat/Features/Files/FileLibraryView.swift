@@ -749,9 +749,11 @@ enum FileImagePreviewStore {
     /// Previews are authenticated downloads, so the cache is session-scoped:
     /// account and profile transitions flush it and invalidate in-flight
     /// writes, keeping one session from rendering another session's files.
+    @MainActor
     static func removeAllCachedImages() {
         generation &+= 1
         cache.removeAllObjects()
+        ChatPictureStore.removeAll()
     }
 
     static func loadFull(

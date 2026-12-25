@@ -242,6 +242,12 @@ final class ChatModel {
         // Files handed back by a queue can be what a pending message waits for.
         didSet { sendPendingDraft() }
     }
+    /// Picks still being loaded and prepared, before they become uploads.
+    var preparingAttachmentCount = 0
+    var attachmentPreparation = AttachmentPreparation()
+    /// Files of a message on its way. They leave the message box at once, so
+    /// nobody can delete one while the server is reading it.
+    var sendingUploadIDs: Set<UUID> = []
     var routingState: RoutingState
     var historyState: HistoryState
     var isDraftLoaded = false

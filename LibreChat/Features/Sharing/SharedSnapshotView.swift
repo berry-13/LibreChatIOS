@@ -257,7 +257,7 @@ struct SharedSnapshotView: View {
                         .buttonStyle(.main)
                 }
             case .loaded:
-                snapshotContent
+                snapshotContent.pictureViewer()
             }
         }
         .navigationTitle(model.snapshot?.title?.nonEmpty ?? "Shared conversation")

@@ -95,6 +95,68 @@ final class UploadManagerTests: XCTestCase {
         await context.manager.resetAfterCachePurge()
     }
 
+    func testRemovedFileLeavesTheMessageBoxBeforeTheServerAnswers() async throws {
+        let recorder = UploadRequestRecorder()
+        let answer = DispatchSemaphore(value: 0)
+        UploadManagerURLProtocolStub.handler = { request in
+            recorder.record(request)
+            switch (request.httpMethod, request.url?.path) {
+            case ("POST", "/api/files/images"):
+                let clientID = try XCTUnwrap(Self.multipartField("file_id", in: try Self.bodyData(request)))
+                let json = """
+                {"file_id":"stored","temp_file_id":"\(clientID)","filename":"a.jpg","type":"image/jpeg","width":20,"height":10}
+                """
+                return (Self.response(request, status: 200), Data(json.utf8))
+            case ("DELETE", "/api/files"):
+                _ = answer.wait(timeout: .now() + 10)
+                return (Self.response(request, status: 200), Data(#"{"message":"deleted"}"#.utf8))
+            case ("POST", "/api/files/usage"):
+                return (Self.response(request, status: 200), Data(#"{"held":1}"#.utf8))
+            default:
+                return (Self.response(request, status: 404), Data())
+            }
+        }
+        let context = try await makeManager()
+        let staged = try await context.manager.stage(
+            data: try imageData(), filename: "a.jpg", mimeType: "image/jpeg",
+            conversationID: context.conversationID, target: ConversationTarget(endpoint: "agents")
+        )
+        _ = try await waitForUpload(id: staged.id, state: .completed, context: context)
+
+        let removal = Task { await context.manager.cancel(id: staged.id) }
+        for _ in 0..<500 where recorder.count(method: "DELETE", path: "/api/files") == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let left = await context.manager.pendingUploads(conversationID: context.conversationID)
+        XCTAssertTrue(left.isEmpty)
+
+        answer.signal()
+        await removal.value
+        XCTAssertEqual(recorder.count(method: "DELETE", path: "/api/files"), 1)
+        await context.manager.resetAfterCachePurge()
+    }
+
+    func testOnlyFilesTheChatCanDrawCountAsPictures() {
+        func file(_ type: String?, _ path: String?) -> UploadedFile {
+            UploadedFile(id: "f", filename: "f", filepath: path, mimeType: type)
+        }
+        XCTAssertEqual(file("image/png", "/images/user/a b.png").pictureURL?.path, "/images/user/a b.png")
+        XCTAssertNotNil(file("image/webp", "https://files.example.com/a.webp").pictureURL)
+        XCTAssertNil(file("image/svg+xml", "/images/a.svg").pictureURL)
+        XCTAssertNil(file("image/png", "vectordb").pictureURL)
+        XCTAssertNil(file("image/png", nil).pictureURL)
+        XCTAssertNil(file("application/pdf", "/uploads/a.pdf").pictureURL)
+    }
+
+    func testOpenedPictureIsNamedAfterItsRealFormatAndRemovedAgain() throws {
+        // The server can store a JPEG under the old name of a PNG.
+        let opened = try XCTUnwrap(PictureFile.write(try imageData(), name: "../holiday.png"))
+        XCTAssertEqual(opened.lastPathComponent, "holiday.jpeg")
+        PictureFile.remove(opened)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: opened.path))
+        XCTAssertNil(PictureFile.write(Data("no picture".utf8), name: "a.png"))
+    }
+
     func testLostUploadAcknowledgementReconcilesByTemporaryIDWithoutRepost() async throws {
         let recorder = UploadRequestRecorder()
         UploadManagerURLProtocolStub.handler = { request in
