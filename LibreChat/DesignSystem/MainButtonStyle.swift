@@ -21,7 +21,6 @@ private struct MainButton: View {
     var body: some View {
         Button(action: configuration.trigger) {
             configuration.label
-                .foregroundStyle(Color(uiColor: isEnabled ? .systemBackground : .secondaryLabel))
         }
         .buttonStyle(.borderedProminent)
         .tint(.accentColor)

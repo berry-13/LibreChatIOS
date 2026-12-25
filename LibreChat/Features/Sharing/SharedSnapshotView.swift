@@ -254,7 +254,7 @@ struct SharedSnapshotView: View {
                     Text(message)
                 } actions: {
                     Button("Try again") { Task { await model.reload() } }
-                        .buttonStyle(.main)
+                        .buttonStyle(.borderedProminent)
                 }
             case .loaded:
                 snapshotContent
