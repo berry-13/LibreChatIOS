@@ -354,15 +354,20 @@ final class ConversationNavigationUITests: XCTestCase {
             NSPredicate(format: "label ENDSWITH %@", "This stays native and readable.")
         ).firstMatch.exists)
 
-        // The same swipe opens the chat list on the chat itself.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.5)).press(
-            forDuration: 0.05,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        )
+        // One swipe from the edge goes back to the chat, the next opens the list.
+        func swipeFromEdge() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.5)).press(
+                forDuration: 0.05,
+                thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+            )
+        }
+        swipeFromEdge()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.otherElements["message-fixture-message-80"].exists)
-        XCTAssertFalse(element("artifact-workspace", in: app).exists)
+        XCTAssertTrue(element("artifact-workspace", in: app).waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.buttons["conversation-fixture-conversation"].exists)
+        swipeFromEdge()
+        XCTAssertTrue(app.buttons["conversation-fixture-conversation"].waitForExistence(timeout: 3))
     }
 
     func testExistingChatTargetSelectionStartsANewConversationWithoutRetargetingHistory() throws {

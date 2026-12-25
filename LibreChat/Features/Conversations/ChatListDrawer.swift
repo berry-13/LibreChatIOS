@@ -19,9 +19,7 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(isMounted)
-            .background {
-                LeadingEdgeSwipe(isEnabled: !isMounted) { phase in follow(phase) }
-            }
+            .environment(\.followChatListSwipe, isMounted ? nil : follow)
             .overlay {
                 if isMounted {
                     GeometryReader { geometry in panel(width: Self.width(in: geometry.size.width)) }
@@ -69,7 +67,7 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
             }
     }
 
-    private func follow(_ phase: LeadingEdgeSwipe.Phase) {
+    private func follow(_ phase: ChatListSwipePhase) {
         switch phase {
         case .began:
             dismissKeyboard()
@@ -104,17 +102,35 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
     private static func clamp(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }
 }
 
-/// The system's own edge swipe, so scrolling and buttons near the edge keep
-/// working. It listens on the screen behind it and not in sheets above.
-private struct LeadingEdgeSwipe: UIViewRepresentable {
-    enum Phase {
-        case began
-        case moved(CGFloat, width: CGFloat)
-        case ended(predicted: CGFloat, width: CGFloat)
-    }
+enum ChatListSwipePhase {
+    case began
+    case moved(CGFloat, width: CGFloat)
+    case ended(predicted: CGFloat, width: CGFloat)
+}
 
-    let isEnabled: Bool
-    let onChange: (Phase) -> Void
+private extension EnvironmentValues {
+    /// Set by the drawer while a swipe can open it.
+    @Entry var followChatListSwipe: (@MainActor (ChatListSwipePhase) -> Void)?
+}
+
+extension View {
+    /// A swipe from the leading edge of this page opens the chat list. Pages
+    /// opened on top of it keep the system's swipe back.
+    func opensChatListFromEdge() -> some View { modifier(ChatListEdge()) }
+}
+
+private struct ChatListEdge: ViewModifier {
+    @Environment(\.followChatListSwipe) private var follow
+
+    func body(content: Content) -> some View {
+        content.background { LeadingEdgeSwipe(onChange: follow) }
+    }
+}
+
+/// The system's own edge swipe, so scrolling and buttons near the edge keep
+/// working. It listens on the page behind it and not on what is above.
+private struct LeadingEdgeSwipe: UIViewRepresentable {
+    let onChange: (@MainActor (ChatListSwipePhase) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -126,8 +142,9 @@ private struct LeadingEdgeSwipe: UIViewRepresentable {
     }
 
     func updateUIView(_ view: InstallingView, context: Context) {
-        context.coordinator.onChange = onChange
-        context.coordinator.isEnabled = isEnabled
+        // A swipe that has begun is followed to its end.
+        if let onChange { context.coordinator.onChange = onChange }
+        context.coordinator.isEnabled = onChange != nil
     }
 
     static func dismantleUIView(_ view: InstallingView, coordinator: Coordinator) {
@@ -137,8 +154,8 @@ private struct LeadingEdgeSwipe: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let recognizer = UIScreenEdgePanGestureRecognizer()
-        var onChange: (Phase) -> Void = { _ in }
-        var isEnabled = true
+        var onChange: @MainActor (ChatListSwipePhase) -> Void = { _ in }
+        var isEnabled = false
 
         @objc func swiped() {
             guard let view = recognizer.view else { return }
@@ -159,16 +176,7 @@ private struct LeadingEdgeSwipe: UIViewRepresentable {
             }
         }
 
-        /// A page opened from the chat keeps the system's swipe back.
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard isEnabled, let screen = recognizer.view?.next as? UIViewController else { return false }
-            return !Self.showsOpenedPage(screen)
-        }
-
-        private static func showsOpenedPage(_ screen: UIViewController) -> Bool {
-            if let pages = screen as? UINavigationController, pages.viewControllers.count > 1 { return true }
-            return screen.children.contains { showsOpenedPage($0) }
-        }
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { isEnabled }
 
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
