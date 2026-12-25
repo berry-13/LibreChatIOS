@@ -4,6 +4,8 @@ import SwiftUI
 /// launch screen shows it, with optional details below. Details never move the
 /// mark, unless the screen is too low for both.
 struct LaunchMark<Details: View>: View {
+    /// Off beside a chat list, where the middle is that of the free part.
+    var fillsScreen = true
     @ViewBuilder let details: Details
 
     var body: some View {
@@ -20,7 +22,7 @@ struct LaunchMark<Details: View>: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: fillsScreen ? .all : [])
     }
 
     private var mark: some View {
