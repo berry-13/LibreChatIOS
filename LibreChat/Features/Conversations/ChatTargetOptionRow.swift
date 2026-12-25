@@ -5,6 +5,7 @@ struct ChatTargetOptionRow: View {
     let option: ChatTargetOption
     let category: ChatTargetPickerIndex.Category
     let isSelected: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -25,7 +26,8 @@ struct ChatTargetOptionRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(option.label)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    // Versions of a model differ only at the end.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 if let subtitle = option.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.caption)
