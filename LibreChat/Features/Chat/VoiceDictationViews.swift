@@ -459,7 +459,7 @@ struct VoiceDictationSheet: View {
                         .lineLimit(nil)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.main)
             .controlSize(.large)
             .disabled(!model.canStop)
             .accessibilityHint("Stops local recording and uploads it to \(serverHost) for transcription.")
@@ -471,7 +471,7 @@ struct VoiceDictationSheet: View {
                 Label("Transcribe captured audio", systemImage: "text.badge.checkmark")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.main)
             .controlSize(.large)
             Button("Discard recording", role: .destructive) { dismiss() }
         case let .failed(_, canRetryTranscription, offersSettings):
@@ -482,7 +482,7 @@ struct VoiceDictationSheet: View {
                     Text("Retry transcription")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
                 .controlSize(.large)
                 .accessibilityHint("May ask the speech provider to process the same recording again.")
             } else if offersSettings {
@@ -491,10 +491,10 @@ struct VoiceDictationSheet: View {
                         openURL(url)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
             } else {
                 Button("Try recording again") { Task { await model.start() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.main)
             }
         }
     }

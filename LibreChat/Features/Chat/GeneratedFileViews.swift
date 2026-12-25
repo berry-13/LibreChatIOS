@@ -499,7 +499,7 @@ struct GeneratedFileSheetView: View {
             Button { downloadFile() } label: {
                 Label(isDownloading ? "Downloading…" : "Download", systemImage: "arrow.down.circle")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.main)
             .disabled(isDownloading || isRefreshing || !canDownload)
 
             if let downloaded {

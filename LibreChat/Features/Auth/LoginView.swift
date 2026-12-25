@@ -637,7 +637,7 @@ private struct AccountRegistrationView: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         Button("Return to sign in") { dismiss() }
-                            .adaptiveProminentButtonStyle()
+                            .buttonStyle(.main)
                     } else {
                         Text("Create a local account for this LibreChat server. Registration does not sign you in automatically.")
                             .foregroundStyle(.secondary)
@@ -715,7 +715,7 @@ private struct AccountRegistrationView: View {
                             }
                             .frame(minHeight: 36)
                         }
-                        .adaptiveProminentButtonStyle()
+                        .buttonStyle(.main)
                         .disabled(!isValid || isSubmitting)
                     }
                 }
@@ -856,7 +856,7 @@ private struct PasswordResetRequestView: View {
                             Button("Open reset link", systemImage: "arrow.up.right.square") {
                                 openURL(recoveryURL)
                             }
-                            .adaptiveProminentButtonStyle()
+                            .buttonStyle(.main)
                         }
 
                         Button("Done") { dismiss() }
@@ -899,7 +899,7 @@ private struct PasswordResetRequestView: View {
                             }
                             .frame(minHeight: 36)
                         }
-                        .adaptiveProminentButtonStyle()
+                        .buttonStyle(.main)
                         .disabled(!AccountInputValidation.isPlausibleEmail(trimmedEmail) || isSubmitting)
                     }
                 }

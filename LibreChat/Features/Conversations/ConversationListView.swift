@@ -282,7 +282,7 @@ struct ConversationListView: View {
                 Button("Try again") {
                     Task { await model.reload() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
             }
         default:
             conversationList

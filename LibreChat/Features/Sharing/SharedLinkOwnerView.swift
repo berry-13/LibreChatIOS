@@ -58,7 +58,7 @@ struct SharedLinkOwnerView: View {
                         Text(message)
                     } actions: {
                         Button("Try again") { Task { await model.reload() } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.main)
                     }
                 }
             }
@@ -126,7 +126,7 @@ struct SharedLinkOwnerView: View {
                         )
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.main)
                 .disabled(model.isWorking)
             }
 
@@ -148,7 +148,7 @@ struct SharedLinkOwnerView: View {
                         Label("Share link", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.main)
                     .accessibilityHint("Opens the system share sheet.")
                 }
                 if let shareID = model.link?.shareID {

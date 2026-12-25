@@ -36,21 +36,6 @@ private struct AdaptiveSurfaceModifier<SurfaceShape: Shape>: ViewModifier {
     }
 }
 
-private struct AdaptiveProminentButtonModifier: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if reduceTransparency {
-            content.buttonStyle(.borderedProminent)
-        } else if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
-        }
-    }
-}
-
 private struct AdaptiveGlassButtonModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -128,10 +113,6 @@ extension View {
 
     func adaptiveSurface<S: Shape>(in shape: S) -> some View {
         modifier(AdaptiveSurfaceModifier(shape: shape))
-    }
-
-    func adaptiveProminentButtonStyle() -> some View {
-        modifier(AdaptiveProminentButtonModifier())
     }
 
     func adaptiveGlassButtonStyle() -> some View {
