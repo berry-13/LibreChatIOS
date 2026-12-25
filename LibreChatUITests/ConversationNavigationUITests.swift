@@ -348,12 +348,11 @@ final class ConversationNavigationUITests: XCTestCase {
         XCTAssertTrue(element("artifact-workspace", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(app.navigationBars["Fixture artifact"].exists)
         XCTAssertTrue(element("artifact-workspace-provenance", in: app).waitForExistence(timeout: 5))
-        // The native Markdown renderer exposes the heading and body as one label.
-        let preview = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@ AND label ENDSWITH %@",
-            "Native artifact workspace", "This stays native and readable."
-        )).firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        // The heading and the text are read one after the other.
+        XCTAssertTrue(app.staticTexts["Native artifact workspace"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label ENDSWITH %@", "This stays native and readable.")
+        ).firstMatch.exists)
 
         app.navigationBars["Fixture artifact"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 3))
