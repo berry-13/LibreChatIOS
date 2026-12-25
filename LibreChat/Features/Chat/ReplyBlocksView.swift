@@ -210,6 +210,7 @@ private struct BlockLine: View {
 private struct ReplyTableView: View {
     let table: ReplyTable
     @ScaledMetric private var widestColumn: CGFloat = 220
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         SidewaysScroll(background: Color(uiColor: .systemBackground)) {
@@ -221,6 +222,7 @@ private struct ReplyTableView: View {
                 }
             }
         }
+        .textSelection(.enabled)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Table")
     }
@@ -230,7 +232,6 @@ private struct ReplyTableView: View {
         return Text(text)
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-            .textSelection(.enabled)
             .padding(.vertical, 10)
             .padding(.trailing, column == table.columns.count - 1 ? 0 : 20)
             .frame(
@@ -238,7 +239,9 @@ private struct ReplyTableView: View {
                 alignment: alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
             )
             .overlay(alignment: .bottom) {
-                if row < table.rows.count - 1 { BlockLine() }
+                if row < table.rows.count - 1 {
+                    Color(uiColor: .opaqueSeparator).frame(height: 1 / displayScale)
+                }
             }
             .accessibilityLabel(label(text, row: row, column: column))
             .accessibilityHidden(text.characters.isEmpty)
