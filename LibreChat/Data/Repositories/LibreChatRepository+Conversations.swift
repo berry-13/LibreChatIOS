@@ -105,6 +105,22 @@ extension LibreChatRepository {
         return try await runtime.restClient.send(request).domainSearchPage()
     }
 
+    /// One chat at a time, so opening a chat does not wait for the search.
+    func searchSavedMessages(_ words: SearchWords) async throws -> [MessageSearchResult] {
+        let accountID = try activeAccountID()
+        var results: [MessageSearchResult] = []
+        for conversation in try await cache.conversationsWithMessages(profileID: profile.id, accountID: accountID) {
+            try Task.checkCancellation()
+            guard try activeAccountID() == accountID else { return [] }
+            guard !temporaryConversationIDs.contains(conversation.id) else { continue }
+            results += try await cache.messages(
+                matching: words, in: conversation, profileID: profile.id, accountID: accountID
+            )
+            if results.count >= 100 { break }
+        }
+        return results
+    }
+
     func conversation(id: ConversationID) async throws -> LibreChatDomain.Conversation {
         // The conversation id is server data; passing the route as validated
         // path components keeps a hostile value ('/', '.', '..') from

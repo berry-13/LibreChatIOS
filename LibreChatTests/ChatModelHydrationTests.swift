@@ -951,6 +951,32 @@ final class ChatModelHydrationTests: XCTestCase {
         )
     }
 
+    func testSearchHitOpensFromSavedMessagesWithoutTheServer() async {
+        let conversationID = ConversationID(rawValue: "conversation")
+        let root = branchMessage("root", parent: nil, conversationID: conversationID, user: true)
+        let model = makeModel(
+            conversation: Conversation(id: conversationID, title: "Saved"),
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: HydrationRepositoryDouble(
+                cachedMessages: [root],
+                conversationError: .transport("offline"),
+                messagesError: .transport("offline")
+            )
+        )
+        func focus(_ id: String) -> ChatModel.SearchResultFocusOutcome {
+            model.focusSearchResult(ConversationMessageFocusRequest(
+                sequence: 1, conversationID: conversationID, messageID: MessageID(rawValue: id)
+            ))
+        }
+        var early: ChatModel.SearchResultFocusOutcome?
+        await model.loadIfNeeded { if early == nil { early = focus("root") } }
+
+        XCTAssertEqual(early, .focused(root.id))
+        XCTAssertEqual(focus("root"), .focused(root.id))
+        XCTAssertEqual(focus("newer"), .notLoaded)
+    }
+
     func testMissingOrForeignMessageSearchFocusNeverGuessesAnotherBranch() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")
@@ -997,7 +1023,7 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(model.visibleMessages.map(\.id), originalVisibleIDs)
         XCTAssertEqual(
             model.errorMessage,
-            "The matched message is no longer available in this conversation."
+            "The message you looked for is no longer in this chat."
         )
     }
 

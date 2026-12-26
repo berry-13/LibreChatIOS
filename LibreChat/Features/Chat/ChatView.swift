@@ -218,6 +218,8 @@ struct ChatView: View {
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
+    /// What search found stays marked until the next message is sent.
+    @State var found: ConversationMessageFocusRequest?
     let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
@@ -352,6 +354,26 @@ struct ChatView: View {
         verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
     }
 
+    /// The message comes into sight first. Only then is there a place in it to
+    /// go to, which matters when it is longer than the screen. Whoever has
+    /// scrolled meanwhile stays where they are.
+    @discardableResult
+    private func show(
+        _ request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy, glides: Bool
+    ) async -> ChatModel.SearchResultFocusOutcome {
+        let outcome = model.focusSearchResult(request)
+        guard case let .focused(messageID) = outcome else { return outcome }
+        found = request
+        let animation: Animation? = glides ? .easeInOut(duration: 0.25) : nil
+        await Task.yield()
+        guard !Task.isCancelled, scrollFollowController.state.isHoldingFocus else { return outcome }
+        withAnimation(animation) { proxy.scrollTo(messageID, anchor: .center) }
+        try? await Task.sleep(for: .milliseconds(glides ? 300 : 30))
+        guard !Task.isCancelled, scrollFollowController.state.isHoldingFocus else { return outcome }
+        withAnimation(animation) { proxy.scrollTo(ChatScrollAnchor.found, anchor: .center) }
+        return outcome
+    }
+
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.
@@ -396,6 +418,7 @@ struct ChatView: View {
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
+                    found = nil
                     turnFill.isActive = model.runningComparison == nil
                 } else if turnFill.isActive {
                     // The saved reply replaces the live one and the box may
@@ -422,46 +445,36 @@ struct ChatView: View {
                 }
             }
             .task(id: messageFocusRequest) {
-                if messageFocusRequest != nil {
-                    scrollFollowController.suspendFollowing()
-                }
-                await model.loadIfNeeded()
-                guard !Task.isCancelled else { return }
-
-                if let messageFocusRequest {
-                    initialPositioningState.recordExplicitFocus()
-                    switch model.focusSearchResult(messageFocusRequest) {
-                    case let .focused(messageID):
-                        await Task.yield()
-                        guard !Task.isCancelled else { return }
-                        if reduceMotion {
-                            proxy.scrollTo(messageID, anchor: .center)
-                        } else {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                proxy.scrollTo(messageID, anchor: .center)
-                            }
-                        }
-                        if model.renderProjection.lastVisibleMessageID == messageID {
-                            scrollFollowController.requestFollowBottom()
-                        }
-                        UIAccessibility.post(
-                            notification: .announcement,
-                            argument: "Search result"
-                        )
-                    case .unavailable:
-                        scrollToBottom(using: proxy, animated: false)
-                        UIAccessibility.post(
-                            notification: .announcement,
-                            argument: "Search result unavailable"
-                        )
-                    }
+                guard let request = messageFocusRequest else {
+                    // Initial positioning is owned by `.defaultScrollAnchor(.bottom)`
+                    // on the scroll view: it lands on the bottom edge from the lazy
+                    // list's estimates. A programmatic marker scroll here would
+                    // materialize every row of a long conversation before drawing.
+                    await model.loadIfNeeded()
                     return
                 }
+                // A chat that is already on screen glides there. Another one
+                // opens there, from the saved copy if there is one.
+                let glides = model.state == .loaded && !reduceMotion
+                scrollFollowController.suspendFollowing()
+                initialPositioningState.recordExplicitFocus()
+                await model.loadIfNeeded {
+                    Task { await show(request, using: proxy, glides: false) }
+                }
+                while model.isReloading, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard !Task.isCancelled else { return }
 
-                // Initial positioning is owned by `.defaultScrollAnchor(.bottom)`
-                // on the scroll view: it lands on the bottom edge from the lazy
-                // list's estimates. A programmatic marker scroll here would
-                // materialize every row of a long conversation before drawing.
+                switch await show(request, using: proxy, glides: glides) {
+                case .focused:
+                    scrollFollowController.releaseFocus()
+                    UIAccessibility.post(notification: .announcement, argument: "Search result")
+                case .notLoaded, .unavailable:
+                    scrollFollowController.requestFollowBottom()
+                    scrollToBottom(using: proxy, animated: false)
+                    UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
+                }
             }
         }
         .onAppear {

@@ -80,8 +80,7 @@ extension ArchitectureTests {
         try await Task.sleep(for: .milliseconds(350))
 
         XCTAssertEqual(model.state, .loaded)
-        XCTAssertEqual(model.conversationResults.map(\.title), ["Fresh alpha"])
-        XCTAssertFalse(model.resultsAreStale)
+        XCTAssertEqual(model.chats.map(\.conversation.title), ["Fresh alpha"])
     }
 
     func testSearchModelFiltersSavedConversationTitlesAndModelsOffline() async throws {
@@ -101,11 +100,117 @@ extension ArchitectureTests {
         model.queryChanged()
         try await Task.sleep(for: .milliseconds(50))
 
-        XCTAssertEqual(Set(model.conversationResults.map(\.id)), Set([
-            ConversationID(rawValue: "title"),
-            ConversationID(rawValue: "model")
-        ]))
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["title", "model"])
         XCTAssertEqual(model.state, .loaded)
+        XCTAssertEqual(model.problem, .noConnection)
+    }
+
+    func testSearchAnswersFromTheListBeforeTheServerIsAsked() {
+        let listed = [
+            Conversation(id: .init(rawValue: "old"), title: "Trip to Vienna", updatedAt: Date(timeIntervalSince1970: 1)),
+            Conversation(id: .init(rawValue: "new"), title: "Vienna hotels", updatedAt: Date(timeIntervalSince1970: 2)),
+            Conversation(id: .init(rawValue: "miss"), title: "Cooking")
+        ]
+        let model = SearchModel(
+            repository: SearchRepositoryDouble(), isOffline: { false }, onUnauthorized: {},
+            listedConversations: { listed }
+        )
+
+        model.query = "vie"
+        model.queryChanged()
+
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["new", "old"])
+        XCTAssertEqual(model.state, .searching)
+
+        model.query = "vienna h"
+        model.queryChanged()
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["new"])
+
+        model.query = ""
+        model.queryChanged()
+        XCTAssertTrue(model.chats.isEmpty)
+        XCTAssertEqual(model.state, .idle)
+    }
+
+    func testChatFoundByItsTextShowsThatTextBelowTitleHits() async throws {
+        let model = SearchModel(
+            repository: SearchRepositoryDouble(hits: [
+                found("m1", in: "beta", "Nothing about it"),
+                found("m2", in: "trip", "We should take the beta version")
+            ]),
+            isOffline: { false }, onUnauthorized: {}, debounce: {}
+        )
+
+        model.query = "beta"
+        model.queryChanged()
+        try await waitUntil { model.state == .loaded }
+
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["beta", "trip"])
+        XCTAssertNil(model.chats.first?.message)
+        XCTAssertEqual(model.chats.last?.message?.excerpt, "We should take the beta version")
+        XCTAssertEqual(model.messages.map(\.id.rawValue), ["m1", "m2"])
+        XCTAssertNil(model.problem)
+    }
+
+    func testLostConnectionStillFindsWhatIsSaved() async throws {
+        let saved = Conversation(id: .init(rawValue: "saved"), title: "Saved gamma")
+        let model = SearchModel(
+            repository: SearchRepositoryDouble(
+                cached: [saved], savedHits: [found("m1", in: "text", "The gamma rays")],
+                failure: .transport("The Internet connection appears to be offline.")
+            ),
+            isOffline: { false }, onUnauthorized: {}, debounce: {}
+        )
+
+        model.query = "gamma"
+        model.queryChanged()
+        try await waitUntil { model.state == .loaded }
+
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["saved", "text"])
+        XCTAssertEqual(model.problem, .noConnection)
+    }
+
+    private func found(_ id: String, in conversation: String, _ text: String) -> MessageSearchResult {
+        MessageSearchResult(
+            message: ChatMessage(
+                id: MessageID(rawValue: id), conversationID: ConversationID(rawValue: conversation),
+                content: [.text(text)], author: .user
+            ),
+            conversationTitle: "Chat \(conversation)"
+        )
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition())
+    }
+
+    func testSavedMessagesAreFoundOnlyInListedChatsOfTheSameAccount() async throws {
+        let dependencies = try AppDependencies(inMemory: true)
+        let (repository, _) = try await makeRepository(dependencies: dependencies)
+        let profileID = ServerProfileID(rawValue: "profile")
+        func save(_ id: String, account: String, isListed: Bool = true) async throws {
+            let conversation = Conversation(id: .init(rawValue: id), title: "Chat \(id)")
+            let accountID = AccountID(rawValue: account)
+            if isListed {
+                try await dependencies.cache.save(
+                    page: ConversationPage(conversations: [conversation]), profileID: profileID,
+                    accountID: accountID, completeSynchronization: false
+                )
+            }
+            try await dependencies.cache.save(
+                messages: [found("\(id)-hit", in: id, "A needle here").message, found("\(id)-miss", in: id, "Hay").message],
+                profileID: profileID, accountID: accountID, conversationID: conversation.id
+            )
+        }
+        try await save("mine", account: "account")
+        try await save("gone", account: "account", isListed: false)
+        try await save("theirs", account: "other")
+
+        let results = try await repository.searchSavedMessages(SearchWords("NEEDLE"))
+
+        XCTAssertEqual(results.map(\.id.rawValue), ["mine-hit"])
+        XCTAssertEqual(results.first?.conversationTitle, "Chat mine")
     }
 
     func testRepositoryConversationSearchUsesCurrentRouteAndOpaqueCursor() async throws {

@@ -1,3 +1,4 @@
+import LibreChatDomain
 import Observation
 import SwiftUI
 import UIKit
@@ -5,11 +6,14 @@ import UIKit
 struct ReplyBlocksView: View {
     let blocks: [ReplyBlock]
     var spacing: CGFloat = 12
+    /// Leads to the block that search found, through lists and quotes.
+    var foundPath: ArraySlice<Int> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks) { block in
-                ReplyBlockView(block: block).equatable()
+                ReplyBlockView(block: block, foundPath: foundPath.first == block.id ? foundPath.dropFirst() : nil)
+                    .equatable()
             }
         }
     }
@@ -17,16 +21,31 @@ struct ReplyBlocksView: View {
 
 private struct ReplyBlockView: View, @MainActor Equatable {
     let block: ReplyBlock
+    let foundPath: ArraySlice<Int>?
+    @Environment(\.foundWords) private var foundWords
+
+    static func == (left: Self, right: Self) -> Bool {
+        left.block == right.block && left.foundPath == right.foundPath
+    }
 
     var body: some View {
+        if foundPath?.isEmpty == true {
+            content.id(ChatScrollAnchor.found)
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch block.kind {
         case let .paragraph(text):
-            Text(text)
+            Text(foundWords.highlighted(text))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         case let .heading(level, text):
-            Text(text)
+            Text(foundWords.highlighted(text))
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -35,14 +54,14 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         case let .code(language, code):
             CodeBlock(language: language, code: code)
         case let .quote(blocks):
-            ReplyBlocksView(blocks: blocks)
+            ReplyBlocksView(blocks: blocks, foundPath: foundPath ?? [])
                 .opacity(0.75)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule().fill(.tertiary).frame(width: 3)
                 }
         case let .list(items):
-            ReplyListView(items: items)
+            ReplyListView(items: items, foundPath: foundPath ?? [])
         case let .table(table):
             ReplyTableView(table: table)
         case .divider:
@@ -62,6 +81,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
 
 private struct ReplyListView: View {
     let items: [ReplyListItem]
+    let foundPath: ArraySlice<Int>
 
     var body: some View {
         // The last number is the widest, so every item starts at the same place.
@@ -82,7 +102,10 @@ private struct ReplyListView: View {
             }
             .monospacedDigit()
             .accessibilityHidden(!item.isNumbered)
-            ReplyBlocksView(blocks: item.blocks, spacing: 8)
+            ReplyBlocksView(
+                blocks: item.blocks, spacing: 8,
+                foundPath: foundPath.first == item.id ? foundPath.dropFirst() : []
+            )
         }
         // A number is read together with its line, unless there is more in the
         // item that has to be reachable on its own.
@@ -98,6 +121,7 @@ private struct ReplyListView: View {
 struct CodeBlock: View {
     let language: String?
     let code: String
+    @Environment(\.foundWords) private var foundWords
     @ScaledMetric private var headerHeight: CGFloat = 44
 
     var body: some View {
@@ -119,7 +143,7 @@ struct CodeBlock: View {
             .padding(.horizontal, 14)
             BlockLine()
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
-                Text(CodeColors.colored(code, language: language))
+                Text(foundWords.highlighted(CodeColors.colored(code, language: language)))
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
@@ -214,6 +238,7 @@ private struct ReplyTableView: View {
     @ScaledMetric private var widestColumn: CGFloat = 220
     @Environment(\.displayScale) private var displayScale
     @Environment(\.legibilityWeight) private var legibilityWeight
+    @Environment(\.foundWords) private var foundWords
 
     var body: some View {
         SidewaysScroll(background: Color(uiColor: .systemBackground)) {
@@ -240,7 +265,7 @@ private struct ReplyTableView: View {
     private func cell(row: Int, column: Int) -> some View {
         let text = table.rows[row][column]
         let alignment = table.columns[column]
-        return Text(text)
+        return Text(foundWords.highlighted(text))
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
             .accessibilityLabel(Text(label(text, row: row, column: column)))
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)

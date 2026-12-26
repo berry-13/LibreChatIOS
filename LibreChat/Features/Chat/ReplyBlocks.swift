@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 import os
 
 /// A piece of a reply that is drawn on its own. While a reply arrives only
@@ -40,6 +41,35 @@ struct ReplyTable: Equatable {
 }
 
 extension ReplyBlock {
+    /// The way to the first block with the most of the words, or empty.
+    static func path(to words: SearchWords, in blocks: [ReplyBlock]) -> ArraySlice<Int> {
+        guard !words.isEmpty else { return [] }
+        var best: (count: Int, path: [Int]) = (0, [])
+        func visit(_ blocks: [ReplyBlock], _ path: [Int]) {
+            for block in blocks {
+                let path = path + [block.id]
+                let text: String
+                switch block.kind {
+                case let .paragraph(value), let .heading(_, value): text = String(value.characters)
+                case let .code(_, value): text = value
+                case let .table(table):
+                    text = table.rows.joined().map { String($0.characters) }.joined(separator: " ")
+                case let .quote(blocks):
+                    visit(blocks, path)
+                    continue
+                case let .list(items):
+                    for item in items { visit(item.blocks, path + [item.id]) }
+                    continue
+                case .divider: continue
+                }
+                let count = words.count(in: text)
+                if count > best.count { best = (count, path) }
+            }
+        }
+        visit(blocks, [])
+        return best.path[...]
+    }
+
     static func blocks(from text: AttributedString) -> [ReplyBlock] {
         let pieces = text.runs[\.presentationIntent].map { intent, range in
             var piece = AttributedString(text[range])

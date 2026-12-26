@@ -27,6 +27,8 @@ public protocol ConversationRepository: Sendable {
     func messages(conversationID: ConversationID) async throws -> [ChatMessage]
     func searchConversations(query: String, cursor: String?, limit: Int) async throws -> ConversationPage
     func searchMessages(query: String) async throws -> MessageSearchPage
+    /// Messages of the chats that are saved on this device.
+    func searchSavedMessages(_ words: SearchWords) async throws -> [MessageSearchResult]
     func availableChatTargets() async throws -> [ChatTargetOption]
     func createConversation(title: String, target: ConversationTarget) async throws -> Conversation
     func createConversation(
@@ -38,6 +40,8 @@ public protocol ConversationRepository: Sendable {
 }
 
 public extension ConversationRepository {
+    func searchSavedMessages(_ words: SearchWords) async throws -> [MessageSearchResult] { [] }
+
     func createConversation(
         title: String,
         target: ConversationTarget,

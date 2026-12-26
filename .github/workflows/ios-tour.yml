@@ -88,3 +88,47 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # How soon the first chats are there after the last letter, for the build
+  # before and this one, in turn on the same machine and optimized.
+  search:
+    name: Search speed
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      BEFORE: origin/preview/ios-find-before
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Measure
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          git worktree add ../before "$BEFORE"
+          mkdir -p preview
+          status=0
+          for round in 1 2 3; do
+            for test in testSearchSpeed testScrollLongChat; do
+              for build in ../before .; do
+                name=$( [ "$build" = . ] && echo after || echo before )
+                echo "== round $round $name" | tee -a /tmp/preview-search.txt >> /tmp/preview-scroll.txt
+                (cd "$build" && xcodebuild test -project LibreChatIOS.xcodeproj -scheme LibreChat \
+                  -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast -parallel-testing-enabled NO \
+                  "-only-testing:LibreChatUITests/PreviewTourUITests/$test" CODE_SIGNING_ALLOWED=NO \
+                  SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions) || status=1
+              done
+            done
+          done
+          cp /tmp/preview-search.txt /tmp/preview-scroll.txt preview/
+          cat preview/preview-search.txt preview/preview-scroll.txt
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-search
+          path: preview
+          retention-days: 30

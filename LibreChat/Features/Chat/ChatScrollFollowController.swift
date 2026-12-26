@@ -38,6 +38,10 @@ final class ChatScrollFollowController {
         mutate { $0.suspendFollowing() }
     }
 
+    func releaseFocus() {
+        mutate { $0.releaseFocus() }
+    }
+
     func updateViewportHeight(_ height: CGFloat) {
         mutate { $0.updateViewportHeight(height) }
     }

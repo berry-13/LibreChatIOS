@@ -43,7 +43,7 @@
 		2D8D2D59CE2F867E300483B8 /* AccountToolbarButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */; };
 		1C1F44032EEAFFF19E53BD2B /* ConversationOrganizerCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */; };
 		660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */; };
-		0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */; };
+		0C8FFAA8A92D6E39859F977E /* SearchHitRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E46C5A3B0AAB4C6983BE9E0 /* SearchHitRow.swift */; };
 		5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */; };
 		D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */; };
 		DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */; };
@@ -456,7 +456,7 @@
 		69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountToolbarButton.swift"; sourceTree = "<group>"; };
 		B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationOrganizerCommands.swift"; sourceTree = "<group>"; };
 		62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationMenuDirectories.swift"; sourceTree = "<group>"; };
-		7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageSearchRow.swift"; sourceTree = "<group>"; };
+		7E46C5A3B0AAB4C6983BE9E0 /* SearchHitRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SearchHitRow.swift"; sourceTree = "<group>"; };
 		C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationRow.swift"; sourceTree = "<group>"; };
 		F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationPullRequestMarks.swift; sourceTree = "<group>"; };
 		9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArchivedConversationsView.swift"; sourceTree = "<group>"; };
@@ -995,7 +995,7 @@
 				69FFF29F1FA78B5161A11807 /* AccountToolbarButton.swift */,
 				B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */,
 				62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */,
-				7E46C5A3B0AAB4C6983BE9E0 /* MessageSearchRow.swift */,
+				7E46C5A3B0AAB4C6983BE9E0 /* SearchHitRow.swift */,
 				C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */,
 				F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */,
 				9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */,
@@ -1686,7 +1686,7 @@
 				2D8D2D59CE2F867E300483B8 /* AccountToolbarButton.swift in Sources */,
 				1C1F44032EEAFFF19E53BD2B /* ConversationOrganizerCommands.swift in Sources */,
 				660CC54665E0C7F03B23F719 /* ConversationMenuDirectories.swift in Sources */,
-				0C8FFAA8A92D6E39859F977E /* MessageSearchRow.swift in Sources */,
+				0C8FFAA8A92D6E39859F977E /* SearchHitRow.swift in Sources */,
 				5EBF7FEE1D3C7C5C7005D49C /* ConversationRow.swift in Sources */,
 				D5F37938DD70CEE7F115840D /* ConversationPullRequestMarks.swift in Sources */,
 				DE5BFA6D242C7E08C115C5E8 /* ArchivedConversationsView.swift in Sources */,
