@@ -232,6 +232,7 @@ struct ChatView: View {
     @State private var listHasSlidAway = ContinuousClock.now
     /// The place was not among the messages that could be loaded.
     @State private var hasMissedFound = false
+    @State private var retriesFound = false
     @State private var focusAttempt = 0
     @State private var showsNextMessage = false
     let serverBaseURL: URL
@@ -446,17 +447,19 @@ struct ChatView: View {
 
     /// Loading again also goes to the place that was missing the first time.
     func loadAgain() {
-        if hasMissedFound, messageFocusRequest != nil { focusAttempt += 1 } else { model.loadAgain() }
+        guard hasMissedFound, messageFocusRequest != nil else { return model.loadAgain() }
+        retriesFound = true
+        focusAttempt += 1
     }
 
     /// A message just written is shown, wherever the chat stands.
     func submitDraft() {
-        if !model.isStreaming {
-            isGoingToFound = false
-            showsNextMessage = true
-            scrollFollowController.requestFollowBottom()
-        }
+        let count = model.messages.count
         model.submitDraft()
+        guard model.messages.count > count else { return }
+        isGoingToFound = false
+        showsNextMessage = true
+        scrollFollowController.requestFollowBottom()
     }
 
     /// Also when the chat was opened a moment before and that load was cut off.
@@ -569,10 +572,12 @@ struct ChatView: View {
                 }
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
-                var needsReload = hasMissedFound
+                let hasLeft = scrollFollowController.hasLeftFocus(request.sequence)
+                var needsReload = retriesFound || hasMissedFound && !hasLeft
                 if case .failed = model.state { needsReload = true }
+                retriesFound = false
                 // Coming back from the camera is no new request.
-                guard needsReload || !scrollFollowController.hasLeftFocus(request.sequence) else {
+                guard needsReload || !hasLeft else {
                     uncover()
                     await load()
                     return

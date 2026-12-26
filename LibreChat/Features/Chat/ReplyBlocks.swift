@@ -59,14 +59,17 @@ struct FoundPath: Equatable {
 
     /// To the first block with the most of the words.
     init?(to words: SearchWords, in blocks: [ReplyBlock]) {
-        var best: (score: Int, path: [Int], text: String) = (0, [], "")
+        var best: (score: Int, path: [Int], share: Double) = (0, [], 0)
         func visit(_ blocks: [ReplyBlock], _ path: [Int]) {
             for block in blocks {
                 let path = path + [block.id]
                 let text: String
+                var isCode = false
                 switch block.kind {
                 case let .paragraph(value), let .heading(_, value): text = String(value.characters)
-                case let .code(_, value): text = value
+                case let .code(_, value):
+                    text = value
+                    isCode = true
                 case let .table(table):
                     text = table.rows.joined().map { String($0.characters) }.joined(separator: " ")
                 case let .quote(blocks):
@@ -78,13 +81,13 @@ struct FoundPath: Equatable {
                 case .divider: continue
                 }
                 let score = words.score(in: text)
-                if score > best.score { best = (score, path, text) }
+                if score > best.score { best = (score, path, words.share(in: text, breaksLines: !isCode)) }
             }
         }
         visit(blocks, [])
         guard best.score > 0 else { return nil }
         self.words = words
-        share = words.share(in: best.text)
+        share = best.share
         steps = best.path[...]
     }
 }

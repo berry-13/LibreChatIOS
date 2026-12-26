@@ -13,6 +13,8 @@ struct SearchWordsTests {
         let text = String(repeating: "word ", count: 300) + "Vienna " + String(repeating: "word ", count: 100)
         #expect(abs(SearchWords("vienna").share(in: text) - 0.75) < 0.01)
         #expect(SearchWords("lisbon").share(in: text) == 0)
+        let code = String(repeating: "a = 1\n", count: 50) + "vienna = 2\n" + String(repeating: "x", count: 5_000)
+        #expect(SearchWords("vienna").share(in: code, breaksLines: false) > 0.9)
         #expect(SearchWords("lisbon").share(in: "") == 0)
     }
 
