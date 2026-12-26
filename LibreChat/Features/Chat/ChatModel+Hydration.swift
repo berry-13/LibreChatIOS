@@ -97,21 +97,35 @@ extension ChatModel {
         from old: LibreChatDomain.Conversation,
         to new: LibreChatDomain.Conversation
     ) {
+        // One after another, or files could stay behind at a stop between.
+        let earlier = lastUploadMove
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
-            Task { await moveUploads(from: old.id, to: new) }
+            guard !uploads.isEmpty || preparingAttachmentCount > 0 || uploadMoves > 0 else { return }
+            uploadMoves += 1
+            lastUploadMove = Task {
+                await earlier?.value
+                await moveUploads(from: old.id, to: new)
+                uploadMoves -= 1
+            }
             return
         }
-        if preparingAttachmentCount > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        if preparingAttachmentCount > 0 || uploadMoves > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
         cancelPreparingAttachments()
         removedUploadIDs.formUnion(uploads.map(\.id))
         uploads = []
-        Task { await uploadManager?.discardUploads(for: old.id) }
+        lastUploadMove = Task {
+            await earlier?.value
+            await uploadManager?.discardUploads(for: old.id)
+        }
     }
 
     func moveUploads(from oldID: ConversationID, to new: LibreChatDomain.Conversation) async {
         if await uploadManager?.moveUploads(from: oldID, to: new.id, target: new.target) == false {
             transientNotice = "This model does not take some of your files, so they were removed."
         }
+        guard let kept = await uploadManager?.pendingUploads(conversationID: new.id),
+              conversation.id == new.id else { return }
+        uploads.removeAll { upload in !kept.contains { $0.id == upload.id } }
     }
 
     @discardableResult

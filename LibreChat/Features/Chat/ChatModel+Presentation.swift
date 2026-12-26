@@ -112,7 +112,7 @@ extension ChatModel {
         if uploads.contains(where: { $0.state == .failed }) {
             return "Try failed attachments again or remove them before sending."
         }
-        if preparingAttachmentCount > 0
+        if preparingAttachmentCount > 0 || uploadMoves > 0
             || uploads.contains(where: { $0.state == .staged || $0.state == .uploading }) {
             return "Wait for attachments to finish uploading."
         }
@@ -123,7 +123,7 @@ extension ChatModel {
     }
 
     var followUpAttachmentCandidates: [FollowUpQueuedAttachment]? {
-        guard preparingAttachmentCount == 0, let target = conversation.target else { return nil }
+        guard preparingAttachmentCount == 0, uploadMoves == 0, let target = conversation.target else { return nil }
         var result: [FollowUpQueuedAttachment] = []
         for upload in uploads {
             guard upload.profileID == profileID,

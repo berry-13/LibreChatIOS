@@ -732,11 +732,14 @@ final class ChatModelHydrationTests: XCTestCase {
         ))
         XCTAssertEqual(model.uploads.count, 1)
 
+        model.draft = "Look"
+        XCTAssertTrue(model.canSend)
         let other = ConversationID(localDraftID: UUID())
         model.replaceUnsentDraft(with: Conversation(
             id: other, title: "New chat", target: ConversationTarget(endpoint: "agents", agentID: "agent-2")
         ))
-        await settle { model.uploads.first?.conversationID == other }
+        XCTAssertFalse(model.canSend, "The new model has to accept the file first")
+        await settle { model.canSend && model.uploads.first?.conversationID == other }
 
         model.replaceUnsentDraft(with: Conversation(
             id: ConversationID(localDraftID: UUID()), title: "New chat", target: target, isTemporary: true

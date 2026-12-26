@@ -244,6 +244,9 @@ final class ChatModel {
     }
     /// Picks still being loaded and prepared, before they become uploads.
     var preparingAttachments: [UUID] = []
+    /// Files being checked for a new model. A message waits for the answer.
+    var uploadMoves = 0
+    var lastUploadMove: Task<Void, Never>?
     var preparingAttachmentCount: Int { preparingAttachments.count }
     var attachmentPreparation: Task<Void, Never>?
     var attachmentLoads: [UUID: Task<PickedAttachment, Error>] = [:]
