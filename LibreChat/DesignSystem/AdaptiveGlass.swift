@@ -116,6 +116,17 @@ extension View {
         modifier(AdaptiveGlassModifier(shape: shape, isInteractive: true))
     }
 
+    /// Under a soft edge the title changes its colour with the picture behind
+    /// it and can end up white on white. The hard edge hides the picture.
+    @ViewBuilder
+    func readableTitleBar() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+    }
+
     func adaptiveSurface<S: Shape>(in shape: S) -> some View {
         modifier(AdaptiveSurfaceModifier(shape: shape))
     }

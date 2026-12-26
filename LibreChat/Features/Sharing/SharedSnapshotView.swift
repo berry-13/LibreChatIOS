@@ -262,6 +262,7 @@ struct SharedSnapshotView: View {
         }
         .navigationTitle(model.snapshot?.title?.nonEmpty ?? "Shared conversation")
         .navigationBarTitleDisplayMode(.inline)
+        .readableTitleBar()
         .toolbar {
             if canFork, model.snapshot != nil {
                 ToolbarItem(placement: .primaryAction) {

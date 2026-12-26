@@ -63,7 +63,7 @@ struct PendingInteractionView: View {
                                 Text(item.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
                                 if let detail = item.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
                                 if item.options.isEmpty {
-                                    TextField("Answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                    field("Answer", text: batchAnswerBinding(for: item))
                                         .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Answer \(item.prompt)")
                                 } else {
@@ -82,7 +82,7 @@ struct PendingInteractionView: View {
                                         .accessibilityValue(isSelected(option, for: item) ? "Selected" : "Not selected")
                                         .accessibilityAddTraits(isSelected(option, for: item) ? .isSelected : [])
                                     }
-                                    TextField("Or type an answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                    field("Or type an answer", text: batchAnswerBinding(for: item))
                                         .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Custom answer for \(item.prompt)")
                                 }
@@ -111,7 +111,7 @@ struct PendingInteractionView: View {
                             .accessibilityValue(singleSelections.contains(option) ? "Selected" : "Not selected")
                             .accessibilityAddTraits(singleSelections.contains(option) ? .isSelected : [])
                         }
-                        TextField(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer, axis: .vertical)
+                        field(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel("Answer \(question.prompt)")
                             .onChange(of: answer) { _, value in
@@ -146,6 +146,10 @@ struct PendingInteractionView: View {
         }
     }
 
+    private func field(_ hint: String, text: Binding<String>) -> some View {
+        TextField(hint, text: text, prompt: Text(hint).foregroundStyle(Color.hint), axis: .vertical)
+    }
+
     @ViewBuilder
     private func toolApprovalItem(_ item: ToolApprovalItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -178,14 +182,14 @@ struct PendingInteractionView: View {
             .accessibilityIdentifier("tool-decision-controls-\(item.id)")
             switch toolDecisions[item.id] {
             case .edit:
-                TextField("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id), axis: .vertical)
+                field("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id))
                     .font(.system(.caption, design: .monospaced))
                     .textFieldStyle(.roundedBorder)
             case .respond:
-                TextField("Tool response", text: dictionaryBinding($responseTexts, key: item.id), axis: .vertical)
+                field("Tool response", text: dictionaryBinding($responseTexts, key: item.id))
                     .textFieldStyle(.roundedBorder)
             case .reject:
-                TextField("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id), axis: .vertical)
+                field("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id))
                     .textFieldStyle(.roundedBorder)
             default:
                 EmptyView()
