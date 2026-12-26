@@ -94,16 +94,20 @@ extension ChatModel {
         onConversationIdentityChanged(previousID, newConversation)
     }
 
-    /// Files stay in the message box when only the model changes. The server
-    /// keeps files of a temporary chat for a shorter time, so they cannot
-    /// cross over in either direction.
+    /// Files stay in the message box when only the model changes and the new
+    /// one takes them. The server keeps files of a temporary chat for a
+    /// shorter time, so they cannot cross over in either direction.
     private func moveUploads(
         from old: LibreChatDomain.Conversation,
         to new: LibreChatDomain.Conversation,
         losesPicks: Bool
     ) {
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
-            Task { await uploadManager?.moveUploads(from: old.id, to: new.id) }
+            Task {
+                if await uploadManager?.moveUploads(from: old.id, to: new.id, target: new.target) == false {
+                    transientNotice = "This model does not take some of your files, so they were removed."
+                }
+            }
             return
         }
         if losesPicks || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }

@@ -34,8 +34,13 @@ extension ChatModel {
             return nil
         }
         let chat = conversation
+        let preparation = attachmentPreparation
         do {
             let upload = try await stage(uploadManager, chat, target)
+            guard !preparation.isCancelled else {
+                await uploadManager.cancel(id: upload.id)
+                return nil
+            }
             // A new chat gets its real address while its first message is on
             // its way.
             if conversation.id != chat.id {
@@ -83,10 +88,14 @@ extension ChatModel {
                 guard !preparation.isCancelled else { return }
                 do {
                     let picked = try await load(pick)
+                    // The first message is getting its real address; the chat
+                    // takes files again right after.
+                    while isStreaming, routingState == .unverified, !preparation.isCancelled {
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
                     guard !preparation.isCancelled else { return }
                     transientNotice = nil
                     let upload = await stagedUpload(picked, session: session)
-                    if let upload, preparation.isCancelled { cancelUpload(upload) }
                     if upload == nil {
                         if let transientNotice { refusal = transientNotice } else { failure = errorMessage }
                     }
@@ -116,7 +125,7 @@ extension ChatModel {
         pendingSend = nil
         let preparation = attachmentPreparation
         preparingAttachmentCount += 1
-        let upload = await stagedUpload { manager, chat, target in
+        _ = await stagedUpload { manager, chat, target in
             try await manager.attachExisting(
                 file,
                 conversationID: chat.id,
@@ -124,11 +133,7 @@ extension ChatModel {
                 isTemporary: chat.isTemporaryConversation
             )
         }
-        if preparation.isCancelled {
-            if let upload { cancelUpload(upload) }
-        } else {
-            preparingAttachmentCount -= 1
-        }
+        if !preparation.isCancelled { preparingAttachmentCount -= 1 }
     }
 
     func cancelUpload(_ upload: PendingUpload) {

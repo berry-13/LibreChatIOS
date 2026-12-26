@@ -149,14 +149,15 @@ final class UploadManagerTests: XCTestCase {
             file, conversationID: context.conversationID, target: ConversationTarget(endpoint: "agents")
         )
         let address = ConversationID(rawValue: "real-address")
+        let message = UUID()
 
-        await context.manager.beginSending(ids: [upload.id])
+        await context.manager.beginSending(ids: [upload.id], operation: message)
         await context.manager.cancel(id: upload.id)
         await context.manager.moveUploads(from: context.conversationID, to: address)
         let moved = await context.manager.pendingUploads(conversationID: address)
         XCTAssertEqual(moved.map(\.id), [upload.id])
 
-        await context.manager.endSending(ids: [upload.id])
+        await context.manager.endSending(operation: message)
         await context.manager.cancel(id: upload.id)
         let left = await context.manager.pendingUploads(conversationID: address)
         XCTAssertTrue(left.isEmpty)
