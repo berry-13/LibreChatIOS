@@ -8,7 +8,7 @@ extension LibreChatRepository {
         let catalog = try await targetCatalog(recentOptionID: nil)
         guard !catalog.options.isEmpty else {
             throw LibreChatProtocolError.unsupported(
-                "This account has no selectable models or model specifications."
+                "This account has no models to choose from. Ask the server’s owner for access."
             )
         }
         return catalog.options
@@ -29,7 +29,7 @@ extension LibreChatRepository {
         }
         guard profile.id == requestedProfileID, accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while models were being loaded."
+                "You switched accounts while models were loading. Try again."
             )
         }
         let catalog = try await targetCatalog(recentOptionID: recentOptionID)
@@ -38,7 +38,7 @@ extension LibreChatRepository {
               profile.id == requestedProfileID,
               accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while models were being loaded."
+                "You switched accounts while models were loading. Try again."
             )
         }
         return catalog

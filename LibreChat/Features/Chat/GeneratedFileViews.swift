@@ -213,11 +213,11 @@ enum GeneratedFileNativePreviewPolicy: Equatable, Sendable {
         }
         switch file.textFormat?.lowercased() {
         case "html":
-            self = .downloadOnly(reason: "HTML file previews are not executed in the native app.")
+            self = .downloadOnly(reason: "The app does not open web pages from files. Download the file to open it elsewhere.")
         case "text", nil, "":
             self = .plainText
         default:
-            self = .downloadOnly(reason: "This preview format is not supported safely yet.")
+            self = .downloadOnly(reason: "The app cannot show a preview of this file. Download it to open it elsewhere.")
         }
     }
 
@@ -239,7 +239,7 @@ struct GeneratedFilePreviewFailurePresentation: Equatable, Sendable {
         case "orphaned":
             message = "Preview preparation did not finish. The original file may still be downloadable."
         case "unexpected":
-            message = "LibreChat encountered an unexpected preview error. The file may still be downloadable."
+            message = "The preview failed. You can still try to download the file."
         default:
             message = "LibreChat could not prepare a preview. The file may still be downloadable."
         }

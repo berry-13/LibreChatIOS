@@ -355,7 +355,7 @@ extension ChatModel {
             if activeGeneration == handle, activeOperationID == generationOperationID {
                 isStreaming = false
                 isStopping = false
-                errorMessage = "Connection to the newer response paused. Refresh before editing and sending again."
+                errorMessage = "The connection to a newer reply was lost. Close and refresh the chat before editing."
             }
             throw error
         }

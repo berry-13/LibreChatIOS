@@ -71,21 +71,21 @@ struct GenerationActivitySource: Equatable, Sendable {
         directions = snapshot.appliedSteers.map { steer in
             GenerationActivityDirectionSource(
                 id: "applied:\(steer.id)",
-                title: "Direction applied",
+                title: "Instruction used",
                 text: steer.text,
                 state: .completed
             )
         } + snapshot.pendingSteers.map { steer in
             GenerationActivityDirectionSource(
                 id: "pending:\(steer.id)",
-                title: "Direction queued",
+                title: "Instruction waiting",
                 text: steer.text,
                 state: .pending
             )
         } + snapshot.recoverableSteers.map { steer in
             GenerationActivityDirectionSource(
                 id: "recoverable:\(steer.id)",
-                title: "Direction needs review",
+                title: "Instruction not used yet",
                 text: steer.text,
                 state: .attention
             )
@@ -152,7 +152,7 @@ struct GenerationActivityProjection: Equatable, Sendable {
         }
         Self.appendGroup(
             id: "directions",
-            title: "Directions",
+            title: "Instructions",
             items: directions,
             to: &groups
         )
@@ -268,7 +268,7 @@ struct GenerationActivityProjection: Equatable, Sendable {
     private static func toolItem(_ call: GenerationActivityToolSource) -> GenerationActivityItem? {
         let authenticationDetail = !call.requiresAuthentication
             ? nil
-            : "Authentication is required in the LibreChat web client."
+            : "Sign in to this service in LibreChat on the web."
         let detail = [call.summary, authenticationDetail]
             .compactMap { value in
                 let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -452,7 +452,7 @@ struct PendingInteractionAccessibilityPresentation: Equatable {
         case .userQuestion:
             "LibreChat needs your answer. Review the question."
         case .externalAuthentication:
-            "LibreChat needs external authentication. Review the request."
+            "You need to sign in to another service. Look at the request."
         }
     }
 }

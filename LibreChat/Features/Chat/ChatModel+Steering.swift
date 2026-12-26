@@ -24,7 +24,7 @@ extension ChatModel {
 
     var steeringStatusMessage: String? {
         guard uncertainSteering?.handle == activeGeneration else { return nil }
-        return "Syncing your direction…"
+        return "Checking your instruction…"
     }
 
     func generationSteerSelection() -> GenerationSteerSelection? {
@@ -84,7 +84,7 @@ extension ChatModel {
                     handle: selection.handle
                 )
                 if preempt, !receipt.preempt {
-                    errorMessage = "Direction queued for the next normal response boundary. Apply sooner is unavailable for this run."
+                    errorMessage = "Your instruction is used at the next step of the reply."
                 }
             case .settled:
                 uncertainSteering = nil
@@ -96,7 +96,7 @@ extension ChatModel {
                     text: draftState.normalizedText,
                     handle: selection.handle
                 )
-                errorMessage = "The response ended before this direction was applied. It was saved for explicit recovery."
+                errorMessage = "The reply ended before your instruction was used. You can send it as your next message."
                 await reconcileSteeringState(handle: selection.handle)
             case let .deliveryUncertain(uncertainty):
                 uncertainSteering = UncertainSteeringKey(
@@ -104,7 +104,7 @@ extension ChatModel {
                     clientSteerID: uncertainty.clientSteerID,
                     steerID: uncertainty.steerID
                 )
-                errorMessage = "Direction delivery could not be verified. It will not be sent again until LibreChat reports its status."
+                errorMessage = "It is not clear whether your instruction arrived. The app is checking."
                 await reconcileSteeringState(handle: selection.handle)
             }
             return outcome
@@ -137,7 +137,7 @@ extension ChatModel {
                 case .removed:
                     removeAcceptedSteer(steer, handle: request.handle)
                 case .notRemoved:
-                    errorMessage = "This direction could not be removed. Refreshing its current server state."
+                    errorMessage = "This instruction could not be taken back. It may already be in use."
                     await reconcileSteeringState(handle: request.handle)
                 case let .deliveryUncertain(uncertainty):
                     uncertainSteering = UncertainSteeringKey(
@@ -145,7 +145,7 @@ extension ChatModel {
                         clientSteerID: uncertainty.clientSteerID,
                         steerID: uncertainty.steerID
                     )
-                    errorMessage = "Removal could not be verified. The action will not be repeated automatically."
+                    errorMessage = "It is not clear whether the instruction was taken back. The app is checking."
                     await reconcileSteeringState(handle: request.handle)
                 }
             } catch is CancellationError {
@@ -179,7 +179,7 @@ extension ChatModel {
                 case let .armed(preemptRevision):
                     armAcceptedSteer(steer, revision: preemptRevision, handle: request.handle)
                 case .notArmed:
-                    errorMessage = "Apply sooner is unavailable. The direction remains queued for a normal boundary."
+                    errorMessage = "This cannot be done sooner. The instruction is used at the next step."
                     await reconcileSteeringState(handle: request.handle)
                 case let .deliveryUncertain(uncertainty):
                     uncertainSteering = UncertainSteeringKey(
@@ -187,7 +187,7 @@ extension ChatModel {
                         clientSteerID: uncertainty.clientSteerID,
                         steerID: uncertainty.steerID
                     )
-                    errorMessage = "Apply-sooner delivery could not be verified. The action will not be repeated automatically."
+                    errorMessage = "It is not clear whether the instruction is used sooner. The app is checking."
                     await reconcileSteeringState(handle: request.handle)
                 }
             } catch is CancellationError {
@@ -278,7 +278,7 @@ extension ChatModel {
                 return
             } catch {
                 guard isCurrentFollowUpOperation(operation) else { return }
-                errorMessage = "The saved direction was not queued. \(error.userFacingMessage)"
+                errorMessage = "The instruction was not sent. \(error.userFacingMessage)"
                 if error.isUnauthorized { await onUnauthorized() }
             }
         }
@@ -325,20 +325,20 @@ extension ChatModel {
                     errorMessage = nil
                 case .notRemoved:
                     await refreshFollowUpState()
-                    errorMessage = "LibreChat did not confirm removal. The saved direction remains available."
+                    errorMessage = "The instruction could not be deleted. Try again."
                 case .conflict:
                     await refreshFollowUpState()
-                    errorMessage = "This saved direction changed on the server. Review the refreshed recovery state."
+                    errorMessage = "This instruction was changed somewhere else. Look at it again."
                 case .unauthorized:
                     await onUnauthorized()
                 case .deliveryUncertain:
-                    errorMessage = "Removal could not be verified. It will not be repeated automatically."
+                    errorMessage = "It is not clear whether the instruction was deleted. Open another chat and come back to check."
                 }
             } catch is CancellationError {
                 return
             } catch {
                 guard isCurrentFollowUpOperation(operation) else { return }
-                errorMessage = "The saved direction was not removed. \(error.userFacingMessage)"
+                errorMessage = "The instruction was not deleted. \(error.userFacingMessage)"
                 if error.isUnauthorized { await onUnauthorized() }
             }
         }

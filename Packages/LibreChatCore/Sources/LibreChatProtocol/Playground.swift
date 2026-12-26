@@ -121,7 +121,7 @@ public enum PlaygroundRefusal {
         case "compaction_history_locked":
             "A saved summary includes this turn. Choose a later turn."
         case "assistants_history_locked":
-            "This conversation is read-only because its endpoint is no longer available. You can still export it."
+            "The provider of this chat is no longer available. You can read and export the chat."
         case "agent_history_locked":
             "This agent thread is read-only. Its messages are part of the agent’s execution history."
         default:

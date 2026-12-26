@@ -349,7 +349,7 @@ final class AppModelSelectionTests: XCTestCase {
         XCTAssertFalse(model.selectedServer?.capabilities?.supportsAgents == true)
         XCTAssertFalse(model.canBrowseMCPConnections)
         XCTAssertFalse(model.canBrowseMemories)
-        XCTAssertTrue(model.notice?.contains("account features could not be verified") == true)
+        XCTAssertTrue(model.notice?.contains("some features could not be loaded") == true)
 
         SelectionURLProtocol.setPolicyRefreshSucceeds(true)
         await model.refreshAuthenticatedServerPolicy()

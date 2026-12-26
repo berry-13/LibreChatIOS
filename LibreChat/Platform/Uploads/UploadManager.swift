@@ -144,7 +144,7 @@ actor UploadManager: UploadRepository {
         }
         guard GenerationEndpointPolicy.route(for: target).supportsResumableV2 else {
             throw LibreChatProtocolError.unsupported(
-                "This chat target cannot accept native attachments safely. Choose a supported target in New Chat."
+                "Files cannot be added to this chat. Start a new chat with another model to use them."
             )
         }
         let sanitized = Self.sanitizedFilename(filename)
@@ -265,7 +265,7 @@ actor UploadManager: UploadRepository {
         }
         guard GenerationEndpointPolicy.route(for: target).supportsResumableV2 else {
             throw LibreChatProtocolError.unsupported(
-                "This chat target cannot accept native attachments safely. Choose a supported target in New Chat."
+                "Files cannot be added to this chat. Start a new chat with another model to use them."
             )
         }
         guard let source = file.source, !source.isEmpty else {

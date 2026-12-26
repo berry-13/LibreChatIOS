@@ -238,7 +238,7 @@ public enum PromptManagementError: LocalizedError, Equatable, Sendable {
         case let .invalidInput(message):
             message
         case .invalidResponse:
-            "LibreChat returned prompt data that could not be verified."
+            "The prompts did not load correctly. Try again."
         case .outcomeUnknown:
             "LibreChat may have saved this change. Refresh before trying again."
         }

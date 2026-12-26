@@ -98,10 +98,10 @@ extension ChatModel {
         }
         guard historyState == .authoritative else { return nil }
         guard hasValidMessageTree else {
-            return "LibreChat returned an inconsistent message tree. Refresh before sending."
+            return "This chat did not load completely. Load it again before sending."
         }
         guard hasSendableBranchParent else {
-            return "Select a complete saved conversation branch before sending."
+            return "The last message is not saved. Open another chat, come back, then send."
         }
         if let skillSelectionDisabledReason { return skillSelectionDisabledReason }
         return nil
@@ -141,7 +141,7 @@ extension ChatModel {
             return "Finish, stop, or resume the current response before starting another chat."
         }
         guard uploads.isEmpty else {
-            return "Remove or send this chat’s attachments before choosing another target."
+            return "Remove or send the files in the message box before choosing another model."
         }
         guard !isMutatingMessage,
               messageFeedbackOperation == nil,
@@ -157,15 +157,15 @@ extension ChatModel {
     }
 
     var attachmentDisabledReason: String? {
-        guard uploadManager != nil else { return "Uploads are not available for this profile." }
+        guard uploadManager != nil else { return "Files cannot be sent on this server." }
         guard isStreaming || activeGeneration == nil else {
-            return "Resume or finish the saved response before adding attachments."
+            return "Wait until the reply is finished before adding files."
         }
         guard hasValidMessageTree else {
-            return "Refresh this conversation before adding attachments."
+            return "This chat did not load completely. Load it again before adding files."
         }
         guard routingState == .authoritative else {
-            return "Attachments are available after this conversation’s server routing is verified."
+            return "Files can be added once this chat has loaded."
         }
         if let reason = targetUnavailableReason {
             return reason

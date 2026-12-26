@@ -35,11 +35,11 @@ public enum GenerationActivityPhase: String, Equatable, Hashable, Sendable {
         case .needsAttention: "Review the requested action below."
         case .stopping: "LibreChat is confirming the stop request."
         case .reconnecting: "The response can continue while this app reconnects."
-        case .reconciling: "The app is rebuilding authoritative server state."
+        case .reconciling: "The app is checking the newest state."
         case .completed: "The server confirmed this response."
         case .stopped: "Partial work remains available in the conversation."
-        case .failed: "Review the recovery action shown with the response."
-        case .superseded: "A different generation now owns this conversation."
+        case .failed: "See below how to continue."
+        case .superseded: "This chat was continued somewhere else."
         }
     }
 

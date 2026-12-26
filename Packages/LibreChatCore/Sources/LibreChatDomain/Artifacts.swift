@@ -53,7 +53,7 @@ public enum ArtifactEditError: LocalizedError, Equatable, Sendable {
         case .messageNotFound:
             "The message containing this artifact is no longer available."
         case .verificationRequired:
-            "LibreChat may have saved this edit, but the result could not be verified. Refresh before trying again."
+            "It is not clear whether your change was saved. Open another chat and come back to check."
         case .unavailable:
             "Artifact editing is unavailable in this context."
         }

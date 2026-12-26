@@ -110,14 +110,14 @@ extension ChatModel {
             return "It is not clear whether a file arrived. Tap it to check, or remove it."
         }
         if uploads.contains(where: { $0.state == .failed }) {
-            return "Try failed attachments again or remove them before sending."
+            return "Some files were not uploaded. Try them again or remove them before sending."
         }
         if preparingAttachmentCount > 0 || uploadMoves > 0
             || uploads.contains(where: { $0.state == .staged || $0.state == .uploading }) {
             return "Wait for attachments to finish uploading."
         }
         if uploads.contains(where: { $0.state == .completed && $0.remoteFile == nil }) {
-            return "One attachment did not return a valid server file reference."
+            return "One file was not uploaded correctly. Remove it and add it again."
         }
         return nil
     }

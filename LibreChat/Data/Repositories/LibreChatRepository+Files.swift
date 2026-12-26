@@ -10,7 +10,7 @@ extension LibreChatRepository {
         guard profile.id == requestedProfileID,
               accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while files were being loaded."
+                "You switched accounts while files were loading. Try again."
             )
         }
         return LibreChatFileCatalogMapper.snapshot(from: records)
@@ -25,7 +25,7 @@ extension LibreChatRepository {
         guard profile.id == requestedProfileID,
               accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while the file preview was being loaded."
+                "You switched accounts while the preview was loading. Try again."
             )
         }
         return try response.domainModel(expectedFileID: fileID)
@@ -45,7 +45,7 @@ extension LibreChatRepository {
               fileTransferEpoch == requestedTransferEpoch else {
             try? FileManager.default.removeItem(at: downloaded.localURL)
             throw LibreChatProtocolError.unsupported(
-                "The file download no longer belongs to the active app session."
+                "This download belongs to an earlier sign-in. Open the file again."
             )
         }
         return downloaded
@@ -90,7 +90,7 @@ extension LibreChatRepository {
         guard profile.id == requestedProfileID,
               accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while the file deletion was being verified."
+                "You switched accounts while the file was being deleted. Check your files before trying again."
             )
         }
 

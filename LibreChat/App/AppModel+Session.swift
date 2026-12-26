@@ -161,7 +161,7 @@ extension AppModel {
             )
             profile.capabilities = capabilities
             selectedServer = profile
-            notice = "Signed in, but account features could not be verified. They remain unavailable until server policy refresh succeeds."
+            notice = "You are signed in, but some features could not be loaded. Try again in Settings."
         }
         pendingTerms = nil
         if let terms = profile.capabilities?.publicLegal?.termsOfService,
@@ -265,7 +265,7 @@ extension AppModel {
             )
             replaceProfile(profile)
             try? await dependencies.cache.save(profile: profile, selected: true)
-            notice = "Account features are still unavailable because server policy could not be refreshed."
+            notice = "Some features could still not be loaded. Check your connection and try again."
         }
     }
 

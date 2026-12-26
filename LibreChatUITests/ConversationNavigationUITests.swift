@@ -473,7 +473,7 @@ final class ConversationNavigationUITests: XCTestCase {
 
         XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["The existing response and its replies stay unchanged."].exists)
-        XCTAssertTrue(app.staticTexts["A new response branch will be generated using the current chat target: fixture-model."].exists)
+        XCTAssertTrue(app.staticTexts["The new reply comes from the model of this chat: fixture-model."].exists)
         XCTAssertTrue(app.buttons["response-regeneration-submit"].isEnabled)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(element("response-regeneration-sheet", in: app).waitForNonExistence(timeout: 3))

@@ -373,9 +373,9 @@ struct ChatView: View {
                             .foregroundStyle(.primary)
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
+                            .adaptiveGlass(in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .adaptiveInteractiveGlass(in: Circle())
+                    .buttonStyle(PressingScaleButtonStyle())
                     .accessibilityLabel("Jump to latest message")
                     .accessibilityIdentifier("jump-to-latest")
                     .padding(.trailing, 16)
@@ -475,6 +475,7 @@ struct ChatView: View {
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
+        .readableTitleBar()
         .toolbar {
             if let onOpenSidebar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -978,6 +979,7 @@ struct ChatView: View {
         }
         .onDisappear {
             model.suspendServerQueue()
+            model.loadAgainTask?.cancel()
             Task {
                 await model.stopGeneratedFilePreviewPolling()
                 await readAloudModel.stop()

@@ -49,6 +49,34 @@ extension ChatModel {
         }
     }
 
+    /// The chat is only partly there and nothing is working on it, so nothing
+    /// can be sent until it is loaded again.
+    var needsReload: Bool {
+        guard !conversation.id.isLocalDraft,
+              !isStreaming,
+              activeGeneration == nil,
+              !isMutatingMessage,
+              messageFeedbackOperation == nil,
+              promptResubmitOperation == nil,
+              responseRegenerationOperation == nil else { return false }
+        return routingState == .unavailable
+            || historyState == .cachedAfterFailure
+            || historyState == .unavailable
+            || (state == .loaded && historyState == .notCurrent)
+    }
+
+    var isReloading: Bool { routingState == .hydrating || historyState == .loading }
+
+    /// For the buttons: a second tap waits for the first, and leaving the chat
+    /// ends it, so a late answer cannot bring back a chat put away meanwhile.
+    func loadAgain() {
+        guard !isReloading, loadAgainTask == nil else { return }
+        loadAgainTask = Task {
+            await reload()
+            loadAgainTask = nil
+        }
+    }
+
     func reload() async {
         guard !isMutatingMessage,
               messageFeedbackOperation == nil,
@@ -114,7 +142,7 @@ extension ChatModel {
             isShowingCache = false
             errorMessage = routingError == nil
                 ? nil
-                : "Conversation details are unavailable. Sending and attachments remain disabled."
+                : "Part of this chat could not be loaded, so you can read but not send."
         } catch is CancellationError {
             if !installedAuthoritativeConversation { routingState = previousRoutingState }
             historyState = previousHistoryState
@@ -129,18 +157,19 @@ extension ChatModel {
                 !$0.id.rawValue.hasPrefix("local-")
             }
             historyState = hasBrowsableServerHistory ? .cachedAfterFailure : .unavailable
-            state = hasBrowsableServerHistory ? .loaded : .failed(error.userFacingMessage)
+            // With nothing to show, the page itself says what happened.
+            state = hasBrowsableServerHistory ? .loaded : .failed(
+                conversation.isTemporaryConversation
+                    ? "Temporary chats are not saved on this device. \(error.userFacingMessage)"
+                    : error.userFacingMessage
+            )
             isShowingCache = hasBrowsableServerHistory
-            if hasBrowsableServerHistory {
-                errorMessage = routingError == nil
-                    ? "Offline or unavailable. Showing saved messages. Sending is disabled until history refreshes."
-                    : "Offline or unavailable. Showing saved messages while conversation details refresh."
-            } else if routingError != nil {
-                errorMessage = conversation.isTemporaryConversation
-                    ? "Temporary Chat details and history are unavailable. This chat is not stored for offline recovery."
-                    : "Conversation details and history are unavailable. Your draft is still saved locally."
+            errorMessage = if hasBrowsableServerHistory {
+                "The newest messages could not be loaded. You see the saved ones and cannot send yet."
+            } else if messages.isEmpty {
+                nil
             } else {
-                errorMessage = "Authoritative conversation history is unavailable. Sending remains disabled."
+                "This chat could not be loaded, so the reply is not shown yet."
             }
         }
     }

@@ -15,35 +15,35 @@ extension LibreChatRepository {
         guard !history.isEmpty,
               history.allSatisfy({ $0.conversationID == conversationID }) else {
             throw LibreChatProtocolError.unsupported(
-                "The conversation history contains messages from another conversation. Refresh before editing a prompt."
+                "This chat did not load correctly. Close and refresh the chat, then edit it."
             )
         }
         let tree = MessageTree(messages: history)
         guard tree.isStructurallyValid else {
             throw LibreChatProtocolError.unsupported(
-                "The conversation message graph is invalid; refresh it before editing a prompt."
+                "This chat did not load completely. Close and refresh the chat, then edit it."
             )
         }
         guard let selection = tree.siblings(containing: sourceUserMessageID) else {
             throw LibreChatProtocolError.unsupported(
-                "The selected prompt is stale or is not part of this conversation. Refresh before editing it."
+                "This message has changed. Close and refresh the chat, then edit it."
             )
         }
         let source = selection.selectedMessage
         guard source.conversationID == conversationID,
               case .user = source.author else {
             throw LibreChatProtocolError.unsupported(
-                "Only a confirmed user prompt can be edited and resubmitted."
+                "Only messages you have sent can be edited and sent again."
             )
         }
         guard source.isUnfinished != true else {
             throw LibreChatProtocolError.unsupported(
-                "An unfinished prompt cannot be edited and resubmitted."
+                "This message is not complete, so it cannot be edited and sent again."
             )
         }
         guard !source.rawPlainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LibreChatProtocolError.unsupported(
-                "An empty prompt cannot be edited and resubmitted."
+                "An empty message cannot be edited and sent again."
             )
         }
         guard source.citationAttachments.isEmpty,
@@ -51,7 +51,7 @@ extension LibreChatRepository {
               source.manualSkills?.isEmpty ?? true,
               source.quotes?.isEmpty ?? true else {
             throw LibreChatProtocolError.unsupported(
-                "Only plain text prompts can be edited and resubmitted by this client."
+                "Only messages with plain text can be edited and sent again in the app."
             )
         }
         // Reconstructing `rawPlainText` from multiple rendered parts would
@@ -67,14 +67,14 @@ extension LibreChatRepository {
               source.rawPlainText == sourceText,
               !Self.containsReservedPromptMarkup(sourceText, messageID: source.id) else {
             throw LibreChatProtocolError.unsupported(
-                "Only one unmarked, authoritative plain-text prompt can be edited and resubmitted."
+                "Only messages with plain text can be edited and sent again in the app."
             )
         }
         if let sourceEndpoint = source.endpoint,
            let targetEndpoint = target?.endpoint,
            sourceEndpoint != targetEndpoint {
             throw LibreChatProtocolError.unsupported(
-                "The selected prompt uses configuration that cannot be replayed safely."
+                "This message was sent with settings the app cannot repeat. Copy its text into a new message instead."
             )
         }
         // Ordinary GET /api/messages rows commonly omit routing fields on
@@ -84,7 +84,7 @@ extension LibreChatRepository {
         if let sourceModel = source.model,
            sourceModel != target?.model {
             throw LibreChatProtocolError.unsupported(
-                "The selected prompt uses configuration that cannot be replayed safely."
+                "This message was sent with settings the app cannot repeat. Copy its text into a new message instead."
             )
         }
         return selection.parentMessageID
@@ -111,7 +111,7 @@ extension LibreChatRepository {
         guard !history.isEmpty,
               history.allSatisfy({ $0.conversationID == conversationID }) else {
             throw LibreChatProtocolError.unsupported(
-                "The conversation history contains messages from another conversation. Refresh before regenerating."
+                "This chat did not load correctly. Close and refresh the chat, then try again."
             )
         }
         let tree = MessageTree(messages: history)
@@ -119,7 +119,7 @@ extension LibreChatRepository {
               let source = history.first(where: { $0.id == sourceUserMessageID }),
               let assistant = history.first(where: { $0.id == targetAssistantMessageID }) else {
             throw LibreChatProtocolError.unsupported(
-                "The selected response is stale or is not part of this conversation. Refresh before regenerating."
+                "This reply has changed. Close and refresh the chat, then try again."
             )
         }
         guard case .user = source.author,
@@ -128,7 +128,7 @@ extension LibreChatRepository {
               let assistantSelection = tree.siblings(containing: targetAssistantMessageID),
               assistantSelection.parentMessageID == sourceUserMessageID else {
             throw LibreChatProtocolError.unsupported(
-                "The selected response is not a finished direct child of the selected user prompt."
+                "Only a finished reply to one of your messages can be written again."
             )
         }
         guard source.content.count == 1,
@@ -144,40 +144,40 @@ extension LibreChatRepository {
               source.quotes?.isEmpty ?? true,
               !Self.containsReservedPromptMarkup(sourceText, messageID: source.id) else {
             throw LibreChatProtocolError.unsupported(
-                "Only one unmarked, authoritative plain-text prompt can be regenerated."
+                "Only replies to messages with plain text can be written again in the app."
             )
         }
         if let sourceEndpoint = source.endpoint,
            sourceEndpoint != target?.endpoint,
            !sourceEndpoint.isEmpty {
             throw LibreChatProtocolError.unsupported(
-                "The selected response uses configuration that cannot be replayed safely."
+                "This reply was made with settings the app cannot repeat. Send your question again instead."
             )
         }
         if let assistantEndpoint = assistant.endpoint,
            assistantEndpoint != target?.endpoint,
            !assistantEndpoint.isEmpty {
             throw LibreChatProtocolError.unsupported(
-                "The selected response uses configuration that cannot be replayed safely."
+                "This reply was made with settings the app cannot repeat. Send your question again instead."
             )
         }
         if let sourceModel = source.model,
            sourceModel != target?.model,
            !sourceModel.isEmpty {
             throw LibreChatProtocolError.unsupported(
-                "The selected response uses configuration that cannot be replayed safely."
+                "This reply was made with settings the app cannot repeat. Send your question again instead."
             )
         }
         if let assistantModel = assistant.model,
            assistantModel != target?.model,
            !assistantModel.isEmpty {
             throw LibreChatProtocolError.unsupported(
-                "The selected response uses configuration that cannot be replayed safely."
+                "This reply was made with settings the app cannot repeat. Send your question again instead."
             )
         }
         guard let sourceSelection = tree.siblings(containing: sourceUserMessageID) else {
             throw LibreChatProtocolError.unsupported(
-                "The selected prompt is not attached to a valid branch. Refresh before regenerating."
+                "This chat did not load completely. Close and refresh the chat, then try again."
             )
         }
         return ResponseRegenerationSelection(
@@ -203,7 +203,7 @@ extension LibreChatRepository {
         }
         guard !inMemoryActive, !persistedActive else {
             throw LibreChatProtocolError.unsupported(
-                "Finish or resolve the active generation before editing or regenerating a branch."
+                "Wait until the current reply is finished, or stop it, then try again."
             )
         }
 
@@ -220,17 +220,17 @@ extension LibreChatRepository {
         } catch let error as LibreChatProtocolError {
             if error.isUnauthorized { throw error }
             throw LibreChatProtocolError.unsupported(
-                "LibreChat could not verify that the conversation is idle. Try again before editing or regenerating."
+                "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
         } catch {
             throw LibreChatProtocolError.unsupported(
-                "LibreChat could not verify that the conversation is idle. Try again before editing or regenerating."
+                "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
         }
         guard status.generationProtocolVersion == Self.generationProtocolVersion,
               !status.active else {
             throw LibreChatProtocolError.unsupported(
-                "Finish or resolve the active generation before editing or regenerating a branch."
+                "Wait until the current reply is finished, or stop it, then try again."
             )
         }
         return status.createdAt

@@ -329,7 +329,7 @@ struct ConversationListView: View {
                     ContentUnavailableView(
                         "No conversations yet",
                         systemImage: "plus.bubble",
-                        description: Text("Start a native chat with any model or agent available on this server.")
+                        description: Text("Start a chat with any model or agent on this server.")
                     )
                 }
                 .listRowBackground(Color.clear)

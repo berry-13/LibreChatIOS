@@ -169,7 +169,7 @@ public enum MessageFeedbackError: LocalizedError, Equatable, Sendable {
         case .localIdentifier:
             "Only saved LibreChat responses can receive feedback."
         case .blankIdentifier:
-            "The server message coordinates are incomplete."
+            "This message is not saved yet. Wait a moment and try again."
         case let .textTooLong(maximum):
             "Feedback details must be \(maximum) characters or fewer."
         case .ambiguous:

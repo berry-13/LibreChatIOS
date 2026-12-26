@@ -15,7 +15,7 @@ extension ChatView {
                     Label("Compact context", systemImage: "rectangle.compress.vertical")
                 }
                 .disabled(isOffline() || queuedCompactionCreatedAt == createdAt)
-                .accessibilityHint("Compacts older context at the next safe point without interrupting this reply.")
+                .accessibilityHint("Summarizes older messages when the reply allows it, without interrupting it.")
             }
         } else if support.idle, model.compactionLeaf != nil {
             Button {
@@ -42,7 +42,7 @@ extension ChatView {
             if error.isUnauthorized {
                 await onUnauthorized()
             } else {
-                model.transientNotice = "Could not queue compaction for this reply. Try again after it finishes."
+                model.transientNotice = "Older messages cannot be summarized now. Try again after the reply is finished."
             }
         }
     }

@@ -208,7 +208,7 @@ struct AgentsView: View {
         await conversationListModel.loadTargets(forceRefresh: true)
         guard let catalog = conversationListModel.targetCatalog else {
             creationPreparationError = conversationListModel.targetError
-                ?? "Models could not be verified for agent creation."
+                ?? "The models could not be loaded. Check your connection and try again."
             return
         }
         let choices = BasicAgentCreationChoice.choices(from: catalog)
@@ -515,7 +515,7 @@ private struct BasicAgentCreationView: View {
                     dismiss()
                 case .outcomeUnknown:
                     isOutcomeUnknown = true
-                    errorMessage = "LibreChat may have created this agent, but the result could not be attributed safely."
+                    errorMessage = "The agent may have been created. Close this and look in your list of agents before trying again."
                 }
             } catch {
                 isCreating = false
@@ -812,7 +812,7 @@ private struct AgentDetailView: View {
                     .accessibilityHint(
                         appModel.isOffline
                             ? "Agent management is unavailable offline."
-                            : "Edits safe details, reviews server versions, creates a copy, or deletes when permitted."
+                            : "Edit, copy or delete this agent, or see earlier versions."
                     )
                 }
             }
@@ -825,7 +825,7 @@ private struct AgentDetailView: View {
                 .accessibilityHint(
                     appModel.isOffline
                         ? "Starting a chat is unavailable offline."
-                        : "Creates a new chat using current server policy."
+                        : "Starts a new chat with this agent."
                 )
             }
         }
@@ -1034,7 +1034,7 @@ private struct AgentMetadataEditView: View {
                 } header: {
                     Text("Details")
                 } footer: {
-                    Text("Only these details are changed. Instructions, tools, actions, files, and model settings remain server-owned and untouched.")
+                    Text("Only these details change. Instructions, tools, actions, files and model settings stay as they are.")
                 }
 
                 if let validationMessage = draft.validationMessage {
@@ -1220,7 +1220,7 @@ private struct AgentVersionHistoryView: View {
                     } header: {
                         Text("Server history")
                     } footer: {
-                        Text("Versions are numbered by LibreChat's original history order. The app shows only safe metadata and does not download instructions, tools, actions, files, or model parameters.")
+                        Text("The oldest version is number 1. Instructions, tools, files and model settings of a version are not shown here.")
                     }
 
                     if let errorMessage {
@@ -1288,7 +1288,7 @@ private struct AgentVersionRow: View {
                     .accessibilityHint("Reviews this server version before restoring it.")
             } else {
                 content
-                    .accessibilityHint("This server entry cannot be restored because its safe metadata is unavailable.")
+                    .accessibilityHint("This version cannot be restored because its details are missing.")
             }
         }
         .frame(minHeight: 44)
@@ -1357,7 +1357,7 @@ private struct AgentVersionRestoreView: View {
                     if let name = version.name {
                         LabeledContent("Saved name", value: name)
                     }
-                    Text("LibreChat will restore the complete server-owned configuration for \(agentName), including hidden instructions, tools, files, and model settings. The server rechecks access before applying it.")
+                    Text("Everything about \(agentName) goes back to this version: instructions, tools, files and model settings.")
                         .foregroundStyle(.secondary)
                 }
 
@@ -1442,7 +1442,7 @@ private struct AgentDeleteView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if isOutcomeUnknown {
-                            Text("Deletion could not be verified. Close and refresh the agent list before trying again.")
+                            Text("It is not clear whether the agent was deleted. Close this and pull down on the list to check.")
                         }
                     }
                 }

@@ -17,10 +17,10 @@ struct ComparisonStatus: View {
                 Toggle("Keep comparing", isOn: $keep)
                     .font(.subheadline)
                 Text(keep
-                    ? "Both targets receive each new message, files and chat history while this chat is open."
-                    : "Both targets receive your next message, files and chat history.")
+                    ? "Both models get each new message, the files and the chat so far while this chat is open."
+                    : "Both models get your next message, the files and the chat so far.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hint)
             }
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill")
@@ -63,7 +63,8 @@ extension ChatView {
                 }
             )
 
-            if let disabledReason = model.generationDisabledReason {
+            // A chat that cannot be shown says so on the page, with a way on.
+            if let disabledReason = model.generationDisabledReason, model.hasValidMessageTree {
                 ComposerNotice(text: disabledReason, systemImage: "info.circle")
                     .accessibilityIdentifier("generation-compatibility-warning")
             }
@@ -73,14 +74,14 @@ extension ChatView {
                     .accessibilityIdentifier("attachment-status")
             }
 
-            if let errorMessage = model.errorMessage {
+            if let problem {
                 ComposerNotice(
-                    text: errorMessage,
+                    text: problem,
                     systemImage: "exclamationmark.triangle.fill",
                     isError: true,
-                    resume: model.generationSnapshot?.state.isTerminal == false && !model.isStreaming
-                        ? { model.retryRecovery() } : nil,
-                    dismiss: { model.errorMessage = nil }
+                    action: errorAction,
+                    // Without its button nothing could be sent any more.
+                    dismiss: errorAction == nil ? { model.errorMessage = nil } : nil
                 )
             }
 
@@ -138,7 +139,7 @@ extension ChatView {
                         .padding(8)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Attachments")
                 }
 
@@ -151,17 +152,18 @@ extension ChatView {
                                 } label: {
                                     Label(name, systemImage: "xmark")
                                         .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
+                                        .padding(.horizontal, 14)
                                         .frame(minHeight: 44)
+                                        .background(Color(uiColor: .secondarySystemFill), in: Capsule())
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(name) Skill")
                             }
                         }
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Selected Skills")
                     .accessibilityIdentifier("selected-skills")
                 }
@@ -192,6 +194,25 @@ extension ChatView {
                 Color(uiColor: .systemBackground)
             }
         }
+    }
+
+    private var errorAction: ComposerNotice.Action? {
+        if model.canResume {
+            return .init(title: "Resume") { model.retryRecovery() }
+        }
+        guard offersReload || model.isReloading else { return nil }
+        return .init(title: "Load again", isRunning: model.isReloading) { model.loadAgain() }
+    }
+
+    /// When nothing could be loaded the page itself offers to try again.
+    private var offersReload: Bool {
+        model.needsReload && (model.state == .loaded || !model.messages.isEmpty)
+    }
+
+    private var problem: String? {
+        if let message = model.errorMessage { return message }
+        guard offersReload, model.generationDisabledReason == nil else { return nil }
+        return "This chat did not load completely. Load it again before sending."
     }
 
     // MARK: - Message box
@@ -234,7 +255,7 @@ extension ChatView {
         // Anywhere in the box that is not a button starts writing.
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .onTapGesture { if model.canEditDraft { isComposerFocused = true } }
-        .composerChrome(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isOpen)
     }
 
@@ -242,7 +263,7 @@ extension ChatView {
         TextField(
             "Message",
             text: $model.draft,
-            prompt: Text(messagePrompt),
+            prompt: Text(messagePrompt).foregroundStyle(Color.hint),
             axis: .vertical
         )
         .lineLimit(1...(needsCompactComposer ? 2 : 8))
@@ -357,7 +378,7 @@ extension ChatView {
                     .frame(maxWidth: 170)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hint)
                     .accessibilityHidden(true)
             }
             .font(.subheadline.weight(.medium))
@@ -372,7 +393,7 @@ extension ChatView {
         .accessibilityValue(executionPresentation.accessibilityValue)
         .accessibilityHint(
             model.targetSwitchDisabledReason
-                ?? "Opens the model and provider catalog. The current conversation stays unchanged."
+                ?? "Opens the list of models. This chat stays as it is."
         )
         .accessibilityIdentifier("execution-envelope")
     }
@@ -473,7 +494,7 @@ extension ChatView {
                 .foregroundStyle(canSubmit ? sendGlyph : Color(uiColor: .systemBackground))
                 .frame(width: 38, height: 38)
                 .background(
-                    canSubmit ? sendFill : Color.secondary,
+                    canSubmit ? sendFill : Color.primary.opacity(0.16),
                     in: Circle()
                 )
                 .frame(width: 44, height: 44)
@@ -549,7 +570,7 @@ extension ChatView {
         } label: {
             Image(systemName: "mic")
                 .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hint)
                 .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
@@ -597,30 +618,39 @@ extension ChatView {
 
 /// A reason or a problem above the message box, in reading size.
 private struct ComposerNotice: View {
+    struct Action {
+        let title: String
+        var isRunning = false
+        let run: () -> Void
+    }
+
     let text: String
     let systemImage: String
     var isError = false
-    var resume: (() -> Void)?
+    var action: Action?
     var dismiss: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: systemImage)
-                .foregroundStyle(isError ? Color.red : Color.secondary)
+                .foregroundStyle(isError ? Color.red : Color.hint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text)
-                    .foregroundStyle(isError ? Color.primary : Color.secondary)
+                    .foregroundStyle(isError ? Color.primary : Color.hint)
                     .fixedSize(horizontal: false, vertical: true)
-                if let resume {
-                    Button("Resume", action: resume).buttonStyle(.bordered)
+                if let action {
+                    // The system's grey button cannot be seen on glass.
+                    Button(action.title, action: action.run)
+                        .buttonStyle(.main)
+                        .disabled(action.isRunning)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hint)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
@@ -631,7 +661,7 @@ private struct ComposerNotice: View {
         .font(.subheadline)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -650,6 +680,9 @@ private struct SharedDraftBanner: View {
                 Button("Review shared draft", systemImage: "square.and.arrow.down") {
                     reviewing = true
                 }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .adaptiveGlass(in: Capsule())
                 .disabled(importing)
                 .sheet(isPresented: $reviewing) {
                     NavigationStack {

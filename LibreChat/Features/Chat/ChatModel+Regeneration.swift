@@ -470,7 +470,7 @@ extension ChatModel {
                 isStreaming = false
                 isStopping = false
                 restoreBranchSelection(preservedBranchSelection)
-                errorMessage = "Connection to the newer response paused. Refresh before regenerating again."
+                errorMessage = "The connection to a newer reply was lost. Close and refresh the chat before trying again."
             }
             throw error
         }

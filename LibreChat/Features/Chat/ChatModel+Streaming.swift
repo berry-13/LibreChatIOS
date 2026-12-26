@@ -53,7 +53,7 @@ extension ChatModel {
             } else {
                 isStreaming = false
                 isStopping = false
-                errorMessage = "The live connection paused. Your generation is saved and can be resumed."
+                errorMessage = "The connection was lost. Tap Resume to continue the reply."
             }
         } catch is CancellationError {
             switch cancellationPolicy {
@@ -70,7 +70,7 @@ extension ChatModel {
         } catch {
             guard activeGeneration == handle, activeOperationID == operationID else { return }
             isStreaming = false
-            errorMessage = "The stream disconnected. Your generation is saved and can be resumed."
+            errorMessage = "The connection was lost. Tap Resume to continue the reply."
             if error.isUnauthorized { await onUnauthorized() }
         }
     }

@@ -54,13 +54,13 @@ extension LibreChatRepository {
                     throw reconciliationError
                 }
                 throw LibreChatProtocolError.unsupported(
-                    "LibreChat may have deleted this conversation, but the app could not confirm the result. Refresh before trying again."
+                    "It is not clear whether this chat was deleted. Look for it in your chats before trying again."
                 )
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 throw LibreChatProtocolError.unsupported(
-                    "LibreChat may have deleted this conversation, but the app could not confirm the result. Refresh before trying again."
+                    "It is not clear whether this chat was deleted. Look for it in your chats before trying again."
                 )
             }
             throw deletionError
@@ -339,11 +339,11 @@ extension LibreChatRepository {
     }
 
     private static let refreshBeforeRetryError = LibreChatProtocolError.unsupported(
-        "The conversation mutation could not be confirmed. Refresh before trying again."
+        "It is not clear whether this change was saved. Look at your chats before trying again."
     )
 
     private static let tagMutationRefreshBeforeRetryError = LibreChatProtocolError.unsupported(
-        "The bookmark change could not be confirmed. Refresh before trying again."
+        "It is not clear whether the bookmark was changed. Pull down in Bookmarks to check before trying again."
     )
 
     private func tagsAfterAmbiguousMutation() async throws -> [ConversationTag] {

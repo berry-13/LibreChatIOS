@@ -108,7 +108,7 @@ extension LibreChatRepository {
 
     func resume(_ generation: GenerationHandle) async throws {
         guard generation.profileID == profile.id, generation.accountID == (try activeAccountID()) else {
-            throw LibreChatProtocolError.unsupported("This generation belongs to another server profile.")
+            throw LibreChatProtocolError.unsupported("This reply belongs to another account. Switch to that account to continue it.")
         }
         if let saved = try await cache.recoverableGenerations(
             profileID: generation.profileID,
@@ -123,7 +123,7 @@ extension LibreChatRepository {
     func reconcile(_ generation: GenerationHandle) async throws -> GenerationSnapshot {
         guard generation.profileID == profile.id,
               generation.accountID == (try activeAccountID()) else {
-            throw LibreChatProtocolError.unsupported("This generation belongs to another server profile or account.")
+            throw LibreChatProtocolError.unsupported("This reply belongs to another account. Switch to that account to continue it.")
         }
         let status = try await generationStatus(for: generation)
         return try await reconcile(generation, with: status)
@@ -139,7 +139,7 @@ extension LibreChatRepository {
         for saved in cached {
             try Task.checkCancellation()
             guard accountID == (try activeAccountID()) else {
-                throw LibreChatProtocolError.unsupported("The active LibreChat account changed during generation recovery.")
+                throw LibreChatProtocolError.unsupported("You switched accounts while a reply was loading. Open the chat again.")
             }
             await generationSession.install(saved)
             latestSnapshots[saved.handle] = saved
@@ -179,7 +179,7 @@ extension LibreChatRepository {
         for identifier in Set(activeJobs.activeJobIDs) where !identifier.isEmpty && identifier != "new" {
             try Task.checkCancellation()
             guard accountID == (try activeAccountID()) else {
-                throw LibreChatProtocolError.unsupported("The active LibreChat account changed during generation recovery.")
+                throw LibreChatProtocolError.unsupported("You switched accounts while a reply was loading. Open the chat again.")
             }
             let conversationID = ConversationID(rawValue: identifier)
             let status: GenerationStatusDTO
@@ -196,7 +196,7 @@ extension LibreChatRepository {
 
             try Task.checkCancellation()
             guard accountID == (try activeAccountID()) else {
-                throw LibreChatProtocolError.unsupported("The active LibreChat account changed during generation recovery.")
+                throw LibreChatProtocolError.unsupported("You switched accounts while a reply was loading. Open the chat again.")
             }
             guard status.active,
                   status.status == "running" || status.status == "requires_action",
@@ -237,7 +237,7 @@ extension LibreChatRepository {
     ) async throws -> GenerationSnapshot {
         guard generation.profileID == profile.id,
               generation.accountID == (try activeAccountID()) else {
-            throw LibreChatProtocolError.unsupported("This generation belongs to another server profile or account.")
+            throw LibreChatProtocolError.unsupported("This reply belongs to another account. Switch to that account to continue it.")
         }
         var snapshot = await generationSession.snapshot(for: generation) ?? GenerationSnapshot(handle: generation)
 

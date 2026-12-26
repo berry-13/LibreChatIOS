@@ -32,7 +32,7 @@ struct PresetCreationDraft: Equatable {
         }
         if let normalizedPromptPrefix,
            normalizedPromptPrefix.utf16.count > Self.maximumPromptPrefixUTF16Length {
-            return "Instructions are too long for a native preset."
+            return "The instructions are too long for a preset. Shorten them."
         }
         if let normalizedPromptPrefix,
            normalizedPromptPrefix.unicodeScalars.contains(where: { $0.value == 0 }) {

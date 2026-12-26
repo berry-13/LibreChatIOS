@@ -255,11 +255,11 @@ public enum CompatibilityWarning: Codable, Equatable, Identifiable, Sendable {
     public var message: String {
         switch self {
         case .resumableGenerationRequired:
-            "This server can be browsed, but sending requires resumable generation protocol v2."
+            "You can read your chats here, but this server is too old for sending from the app. Ask its owner to update LibreChat."
         case let .unknownServerBuild(build):
-            "Server build \(build) is outside the tested compatibility matrix."
+            "This app was not tested with this server’s version (\(build)). Some things may not work."
         case let .unsupportedGenerationProtocol(version):
-            "Generation protocol \(version.map(String.init) ?? "unknown") is not supported."
+            "This server and this app do not fit together yet. Update the app, or ask the server’s owner to update LibreChat."
         case let .featureUnavailable(feature):
             "\(feature) is not available on this server."
         }

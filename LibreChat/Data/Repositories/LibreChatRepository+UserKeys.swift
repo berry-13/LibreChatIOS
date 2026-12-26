@@ -17,7 +17,7 @@ extension LibreChatRepository {
         )
         guard profile.id == requestedProfileID, accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while provider credentials were being loaded."
+                "You switched accounts while your keys were loading. Try again."
             )
         }
 
@@ -29,7 +29,7 @@ extension LibreChatRepository {
         )
         guard profile.id == requestedProfileID, accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while provider credentials were being loaded."
+                "You switched accounts while your keys were loading. Try again."
             )
         }
         return UserKeyCatalog(

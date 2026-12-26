@@ -82,7 +82,7 @@ struct SettingsView: View {
                         Label("Local data", systemImage: "externaldrive")
                     }
                     .accessibilityHint(
-                        "Inspect local cache health and delete saved data for the active server account."
+                        "See and delete what is saved on this device."
                     )
                 }
 
@@ -357,13 +357,13 @@ struct SettingsView: View {
         if appModel.authenticatedServerPolicyUnavailable {
             Section {
                 Label(
-                    "Account features are hidden until LibreChat's authenticated policy can be verified.",
+                    "Some features are hidden because they could not be loaded.",
                     systemImage: "exclamationmark.shield"
                 )
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
 
-                Button("Retry server feature check", systemImage: "arrow.clockwise") {
+                Button("Try again", systemImage: "arrow.clockwise") {
                     Task { await appModel.refreshAuthenticatedServerPolicy() }
                 }
                 .disabled(appModel.isRefreshingServerPolicy)
@@ -677,14 +677,14 @@ private struct DataStorageSettingsPage: View {
     var body: some View {
         Form {
             Section {
-                Button("Clear local cache", role: .destructive) {
+                Button("Delete saved data", role: .destructive) {
                     Task { await appModel.clearCache() }
                 }
                 .disabled(!appModel.cacheHealth.allowsUserInitiatedClear)
                 .accessibilityHint(
                     appModel.cacheHealth.allowsUserInitiatedClear
                         ? "Deletes saved data for the active server account."
-                        : "Unavailable because the persistent cache could not be opened."
+                        : "Not possible because the saved data could not be opened."
                 )
                 .accessibilityIdentifier("settings-clear-cache")
             } footer: {
@@ -759,7 +759,7 @@ private struct AccountProfileView: View {
                     )
                 } else if appModel.authenticatedServerPolicyUnavailable {
                     Label(
-                        "Deletion is unavailable until account policy can be verified.",
+                        "Your account cannot be deleted right now because the server’s rules could not be loaded. Try again later.",
                         systemImage: "exclamationmark.shield"
                     )
                     .foregroundStyle(.secondary)
@@ -1025,7 +1025,7 @@ private struct AccountDeletionView: View {
                 Section {
                     Label("This permanently deletes the account from this LibreChat server.", systemImage: "trash.slash")
                         .font(.headline)
-                    Text("Conversations, messages, files, agents, prompts, memories, connections, sessions, and other server-owned account data are removed. This cannot be undone.")
+                    Text("Your chats, messages, files, agents, prompts, memories, connections and all other data of this account are deleted. This cannot be undone.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
