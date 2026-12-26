@@ -98,7 +98,15 @@ extension ChatModel {
         to new: LibreChatDomain.Conversation
     ) {
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
-            Task { await moveUploads(from: old.id, to: new) }
+            guard !uploads.isEmpty || preparingAttachmentCount > 0 else { return }
+            uploadMoves += 1
+            // One after another, or files could stay behind at a stop between.
+            let earlier = lastUploadMove
+            lastUploadMove = Task {
+                await earlier?.value
+                await moveUploads(from: old.id, to: new)
+                uploadMoves -= 1
+            }
             return
         }
         if preparingAttachmentCount > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
@@ -112,6 +120,9 @@ extension ChatModel {
         if await uploadManager?.moveUploads(from: oldID, to: new.id, target: new.target) == false {
             transientNotice = "This model does not take some of your files, so they were removed."
         }
+        guard let kept = await uploadManager?.pendingUploads(conversationID: new.id),
+              conversation.id == new.id else { return }
+        uploads.removeAll { upload in !kept.contains { $0.id == upload.id } }
     }
 
     @discardableResult
