@@ -337,7 +337,33 @@ extension ArchitectureTests {
         XCTAssertNotEqual(conversationID.rawValue, "new")
     }
 
+    func testWaitingMessageStopsWhenItsPersonSignsOut() async throws {
+        let (repository, attempts) = try await sendWhile { await $0.endSession() }
+        XCTAssertEqual(attempts, 1)
+        await repository.saveDraft("Mine", conversationID: ConversationID(rawValue: "conversation"), accountID: AccountID(rawValue: "account"))
+        let draft = await repository.draft(conversationID: ConversationID(rawValue: "conversation"))
+        XCTAssertEqual(draft, "Mine")
+    }
+
     func testWaitingMessageAndDraftStayWithTheirAccount() async throws {
+        let (repository, attempts) = try await sendWhile {
+            await $0.activate(account: UserAccount(id: AccountID(rawValue: "someone-else")))
+        }
+        XCTAssertEqual(attempts, 1)
+        let chat = ConversationID(rawValue: "conversation")
+
+        await repository.saveDraft("Mine", conversationID: chat, accountID: AccountID(rawValue: "account"))
+        let othersDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(othersDraft, "")
+        await repository.saveDraft("Theirs", conversationID: chat, accountID: AccountID(rawValue: "someone-else"))
+        let ownDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(ownDraft, "Theirs")
+    }
+
+    /// Sends a message that has to wait, and lets something happen meanwhile.
+    private func sendWhile(
+        _ change: @escaping @Sendable (LibreChatRepository) async -> Void
+    ) async throws -> (LibreChatRepository, Int) {
         let recorder = AmbiguousStartRecorder()
         RepositoryURLProtocolStub.handler = { request in
             XCTAssertEqual(request.url?.path, "/api/agents/chat/agents")
@@ -350,11 +376,11 @@ extension ArchitectureTests {
             )
             throw URLError(.networkConnectionLost)
         }
-        let switcher = AccountSwitcher()
-        let (repository, _) = try await makeRepository(generationStartSleep: { _ in await switcher.signInSomeoneElse() })
-        await switcher.use(repository)
-        let chat = ConversationID(rawValue: "conversation")
-
+        let waiting = WaitingRepository()
+        let (repository, _) = try await makeRepository(generationStartSleep: { _ in
+            if let repository = await waiting.repository { await change(repository) }
+        })
+        await waiting.use(repository)
         do {
             _ = try await repository.send(ChatRequest(
                 profileID: ServerProfileID(rawValue: "profile"),
@@ -366,19 +392,9 @@ extension ArchitectureTests {
                 ),
                 text: "Hello"
             ))
-            XCTFail("The message belongs to the account before")
+            XCTFail("The message belongs to the person before")
         } catch is CancellationError {}
-        XCTAssertEqual(recorder.attemptCount, 1)
-
-        await repository.saveDraft("Mine", conversationID: chat, accountID: AccountID(rawValue: "account"))
-        let othersDraft = await repository.draft(conversationID: chat)
-        XCTAssertEqual(othersDraft, "")
-        await repository.saveDraft("Theirs", conversationID: chat, accountID: AccountID(rawValue: "someone-else"))
-        let ownDraft = await repository.draft(conversationID: chat)
-        XCTAssertEqual(ownDraft, "Theirs")
-        await repository.clearDraft(conversationID: chat)
-        let clearedDraft = await repository.draft(conversationID: chat)
-        XCTAssertEqual(clearedDraft, "")
+        return (repository, recorder.attemptCount)
     }
 
     func testAmbiguousNewConversationReattachesOnlyToItsDeterministicActiveRun() async throws {
@@ -497,11 +513,8 @@ extension ArchitectureTests {
     }
 }
 
-private actor AccountSwitcher {
-    private var repository: LibreChatRepository?
+private actor WaitingRepository {
+    private(set) var repository: LibreChatRepository?
 
     func use(_ repository: LibreChatRepository) { self.repository = repository }
-    func signInSomeoneElse() async {
-        await repository?.activate(account: UserAccount(id: AccountID(rawValue: "someone-else")))
-    }
 }

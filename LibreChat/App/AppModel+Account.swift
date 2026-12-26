@@ -198,7 +198,7 @@ extension AppModel {
 
         cancelGenerationRecovery()
         generationRecoverySignal = nil
-        await runtime.repository.detachActiveStreams()
+        await runtime.repository.endSession()
         // A same-profile account replacement across this suspension owns the
         // shared session; the stale deletion must not clear its credentials.
         guard selectionEpoch == profileSelectionEpoch,

@@ -758,7 +758,7 @@ struct ReadAloudBar: View {
                     if let detail {
                         Text(detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hint)
                             .lineLimit(2)
                     }
                 }

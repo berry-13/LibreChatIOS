@@ -241,6 +241,7 @@ extension AppModel {
             ? activeRuntime
             : dependencies.profileRuntime(for: profile)
         if let runtime {
+            await runtime.repository.endSession()
             try? await runtime.protocolRuntime.authSession.clearAuthentication(clearCookies: true)
         }
         if selectedServer?.id == profile.id { await chooseAnotherServer() }

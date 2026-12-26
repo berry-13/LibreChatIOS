@@ -150,7 +150,14 @@ extension ChatModel {
         )
         routingState = .unverified
         historyState = .notCurrent
-        // Files picked for the next message while the first one was leaving.
+        // What was typed and picked for the next message while the first one
+        // was leaving moves along.
+        draftTask?.cancel()
+        draftTask = nil
+        Task {
+            if !draft.isEmpty { await checkpointDraft() }
+            await repository.saveDraft("", conversationID: previousID, accountID: accountID)
+        }
         Task { await uploadManager?.moveUploads(from: previousID, to: conversationID) }
         onConversationIdentityChanged(previousID, conversation)
         return true

@@ -156,6 +156,8 @@ extension LibreChatRepository {
         var networkAttempts = 0
 
         startAttempts: while true {
+            // Someone else may have signed in since, or be about to.
+            guard self.accountID == accountID, !isSignedOut else { throw CancellationError() }
             requestAttempts += 1
             do {
                 return try await runtime.restClient.send(request)
@@ -203,8 +205,6 @@ extension LibreChatRepository {
                 }
                 lastAmbiguousError = error
                 try await generationStartSleep(delay)
-                // Someone else may have signed in during the wait.
-                guard self.accountID == accountID else { throw CancellationError() }
             }
         }
         if let recovered = try await recoverAmbiguousStart(

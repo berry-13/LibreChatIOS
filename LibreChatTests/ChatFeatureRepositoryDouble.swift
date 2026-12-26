@@ -34,7 +34,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     private var holdsFollowUpQueue = false
     private var holdsStoredFollowUp = false
 
-    init(sendError: LibreChatProtocolError) {
+    init(sendError: LibreChatProtocolError, recoverableSnapshots: [GenerationSnapshot] = []) {
         self.sendError = sendError
         sendOutcome = nil
         serverMessages = []
@@ -43,7 +43,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         streamSnapshots = [:]
         reconciliationError = nil
         reconciliationSequence = [:]
-        recoverableSnapshots = []
+        self.recoverableSnapshots = recoverableSnapshots
         interactionError = nil
         resumeFailure = nil
         resumeFailureCall = nil
