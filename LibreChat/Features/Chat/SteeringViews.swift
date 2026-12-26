@@ -339,7 +339,7 @@ struct FollowUpQueueStrip: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(statusTitle(for: item.state))
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.hint)
                                 Text(item.text)
                                     .font(.caption)
                                     .foregroundStyle(.primary)
@@ -353,7 +353,7 @@ struct FollowUpQueueStrip: View {
                                     systemImage: "paperclip"
                                 )
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hint)
                             }
 
                             if case .queued = item.state, canRetry(item) {
@@ -373,7 +373,7 @@ struct FollowUpQueueStrip: View {
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.hint)
                                         .frame(width: 24, height: 24)
                                         .contentShape(Circle())
                                 }
@@ -424,7 +424,7 @@ struct FollowUpQueueStrip: View {
         case .committed, .delivered, .deliveredWithoutEpoch:
             .green
         default:
-            .secondary
+            .hint
         }
     }
 
@@ -508,7 +508,7 @@ struct RecoverableSteerStrip: View {
                                     systemImage: "paperclip"
                                 )
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hint)
                             }
 
                             ViewThatFits(in: .horizontal) {
@@ -573,11 +573,11 @@ struct ServerQueueStrip: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(title(for: turn.state))
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.hint)
                                     if turn.fileCount > 0 {
                                         Label("\(turn.fileCount) attached", systemImage: "paperclip")
                                             .font(.caption2)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.hint)
                                     }
                                     Text(turn.text)
                                         .font(.caption)
@@ -599,7 +599,7 @@ struct ServerQueueStrip: View {
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.hint)
                                         .frame(width: 44, height: 44)
                                         .contentShape(Rectangle())
                                 }
@@ -677,7 +677,7 @@ struct ServerQueueStrip: View {
     private func tint(for state: ServerQueuedTurn.State) -> Color {
         switch state {
         case .uncertain, .rejected: .orange
-        default: .secondary
+        default: .hint
         }
     }
 

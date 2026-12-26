@@ -13,7 +13,7 @@ struct ChatTransientToast: View {
         HStack(spacing: 10) {
             Image(systemName: "tray.full")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hint)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.primary)
@@ -22,7 +22,7 @@ struct ChatTransientToast: View {
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hint)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }

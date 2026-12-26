@@ -20,7 +20,7 @@ struct ComparisonStatus: View {
                     ? "Both models get each new message, the files and the chat so far while this chat is open."
                     : "Both models get your next message, the files and the chat so far.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hint)
             }
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill")
@@ -378,7 +378,7 @@ extension ChatView {
                     .frame(maxWidth: 170)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hint)
                     .accessibilityHidden(true)
             }
             .font(.subheadline.weight(.medium))
@@ -570,7 +570,7 @@ extension ChatView {
         } label: {
             Image(systemName: "mic")
                 .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hint)
                 .frame(width: 40, height: 40)
                 .contentShape(Rectangle())
         }
@@ -633,11 +633,11 @@ private struct ComposerNotice: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: systemImage)
-                .foregroundStyle(isError ? Color.red : Color.secondary)
+                .foregroundStyle(isError ? Color.red : Color.hint)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text)
-                    .foregroundStyle(isError ? Color.primary : Color.secondary)
+                    .foregroundStyle(isError ? Color.primary : Color.hint)
                     .fixedSize(horizontal: false, vertical: true)
                 if let action {
                     // The system's grey button cannot be seen on glass.
@@ -650,7 +650,7 @@ private struct ComposerNotice: View {
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hint)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
