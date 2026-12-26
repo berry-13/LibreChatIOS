@@ -27,7 +27,7 @@ extension ChatView {
             } description: {
                 Text(message)
             } actions: {
-                Button("Try again") { Task { await model.reload() } }
+                Button("Try again") { model.loadAgain() }
                     .buttonStyle(.main)
             }
             .onAppear {
@@ -158,7 +158,7 @@ extension ChatView {
                     } description: {
                         Text("Some messages are missing or out of order.")
                     } actions: {
-                        Button("Try again") { Task { await model.reload() } }
+                        Button("Try again") { model.loadAgain() }
                             .buttonStyle(.main)
                     }
                     .padding(.top, 60)

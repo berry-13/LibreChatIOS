@@ -80,8 +80,8 @@ extension ChatView {
                     systemImage: "exclamationmark.triangle.fill",
                     isError: true,
                     action: errorAction,
-                    // Sending stays off until the chat has loaded, so the reason stays too.
-                    dismiss: offersReload || model.isReloading ? nil : { model.errorMessage = nil }
+                    // Without its button nothing could be sent any more.
+                    dismiss: errorAction == nil ? { model.errorMessage = nil } : nil
                 )
             }
 
@@ -200,11 +200,13 @@ extension ChatView {
             return .init(title: "Resume") { model.retryRecovery() }
         }
         guard offersReload || model.isReloading else { return nil }
-        return .init(title: "Load again", isRunning: model.isReloading) { Task { await model.reload() } }
+        return .init(title: "Load again", isRunning: model.isReloading) { model.loadAgain() }
     }
 
-    /// With no messages at all the page itself offers to try again.
-    private var offersReload: Bool { model.needsReload && !model.messages.isEmpty }
+    /// When nothing could be loaded the page itself offers to try again.
+    private var offersReload: Bool {
+        model.needsReload && (model.state == .loaded || !model.messages.isEmpty)
+    }
 
     private var problem: String? {
         if let message = model.errorMessage { return message }

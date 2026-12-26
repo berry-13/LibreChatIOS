@@ -979,6 +979,7 @@ struct ChatView: View {
         }
         .onDisappear {
             model.suspendServerQueue()
+            model.loadAgainTask?.cancel()
             Task {
                 await model.stopGeneratedFilePreviewPolling()
                 await readAloudModel.stop()

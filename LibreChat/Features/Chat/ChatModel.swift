@@ -327,6 +327,7 @@ final class ChatModel {
     var stopTask: Task<Void, Never>?
     var interactionTask: Task<Void, Never>?
     var draftTask: Task<Void, Never>?
+    var loadAgainTask: Task<Void, Never>?
     var uploadObservationTask: Task<Void, Never>?
     var generatedFilePreviewPollingCoordinator: GeneratedFilePreviewPollingCoordinator?
     var activeGeneration: GenerationHandle?
