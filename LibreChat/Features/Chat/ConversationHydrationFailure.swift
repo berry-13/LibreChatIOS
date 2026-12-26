@@ -7,6 +7,6 @@ enum ConversationHydrationFailure: LocalizedError {
     case invalidAuthoritativeConversation
 
     var errorDescription: String? {
-        "LibreChat did not return a complete conversation target."
+        "The server did not say which model this chat uses."
     }
 }

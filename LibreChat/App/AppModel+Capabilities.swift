@@ -48,7 +48,7 @@ extension AppModel {
         compatibility?.warnings.first?.message
             ?? selectedServer?.capabilities.flatMap { capabilities in
                 if case .unsupported = capabilities.generation {
-                    return "This server can be browsed, but sending requires resumable generation protocol v2."
+                    return "You can read your chats here, but this server is too old for sending from the app. Ask its owner to update LibreChat."
                 }
                 return nil
             }

@@ -75,7 +75,7 @@ extension ChatView {
                 )
                 .accessibilityHint(
                     model.canPresentSkills
-                        ? "Choose up to 10 account and model-authorized Skills for this message."
+                        ? "Choose up to 10 Skills for this message."
                         : model.skillSelectionDisabledReason
                             ?? "Skills are unavailable until this chat is ready to send."
                 )

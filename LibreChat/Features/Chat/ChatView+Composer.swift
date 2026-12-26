@@ -17,8 +17,8 @@ struct ComparisonStatus: View {
                 Toggle("Keep comparing", isOn: $keep)
                     .font(.subheadline)
                 Text(keep
-                    ? "Both targets receive each new message, files and chat history while this chat is open."
-                    : "Both targets receive your next message, files and chat history.")
+                    ? "Both models get each new message, the files and the chat so far while this chat is open."
+                    : "Both models get your next message, the files and the chat so far.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -63,7 +63,8 @@ extension ChatView {
                 }
             )
 
-            if let disabledReason = model.generationDisabledReason {
+            // A chat that cannot be shown says so on the page, with a way on.
+            if let disabledReason = model.generationDisabledReason, model.hasValidMessageTree {
                 ComposerNotice(text: disabledReason, systemImage: "info.circle")
                     .accessibilityIdentifier("generation-compatibility-warning")
             }
@@ -73,14 +74,14 @@ extension ChatView {
                     .accessibilityIdentifier("attachment-status")
             }
 
-            if let errorMessage = model.errorMessage {
+            if let problem {
                 ComposerNotice(
-                    text: errorMessage,
+                    text: problem,
                     systemImage: "exclamationmark.triangle.fill",
                     isError: true,
-                    resume: model.generationSnapshot?.state.isTerminal == false && !model.isStreaming
-                        ? { model.retryRecovery() } : nil,
-                    dismiss: { model.errorMessage = nil }
+                    action: errorAction,
+                    // Sending stays off until the chat has loaded, so the reason stays too.
+                    dismiss: offersReload || model.isReloading ? nil : { model.errorMessage = nil }
                 )
             }
 
@@ -194,6 +195,23 @@ extension ChatView {
         }
     }
 
+    private var errorAction: ComposerNotice.Action? {
+        if model.canResume {
+            return .init(title: "Resume") { model.retryRecovery() }
+        }
+        guard offersReload || model.isReloading else { return nil }
+        return .init(title: "Load again", isRunning: model.isReloading) { Task { await model.reload() } }
+    }
+
+    /// With no messages at all the page itself offers to try again.
+    private var offersReload: Bool { model.needsReload && !model.messages.isEmpty }
+
+    private var problem: String? {
+        if let message = model.errorMessage { return message }
+        guard offersReload, model.generationDisabledReason == nil else { return nil }
+        return "This chat did not load completely. Load it again before sending."
+    }
+
     // MARK: - Message box
 
     /// The box rests as one row and opens to two when someone writes. Wide
@@ -242,7 +260,7 @@ extension ChatView {
         TextField(
             "Message",
             text: $model.draft,
-            prompt: Text(messagePrompt).foregroundStyle(Color.primary.opacity(0.6)),
+            prompt: Text(messagePrompt).foregroundStyle(Color.hint),
             axis: .vertical
         )
         .lineLimit(1...(needsCompactComposer ? 2 : 8))
@@ -372,7 +390,7 @@ extension ChatView {
         .accessibilityValue(executionPresentation.accessibilityValue)
         .accessibilityHint(
             model.targetSwitchDisabledReason
-                ?? "Opens the model and provider catalog. The current conversation stays unchanged."
+                ?? "Opens the list of models. This chat stays as it is."
         )
         .accessibilityIdentifier("execution-envelope")
     }
@@ -597,10 +615,16 @@ extension ChatView {
 
 /// A reason or a problem above the message box, in reading size.
 private struct ComposerNotice: View {
+    struct Action {
+        let title: String
+        var isRunning = false
+        let run: () -> Void
+    }
+
     let text: String
     let systemImage: String
     var isError = false
-    var resume: (() -> Void)?
+    var action: Action?
     var dismiss: (() -> Void)?
 
     var body: some View {
@@ -612,8 +636,10 @@ private struct ComposerNotice: View {
                 Text(text)
                     .foregroundStyle(isError ? Color.primary : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let resume {
-                    Button("Resume", action: resume).buttonStyle(.bordered)
+                if let action {
+                    Button(action.title, action: action.run)
+                        .buttonStyle(.bordered)
+                        .disabled(action.isRunning)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

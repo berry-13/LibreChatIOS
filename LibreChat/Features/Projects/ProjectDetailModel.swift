@@ -122,7 +122,7 @@ final class ProjectDetailModel {
         guard !isLoadingTargets else { return }
         guard !isOffline() else {
             availableTargets = []
-            targetError = "Chat targets are unavailable offline."
+            targetError = "Models cannot be loaded without a connection."
             state = .offline
             return
         }

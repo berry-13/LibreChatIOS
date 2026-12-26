@@ -17,6 +17,27 @@ final class MainButtonTests: XCTestCase {
         }
     }
 
+    /// Whatever floats over the chat can lie on any picture.
+    func testFloatingTextStaysReadableOverPictures() throws {
+        let pictures: [(String, Color)] = [
+            ("black", .black), ("white", .white), ("purple", Color(red: 0.66, green: 0.6, blue: 0.95)), ("green", .green)
+        ]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for (name, picture) in pictures {
+                for (kind, color) in [("text", Color.primary), ("hint", .hint)] {
+                    let floating = ZStack {
+                        picture
+                        Text("MMMMMM").foregroundStyle(color).padding().adaptiveGlass(in: Capsule())
+                    }
+                    XCTAssertGreaterThan(
+                        try contrast(of: floating, in: style), 4.5,
+                        "\(kind) over \(name), \(style == .dark ? "dark" : "light")"
+                    )
+                }
+            }
+        }
+    }
+
     func testFilledButtonsUseTheSharedStyle() throws {
         let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "LibreChat")
         let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)?

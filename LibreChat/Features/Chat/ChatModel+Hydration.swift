@@ -48,7 +48,7 @@ extension ChatModel {
             }
             routingState = .unavailable
             if surfaceFailure {
-                errorMessage = "Conversation details are unavailable. Sending and attachments remain disabled."
+                errorMessage = "Part of this chat could not be loaded, so you can read but not send."
             }
             return true
         }
@@ -208,20 +208,20 @@ extension ChatModel {
     var targetUnavailableReason: String? {
         guard let target = conversation.target else {
             return conversation.id.isLocalDraft
-                ? "Choose a chat target before sending or adding attachments."
-                : "This conversation has no server-owned chat target. Start a new chat and choose one."
+                ? "Choose a model or an agent first."
+                : "The model of this chat is not known. Start a new chat and choose one."
         }
         switch GenerationEndpointPolicy.route(for: target) {
         case .resumableV2:
             if target.endpoint == "agents",
                target.agentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
-                return "This agent conversation is missing its server-owned agent identity. Start a new chat and choose the agent again."
+                return "The agent of this chat is not known. Start a new chat and choose the agent again."
             }
             return nil
         case .unsupported(.assistantsProtocol):
-            return "This conversation uses LibreChat Assistants, which is read-only in the native app for now. Start a new chat with a supported model or agent."
+            return "Chats with assistants can only be read in the app for now. Start a new chat with a model or an agent."
         case .unsupported:
-            return "This conversation’s endpoint cannot be routed safely by the native app. Start a new chat and choose a supported target."
+            return "The app cannot send to this chat’s provider. Start a new chat and choose another model."
         }
     }
 

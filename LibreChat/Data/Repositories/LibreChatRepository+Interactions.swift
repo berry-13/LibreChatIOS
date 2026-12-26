@@ -8,7 +8,7 @@ extension LibreChatRepository {
         guard generation.profileID == profile.id,
               generation.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported(
-                "This generation belongs to another server profile or account."
+                "This reply belongs to another account. Switch to that account to continue it."
             )
         }
         AppLog.generation.info("Generation stop requested.")
@@ -62,7 +62,7 @@ extension LibreChatRepository {
         guard handle.profileID == profile.id,
               handle.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported(
-                "This pending action belongs to another server profile or account."
+                "This question belongs to another account. Switch to that account to answer it."
             )
         }
         guard let generationCreatedAt = handle.generationCreatedAt else {
@@ -79,7 +79,7 @@ extension LibreChatRepository {
         } else if let saved = try await conversation(id: handle.conversationID).target, !saved.endpoint.isEmpty {
             target = saved
         } else {
-            throw LibreChatProtocolError.unsupported("This pending action is missing its original generation target.")
+            throw LibreChatProtocolError.unsupported("This question cannot be answered in the app. Answer it in LibreChat on the web.")
         }
         return PendingInteractionResponse(
             conversationID: handle.conversationID.rawValue,
@@ -123,7 +123,7 @@ extension LibreChatRepository {
                   toolResolutions.count == items.count,
                   Set(toolResolutions.map(\.toolCallID)).count == toolResolutions.count,
                   Set(toolResolutions.map(\.toolCallID)) == Set(items.map(\.id)) else {
-                throw LibreChatProtocolError.unsupported("LibreChat did not provide enough information to resolve this tool approval safely.")
+                throw LibreChatProtocolError.unsupported("The server did not say enough about this tool to approve it here. Decide in LibreChat on the web.")
             }
             let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
             decisions = try toolResolutions.map { resolution in
@@ -131,7 +131,7 @@ extension LibreChatRepository {
                       item.arguments != nil,
                       item.allowedDecisions.contains(resolution.decision),
                       resolution.scope == "once" else {
-                    throw LibreChatProtocolError.unsupported("The server does not allow that decision for this tool call.")
+                    throw LibreChatProtocolError.unsupported("The server does not allow this choice for this tool. Choose another one.")
                 }
                 let trimmedResponse = resolution.responseText?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let trimmedReason = resolution.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -141,14 +141,14 @@ extension LibreChatRepository {
                     guard resolution.editedArgumentsJSON == nil,
                           trimmedResponse == nil,
                           trimmedReason == nil else {
-                        throw LibreChatProtocolError.unsupported("Approve does not accept edited arguments, response text, or a reason.")
+                        throw LibreChatProtocolError.unsupported("To change something or add a reason, choose Edit arguments, Respond or Reject instead of Approve.")
                     }
                     editedArguments = nil
                 case .reject:
                     guard resolution.editedArgumentsJSON == nil,
                           trimmedResponse == nil,
                           (trimmedReason?.utf16.count ?? 0) <= 16_000 else {
-                        throw LibreChatProtocolError.unsupported("The rejection reason is invalid.")
+                        throw LibreChatProtocolError.unsupported("This reason cannot be sent. Shorten it or leave it out.")
                     }
                     editedArguments = nil
                 case .respond:
@@ -185,10 +185,10 @@ extension LibreChatRepository {
             actionID = question.id
             guard (handle == nil || question.streamID == nil || question.streamID == handle?.streamID),
                   (handle == nil || question.conversationID == nil || question.conversationID == handle?.conversationID) else {
-                throw LibreChatProtocolError.unsupported("This question belongs to a different generation.")
+                throw LibreChatProtocolError.unsupported("This question belongs to another reply. Look at the newest one.")
             }
             guard !question.isExpired() else {
-                throw LibreChatProtocolError.unsupported("This question has expired. Check the generation status before answering again.")
+                throw LibreChatProtocolError.unsupported("This question has expired. Tap Check status to see what happened.")
             }
             if let items = question.items {
                 let itemIDs = items.map(\.id)
@@ -199,13 +199,13 @@ extension LibreChatRepository {
                       itemIDs.count == question.questionIDs.count,
                       Set(itemIDs) == Set(question.questionIDs) else {
                     throw LibreChatProtocolError.unsupported(
-                        "This question batch has invalid or duplicate identities."
+                        "These questions cannot be answered in the app. Answer them in LibreChat on the web."
                     )
                 }
             }
             if question.questionIDs.isEmpty {
                 guard let answer else {
-                    throw LibreChatProtocolError.unsupported("An answer is required to continue this generation.")
+                    throw LibreChatProtocolError.unsupported("Write or choose an answer to continue.")
                 }
                 // The view resolves the selected label to the wire value
                 // exactly once; remapping here could double-convert when one
@@ -219,7 +219,7 @@ extension LibreChatRepository {
                 guard !question.questionIDs.isEmpty,
                       Set(question.questionIDs).count == question.questionIDs.count else {
                     throw LibreChatProtocolError.unsupported(
-                        "This question batch has invalid or duplicate identities."
+                        "These questions cannot be answered in the app. Answer them in LibreChat on the web."
                     )
                 }
                 guard let batchAnswers,
@@ -228,13 +228,13 @@ extension LibreChatRepository {
                           let value = $0.trimmingCharacters(in: .whitespacesAndNewlines)
                           return !value.isEmpty && value.utf16.count <= 16_000
                       }) else {
-                    throw LibreChatProtocolError.unsupported("Every pending question needs an answer before this generation can continue.")
+                    throw LibreChatProtocolError.unsupported("Answer every question to continue.")
                 }
                 resolvedAnswers = batchAnswers
             }
         case .externalAuthentication:
             throw LibreChatProtocolError.unsupported(
-                "Complete the external authentication in the browser; this action cannot be resumed with a generic approval."
+                "Finish signing in to this service in LibreChat on the web."
             )
         }
         return Choice(actionId: actionID, decisions: decisions, answer: resolvedAnswer, answers: resolvedAnswers)

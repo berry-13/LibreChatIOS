@@ -46,7 +46,7 @@ extension ChatModel {
         // history (including a native local draft's first send).
         let parentID = selectedBranchTail?.id
         guard messages.isEmpty || parentID != nil else {
-            errorMessage = "Select a complete saved conversation branch before sending."
+            errorMessage = "The last message is not saved. Open another chat, come back, then send."
             return
         }
         let localUserID = MessageID(rawValue: "local-user-\(UUID().uuidString)")
@@ -172,22 +172,22 @@ extension ChatModel {
             if case .settled = outcome, !keepsComparing { comparison = nil }
             switch outcome {
             case let .streaming(handle):
-                guard handle.profileID == profileID, handle.accountID == accountID else {
+                let isOwnAccount = handle.profileID == profileID && handle.accountID == accountID
+                // Checked before the files count as sent, or they would be gone.
+                guard isOwnAccount,
+                      handle.conversationID == conversation.id
+                      || (conversation.id.isLocalDraft && !handle.conversationID.isLocalDraft) else {
                     rollbackOptimisticMessages(restoring: originalDraft)
                     if let originalManualSkills { selectedSkillNames = originalManualSkills }
-                    errorMessage = "LibreChat returned generation ownership for another server account."
+                    errorMessage = isOwnAccount
+                        ? "The server answered for another chat. Look at your chats before sending this again."
+                        : "The reply belongs to another account. Look at your chats before sending this again."
                     finishOperation(operationID)
                     return
                 }
                 await uploadManager?.markAttached(ids: uploadIDs, conversationID: handle.conversationID)
                 if handle.conversationID != conversation.id {
-                    guard promoteLocalConversation(to: handle.conversationID) else {
-                        rollbackOptimisticMessages(restoring: originalDraft)
-                        if let originalManualSkills { selectedSkillNames = originalManualSkills }
-                        errorMessage = "LibreChat returned a response for a different conversation."
-                        finishOperation(operationID)
-                        return
-                    }
+                    promoteLocalConversation(to: handle.conversationID)
                     let shouldContinue = await hydrateConversationRouting(
                         conversationID: handle.conversationID,
                         surfaceFailure: false
@@ -272,7 +272,7 @@ extension ChatModel {
         removeLosingOptimisticMessages(restoring: originalDraft)
         if handle.conversationID != conversation.id {
             guard promoteLocalConversation(to: handle.conversationID) else {
-                errorMessage = "LibreChat returned a replacement for a different conversation. Your draft was restored."
+                errorMessage = "The server answered for another chat. Your text is back in the message box."
                 finishOperation(operationID)
                 return
             }
@@ -284,8 +284,8 @@ extension ChatModel {
                   activeOperationID == operationID,
                   conversation.id == handle.conversationID else { return }
         }
-        if let originalDraft {
-            await repository.saveDraft(originalDraft, conversationID: conversation.id)
+        if originalDraft != nil {
+            await repository.saveDraft(draft, conversationID: conversation.id)
         }
 
         activeGeneration = handle
@@ -305,7 +305,7 @@ extension ChatModel {
             guard activeOperationID == operationID,
                   activeGeneration == handle else { return }
             apply(reconciled)
-            errorMessage = "A newer response is already in progress. Your draft was restored."
+            errorMessage = "Another reply is already running in this chat. Your text is back in the message box."
 
             guard !reconciled.state.isTerminal else {
                 await reloadAfterGeneration()
@@ -332,7 +332,7 @@ extension ChatModel {
             // Keep the exact proven handle installed. `retryRecovery()` can
             // resume it later; clearing it here would turn a transient
             // handoff/reconcile failure into an unrecoverable dead end.
-            errorMessage = "Connection to the newer response paused. Your draft is available; use Resume to reconnect."
+            errorMessage = "The connection to a newer reply was lost. Your text is still in the message box. Tap Resume to continue the reply."
             if error.isUnauthorized { await onUnauthorized() }
         }
     }
@@ -355,7 +355,7 @@ extension ChatModel {
             guard promoteLocalConversation(to: conversationID) else {
                 rollbackOptimisticMessages(restoring: originalDraft)
                 if let originalManualSkills { selectedSkillNames = originalManualSkills }
-                errorMessage = "LibreChat returned a terminal result for a different conversation."
+                errorMessage = "The server answered for another chat. Look at your chats before sending this again."
                 finishOperation(operationID)
                 return
             }
@@ -394,7 +394,7 @@ extension ChatModel {
         preferredBranchFallbackID = nil
         historyState = .authoritative
         if let originalDraft {
-            draft = originalDraft
+            restoreDraft(originalDraft)
             draftChanged()
         }
     }
@@ -419,7 +419,13 @@ extension ChatModel {
         guard let originalDraft else { return }
         draftTask?.cancel()
         draftTask = nil
-        draft = originalDraft
+        restoreDraft(originalDraft)
+    }
+
+    /// What was typed while the message was leaving stays, below it.
+    private func restoreDraft(_ original: String) {
+        let newer = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = newer.isEmpty || newer == original ? original : "\(original)\n\n\(draft)"
     }
 
     func finishOperation(_ operationID: UUID) {

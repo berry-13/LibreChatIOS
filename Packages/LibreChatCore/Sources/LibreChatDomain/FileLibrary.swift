@@ -152,7 +152,7 @@ public enum FileLibraryError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unavailable:
-            "This file cannot be downloaded from this LibreChat deployment."
+            "This server does not allow downloading this file."
         case .invalidDownload:
             "LibreChat returned an empty or invalid file download."
         case .deletionInProgress:

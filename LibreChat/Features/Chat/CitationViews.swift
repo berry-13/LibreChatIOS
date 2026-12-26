@@ -252,7 +252,7 @@ private struct FileSourceMetadata: View {
             if let relevance = reference.relevance, relevance > 0 {
                 Text("Relevance \(relevance, format: .percent.precision(.fractionLength(0)))")
             }
-            Text("Preview is not available without an authorized file route.")
+            Text("The server does not offer a preview of this file.")
         }
         .font(.caption)
         .foregroundStyle(.secondary)

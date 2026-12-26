@@ -161,7 +161,7 @@ struct ContextUsageSheet: View {
                     } footer: {
                         Text(
                             compact.queuesIntoReply
-                                ? "Compacts older context at the next safe point without interrupting this reply."
+                                ? "Summarizes older messages when the reply allows it, without interrupting it."
                                 : "Replaces the conversation so far with a summary. Earlier messages stay visible here but are no longer sent to the model."
                         )
                     }

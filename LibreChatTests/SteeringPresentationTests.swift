@@ -25,7 +25,7 @@ final class SteeringPresentationTests: XCTestCase {
         XCTAssertFalse(overflow.canSubmit)
         XCTAssertEqual(
             overflow.validationMessage,
-            "Shorten this direction to 16,000 characters or fewer."
+            "Shorten this instruction to 16,000 characters or fewer."
         )
     }
 

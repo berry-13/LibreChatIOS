@@ -177,7 +177,7 @@ struct LoginView: View {
                     if model.pendingTwoFactorToken == nil,
                        model.registrationRequiresBrowserChallenge {
                         Label(
-                            "Account creation requires this server’s browser challenge and is not available in the native app yet.",
+                            "To create an account, use this server’s website. Then sign in here.",
                             systemImage: "safari"
                         )
                         .font(.caption)
@@ -288,7 +288,7 @@ struct LoginView: View {
             Button("Cancel", role: .cancel) { Task { await model.cancelAccountReplacement() } }
             Button("Replace", role: .destructive) { Task { await model.confirmAccountReplacement() } }
         } message: {
-            Text("Replacing the account purges this profile’s old local cache. Add another profile instead if you want to keep both accounts.")
+            Text("Switching removes the old account’s saved data from this device. To keep both accounts, add the server a second time.")
         }
         .sheet(isPresented: $isShowingServerChange) {
             ServerSetupView(model: model, switching: true)
@@ -532,7 +532,7 @@ struct LoginView: View {
         Button("Create account") {
             presentedSheet = .registration
         }
-        .accessibilityHint("Opens native registration for this LibreChat server.")
+        .accessibilityHint("Opens the form for a new account on this server.")
     }
 
     private var passwordResetButton: some View {

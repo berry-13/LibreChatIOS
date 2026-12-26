@@ -10,7 +10,7 @@ extension LibreChatRepository {
         guard profile.id == requestedProfileID,
               accountID == requestedAccountID else {
             throw LibreChatProtocolError.unsupported(
-                "The active LibreChat account changed while presets were being loaded."
+                "You switched accounts while presets were loading. Try again."
             )
         }
         return PresetLibraryMapper().snapshot(

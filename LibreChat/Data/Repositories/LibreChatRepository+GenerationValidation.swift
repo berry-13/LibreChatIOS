@@ -25,7 +25,7 @@ extension LibreChatRepository {
     func rejectTemporaryDurableQueue(_ conversationID: ConversationID) throws {
         guard !temporaryConversationIDs.contains(conversationID) else {
             throw LibreChatProtocolError.unsupported(
-                "Temporary Chat follow-ups stay in the live composer and are not written to the durable queue."
+                "Messages in a temporary chat cannot wait in line. Send this one after the reply is finished."
             )
         }
     }

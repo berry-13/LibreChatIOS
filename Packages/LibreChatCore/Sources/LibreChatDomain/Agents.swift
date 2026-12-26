@@ -538,7 +538,7 @@ public enum AgentManagementError: LocalizedError, Equatable, Sendable {
         case let .invalidInput(message):
             message
         case .invalidResponse:
-            "LibreChat returned agent data that could not be verified."
+            "The agents did not load correctly. Try again."
         case .deletionNotApplied:
             "LibreChat confirmed that this agent still exists. You can try deleting it again."
         case .outcomeUnknown:

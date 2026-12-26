@@ -50,7 +50,7 @@ extension ArchitectureTests {
         XCTAssertTrue(model.messages.isEmpty)
         XCTAssertEqual(
             model.errorMessage,
-            "A newer response already owns this conversation. Your message was not sent."
+            "Another reply is already running in this chat. Your message was not sent."
         )
     }
 
@@ -371,7 +371,7 @@ extension ArchitectureTests {
         XCTAssertEqual(model.messages.count, 1)
         XCTAssertFalse(model.messages.contains { $0.id.rawValue.hasPrefix("local-assistant-") })
         XCTAssertTrue(
-            model.errorMessage?.contains("Authoritative conversation history is unavailable") == true
+            model.errorMessage?.contains("This chat could not be loaded") == true
         )
     }
 
@@ -403,7 +403,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("may have received") == true { break }
+            if model.errorMessage?.contains("not clear whether your answer arrived") == true { break }
             await Task.yield()
         }
         model.respondToInteraction(answer: "Yes")

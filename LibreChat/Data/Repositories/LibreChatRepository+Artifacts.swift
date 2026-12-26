@@ -95,7 +95,7 @@ extension LibreChatRepository {
               fileTransferEpoch == requestedTransferEpoch else {
             try? FileManager.default.removeItem(at: downloaded.localURL)
             throw LibreChatProtocolError.unsupported(
-                "The file download no longer belongs to the active app session."
+                "This download belongs to an earlier sign-in. Open the file again."
             )
         }
         return downloaded

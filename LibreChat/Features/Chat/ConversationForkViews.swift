@@ -29,17 +29,17 @@ enum ConversationForkPresentationError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .stale:
-            "The selected conversation path changed. Close and choose the message again."
+            "This chat has changed. Close this and choose the message again."
         case .invalidResult:
-            "LibreChat returned an incomplete branched conversation. Refresh the conversation list before trying anything else."
+            "The new chat did not arrive completely. Pull down on the chat list to look for it."
         case .preflightUnavailable:
-            "The source conversation could not be verified, so no fork request was sent. You can try again."
+            "This chat could not be loaded, so no new chat was made. Try again."
         case .deliveryUncertain:
-            "LibreChat may have created the branched conversation. This request will not be repeated; close and refresh the conversation list."
+            "The new chat may already exist. Close this and pull down on the chat list to look for it."
         case .rejected:
-            "LibreChat did not create this branched conversation."
+            "The server did not make the new chat. Try again later."
         case .sessionExpired:
-            "Your LibreChat session expired. Sign in again before creating a branched conversation."
+            "You are signed out. Sign in again to continue."
         }
     }
 
@@ -120,9 +120,9 @@ struct ConversationForkSheet: View {
                         Text(message).foregroundStyle(.secondary)
                         if allowsRetry {
                             Button("Try again") { submissionState = .ready }
-                                .accessibilityHint("Retries only the source verification that did not send a fork request")
+                                .accessibilityHint("Tries again. No new chat was made so far.")
                         }
-                        Button("Close and refresh conversations") { dismiss() }
+                        Button("Close") { dismiss() }
                     }
                 }
             }

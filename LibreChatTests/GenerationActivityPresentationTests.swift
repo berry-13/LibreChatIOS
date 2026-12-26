@@ -156,7 +156,7 @@ final class GenerationActivityProjectionTests: XCTestCase {
         XCTAssertEqual(directions.items.map(\.state), [.completed, .pending, .attention])
         XCTAssertEqual(
             directions.items.map(\.title),
-            ["Direction applied", "Direction queued", "Direction needs review"]
+            ["Instruction used", "Instruction waiting", "Instruction not used yet"]
         )
         let rendered = directions.items
             .flatMap { [$0.title, $0.detail ?? ""] }

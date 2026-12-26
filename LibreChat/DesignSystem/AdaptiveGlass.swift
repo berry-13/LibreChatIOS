@@ -79,6 +79,11 @@ private struct AdaptiveClearInteractiveGlassModifier<SurfaceShape: Shape>: ViewM
     }
 }
 
+extension Color {
+    /// Text in an empty field. The system's own grey is too faint to read.
+    static let hint = Color.primary.opacity(0.6)
+}
+
 extension View {
     func adaptiveGlass<S: Shape>(in shape: S) -> some View {
         modifier(AdaptiveGlassModifier(shape: shape))

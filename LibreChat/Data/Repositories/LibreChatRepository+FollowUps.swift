@@ -188,7 +188,7 @@ extension LibreChatRepository {
               fingerprint.sourceAnchor.handle.protocolVersion == Self.generationProtocolVersion,
               let predecessorEpoch = fingerprint.sourceAnchor.handle.generationCreatedAt else {
             throw LibreChatProtocolError.unsupported(
-                "This queued admission belongs to another server profile, account, or protocol."
+                "This waiting message belongs to another account. Switch to that account to send it."
             )
         }
         let status = try await generationStatus(

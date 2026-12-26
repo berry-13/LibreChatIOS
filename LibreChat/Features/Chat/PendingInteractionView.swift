@@ -23,7 +23,7 @@ struct PendingInteractionView: View {
                     Label("Approval required: \(request.toolName)", systemImage: "hand.raised")
                         .font(.headline)
                     if request.isExpired() {
-                        Text("This approval has expired. Resume the generation to check its current status.")
+                        Text("This request has expired. Check what happened to it.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Button("Check status") { respond(nil, nil, nil) }
@@ -39,9 +39,9 @@ struct PendingInteractionView: View {
                         }
                         .buttonStyle(.main)
                         .disabled(resolutions(for: items) == nil)
-                        .accessibilityHint("Submits one decision for every disclosed tool call")
+                        .accessibilityHint("Sends your choice for each tool.")
                     } else {
-                        Text("This approval does not disclose enough information for a safe native decision. Open this conversation in LibreChat’s web client.")
+                        Text("The server did not say enough about this tool to decide here. Open this chat in LibreChat on the web.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -49,7 +49,7 @@ struct PendingInteractionView: View {
             case let .userQuestion(question):
                 VStack(alignment: .leading, spacing: 8) {
                     if question.isExpired() {
-                        Text("This question has expired. Check LibreChat before answering again.")
+                        Text("This question has expired. Check what happened to it.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Button("Check status") { respond(nil, nil, nil) }

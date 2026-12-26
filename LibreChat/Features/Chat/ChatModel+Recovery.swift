@@ -5,6 +5,11 @@ import LibreChatProtocol
 import OSLog
 
 extension ChatModel {
+    /// A reply that has not ended and that nothing is following.
+    var canResume: Bool {
+        activeGeneration != nil && !isStreaming && generationSnapshot?.state.isTerminal != true
+    }
+
     func retryRecovery() {
         if let key = respondingInteractionKey,
            let interaction = generationSnapshot?.pendingInteraction,
@@ -142,7 +147,7 @@ extension ChatModel {
             guard activeGeneration == handle, activeOperationID == operationID else { return }
             isStreaming = false
             isStopping = false
-            errorMessage = "A saved response is waiting to be resumed. \(error.userFacingMessage)"
+            errorMessage = "A reply is not finished. Tap Resume to continue it. \(error.userFacingMessage)"
             if error.isUnauthorized { await onUnauthorized() }
         }
     }
@@ -209,7 +214,7 @@ extension ChatModel {
                   activeOperationID == operationID else { return }
             isStreaming = false
             isStopping = false
-            errorMessage = "A saved response is waiting to be resumed. \(error.userFacingMessage)"
+            errorMessage = "A reply is not finished. Tap Resume to continue it. \(error.userFacingMessage)"
             if error.isUnauthorized { await onUnauthorized() }
         }
     }
@@ -219,7 +224,8 @@ extension ChatModel {
             .first(where: { owns($0.handle) }) else { return }
         generationSnapshot = snapshot
         activeGeneration = snapshot.handle
-        activeOperationID = UUID()
+        let operationID = UUID()
+        activeOperationID = operationID
         optimisticAssistantID = snapshot.response?.id
         preferredBranchFocusID = snapshot.response?.id
         preferredBranchFallbackID = snapshot.response?.parentMessageID
@@ -230,10 +236,11 @@ extension ChatModel {
         do {
             let reconciled = try await repository.reconcile(snapshot.handle)
             apply(reconciled)
-            if !reconciled.state.isTerminal { retryRecovery() }
-            else { await reloadAfterGeneration() }
+            guard reconciled.state.isTerminal else { return retryRecovery() }
+            await reloadAfterGeneration()
+            finishOperation(operationID)
         } catch {
-            errorMessage = "A saved response is waiting to be reconciled."
+            errorMessage = "A reply is not finished. Tap Resume to continue it."
         }
     }
 
@@ -241,7 +248,7 @@ extension ChatModel {
         await reload()
         if (routingState != .authoritative || historyState != .authoritative),
            errorMessage == nil {
-            errorMessage = "The reply ended, but authoritative conversation details could not be refreshed."
+            errorMessage = "The reply is finished, but the chat could not be updated."
         }
     }
 }

@@ -74,29 +74,29 @@ public enum ConversationForkValidationError: Error, LocalizedError, Equatable, S
     public var errorDescription: String? {
         switch self {
         case .localIdentifier:
-            "A fork requires a server-owned conversation and message graph."
+            "Send a message first. Only saved chats can be continued in a new one."
         case .blankIdentifier:
-            "The fork identity is incomplete."
+            "This message could not be found. Open another chat, come back, then try again."
         case .targetNotFound:
-            "The selected fork target is not in the authoritative history."
+            "This message could not be found. Open another chat, come back, then try again."
         case .latestMessageRequired:
-            "A split-at-target fork requires a latest message identity."
+            "This message could not be found. Open another chat, come back, then try again."
         case .unexpectedLatestMessage:
-            "A latest message identity is only valid for a split-at-target fork."
+            "This message could not be found. Open another chat, come back, then try again."
         case .latestMessageNotFound:
-            "The split fork latest message is not in the authoritative history."
+            "This message could not be found. Open another chat, come back, then try again."
         case .latestMessageOutsideSplit:
-            "The split fork latest message is outside the selected target subtree."
+            "This message could not be found. Open another chat, come back, then try again."
         case .crossConversationMessage:
-            "A fork history row belongs to another conversation."
+            "This chat did not load correctly. Open another chat, come back, then try again."
         case .invalidGraph:
-            "The authoritative message graph is malformed."
+            "This chat has missing messages and cannot be copied."
         case .invalidResponse:
-            "LibreChat returned a malformed fork result."
+            "The new chat did not arrive correctly. Pull down on the chat list to look for it."
         case .responseConversationCollision:
-            "LibreChat returned the source conversation instead of a fresh fork."
+            "The server did not make a new chat. Try again later."
         case .responseMessageCollision:
-            "LibreChat returned a source message identity in the fresh fork."
+            "The new chat did not arrive correctly. Pull down on the chat list to look for it."
         }
     }
 }
@@ -115,13 +115,13 @@ public enum ConversationForkError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .profileMismatch, .accountMismatch:
-            "This fork belongs to another LibreChat session."
+            "You switched accounts. Open the chat again, then try again."
         case let .preflightValidation(error):
             error.errorDescription
         case .preflightReadFailed:
-            "The source conversation could not be verified. No fork was created."
+            "This chat could not be loaded, so no new chat was made. Try again."
         case .ambiguous:
-            "LibreChat may have created this fork. Refresh before trying again."
+            "The new chat may already exist. Pull down on the chat list to look for it before trying again."
         }
     }
 }

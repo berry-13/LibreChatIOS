@@ -58,21 +58,21 @@ public enum ConversationDuplicationValidationError: Error, LocalizedError, Equat
     public var errorDescription: String? {
         switch self {
         case .localIdentifier:
-            "Only a server-owned conversation can be duplicated."
+            "Send a message first. Only saved chats can be copied."
         case .blankIdentifier:
-            "The conversation identity is incomplete."
+            "This chat could not be copied. Pull down on the chat list, then try again."
         case .emptyHistory:
             "Add a message before duplicating this conversation."
         case .crossConversationMessage:
-            "The authoritative history contains a message from another conversation."
+            "This chat did not load correctly. Pull down on the chat list, then try again."
         case .invalidGraph:
-            "The authoritative message graph is malformed."
+            "This chat has missing messages and cannot be copied."
         case .invalidResponse:
-            "LibreChat returned an incomplete duplicated conversation."
+            "The copy did not arrive completely. Pull down on the chat list to look for it."
         case .responseConversationCollision:
-            "LibreChat returned the original conversation instead of a new copy."
+            "The server did not make a copy. Try again later."
         case .responseMessageCollision:
-            "LibreChat reused an original message identity in the new copy."
+            "The copy did not arrive correctly. Pull down on the chat list to look for it."
         }
     }
 }
@@ -91,13 +91,13 @@ public enum ConversationDuplicationError: Error, LocalizedError, Equatable, Send
     public var errorDescription: String? {
         switch self {
         case .profileMismatch, .accountMismatch:
-            "This copy request belongs to another LibreChat session."
+            "You switched accounts. Open the chat again before copying it."
         case let .preflightValidation(error):
             error.errorDescription
         case .preflightReadFailed:
-            "The source conversation could not be verified. No copy request was sent."
+            "This chat could not be loaded, so no copy was made. Try again."
         case .ambiguous:
-            "LibreChat may have created a copy. Refresh conversations before trying again."
+            "The copy may already exist. Pull down on the chat list to look for it before trying again."
         }
     }
 }

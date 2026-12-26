@@ -129,10 +129,10 @@ extension ChatView {
         if options.isEmpty {
             NavigationStack {
                 if conversationListModel.isLoadingTargets {
-                    ProgressView("Loading comparison targets")
+                    ProgressView("Loading models to compare")
                 } else {
                     ContentUnavailableView {
-                        Label("No comparison targets", systemImage: "rectangle.split.2x1")
+                        Label("Nothing to compare with", systemImage: "rectangle.split.2x1")
                     } actions: {
                         Button("Try again") { Task { await conversationListModel.loadTargets(forceRefresh: true) } }
                         Button("Cancel") { isChoosingComparison = false }

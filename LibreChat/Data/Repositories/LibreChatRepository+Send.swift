@@ -15,11 +15,11 @@ extension LibreChatRepository {
 
     func send(_ request: ChatRequest) async throws -> ChatSendOutcome {
         guard request.profileID == profile.id, request.accountID == (try activeAccountID()) else {
-            throw LibreChatProtocolError.unsupported("The active LibreChat account changed before this message was sent.")
+            throw LibreChatProtocolError.unsupported("You switched accounts before this message was sent. Send it again.")
         }
         if case .unsupported = profile.capabilities?.generation {
             throw LibreChatProtocolError.unsupported(
-                "This server can be browsed, but sending requires resumable generation protocol v2."
+                "You can read your chats here, but this server is too old for sending from the app. Ask its owner to update LibreChat."
             )
         }
         if let recoverySteerID = request.recoverySteerID {
@@ -33,12 +33,12 @@ extension LibreChatRepository {
                   case let .resumable(version) = generation,
                   version == Self.generationProtocolVersion else {
                 throw LibreChatProtocolError.unsupported(
-                    "A recovered response direction requires its exact v2 source, message identity, and predecessor epoch."
+                    "This saved instruction can no longer be sent. Copy its text into a new message."
                 )
             }
         } else if !Self.isSafeGenerationMessageID(request.clientMessageID) {
             throw LibreChatProtocolError.encoding(
-                "The client message ID is not a safe persisted LibreChat message identifier."
+                "This message could not be prepared. Open another chat, come back, then send it once more."
             )
         }
         switch request.action {
@@ -47,7 +47,7 @@ extension LibreChatRepository {
                   case let .resumable(version) = generation,
                   version == Self.generationProtocolVersion else {
                 throw LibreChatProtocolError.unsupported(
-                    "This branch action requires a server whose resumable generation v2 capability has already been verified."
+                    "This does not work right now. Check your connection; if it stays like this, the server may need an update."
                 )
             }
         case .send:
@@ -60,7 +60,7 @@ extension LibreChatRepository {
         if let parentMessageID = selectedParentMessageID,
            Self.isClientLocalMessageID(parentMessageID) {
             throw LibreChatProtocolError.unsupported(
-                "The selected branch has not been confirmed by LibreChat. Refresh the conversation before sending."
+                "This chat is not up to date. Open another chat, come back, then send."
             )
         }
 
@@ -91,7 +91,7 @@ extension LibreChatRepository {
                   request.attachments.isEmpty,
                   !Self.isClientLocalMessageID(leafMessageID),
                   Self.isSafeGenerationMessageID(leafMessageID) else {
-                throw LibreChatProtocolError.unsupported("Only a confirmed conversation can be compacted.")
+                throw LibreChatProtocolError.unsupported("Send a message first. An empty chat cannot be summarized.")
             }
             let statusCreatedAt = try await rejectActiveGeneration(for: fullConversation.id)
             expectedPredecessorCreatedAt = statusCreatedAt ?? request.expectedPredecessorCreatedAt
@@ -100,7 +100,7 @@ extension LibreChatRepository {
                   leaf.parentMessageID != nil,
                   !history.contains(where: { $0.parentMessageID == leafMessageID }) else {
                 throw LibreChatProtocolError.unsupported(
-                    "The conversation changed before it could be compacted. Refresh and try again."
+                    "This chat has changed. Load it again, then try again."
                 )
             }
             // The leaf is both the summary's parent and the point the server compacts up to.
@@ -111,17 +111,17 @@ extension LibreChatRepository {
             isResponseRegenerate = false
             guard !fullConversation.id.isLocalDraft else {
                 throw LibreChatProtocolError.unsupported(
-                    "A prompt can only be edited after LibreChat has confirmed the conversation."
+                    "Wait until this chat is saved, then edit the message."
                 )
             }
             guard request.attachments.isEmpty else {
                 throw LibreChatProtocolError.unsupported(
-                    "Prompt edit with new or replayed attachments is not supported yet."
+                    "Messages with files cannot be edited and sent again in the app yet. Send a new message instead."
                 )
             }
             guard !Self.isClientLocalMessageID(sourceUserMessageID) else {
                 throw LibreChatProtocolError.unsupported(
-                    "The selected prompt has not been confirmed by LibreChat. Refresh the conversation before editing it."
+                    "This message is not saved yet. Close and refresh the chat, then edit it."
                 )
             }
             let statusCreatedAt = try await rejectActiveGeneration(for: fullConversation.id)
@@ -129,7 +129,7 @@ extension LibreChatRepository {
                let actual = statusCreatedAt,
                expected != actual {
                 throw LibreChatProtocolError.unsupported(
-                    "The conversation changed before this prompt could be resubmitted. Refresh and try again."
+                    "This chat has changed. Close and refresh the chat, then try again."
                 )
             }
             expectedPredecessorCreatedAt = statusCreatedAt ?? request.expectedPredecessorCreatedAt
@@ -145,7 +145,7 @@ extension LibreChatRepository {
             isResponseRegenerate = true
             guard !fullConversation.id.isLocalDraft else {
                 throw LibreChatProtocolError.unsupported(
-                    "A response can only be regenerated after LibreChat has confirmed the conversation."
+                    "Wait until this chat is saved, then try again."
                 )
             }
             guard request.attachments.isEmpty,
@@ -154,7 +154,7 @@ extension LibreChatRepository {
                   Self.isSafeGenerationMessageID(sourceUserMessageID),
                   Self.isSafeGenerationMessageID(targetAssistantMessageID) else {
                 throw LibreChatProtocolError.unsupported(
-                    "Only confirmed server messages can be regenerated."
+                    "Only saved replies can be written again. Wait a moment and try again."
                 )
             }
             let statusCreatedAt = try await rejectActiveGeneration(for: fullConversation.id)
@@ -162,7 +162,7 @@ extension LibreChatRepository {
                let actual = statusCreatedAt,
                expected != actual {
                 throw LibreChatProtocolError.unsupported(
-                    "The conversation changed before this response could be regenerated. Refresh and try again."
+                    "This chat has changed. Close and refresh the chat, then try again."
                 )
             }
             expectedPredecessorCreatedAt = statusCreatedAt ?? request.expectedPredecessorCreatedAt
@@ -177,14 +177,14 @@ extension LibreChatRepository {
             )
             guard request.text == selection.sourceText else {
                 throw LibreChatProtocolError.unsupported(
-                    "The response source changed before regeneration. Refresh and try again."
+                    "This chat has changed. Close and refresh the chat, then try again."
                 )
             }
             selectedParentMessageID = selection.parentMessageID
             let preliminary = Self.preliminaryResponseMessageID(for: targetAssistantMessageID)
             guard Self.isSafeGenerationMessageID(MessageID(rawValue: preliminary)) else {
                 throw LibreChatProtocolError.unsupported(
-                    "The selected response identifier cannot be represented safely by LibreChat."
+                    "This reply cannot be written again in the app. Send your question again instead."
                 )
             }
             responseMessageID = preliminary
@@ -196,7 +196,7 @@ extension LibreChatRepository {
         }
         guard request.text.utf16.count <= MessageEditRequest.maximumTextUTF16Length else {
             throw LibreChatProtocolError.unsupported(
-                "This message exceeds the native client's maximum text length."
+                "This message is too long. Shorten it or send it in parts."
             )
         }
 
@@ -208,12 +208,12 @@ extension LibreChatRepository {
             let authoritativeHistory = try await messages(conversationID: fullConversation.id)
             guard authoritativeHistory.isEmpty else {
                 throw LibreChatProtocolError.unsupported(
-                    "LibreChat has message history, but no selected branch parent was supplied. Refresh the conversation before sending."
+                    "This chat is not up to date. Open another chat, come back, then send."
                 )
             }
         }
         guard let target = fullConversation.target, !target.endpoint.isEmpty else {
-            throw LibreChatProtocolError.unsupported("This conversation has no endpoint information.")
+            throw LibreChatProtocolError.unsupported("The model of this chat is not known. Start a new chat and choose one.")
         }
         let endpointPathComponent: String
         switch GenerationEndpointPolicy.route(for: target) {
@@ -221,19 +221,19 @@ extension LibreChatRepository {
             endpointPathComponent = component
         case .unsupported(.assistantsProtocol):
             throw LibreChatProtocolError.unsupported(
-                "Assistant-endpoint generation is not supported by this native client yet."
+                "Chats with assistants can only be read in the app for now. Start a new chat with a model or an agent."
             )
         case .unsupported:
             throw LibreChatProtocolError.unsupported(
-                "This conversation uses an endpoint family that the native client cannot route safely. Choose a supported target in New Chat."
+                "The app cannot send to this chat’s provider. Start a new chat and choose another model."
             )
         }
         if target.endpoint == "agents", target.agentID?.isEmpty != false {
-            throw LibreChatProtocolError.unsupported("This agent conversation is missing its agent identifier.")
+            throw LibreChatProtocolError.unsupported("The agent of this chat is not known. Start a new chat and choose the agent again.")
         }
         guard target.ephemeralAgent?.isSafeForRequest != false else {
             throw LibreChatProtocolError.unsupported(
-                "This model specification has an invalid request-scoped tool configuration. Refresh the server policy before sending."
+                "This model is not set up correctly on the server. Choose another model or tell the server’s owner."
             )
         }
 
@@ -243,7 +243,7 @@ extension LibreChatRepository {
         } else {
             guard request.recoverySteerID == nil else {
                 throw LibreChatProtocolError.unsupported(
-                    "Recovered response directions cannot be combined with a new Skills selection."
+                    "A saved instruction cannot be sent together with Skills. Remove the Skills first."
                 )
             }
             let skillCatalog = try await skillInvocationCatalog(for: target)
@@ -264,7 +264,7 @@ extension LibreChatRepository {
                   try await targetCatalog(recentOptionID: nil).options.contains(where: { $0.target == comparison })
             else {
                 throw LibreChatProtocolError.unsupported(
-                    "This comparison is no longer available. Choose another target or remove the comparison."
+                    "This comparison is no longer available. Choose another model or remove the comparison."
                 )
             }
         }
@@ -377,7 +377,7 @@ extension LibreChatRepository {
             profile.capabilities = capabilities
             try? await cache.save(profile: profile)
             throw LibreChatProtocolError.unsupported(
-                "This server can be browsed, but sending requires resumable generation protocol v2."
+                "You can read your chats here, but this server is too old for sending from the app. Ask its owner to update LibreChat."
             )
         }
         var capabilities = profile.capabilities ?? ServerCapabilities()
@@ -413,7 +413,7 @@ extension LibreChatRepository {
                 predecessorVerified: receipt.predecessorVerified,
                 active: receipt.active,
                 generationProtocolVersion: receipt.generationProtocolVersion,
-                message: "LibreChat could not verify an active replacement safely. Your draft was restored instead of attaching it."
+                message: "Another reply may be running in this chat. Wait a moment, then try again."
             ))
         }
         switch receiptStatus {

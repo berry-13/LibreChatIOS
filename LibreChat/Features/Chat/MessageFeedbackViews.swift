@@ -134,7 +134,7 @@ struct MessageFeedbackSheet: View {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
                         if requiresRefresh {
-                            Button("Close and refresh conversation") {
+                            Button("Close and refresh chat") {
                                 Task { await closeAndRefresh() }
                             }
                             .disabled(isSaving)

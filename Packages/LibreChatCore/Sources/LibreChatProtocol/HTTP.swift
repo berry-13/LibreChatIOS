@@ -93,27 +93,27 @@ public enum LibreChatProtocolError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            "LibreChat returned an invalid response."
+            "The server’s answer could not be read. Look whether it worked before trying again."
         case .responseTooLarge:
-            "LibreChat returned an oversized response."
+            "The server’s answer was too large. Look whether it worked before trying again."
         case .unauthorized:
-            "Your LibreChat session is no longer valid."
+            "You are signed out. Sign in again to continue."
         case let .httpStatus(status, message, _):
-            message?.isEmpty == false ? message : "LibreChat returned HTTP status \(status)."
+            message?.isEmpty == false ? message : "The server reported an error (\(status)). Try again later."
         case .serverNotReady:
-            "LibreChat is still preparing this generation. Please try again shortly."
+            "The server is still busy with this. Try again in a moment."
         case let .generationConflict(details):
-            details.message ?? "A newer response already owns this conversation. Your message was not sent."
+            details.message ?? "Another reply is already running in this chat. Your message was not sent."
         case let .decoding(message):
-            "LibreChat returned data this app could not read. \(message)"
+            "The server’s answer could not be read. \(message)"
         case let .encoding(message):
-            "The request could not be encoded. \(message)"
+            "This could not be sent. \(message)"
         case let .transport(message):
             "Could not reach LibreChat. \(message)"
         case let .unsupported(message):
             message
         case let .keychain(status):
-            "Keychain operation failed with status \(status)."
+            "Your sign-in could not be saved on this device (\(status)). Restart the app and try again."
         }
     }
 }
