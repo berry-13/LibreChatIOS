@@ -116,15 +116,17 @@ struct FoundText: Equatable {
     }
 }
 
-/// Tells when the place that search found is drawn: only then can the chat
-/// scroll to it.
+/// Where the place that search found stands. Only a place that is drawn can be
+/// scrolled to.
 @MainActor
 final class FoundPlace {
-    private var count = 0
-    var isDrawn: Bool { count > 0 }
+    /// From the middle of the chat, in heights of it. Nil while not drawn.
+    var offset: CGFloat?
 
-    func appeared() { count += 1 }
-    func disappeared() { count -= 1 }
+    nonisolated static func offset(of place: GeometryProxy) -> CGFloat? {
+        guard let chat = place.bounds(of: .scrollView), chat.height > 0 else { return nil }
+        return (place.size.height / 2 - chat.midY) / chat.height
+    }
 }
 
 extension SearchWords {
