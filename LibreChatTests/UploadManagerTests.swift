@@ -136,6 +136,44 @@ final class UploadManagerTests: XCTestCase {
         await context.manager.resetAfterCachePurge()
     }
 
+    func testFileOfAMessageOnItsWayStaysAndFollowsTheChatToItsRealAddress() async throws {
+        let recorder = UploadRequestRecorder()
+        UploadManagerURLProtocolStub.handler = { request in
+            recorder.record(request)
+            return (Self.response(request, status: 404), Data())
+        }
+        let context = try await makeManager()
+        let session = await context.manager.sessionEpoch
+        let file = UploadedFile(id: "stored", filename: "a.jpg", filepath: "/images/a.jpg", mimeType: "image/jpeg", bytes: 10, source: "local")
+        let upload = try await context.manager.attachExisting(
+            file, conversationID: context.conversationID, target: ConversationTarget(endpoint: "agents")
+        )
+        let address = ConversationID(rawValue: "real-address")
+
+        await context.manager.beginSending(ids: [upload.id])
+        await context.manager.cancel(id: upload.id)
+        await context.manager.moveUploads(from: context.conversationID, to: address)
+        let moved = await context.manager.pendingUploads(conversationID: address)
+        XCTAssertEqual(moved.map(\.id), [upload.id])
+
+        await context.manager.endSending(ids: [upload.id])
+        await context.manager.cancel(id: upload.id)
+        let left = await context.manager.pendingUploads(conversationID: address)
+        XCTAssertTrue(left.isEmpty)
+
+        // A photo that was still loading when the person signed out.
+        await context.manager.resetAfterCachePurge()
+        do {
+            _ = try await context.manager.stage(
+                data: try imageData(), filename: "late.jpg", mimeType: "image/jpeg",
+                conversationID: address, target: ConversationTarget(endpoint: "agents"), session: session
+            )
+            XCTFail("A photo picked before signing out must not be uploaded after it")
+        } catch {}
+        XCTAssertEqual(recorder.count(method: "POST", path: "/api/files/images"), 0)
+        await context.manager.resetAfterCachePurge()
+    }
+
     func testOnlyFilesTheChatCanDrawCountAsPictures() {
         func file(_ type: String?, _ path: String?) -> UploadedFile {
             UploadedFile(id: "f", filename: "f", filepath: path, mimeType: type)

@@ -109,6 +109,8 @@ extension ChatModel {
 
         sendTask = Task { [weak self] in
             guard let self else { return }
+            let uploadIDs = completedUploads.map(\.id)
+            await self.uploadManager?.beginSending(ids: uploadIDs)
             await self.performSend(
                 text: text,
                 originalDraft: originalDraft,
@@ -116,11 +118,12 @@ extension ChatModel {
                 requestManualSkills: requestManualSkills,
                 parentMessageID: parentID,
                 attachments: attachments,
-                uploadIDs: completedUploads.map(\.id),
+                uploadIDs: uploadIDs,
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 reasoning: reasoning,
                 operationID: operationID
             )
+            await self.uploadManager?.endSending(ids: uploadIDs)
         }
     }
 
@@ -207,6 +210,7 @@ extension ChatModel {
                 await consumeSnapshots(handle: handle, operationID: operationID)
             case let .handoff(handle):
                 if let originalManualSkills { selectedSkillNames = originalManualSkills }
+                await uploadManager?.endSending(ids: uploadIDs)
                 await adoptWinnerHandoff(
                     handle,
                     originalDraft: originalDraft,

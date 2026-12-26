@@ -62,8 +62,10 @@ extension ChatModel {
         guard conversation.id != newConversation.id, messages.isEmpty else { return }
         // Picked for the chat being replaced, which may keep files for a
         // shorter time than the new one.
+        let isPreparing = preparingAttachmentCount > 0
         cancelPreparingAttachments()
         let previousID = conversation.id
+        moveUploads(from: conversation, to: newConversation, losesPicks: isPreparing)
         // The typed draft must follow the identity: the manifest moves with
         // the canvas, so text left under the old key becomes unreachable.
         let carriedDraft = draft
@@ -92,6 +94,24 @@ extension ChatModel {
         onConversationIdentityChanged(previousID, newConversation)
     }
 
+    /// Files stay in the message box when only the model changes. The server
+    /// keeps files of a temporary chat for a shorter time, so they cannot
+    /// cross over in either direction.
+    private func moveUploads(
+        from old: LibreChatDomain.Conversation,
+        to new: LibreChatDomain.Conversation,
+        losesPicks: Bool
+    ) {
+        guard old.isTemporaryConversation != new.isTemporaryConversation else {
+            Task { await uploadManager?.moveUploads(from: old.id, to: new.id) }
+            return
+        }
+        if losesPicks || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        removedUploadIDs.formUnion(uploads.map(\.id))
+        uploads = []
+        Task { await uploadManager?.discardUploads(for: old.id) }
+    }
+
     @discardableResult
     func promoteLocalConversation(to conversationID: ConversationID) -> Bool {
         guard conversationID != conversation.id else { return true }
@@ -113,6 +133,8 @@ extension ChatModel {
         )
         routingState = .unverified
         historyState = .notCurrent
+        // Files picked for the next message while the first one was leaving.
+        Task { await uploadManager?.moveUploads(from: previousID, to: conversationID) }
         onConversationIdentityChanged(previousID, conversation)
         return true
     }

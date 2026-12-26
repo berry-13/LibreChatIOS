@@ -18,6 +18,9 @@ actor UploadManager: UploadRepository {
     private let cache: CacheCoordinator
     private var uploadsByID: [UUID: PendingUpload] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Files of messages the server has not answered yet. Every chat screen
+    /// asks here, so a second one cannot delete a file on its way.
+    private(set) var sendingIDs: Set<UUID> = []
     /// Advanced on every resetAfterCachePurge; a stage() call that began
     /// under a previous session must never enqueue against stale credentials.
     private(set) var sessionEpoch = UUID()
@@ -102,6 +105,7 @@ actor UploadManager: UploadRepository {
         await immediateUsageRenewalTask?.value
         immediateUsageRenewalTask = nil
         uploadsByID.removeAll()
+        sendingIDs.removeAll()
         publish()
     }
 
@@ -124,9 +128,13 @@ actor UploadManager: UploadRepository {
         mimeType: String?,
         conversationID: ConversationID?,
         target: ConversationTarget,
-        isTemporary: Bool = false
+        isTemporary: Bool = false,
+        session: UUID? = nil
     ) async throws -> PendingUpload {
-        let stageEpoch = sessionEpoch
+        let stageEpoch = session ?? sessionEpoch
+        guard stageEpoch == sessionEpoch else {
+            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
+        }
         guard !data.isEmpty else {
             throw LibreChatProtocolError.unsupported("That file is empty.")
         }
@@ -369,8 +377,34 @@ actor UploadManager: UploadRepository {
         await scheduleUsageRenewal(immediate: false)
     }
 
+    func beginSending(ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        sendingIDs.formUnion(ids)
+        publish()
+    }
+
+    func endSending(ids: [UUID]) {
+        guard !sendingIDs.isDisjoint(with: ids) else { return }
+        sendingIDs.subtract(ids)
+        publish()
+    }
+
+    /// The chat got another address; its unsent files follow.
+    func moveUploads(from oldID: ConversationID, to newID: ConversationID) async {
+        let moved = uploadsByID.values.filter {
+            $0.conversationID == oldID && $0.state != .attached && $0.state != .cancelled
+        }.map(\.id)
+        guard !moved.isEmpty else { return }
+        for id in moved { uploadsByID[id]?.conversationID = newID }
+        publish()
+        for id in moved {
+            guard let upload = uploadsByID[id] else { continue }
+            try? await cache.save(upload: upload)
+        }
+    }
+
     func cancel(id: UUID) async {
-        guard uploadsByID[id]?.queuedTurnRequestID == nil else { return }
+        guard uploadsByID[id]?.queuedTurnRequestID == nil, !sendingIDs.contains(id) else { return }
         tasks[id]?.cancel()
         tasks[id] = nil
         guard var upload = uploadsByID[id] else { return }
@@ -416,6 +450,8 @@ actor UploadManager: UploadRepository {
                 "LibreChat has not confirmed this attachment yet. Check again later or remove it."
             )
         }
+        // Taken out while the server was asked: it stays out.
+        guard uploadsByID[id]?.state == .deliveryUncertain else { return }
         try await update(recovered)
         await scheduleUsageRenewal(immediate: true)
     }
@@ -555,11 +591,14 @@ actor UploadManager: UploadRepository {
             upload.state = .cancelled
             try? await update(upload)
         } catch {
+            var recovered: PendingUpload?
+            if !Task.isCancelled, Self.requiresReconciliation(error) {
+                recovered = try? await reconcileUpload(upload)
+            }
             if Task.isCancelled {
                 upload.state = .cancelled
                 try? await update(upload)
-            } else if Self.requiresReconciliation(error),
-               let recovered = try? await reconcileUpload(upload) {
+            } else if let recovered {
                 upload = recovered
                 try? await update(upload)
                 await scheduleUsageRenewal(immediate: true)
@@ -650,6 +689,9 @@ actor UploadManager: UploadRepository {
     }
 
     private func update(_ upload: PendingUpload) async throws {
+        var upload = upload
+        // The chat can get its real address during an upload.
+        if let current = uploadsByID[upload.id] { upload.conversationID = current.conversationID }
         uploadsByID[upload.id] = upload
         try await cache.save(upload: upload)
         publish()

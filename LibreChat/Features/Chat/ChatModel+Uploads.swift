@@ -7,25 +7,40 @@ import OSLog
 extension ChatModel {
     @discardableResult
     func attach(data: Data, filename: String, mimeType: String?) async -> Bool {
-        await stagedUpload(data: data, filename: filename, mimeType: mimeType) != nil
+        await stagedUpload(PickedAttachment(data: data, filename: filename, mimeType: mimeType)) != nil
     }
 
-    private func stagedUpload(data: Data, filename: String, mimeType: String?) async -> PendingUpload? {
+    private func stagedUpload(_ picked: PickedAttachment, session: UUID? = nil) async -> PendingUpload? {
+        await stagedUpload { manager, chat, target in
+            try await manager.stage(
+                data: picked.data,
+                filename: picked.filename,
+                mimeType: picked.mimeType,
+                conversationID: chat.id,
+                target: target,
+                isTemporary: chat.isTemporaryConversation,
+                session: session
+            )
+        }
+    }
+
+    private func stagedUpload(
+        by stage: @MainActor (UploadManager, LibreChatDomain.Conversation, ConversationTarget) async throws -> PendingUpload
+    ) async -> PendingUpload? {
         guard canStageAttachments,
               let uploadManager,
               let target = conversation.target else {
             errorMessage = attachmentDisabledReason ?? "Attachments are not available right now."
             return nil
         }
+        let chat = conversation
         do {
-            let upload = try await uploadManager.stage(
-                data: data,
-                filename: filename,
-                mimeType: mimeType,
-                conversationID: conversation.id,
-                target: target,
-                isTemporary: conversation.isTemporaryConversation
-            )
+            let upload = try await stage(uploadManager, chat, target)
+            // A new chat gets its real address while its first message is on
+            // its way.
+            if conversation.id != chat.id {
+                await uploadManager.moveUploads(from: chat.id, to: conversation.id)
+            }
             // The stream of uploads arrives a moment later. Until then a
             // message could leave without this file.
             let current = await uploadManager.pendingUploads(conversationID: conversation.id)
@@ -53,10 +68,14 @@ extension ChatModel {
         load: @escaping @Sendable (Pick) async throws -> PickedAttachment
     ) {
         guard !picks.isEmpty else { return }
+        // A message still waiting to be sent was tapped without these.
+        pendingSend = nil
         preparingAttachmentCount += picks.count
         let preparation = attachmentPreparation
         let earlier = preparation.last
         preparation.last = Task {
+            // Loading can outlast the sign-in it was started under.
+            let session = await uploadManager?.sessionEpoch
             await earlier?.value
             var refusal: String?
             var failure: String?
@@ -66,9 +85,7 @@ extension ChatModel {
                     let picked = try await load(pick)
                     guard !preparation.isCancelled else { return }
                     transientNotice = nil
-                    let upload = await stagedUpload(
-                        data: picked.data, filename: picked.filename, mimeType: picked.mimeType
-                    )
+                    let upload = await stagedUpload(picked, session: session)
                     if let upload, preparation.isCancelled { cancelUpload(upload) }
                     if upload == nil {
                         if let transientNotice { refusal = transientNotice } else { failure = errorMessage }
@@ -82,7 +99,6 @@ extension ChatModel {
             }
             if let refusal { transientNotice = refusal }
             if let failure { errorMessage = failure }
-            sendPendingDraft()
         }
     }
 
@@ -97,24 +113,21 @@ extension ChatModel {
 
     /// Attaches a file already in the user's library.
     func attachExisting(_ file: UploadedFile) async {
-        guard canStageAttachments,
-              let uploadManager,
-              let target = conversation.target else {
-            errorMessage = attachmentDisabledReason ?? "Attachments are not available right now."
-            return
-        }
-        do {
-            _ = try await uploadManager.attachExisting(
+        pendingSend = nil
+        let preparation = attachmentPreparation
+        preparingAttachmentCount += 1
+        let upload = await stagedUpload { manager, chat, target in
+            try await manager.attachExisting(
                 file,
-                conversationID: conversation.id,
+                conversationID: chat.id,
                 target: target,
-                isTemporary: conversation.isTemporaryConversation
+                isTemporary: chat.isTemporaryConversation
             )
-            transientNotice = nil
-        } catch let rejection as FileUploadRejection {
-            transientNotice = rejection.message
-        } catch {
-            errorMessage = error.userFacingMessage
+        }
+        if preparation.isCancelled {
+            if let upload { cancelUpload(upload) }
+        } else {
+            preparingAttachmentCount -= 1
         }
     }
 
@@ -153,6 +166,7 @@ extension ChatModel {
         uploadObservationTask = Task { [weak self] in
             let stream = await uploadManager.updates()
             for await uploads in stream {
+                let sending = await uploadManager.sendingIDs
                 guard let self else { return }
                 let queueOwned = self.queueOwnedUploadIDs
                 self.uploads = uploads.filter {
@@ -161,6 +175,7 @@ extension ChatModel {
                         && $0.state != .attached
                         && $0.state != .cancelled
                         && !self.removedUploadIDs.contains($0.id)
+                        && (!sending.contains($0.id) || self.sendingUploadIDs.contains($0.id))
                         && !queueOwned.contains($0.id)
                 }
             }
