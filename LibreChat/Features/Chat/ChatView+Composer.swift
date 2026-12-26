@@ -519,7 +519,7 @@ extension ChatView {
             Haptics.impact(.light)
             // The reply needs the room the keyboard takes on a phone.
             if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
-            model.submitDraft()
+            submitDraft()
         } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 17, weight: .bold))

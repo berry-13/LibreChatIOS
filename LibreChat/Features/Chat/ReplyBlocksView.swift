@@ -34,7 +34,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         if isFound {
             content
                 .id(ChatScrollAnchor.found)
-                .isFoundPlace(foundPlace)
+                .isFoundPlace(foundPlace, share: found?.share ?? 0)
         } else {
             content
         }

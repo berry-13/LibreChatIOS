@@ -233,6 +233,7 @@ struct ChatView: View {
     /// The place was not among the messages that could be loaded.
     @State private var hasMissedFound = false
     @State private var focusAttempt = 0
+    @State private var showsNextMessage = false
     let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
@@ -388,11 +389,14 @@ struct ChatView: View {
         var isThere = false
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
-            let before = foundPlace.offset
-            if before != nil, found != nil {
-                proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
-            } else if before != nil {
-                proxy.scrollTo(messageID, anchor: .center)
+            let before = foundPlace.spot
+            if let before {
+                let anchor = UnitPoint(x: 0.5, y: before.anchor)
+                if found == nil {
+                    proxy.scrollTo(messageID, anchor: anchor)
+                } else {
+                    proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
+                }
             } else if round.isMultiple(of: nudge) {
                 // A long jump can leave the list empty until it moves again.
                 withAnimation(.linear(duration: 0.1)) {
@@ -401,9 +405,8 @@ struct ChatView: View {
             }
             try? await Task.sleep(for: .milliseconds(50))
             guard isWanted() else { return nil }
-            if let before, let now = foundPlace.offset {
-                // Near an end of the chat it cannot stand in the middle.
-                isThere = abs(now) < 0.4 && abs(now - before) < 0.01
+            if let before, let now = foundPlace.spot {
+                isThere = now.isInSight && abs(now.position - before.position) < 0.01
             }
         }
         return outcome
@@ -444,6 +447,27 @@ struct ChatView: View {
     /// Loading again also goes to the place that was missing the first time.
     func loadAgain() {
         if hasMissedFound, messageFocusRequest != nil { focusAttempt += 1 } else { model.loadAgain() }
+    }
+
+    /// A message just written is shown, wherever the chat stands.
+    func submitDraft() {
+        if !model.isStreaming {
+            isGoingToFound = false
+            showsNextMessage = true
+            scrollFollowController.requestFollowBottom()
+        }
+        model.submitDraft()
+    }
+
+    /// Also when the chat was opened a moment before and that load was cut off.
+    private func load(onMessages: @escaping @MainActor () -> Void = {}) async {
+        await model.loadIfNeeded(onMessages: onMessages)
+        while model.isReloading, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard !Task.isCancelled else { return }
+        if model.historyState == .cached { await model.reload() }
+        await model.loadIfNeeded(onMessages: onMessages)
     }
 
     private var isWaitingForMessages: Bool {
@@ -491,16 +515,20 @@ struct ChatView: View {
                 scrollToBottom(using: proxy, animated: false)
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
-                guard scrollFollowController.shouldFollowContent else { return }
+                guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }
+                if new > old { showsNextMessage = false }
                 // A message just sent glides to the top; history that loads
                 // appears in place.
                 scrollToBottom(using: proxy, animated: model.isStreaming && old > 0 && new > old && !reduceMotion)
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
-                    found = nil
-                    foundMessageID = nil
-                    isGoingToFound = false
+                    // A reply that was already arriving leaves the chat where
+                    // it opens.
+                    if !scrollFollowController.state.isHoldingFocus {
+                        found = nil
+                        foundMessageID = nil
+                    }
                     turnFill.isActive = model.runningComparison == nil
                 } else if turnFill.isActive {
                     // The saved reply replaces the live one and the box may
@@ -532,14 +560,23 @@ struct ChatView: View {
                     // on the scroll view: it lands on the bottom edge from the lazy
                     // list's estimates. A programmatic marker scroll here would
                     // materialize every row of a long conversation before drawing.
-                    isGoingToFound = false
-                    await model.loadIfNeeded()
+                    if isGoingToFound {
+                        isGoingToFound = false
+                        scrollToBottom(using: proxy, animated: false)
+                    }
+                    await load()
                     return
                 }
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
                 var needsReload = hasMissedFound
                 if case .failed = model.state { needsReload = true }
+                // Coming back from the camera is no new request.
+                guard needsReload || !scrollFollowController.hasLeftFocus(request.sequence) else {
+                    uncover()
+                    await load()
+                    return
+                }
                 hasMissedFound = false
                 if needsReload || model.state != .loaded {
                     isGoingToFound = true
@@ -549,16 +586,9 @@ struct ChatView: View {
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }
-                await model.loadIfNeeded {
+                await load {
                     Task { await open(at: request, using: proxy) }
                 }
-                while model.isReloading, !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(50))
-                }
-                guard !Task.isCancelled else { return }
-                // The request before this one was cut off while it was loading.
-                if model.historyState == .cached { await model.reload() }
-                await model.loadIfNeeded()
                 guard !Task.isCancelled else { return }
                 await open(at: request, using: proxy, glides: glides, isLast: true)
                 if !Task.isCancelled { uncover() }

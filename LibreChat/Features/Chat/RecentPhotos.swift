@@ -88,9 +88,9 @@ private final class HoldAreaView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let shown = window, bounds.contains(touch.location(in: self)) else { return false }
-        // Something else can lie above the button, such as an open sheet.
-        return touch.view.map { $0.window === shown } ?? false
+        guard bounds.contains(touch.location(in: self)), let touched = touch.view else { return false }
+        // Something larger can lie above the control, such as the chat list.
+        return bounds.insetBy(dx: -12, dy: -12).contains(touched.convert(touched.bounds, to: self))
     }
 
     func gestureRecognizer(

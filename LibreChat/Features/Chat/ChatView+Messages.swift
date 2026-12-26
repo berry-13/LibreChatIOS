@@ -236,7 +236,7 @@ extension ChatView {
                         }
                         .background {
                             if found == nil, foundMessageID == entry.message.id {
-                                Color.clear.isFoundPlace(foundPlace)
+                                Color.clear.isFoundPlace(foundPlace, share: 0)
                             }
                         }
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
