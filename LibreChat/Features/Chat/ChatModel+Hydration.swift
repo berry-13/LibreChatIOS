@@ -100,7 +100,7 @@ extension ChatModel {
         // One after another, or files could stay behind at a stop between.
         let earlier = lastUploadMove
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
-            guard !uploads.isEmpty || preparingAttachmentCount > 0 else { return }
+            guard !uploads.isEmpty || preparingAttachmentCount > 0 || uploadMoves > 0 else { return }
             uploadMoves += 1
             lastUploadMove = Task {
                 await earlier?.value
@@ -109,7 +109,7 @@ extension ChatModel {
             }
             return
         }
-        if preparingAttachmentCount > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        if preparingAttachmentCount > 0 || uploadMoves > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
         cancelPreparingAttachments()
         removedUploadIDs.formUnion(uploads.map(\.id))
         uploads = []
