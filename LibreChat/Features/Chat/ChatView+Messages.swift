@@ -264,6 +264,7 @@ extension ChatView {
                         .frame(height: 1)
                         .id(ChatScrollAnchor.bottom)
                         .modifier(ChatBottomOffsetPreferenceEmitter())
+                        .isChatEnd(chatEnd)
                 }
             }
             .padding(.horizontal, 16)
@@ -289,7 +290,10 @@ extension ChatView {
             }
         )
         .modifier(ChatScrollInteractionModifier(
-            began: { scrollFollowController.beginUserInteraction() },
+            began: {
+                chatEnd.search?.cancel()
+                scrollFollowController.beginUserInteraction()
+            },
             ended: { scrollFollowController.endUserInteraction() }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
@@ -358,5 +362,49 @@ extension ChatView {
         } else {
             proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
         }
+    }
+
+    /// Also from far away. A long jump can leave the list empty until it moves
+    /// again, so make sure that the end is really there.
+    func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        scrollToBottom(using: proxy, animated: animated)
+        chatEnd.search?.cancel()
+        chatEnd.search = Task {
+            try? await Task.sleep(for: .milliseconds(animated ? 450 : 100))
+            var misses = 0
+            for _ in 1...30 {
+                guard !Task.isCancelled, !model.messages.isEmpty else { return }
+                if chatEnd.isInSight { return }
+                misses += 1
+                // Once is only a list that is still being laid out.
+                if misses > 1 {
+                    withAnimation(.linear(duration: 0.1)) {
+                        proxy.scrollTo(ChatScrollAnchor.bottom, anchor: misses.isMultiple(of: 2) ? .center : .bottom)
+                    }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                    scrollToBottom(using: proxy, animated: false)
+                }
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
+    }
+}
+
+/// The end of the chat, and the way there.
+@MainActor
+final class ChatEnd {
+    /// False while it is not drawn.
+    var isInSight = false
+    var search: Task<Void, Never>?
+}
+
+private extension View {
+    func isChatEnd(_ end: ChatEnd) -> some View {
+        onGeometryChange(for: Bool.self) { place in
+            guard let chat = place.bounds(of: .scrollView) else { return false }
+            return chat.minY <= place.size.height && chat.maxY >= 0
+        } action: { end.isInSight = $0 }
+            .onDisappear { end.isInSight = false }
     }
 }

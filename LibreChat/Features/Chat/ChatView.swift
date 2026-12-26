@@ -166,6 +166,7 @@ struct ChatView: View {
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
+    @State var chatEnd = ChatEnd()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -232,6 +233,7 @@ struct ChatView: View {
     @State private var listHasSlidAway = ContinuousClock.now
     /// The place was not among the messages that could be loaded.
     @State private var hasMissedFound = false
+    @State private var retriesFound = false
     @State private var focusAttempt = 0
     @State private var showsNextMessage = false
     let serverBaseURL: URL
@@ -427,8 +429,7 @@ struct ChatView: View {
         case .notLoaded where !isLast, nil: break
         case let outcome?:
             hasMissedFound = outcome == .notLoaded
-            scrollFollowController.requestFollowBottom()
-            scrollToBottom(using: proxy, animated: false)
+            goToBottom(using: proxy, animated: false)
             uncover()
             UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
         }
@@ -446,17 +447,19 @@ struct ChatView: View {
 
     /// Loading again also goes to the place that was missing the first time.
     func loadAgain() {
-        if hasMissedFound, messageFocusRequest != nil { focusAttempt += 1 } else { model.loadAgain() }
+        guard hasMissedFound, messageFocusRequest != nil else { return model.loadAgain() }
+        retriesFound = true
+        focusAttempt += 1
     }
 
     /// A message just written is shown, wherever the chat stands.
     func submitDraft() {
-        if !model.isStreaming {
-            isGoingToFound = false
-            showsNextMessage = true
-            scrollFollowController.requestFollowBottom()
-        }
+        let count = model.messages.count
         model.submitDraft()
+        guard model.messages.count > count else { return }
+        isGoingToFound = false
+        showsNextMessage = true
+        scrollFollowController.requestFollowBottom()
     }
 
     /// Also when the chat was opened a moment before and that load was cut off.
@@ -492,7 +495,7 @@ struct ChatView: View {
                 // only exists once a thread exists.
                 if !model.messages.isEmpty, isJumpToLatestVisible, !isGoingToFound {
                     Button {
-                        scrollToBottom(using: proxy, animated: !reduceMotion)
+                        goToBottom(using: proxy, animated: !reduceMotion)
                     } label: {
                         Image(systemName: "arrow.down")
                             .font(.body.weight(.semibold))
@@ -519,7 +522,8 @@ struct ChatView: View {
                 if new > old { showsNextMessage = false }
                 // A message just sent glides to the top; history that loads
                 // appears in place.
-                scrollToBottom(using: proxy, animated: model.isStreaming && old > 0 && new > old && !reduceMotion)
+                guard old > 0 else { return scrollToBottom(using: proxy, animated: false) }
+                goToBottom(using: proxy, animated: model.isStreaming && new > old && !reduceMotion)
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
@@ -562,17 +566,19 @@ struct ChatView: View {
                     // materialize every row of a long conversation before drawing.
                     if isGoingToFound {
                         isGoingToFound = false
-                        scrollToBottom(using: proxy, animated: false)
+                        goToBottom(using: proxy, animated: false)
                     }
                     await load()
                     return
                 }
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
-                var needsReload = hasMissedFound
+                let hasLeft = scrollFollowController.hasLeftFocus(request.sequence)
+                var needsReload = retriesFound || hasMissedFound && !hasLeft
                 if case .failed = model.state { needsReload = true }
+                retriesFound = false
                 // Coming back from the camera is no new request.
-                guard needsReload || !scrollFollowController.hasLeftFocus(request.sequence) else {
+                guard needsReload || !hasLeft else {
                     uncover()
                     await load()
                     return
@@ -583,6 +589,7 @@ struct ChatView: View {
                     listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
                 }
                 let glides = !isGoingToFound && !reduceMotion
+                chatEnd.search?.cancel()
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }

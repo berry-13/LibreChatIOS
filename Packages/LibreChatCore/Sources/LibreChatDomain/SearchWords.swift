@@ -46,10 +46,16 @@ public struct SearchWords: Hashable, Sendable {
         return merged
     }
 
-    /// How far into the text the place with the most of the words is, 0 to 1.
-    public func share(in text: String) -> Double {
-        guard !text.isEmpty else { return 0 }
-        return Double(text.distance(from: text.startIndex, to: best(in: text, length: 160))) / Double(text.count)
+    /// How far down the text the place with the most of the words is, 0 to 1.
+    /// Counted in lines, and a long one breaks unless it is code.
+    public func share(in text: String, breaksLines: Bool = true) -> Double {
+        func height(_ text: Substring) -> Double {
+            text.split(separator: "\n", omittingEmptySubsequences: false)
+                .reduce(0) { $0 + (breaksLines ? max(1, Double($1.count) / 45) : 1) }
+        }
+        let before = text[..<best(in: text, length: 160)]
+        guard !before.isEmpty else { return 0 }
+        return min(1, height(before) / height(text[...]))
     }
 
     /// Where the most of the words stand close together, or the start.
