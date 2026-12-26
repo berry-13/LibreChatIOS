@@ -1,4 +1,5 @@
 import Foundation
+import LibreChatDomain
 import os
 
 /// A piece of a reply that is drawn on its own. While a reply arrives only
@@ -37,6 +38,52 @@ struct ReplyTable: Equatable {
     /// Kept with the reply, so a table that scrolls back into sight is not
     /// measured again.
     let measured = ReplyTableSizes()
+}
+
+/// The way to the block that search found, through lists and quotes.
+struct FoundPath: Equatable {
+    let words: SearchWords
+    private var steps: ArraySlice<Int>
+
+    /// It ends at this block.
+    var isHere: Bool { steps.isEmpty }
+
+    func next(_ id: Int) -> FoundPath? {
+        guard steps.first == id else { return nil }
+        var next = self
+        next.steps.removeFirst()
+        return next
+    }
+
+    /// To the first block with the most of the words.
+    init?(to words: SearchWords, in blocks: [ReplyBlock]) {
+        var best: (score: Int, path: [Int]) = (0, [])
+        func visit(_ blocks: [ReplyBlock], _ path: [Int]) {
+            for block in blocks {
+                let path = path + [block.id]
+                let text: String
+                switch block.kind {
+                case let .paragraph(value), let .heading(_, value): text = String(value.characters)
+                case let .code(_, value): text = value
+                case let .table(table):
+                    text = table.rows.joined().map { String($0.characters) }.joined(separator: " ")
+                case let .quote(blocks):
+                    visit(blocks, path)
+                    continue
+                case let .list(items):
+                    for item in items { visit(item.blocks, path + [item.id]) }
+                    continue
+                case .divider: continue
+                }
+                let score = words.score(in: text)
+                if score > best.score { best = (score, path) }
+            }
+        }
+        visit(blocks, [])
+        guard best.score > 0 else { return nil }
+        self.words = words
+        steps = best.path[...]
+    }
 }
 
 extension ReplyBlock {

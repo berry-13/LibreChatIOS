@@ -7,7 +7,7 @@ struct ConversationListView: View {
     let appModel: AppModel
     @Binding var selectedConversationID: ConversationID?
     let selectConversation: (ConversationID) -> Void
-    let selectMessage: (MessageID, ConversationID) -> Void
+    let selectMessage: (MessageID, ConversationID, SearchWords) -> Void
     @State private var isShowingSettings = false
     @State var pullRequestMarks = ConversationPullRequestMarks()
     @Environment(\.scenePhase) private var scenePhase
@@ -72,7 +72,6 @@ struct ConversationListView: View {
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
-        .onChange(of: searchModel.scope) { _, _ in searchModel.scopeChanged() }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(
                 appModel: appModel,
@@ -306,12 +305,13 @@ struct ConversationListView: View {
 
     private var conversationList: some View {
         List {
-            if appModel.isOffline {
-                Label("Offline — saved conversations are read-only", systemImage: "wifi.slash")
+            // A search says so itself.
+            if appModel.isOffline, !searchModel.isActive {
+                Label("No connection. You can read saved chats.", systemImage: "wifi.slash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)
-            } else if model.isShowingCache {
+            } else if model.isShowingCache, !searchModel.isActive {
                 Label("Refreshing saved conversations…", systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -441,7 +441,7 @@ struct ConversationListView: View {
                     Text(canvas.title)
                         .font(.callout)
                         .lineLimit(1)
-                    Text("Draft — not sent yet")
+                    Text("Draft, not sent yet")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

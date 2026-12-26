@@ -47,6 +47,8 @@ final class ChatModel {
 
     enum SearchResultFocusOutcome: Equatable {
         case focused(MessageID)
+        /// It may still come with the messages that are on their way.
+        case notLoaded
         case unavailable
     }
 

@@ -22,6 +22,23 @@ extension ArchitectureTests {
         XCTAssertEqual(model.sidebarConversations(pinned: false, visibleProjects: []), [dated])
     }
 
+    func testOldChatOpenedFromSearchStandsUnderItsOwnDate() {
+        func chat(_ id: String, _ time: TimeInterval?) -> Conversation {
+            Conversation(id: .init(rawValue: id), title: id, updatedAt: time.map(Date.init(timeIntervalSince1970:)))
+        }
+        let model = ConversationListModel(
+            repository: ConversationListRepositoryDouble(pages: []), isOffline: { false }, onUnauthorized: {}
+        )
+        for conversation in [chat("recent", 3_000), chat("newest", 4_000), chat("old", 1_000), chat("started", nil)] {
+            model.includeConversation(conversation)
+        }
+
+        XCTAssertEqual(
+            model.sidebarConversations(pinned: false, visibleProjects: []).map(\.id.rawValue),
+            ["started", "newest", "recent", "old"]
+        )
+    }
+
     func testConversationListPartialRefreshKeepsAlreadyLoadedOlderChats() async {
         let older = Conversation(id: ConversationID(rawValue: "older"), title: "Older")
         let first = Conversation(id: ConversationID(rawValue: "first"), title: "First")

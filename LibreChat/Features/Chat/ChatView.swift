@@ -218,6 +218,9 @@ struct ChatView: View {
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
+    /// What search found stays marked until the next message is sent.
+    @State var found: FoundText?
+    @State var foundPlace = FoundPlace()
     let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
@@ -352,6 +355,45 @@ struct ChatView: View {
         verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize
     }
 
+    /// The message comes into sight first. Only then is there a place in it to
+    /// go to, which matters when it is longer than the screen. Nil once the
+    /// person has moved on: they stay where they are.
+    @discardableResult
+    private func show(
+        _ request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy, glides: Bool = false
+    ) async -> ChatModel.SearchResultFocusOutcome? {
+        func isWanted() -> Bool { !Task.isCancelled && scrollFollowController.isHoldingFocus(request.sequence) }
+        guard isWanted() else { return nil }
+        let outcome = model.focusSearchResult(request)
+        guard case let .focused(messageID) = outcome else { return outcome }
+        found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
+        await Task.yield()
+        guard isWanted() else { return nil }
+        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .center) }
+        guard found != nil else { return outcome }
+        // The list goes on correcting a long way while it measures the messages
+        // it passes, so ask again until the place is there.
+        var isThere = false
+        for round in 1...60 where !isThere {
+            let before = foundPlace.offset
+            if before != nil {
+                proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
+            } else if round.isMultiple(of: 8) {
+                // A long jump can leave the list empty until it moves again.
+                withAnimation(.linear(duration: 0.1)) {
+                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: 16) ? .center : .top)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+            guard isWanted() else { return nil }
+            if let before, let now = foundPlace.offset {
+                // Near an end of the chat it cannot stand in the middle.
+                isThere = abs(now) < 0.4 && abs(now - before) < 0.01
+            }
+        }
+        return outcome
+    }
+
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.
@@ -396,6 +438,7 @@ struct ChatView: View {
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
+                    found = nil
                     turnFill.isActive = model.runningComparison == nil
                 } else if turnFill.isActive {
                     // The saved reply replaces the live one and the box may
@@ -422,46 +465,37 @@ struct ChatView: View {
                 }
             }
             .task(id: messageFocusRequest) {
-                if messageFocusRequest != nil {
-                    scrollFollowController.suspendFollowing()
-                }
-                await model.loadIfNeeded()
-                guard !Task.isCancelled else { return }
-
-                if let messageFocusRequest {
-                    initialPositioningState.recordExplicitFocus()
-                    switch model.focusSearchResult(messageFocusRequest) {
-                    case let .focused(messageID):
-                        await Task.yield()
-                        guard !Task.isCancelled else { return }
-                        if reduceMotion {
-                            proxy.scrollTo(messageID, anchor: .center)
-                        } else {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                proxy.scrollTo(messageID, anchor: .center)
-                            }
-                        }
-                        if model.renderProjection.lastVisibleMessageID == messageID {
-                            scrollFollowController.requestFollowBottom()
-                        }
-                        UIAccessibility.post(
-                            notification: .announcement,
-                            argument: "Search result"
-                        )
-                    case .unavailable:
-                        scrollToBottom(using: proxy, animated: false)
-                        UIAccessibility.post(
-                            notification: .announcement,
-                            argument: "Search result unavailable"
-                        )
-                    }
+                guard let request = messageFocusRequest else {
+                    // Initial positioning is owned by `.defaultScrollAnchor(.bottom)`
+                    // on the scroll view: it lands on the bottom edge from the lazy
+                    // list's estimates. A programmatic marker scroll here would
+                    // materialize every row of a long conversation before drawing.
+                    await model.loadIfNeeded()
                     return
                 }
+                // A chat that is already on screen glides there. Another one
+                // opens there, from the saved copy if there is one.
+                let glides = model.state == .loaded && !reduceMotion
+                scrollFollowController.holdFocus(request.sequence)
+                initialPositioningState.recordExplicitFocus()
+                await model.loadIfNeeded {
+                    Task { await show(request, using: proxy) }
+                }
+                while model.isReloading, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                guard !Task.isCancelled else { return }
 
-                // Initial positioning is owned by `.defaultScrollAnchor(.bottom)`
-                // on the scroll view: it lands on the bottom edge from the lazy
-                // list's estimates. A programmatic marker scroll here would
-                // materialize every row of a long conversation before drawing.
+                switch await show(request, using: proxy, glides: glides) {
+                case .focused:
+                    scrollFollowController.releaseFocus()
+                    UIAccessibility.post(notification: .announcement, argument: "Search result")
+                case nil: break
+                case .notLoaded, .unavailable:
+                    scrollFollowController.requestFollowBottom()
+                    scrollToBottom(using: proxy, animated: false)
+                    UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
+                }
             }
         }
         .onAppear {
@@ -471,6 +505,8 @@ struct ChatView: View {
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
+            // A chat that opens at a message can have left its end by now.
+            isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
         }
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)

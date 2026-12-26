@@ -1,3 +1,4 @@
+import LibreChatDomain
 import Observation
 import SwiftUI
 import UIKit
@@ -5,11 +6,12 @@ import UIKit
 struct ReplyBlocksView: View {
     let blocks: [ReplyBlock]
     var spacing: CGFloat = 12
+    var found: FoundPath?
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks) { block in
-                ReplyBlockView(block: block).equatable()
+                ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
             }
         }
     }
@@ -17,34 +19,56 @@ struct ReplyBlocksView: View {
 
 private struct ReplyBlockView: View, @MainActor Equatable {
     let block: ReplyBlock
+    let found: FoundPath?
+    @Environment(\.foundPlace) private var foundPlace
+
+    static func == (left: Self, right: Self) -> Bool {
+        left.block == right.block && left.found == right.found
+    }
+
+    private var isFound: Bool { found?.isHere == true }
+    /// Only the place itself is marked: a short word is all over a long reply.
+    private var marks: SearchWords { isFound ? found?.words ?? SearchWords() : SearchWords() }
 
     var body: some View {
+        if isFound {
+            content
+                .id(ChatScrollAnchor.found)
+                .onGeometryChange(for: CGFloat?.self) { FoundPlace.offset(of: $0) } action: { foundPlace?.offset = $0 }
+                .onDisappear { foundPlace?.offset = nil }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch block.kind {
         case let .paragraph(text):
-            Text(text)
+            Text(marks.highlighted(text))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         case let .heading(level, text):
-            Text(text)
+            Text(marks.highlighted(text))
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)
         case let .code(language, code):
-            CodeBlock(language: language, code: code)
+            CodeBlock(language: language, code: code, marks: marks)
         case let .quote(blocks):
-            ReplyBlocksView(blocks: blocks)
+            ReplyBlocksView(blocks: blocks, found: found)
                 .opacity(0.75)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule().fill(.tertiary).frame(width: 3)
                 }
         case let .list(items):
-            ReplyListView(items: items)
+            ReplyListView(items: items, found: found)
         case let .table(table):
-            ReplyTableView(table: table)
+            ReplyTableView(table: table, marks: marks)
         case .divider:
             Divider().padding(.vertical, 4)
         }
@@ -62,6 +86,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
 
 private struct ReplyListView: View {
     let items: [ReplyListItem]
+    let found: FoundPath?
 
     var body: some View {
         // The last number is the widest, so every item starts at the same place.
@@ -82,7 +107,7 @@ private struct ReplyListView: View {
             }
             .monospacedDigit()
             .accessibilityHidden(!item.isNumbered)
-            ReplyBlocksView(blocks: item.blocks, spacing: 8)
+            ReplyBlocksView(blocks: item.blocks, spacing: 8, found: found?.next(item.id))
         }
         // A number is read together with its line, unless there is more in the
         // item that has to be reachable on its own.
@@ -98,6 +123,7 @@ private struct ReplyListView: View {
 struct CodeBlock: View {
     let language: String?
     let code: String
+    var marks = SearchWords()
     @ScaledMetric private var headerHeight: CGFloat = 44
 
     var body: some View {
@@ -119,7 +145,7 @@ struct CodeBlock: View {
             .padding(.horizontal, 14)
             BlockLine()
             SidewaysScroll(background: Color(uiColor: .secondarySystemBackground), cornerRadius: 14) {
-                Text(CodeColors.colored(code, language: language))
+                Text(marks.highlighted(CodeColors.colored(code, language: language)))
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(14)
@@ -211,6 +237,7 @@ private struct BlockLine: View {
 
 private struct ReplyTableView: View {
     let table: ReplyTable
+    let marks: SearchWords
     @ScaledMetric private var widestColumn: CGFloat = 220
     @Environment(\.displayScale) private var displayScale
     @Environment(\.legibilityWeight) private var legibilityWeight
@@ -240,7 +267,7 @@ private struct ReplyTableView: View {
     private func cell(row: Int, column: Int) -> some View {
         let text = table.rows[row][column]
         let alignment = table.columns[column]
-        return Text(text)
+        return Text(marks.highlighted(text))
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
             .accessibilityLabel(Text(label(text, row: row, column: column)))
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)

@@ -222,9 +222,12 @@ extension ChatView {
                                 onPlaygroundInsert: playgroundInsertAction(for: entry.message)
                             )
                             .equatable()
+                            .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
+                            .environment(\.foundPlace, foundPlace)
 
                             if entry.siblings.count > 1 {
                                 BranchSiblingControl(entry: entry) { messageID in
+                                    scrollFollowController.releaseFocus()
                                     model.selectSibling(messageID, under: entry.parent)
                                 }
                             }

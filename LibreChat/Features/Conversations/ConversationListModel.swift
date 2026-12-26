@@ -196,7 +196,16 @@ final class ConversationListModel {
             guard let projectID = conversation.projectID else { return true }
             return !visibleProjects.contains(projectID)
         }
-        guard pinned else { return listed }
+        guard pinned else {
+            // An old chat opened from search or a link stands under its own
+            // date. One without a date has just been started.
+            return listed.enumerated().sorted { first, second in
+                let (left, right) = (
+                    first.element.updatedAt ?? .distantFuture, second.element.updatedAt ?? .distantFuture
+                )
+                return left == right ? first.offset < second.offset : left > right
+            }.map(\.element)
+        }
         return LibreChatPinnedOrderAPI.ordered(listed, by: pinnedOrder) { LibreChatPinnedOrderAPI.key(for: $0.id) }
     }
 

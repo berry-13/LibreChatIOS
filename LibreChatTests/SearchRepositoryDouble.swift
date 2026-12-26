@@ -5,11 +5,24 @@ import XCTest
 
 actor SearchRepositoryDouble: ConversationRepository {
     private let cached: [Conversation]
+    private let hits: [MessageSearchResult]
+    private let savedHits: [MessageSearchResult]
+    private let failure: LibreChatProtocolError?
     private var alphaCalls = 0
 
-    init(cached: [Conversation] = []) {
+    init(
+        cached: [Conversation] = [],
+        hits: [MessageSearchResult] = [],
+        savedHits: [MessageSearchResult] = [],
+        failure: LibreChatProtocolError? = nil
+    ) {
         self.cached = cached
+        self.hits = hits
+        self.savedHits = savedHits
+        self.failure = failure
     }
+
+    func searchSavedMessages(_ words: SearchWords) -> [MessageSearchResult] { savedHits }
 
     func cachedConversations(limit: Int) -> ConversationPage? {
         ConversationPage(conversations: Array(cached.prefix(limit)), isFromCache: true)
@@ -31,6 +44,7 @@ actor SearchRepositoryDouble: ConversationRepository {
         cursor: String?,
         limit: Int
     ) async throws -> ConversationPage {
+        if let failure { throw failure }
         if query == "alpha" {
             alphaCalls += 1
             let call = alphaCalls
@@ -40,6 +54,14 @@ actor SearchRepositoryDouble: ConversationRepository {
                 title: call == 1 ? "Stale alpha" : "Fresh alpha"
             )])
         }
+        if query == "paged" {
+            // The second page brings nothing new.
+            let id = cursor == "3" ? "last" : "first"
+            return ConversationPage(
+                conversations: [Conversation(id: .init(rawValue: id), title: "Paged \(id)")],
+                nextCursor: cursor == nil ? "2" : cursor == "2" ? "3" : nil
+            )
+        }
         try? await Task.sleep(for: .milliseconds(50))
         return ConversationPage(conversations: [Conversation(
             id: .init(rawValue: "beta"),
@@ -48,7 +70,8 @@ actor SearchRepositoryDouble: ConversationRepository {
     }
 
     func searchMessages(query: String) throws -> MessageSearchPage {
-        MessageSearchPage(results: [])
+        if let failure { throw failure }
+        return MessageSearchPage(results: hits)
     }
 
     func availableChatTargets() throws -> [ChatTargetOption] { [] }

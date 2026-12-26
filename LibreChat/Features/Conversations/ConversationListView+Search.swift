@@ -4,98 +4,166 @@ import SwiftUI
 extension ConversationListView {
     @ViewBuilder
     var searchResults: some View {
-        if case .searching = searchModel.state {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text("Searching…")
-                    .foregroundStyle(.secondary)
-            }
+        if let problem = searchModel.problem {
+            SearchNotice(
+                text: problem == .noConnection
+                    ? "No connection. Showing saved chats only."
+                    : "Search does not work right now. Showing saved chats only.",
+                systemImage: problem == .noConnection ? "wifi.slash" : "exclamationmark.triangle"
+            ) { searchModel.retry() }
+            .disabled(searchModel.state == .searching)
             .listRowBackground(Color.clear)
-            .accessibilityElement(children: .combine)
+            .listRowSeparator(.hidden)
         }
 
-        switch searchModel.state {
-        case .idle:
-            EmptyView()
-        case let .failed(message) where visibleSearchResultCount == 0:
-            ContentUnavailableView {
-                Label("Search unavailable", systemImage: "magnifyingglass")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { searchModel.retry() }
+        switch searchModel.scope {
+        case .conversations:
+            ForEach(searchModel.chats) { hit in
+                Button { open(hit) } label: {
+                    SearchHitRow(
+                        title: hit.conversation.title,
+                        date: hit.conversation.updatedAt,
+                        endpoint: hit.conversation.target?.endpoint,
+                        model: hit.conversation.model,
+                        option: sidebarIconOption(for: hit.conversation),
+                        message: hit.message,
+                        words: searchModel.words
+                    )
+                }
+                .buttonStyle(.plain)
+                .task(id: searchModel.state) { await searchModel.loadMoreIfNeeded(after: hit) }
+                .accessibilityIdentifier("search-conversation-\(hit.id.rawValue)")
+            }
+        case .messages:
+            ForEach(searchModel.messages) { message in
+                Button { open(message) } label: {
+                    SearchHitRow(
+                        title: message.title,
+                        date: message.date,
+                        endpoint: message.endpoint,
+                        model: message.model,
+                        message: message,
+                        words: searchModel.words
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("search-message-\(message.id.rawValue)")
+            }
+        }
+
+        searchStatus
+    }
+
+    private var hasRows: Bool {
+        searchModel.scope == .conversations ? !searchModel.chats.isEmpty : !searchModel.messages.isEmpty
+    }
+
+    /// Below the rows, so they never move when it comes and goes.
+    @ViewBuilder
+    private var searchStatus: some View {
+        if searchModel.state == .searching || searchModel.isLoadingMore {
+            HStack(spacing: 10) {
+                if hasRows { Spacer() }
+                ProgressView()
+                if hasRows { Spacer() } else { Text("Searching…").foregroundStyle(.secondary) }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-        case .loaded where visibleSearchResultCount == 0:
-            ContentUnavailableView.search(text: searchModel.normalizedQuery)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Searching")
+        } else if !hasRows {
+            nothingFound
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-        default:
-            if searchModel.scope == .conversations {
-                ForEach(searchModel.conversationResults) { conversation in
-                    Button {
-                        openSearchConversation(conversation)
-                    } label: {
-                        ConversationRow(conversation: conversation)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Rectangle())
-                    .disabled(searchModel.resultsAreStale)
-                    .opacity(searchModel.resultsAreStale ? 0.55 : 1)
-                    .task { await searchModel.loadMoreIfNeeded(after: conversation) }
-                    .accessibilityIdentifier("search-conversation-\(conversation.id.rawValue)")
-                }
-                if searchModel.isLoadingMore {
-                    HStack { Spacer(); ProgressView(); Spacer() }
-                        .listRowSeparator(.hidden)
-                }
+        } else if searchModel.scope == .conversations, let message = searchModel.paginationError {
+            SearchNotice(text: message, systemImage: "exclamationmark.triangle") {
+                Task { await searchModel.loadMoreAgain() }
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    private var nothingFound: some View {
+        let isWholeSearch = searchModel.problem == nil
+        let showsChats = searchModel.scope == .messages && !searchModel.chats.isEmpty
+        return ContentUnavailableView {
+            Label(
+                searchModel.scope == .messages ? "No messages found" : "No chats found",
+                systemImage: "magnifyingglass"
+            )
+        } description: {
+            if showsChats {
+                Text("The words are only in the title of a chat.")
+            } else if isWholeSearch {
+                Text("Try fewer or other words.")
             } else {
-                ForEach(searchModel.messageResults) { result in
-                    Button {
-                        openMessageSearchResult(result)
-                    } label: {
-                        MessageSearchRow(result: result)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Rectangle())
-                    .disabled(searchModel.resultsAreStale)
-                    .opacity(searchModel.resultsAreStale ? 0.55 : 1)
-                    .accessibilityIdentifier("search-message-\(result.id.rawValue)")
-                }
+                Text("Only chats you have opened on this device can be searched now.")
+            }
+        } actions: {
+            if showsChats {
+                Button("Show chats") { searchModel.scope = .conversations }
+                    .buttonStyle(.main)
+            } else {
+                Button("Clear search") { searchModel.query = "" }
+                    .buttonStyle(.main)
+                    .accessibilityIdentifier("clear-search")
             }
         }
+    }
 
-        if let message = searchModel.paginationError {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .listRowBackground(Color.clear)
+    /// A chat found by its text opens at that text, others as from the list.
+    private func open(_ hit: ChatHit) {
+        if let message = hit.message {
+            open(message, in: hit.conversation)
+        } else {
+            include(hit.conversation)
+            selectConversation(hit.id)
         }
     }
 
-    private var visibleSearchResultCount: Int {
-        switch searchModel.scope {
-        case .conversations: searchModel.conversationResults.count
-        case .messages: searchModel.messageResults.count
+    private func open(_ message: MessageHit) {
+        let chat = searchModel.chats.first { $0.id == message.conversationID }
+        open(message, in: chat?.conversation ?? message.conversation)
+    }
+
+    private func open(_ message: MessageHit, in conversation: LibreChatDomain.Conversation) {
+        include(conversation)
+        selectMessage(message.id, conversation.id, searchModel.words)
+    }
+
+    /// A hit can know less of a chat than the list, such as its project or
+    /// agent, so what the list has stays.
+    private func include(_ conversation: LibreChatDomain.Conversation) {
+        guard model.conversation(withID: conversation.id) == nil else { return }
+        model.includeConversation(conversation)
+    }
+}
+
+/// What went wrong with a search, and the way to try again.
+private struct SearchNotice: View {
+    let text: String
+    let systemImage: String
+    let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        // Beside each other large text would be squeezed into a narrow column.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: systemImage).accessibilityHidden(true)
+                Text(text)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.hint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Try again", action: retry)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("search-try-again")
         }
     }
-
-    private func openSearchConversation(_ conversation: LibreChatDomain.Conversation) {
-        model.includeConversation(conversation)
-        selectConversation(conversation.id)
-    }
-
-    private func openMessageSearchResult(_ result: MessageSearchResult) {
-        let conversation = LibreChatDomain.Conversation(
-            id: result.message.conversationID,
-            title: result.conversationTitle,
-            model: result.model,
-            updatedAt: result.message.createdAt,
-            target: result.endpoint.map { ConversationTarget(endpoint: $0, model: result.model) }
-        )
-        model.includeConversation(conversation)
-        selectMessage(result.message.id, conversation.id)
-    }
-
 }

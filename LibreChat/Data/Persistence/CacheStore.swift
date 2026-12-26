@@ -572,6 +572,36 @@ actor CacheCoordinator: GenerationCheckpointStore {
         return try records.compactMap { try? Self.messageDecoder.decode(ChatMessage.self, from: $0.message) }
     }
 
+    /// Newest first. Messages can outlive their chat, which is then no longer
+    /// listed here.
+    func conversationsWithMessages(
+        profileID: ServerProfileID, accountID: AccountID
+    ) throws -> [LibreChatDomain.Conversation] {
+        let context = ModelContext(container)
+        let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
+        var descriptor = FetchDescriptor<MessageRecord>(predicate: #Predicate { $0.namespace == namespace })
+        descriptor.propertiesToFetch = [\.conversationID]
+        let withMessages = Set(try context.fetch(descriptor).map(\.conversationID))
+        return try conversations(profileID: profileID, accountID: accountID, limit: 500)?.conversations
+            .filter { withMessages.contains($0.id.rawValue) } ?? []
+    }
+
+    func messages(
+        matching words: SearchWords, in conversation: LibreChatDomain.Conversation,
+        profileID: ServerProfileID, accountID: AccountID
+    ) throws -> [MessageSearchResult] {
+        try messages(profileID: profileID, accountID: accountID, conversationID: conversation.id)
+            .filter { words.matches($0.plainText) }
+            .suffix(20)
+            .reversed()
+            .map { message in
+                MessageSearchResult(
+                    message: message, conversationTitle: conversation.title,
+                    model: conversation.model, endpoint: conversation.target?.endpoint
+                )
+            }
+    }
+
     func save(messages: [ChatMessage], profileID: ServerProfileID, accountID: AccountID, conversationID: ConversationID) throws {
         let saveStart = Date()
         let context = ModelContext(container)
