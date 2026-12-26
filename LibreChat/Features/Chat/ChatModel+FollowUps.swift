@@ -54,33 +54,33 @@ extension ChatModel {
     var followUpQueueDisabledReason: String? {
         guard isStreaming else { return nil }
         guard !keepsComparing else {
-            return "Queued messages use only one target. Send after both answers finish to keep comparing."
+            return "A waiting message goes to one model only. Send it after both answers are finished to keep comparing."
         }
         guard selectedSkillNames.isEmpty else {
-            return "Skills stay with the live composer. Send this selection after the current response finishes."
+            return "A message with Skills cannot wait in line. Send it after the reply is finished."
         }
         guard pendingReasoning == nil else {
-            return "A thinking level stays with the live composer. Send this message after the current response finishes."
+            return "A message with its own thinking level cannot wait in line. Send it after the reply is finished."
         }
         guard !conversation.isTemporaryConversation else {
-            return "Temporary Chat keeps the next message in the live composer instead of the durable queue."
+            return "Messages in a temporary chat cannot wait in line. Send this one after the reply is finished."
         }
         guard canGenerateRemotely() else {
             return compatibilityWarning() ?? "Queueing is unavailable while offline."
         }
         guard followUpAttachmentCandidates != nil else {
             return uploadStatusMessage
-                ?? "Every queued attachment must be complete and match the current chat target."
+                ?? "Wait until all files are uploaded."
         }
         guard activeFollowUpSource != nil else {
-            return "Queueing becomes available after LibreChat confirms this response’s message coordinates."
+            return "The reply is just starting. Try again in a moment."
         }
         let normalized = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return "Write the next message before queueing it." }
         guard normalized.utf16.count <= 16_000 else {
             return "Shorten this queued message to 16,000 characters or fewer."
         }
-        return followUpOperation == nil ? nil : "Finishing the current queue action."
+        return followUpOperation == nil ? nil : "One moment, the waiting messages are being updated."
     }
 
     /// What the up arrow does. A reply takes a moment to end, and it can end
@@ -494,7 +494,7 @@ extension ChatModel {
             case .blocked:
                 errorMessage = "The next queued message needs review before it can be sent."
             case .ambiguous:
-                errorMessage = "The queued message crossed an uncertain delivery boundary. It will not be sent again automatically."
+                errorMessage = "It is not clear whether this waiting message was sent. Look in the chat before sending it again."
             }
         } catch FollowUpDrainError.unauthorized {
             await onUnauthorized()

@@ -123,7 +123,7 @@ final class ReadAloudTests: XCTestCase {
             )
         )
         XCTAssertEqual(model.voicePreference, .serverDefault)
-        XCTAssertTrue(model.voicePreferenceMessage?.contains("no longer advertised") == true)
+        XCTAssertTrue(model.voicePreferenceMessage?.contains("no longer offered") == true)
         let writes = await repository.savedPreferences()
         let synthesisCount = await repository.synthesisCount()
         XCTAssertEqual(writes, [.serverDefault])
@@ -146,7 +146,7 @@ final class ReadAloudTests: XCTestCase {
             .specific(SpeechSynthesisVoice(id: "not-advertised"))
         )
         XCTAssertFalse(rejected)
-        XCTAssertTrue(model.voicePreferenceMessage?.contains("no longer advertised") == true)
+        XCTAssertTrue(model.voicePreferenceMessage?.contains("no longer offers") == true)
         let writesAfterRejection = await repository.savedPreferences()
         XCTAssertTrue(writesAfterRejection.isEmpty)
 

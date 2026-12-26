@@ -298,11 +298,11 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertFalse(model.canStageAttachments)
         XCTAssertEqual(
             model.generationDisabledReason,
-            "This conversation’s endpoint cannot be routed safely by the native app. Start a new chat and choose a supported target."
+            "The app cannot send to this chat’s provider. Start a new chat and choose another model."
         )
         XCTAssertEqual(
             model.attachmentDisabledReason,
-            "This conversation’s endpoint cannot be routed safely by the native app. Start a new chat and choose a supported target."
+            "The app cannot send to this chat’s provider. Start a new chat and choose another model."
         )
         let sendCount = await repository.sendCount()
         XCTAssertEqual(sendCount, 0)
@@ -324,7 +324,9 @@ final class ChatModelHydrationTests: XCTestCase {
             author: .assistant(name: "Assistant")
         )
         let repository = HydrationRepositoryDouble(
+            authoritativeConversations: [conversationID: partial],
             cachedMessages: [cached],
+            messages: [cached],
             conversationError: LibreChatProtocolError.transport("offline"),
             messagesError: LibreChatProtocolError.transport("offline"),
             drafts: [conversationID: "Offline draft"]
@@ -352,8 +354,64 @@ final class ChatModelHydrationTests: XCTestCase {
         await model.attach(data: Data("not-uploaded".utf8), filename: "blocked.txt", mimeType: "text/plain")
         XCTAssertEqual(
             model.errorMessage,
-            "Attachments are available after this conversation’s server routing is verified."
+            "Files can be added once this chat has loaded."
         )
+
+        await model.reload()
+        XCTAssertTrue(model.needsReload, "Still offline, so the way to try again stays")
+        XCTAssertNotNil(model.errorMessage)
+
+        await repository.comeBackOnline()
+        await model.reload()
+        XCTAssertFalse(model.needsReload)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(model.canSend)
+    }
+
+    func testRefusedMessageComesBackAboveWhatWasTypedMeanwhile() async {
+        let conversation = Conversation(
+            id: ConversationID(rawValue: "conversation"),
+            title: "Chat",
+            target: ConversationTarget(endpoint: "openAI", model: "model")
+        )
+        let model = makeModel(
+            conversation: conversation,
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: HydrationRepositoryDouble(authoritativeConversations: [conversation.id: conversation])
+        )
+        await model.loadIfNeeded()
+
+        model.draft = "First"
+        model.send()
+        model.draft = "Second"
+        for _ in 0..<200 where model.isStreaming { await Task.yield() }
+
+        XCTAssertFalse(model.isStreaming)
+        XCTAssertEqual(model.draft, "First\n\nSecond")
+    }
+
+    func testChatWithNothingSavedSaysOnceThatItDidNotLoad() async {
+        let conversation = Conversation(
+            id: ConversationID(rawValue: "conversation"),
+            title: "Partial",
+            target: ConversationTarget(endpoint: "openAI", model: "partial")
+        )
+        let model = makeModel(
+            conversation: conversation,
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: HydrationRepositoryDouble(
+                authoritativeConversations: [conversation.id: conversation],
+                messagesError: LibreChatProtocolError.transport("offline")
+            )
+        )
+
+        await model.loadIfNeeded()
+
+        guard case .failed = model.state else { return XCTFail("The page says what happened, got \(model.state)") }
+        XCTAssertNil(model.errorMessage, "No second message above the message box")
+        XCTAssertTrue(model.needsReload)
     }
 
     func testSettledFirstSendPromotesThenInstallsAuthoritativeConversationAndHistory() async throws {
@@ -449,7 +507,7 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(model.draft, "Must stay local")
         XCTAssertTrue(model.messages.isEmpty)
         XCTAssertTrue(callbacks.isEmpty)
-        XCTAssertEqual(model.errorMessage, "LibreChat returned generation ownership for another server account.")
+        XCTAssertEqual(model.errorMessage, "The reply belongs to another account. Look at your chats before sending this again.")
     }
 
     func testCreatedBranchFocusDoesNotOverrideLaterSiblingSelection() async {
@@ -823,7 +881,7 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(sendCount, 0)
         XCTAssertEqual(
             model.errorMessage,
-            "LibreChat returned an inconsistent message tree. Refresh before sending."
+            "This chat did not load completely. Load it again before sending."
         )
     }
 
@@ -1047,8 +1105,8 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
         messageValues.append(branch)
         return branch.id
     }
-    private let conversationError: LibreChatProtocolError?
-    private let messagesError: LibreChatProtocolError?
+    private var conversationError: LibreChatProtocolError?
+    private var messagesError: LibreChatProtocolError?
     private let sendOutcome: ChatSendOutcome?
     private let skillCatalogValue: SkillInvocationCatalog?
     private var draftValues: [ConversationID: String]
@@ -1077,6 +1135,11 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
 
     func sendCount() -> Int { sends }
     func sentRequests() -> [ChatRequest] { requests }
+
+    func comeBackOnline() {
+        conversationError = nil
+        messagesError = nil
+    }
 
     func cachedConversations(limit: Int) -> ConversationPage? { nil }
     func conversations(cursor: String?, limit: Int) -> ConversationPage {

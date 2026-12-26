@@ -164,7 +164,7 @@ struct UploadChip: View {
     private var attentionHint: String {
         upload.state == .failed
             ? "Uploads \(upload.filename) again."
-            : "Asks LibreChat for the original upload without sending the file again."
+            : "Checks whether the file arrived, without sending it again."
     }
 
     private var statusLine: String {

@@ -131,7 +131,7 @@ extension ArchitectureTests {
 
         XCTAssertNil(result)
         XCTAssertFalse(model.canForkSnapshot)
-        XCTAssertTrue(model.forkUnavailableReason?.contains("revision") == true)
+        XCTAssertTrue(model.forkUnavailableReason?.contains("needs to copy it") == true)
         let missingRevisionForkCalls = await repository.forkCallCount()
         XCTAssertEqual(missingRevisionForkCalls, 0)
     }

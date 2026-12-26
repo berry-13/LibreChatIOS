@@ -214,7 +214,7 @@ extension ArchitectureTests {
 
         XCTAssertTrue(model.availableTargets.isEmpty)
         XCTAssertNil(model.effectiveDefaultTargetID)
-        XCTAssertEqual(model.targetError, "Chat targets are unavailable offline.")
+        XCTAssertEqual(model.targetError, "Models cannot be loaded without a connection.")
         let created = await model.createConversation(title: "Must not create", target: option)
         XCTAssertNil(created)
         XCTAssertEqual(model.creationError, "New chats are unavailable offline.")

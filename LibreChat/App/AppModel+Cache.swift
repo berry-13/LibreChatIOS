@@ -45,7 +45,7 @@ extension AppModel {
             // snapshots, cursors, and generation-session state too.
             await purgeRuntime.repository.resetInMemoryState()
             cacheEpoch = UUID()
-            notice = "Saved cache cleared. LibreChat will reload this server's current data."
+            notice = "Saved data deleted. Your chats load again from the server."
             if !isOffline, let repository = activeRuntime?.repository {
                 startGenerationRecovery(
                     repository: repository,
@@ -54,7 +54,7 @@ extension AppModel {
                 )
             }
         } catch {
-            notice = "The saved cache could not be cleared completely."
+            notice = "Some saved data could not be deleted. Try again."
             AppLog.persistence.error("Cache purge failed.")
         }
     }

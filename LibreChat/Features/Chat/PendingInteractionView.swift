@@ -23,7 +23,7 @@ struct PendingInteractionView: View {
                     Label("Approval required: \(request.toolName)", systemImage: "hand.raised")
                         .font(.headline)
                     if request.isExpired() {
-                        Text("This approval has expired. Resume the generation to check its current status.")
+                        Text("This request has expired. Check what happened to it.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Button("Check status") { respond(nil, nil, nil) }
@@ -39,9 +39,9 @@ struct PendingInteractionView: View {
                         }
                         .buttonStyle(.main)
                         .disabled(resolutions(for: items) == nil)
-                        .accessibilityHint("Submits one decision for every disclosed tool call")
+                        .accessibilityHint("Sends your choice for each tool.")
                     } else {
-                        Text("This approval does not disclose enough information for a safe native decision. Open this conversation in LibreChat’s web client.")
+                        Text("The server did not say enough about this tool to decide here. Open this chat in LibreChat on the web.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -49,7 +49,7 @@ struct PendingInteractionView: View {
             case let .userQuestion(question):
                 VStack(alignment: .leading, spacing: 8) {
                     if question.isExpired() {
-                        Text("This question has expired. Check LibreChat before answering again.")
+                        Text("This question has expired. Check what happened to it.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         Button("Check status") { respond(nil, nil, nil) }
@@ -63,7 +63,7 @@ struct PendingInteractionView: View {
                                 Text(item.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
                                 if let detail = item.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
                                 if item.options.isEmpty {
-                                    TextField("Answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                    field("Answer", text: batchAnswerBinding(for: item))
                                         .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Answer \(item.prompt)")
                                 } else {
@@ -82,7 +82,7 @@ struct PendingInteractionView: View {
                                         .accessibilityValue(isSelected(option, for: item) ? "Selected" : "Not selected")
                                         .accessibilityAddTraits(isSelected(option, for: item) ? .isSelected : [])
                                     }
-                                    TextField("Or type an answer", text: batchAnswerBinding(for: item), axis: .vertical)
+                                    field("Or type an answer", text: batchAnswerBinding(for: item))
                                         .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Custom answer for \(item.prompt)")
                                 }
@@ -111,7 +111,7 @@ struct PendingInteractionView: View {
                             .accessibilityValue(singleSelections.contains(option) ? "Selected" : "Not selected")
                             .accessibilityAddTraits(singleSelections.contains(option) ? .isSelected : [])
                         }
-                        TextField(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer, axis: .vertical)
+                        field(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel("Answer \(question.prompt)")
                             .onChange(of: answer) { _, value in
@@ -146,6 +146,10 @@ struct PendingInteractionView: View {
         }
     }
 
+    private func field(_ hint: String, text: Binding<String>) -> some View {
+        TextField(hint, text: text, prompt: Text(hint).foregroundStyle(Color.hint), axis: .vertical)
+    }
+
     @ViewBuilder
     private func toolApprovalItem(_ item: ToolApprovalItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -178,14 +182,14 @@ struct PendingInteractionView: View {
             .accessibilityIdentifier("tool-decision-controls-\(item.id)")
             switch toolDecisions[item.id] {
             case .edit:
-                TextField("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id), axis: .vertical)
+                field("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id))
                     .font(.system(.caption, design: .monospaced))
                     .textFieldStyle(.roundedBorder)
             case .respond:
-                TextField("Tool response", text: dictionaryBinding($responseTexts, key: item.id), axis: .vertical)
+                field("Tool response", text: dictionaryBinding($responseTexts, key: item.id))
                     .textFieldStyle(.roundedBorder)
             case .reject:
-                TextField("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id), axis: .vertical)
+                field("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id))
                     .textFieldStyle(.roundedBorder)
             default:
                 EmptyView()
@@ -212,16 +216,20 @@ struct PendingInteractionView: View {
         _ decision: ToolApprovalDecision,
         item: ToolApprovalItem
     ) -> some View {
-        Button(decisionLabel(decision)) {
-            toolDecisions[item.id] = toolDecisions[item.id] == decision ? nil : decision
+        let isSelected = toolDecisions[item.id] == decision
+        Button {
+            toolDecisions[item.id] = isSelected ? nil : decision
             if decision == .edit, editedArguments[item.id] == nil {
                 editedArguments[item.id] = item.arguments ?? "{}"
             }
+        } label: {
+            Label(decisionLabel(decision), systemImage: isSelected ? "checkmark.circle.fill" : "circle")
         }
         .buttonStyle(.bordered)
         .frame(minWidth: 44, minHeight: 44)
-        .accessibilityValue(toolDecisions[item.id] == decision ? "Selected" : "Not selected")
-        .accessibilityAddTraits(toolDecisions[item.id] == decision ? .isSelected : [])
+        .accessibilityLabel(decisionLabel(decision))
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func decisionLabel(_ decision: ToolApprovalDecision) -> String {

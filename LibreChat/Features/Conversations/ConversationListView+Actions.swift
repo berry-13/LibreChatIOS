@@ -38,7 +38,7 @@ extension ConversationListView {
         )
         .accessibilityHint(
             model.isDuplicationLocked(conversation)
-                ? "Refresh conversations before trying again because the previous copy result was uncertain."
+                ? "The last copy may already exist. Pull down on the chat list to look for it first."
                 : "Creates a new server conversation with copied history."
         )
 

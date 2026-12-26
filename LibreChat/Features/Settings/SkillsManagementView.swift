@@ -175,7 +175,7 @@ final class SkillsManagementModel {
             case .outcomeUnknown:
                 clearCatalog()
                 state = .failed(
-                    "LibreChat may have received that change, but its current state could not be verified. Reload before trying again."
+                    "It is not clear whether this change was saved. Reload to check before trying again."
                 )
             }
         } catch is CancellationError {
@@ -405,7 +405,7 @@ private struct SkillActivationRow: View {
 
     private var accessibilityHint: String {
         if !skill.canChangeActivation {
-            return "This server-managed Skill cannot be changed from the native app."
+            return "This Skill is managed by the server and cannot be changed here."
         }
         if isSaving { return "Wait for LibreChat to confirm this account setting." }
         return isActive

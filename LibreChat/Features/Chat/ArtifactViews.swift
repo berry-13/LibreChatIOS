@@ -46,15 +46,15 @@ enum ArtifactNativePreviewPolicy: Equatable, Sendable {
         case "text/plain":
             self = .plainText
         case "text/html":
-            self = .sourceOnly(reason: "HTML preview is disabled until a sandboxed renderer is available.")
+            self = .sourceOnly(reason: "The app shows the code of web pages but does not run them. Open the chat on the web to see the page.")
         case "image/svg+xml":
-            self = .sourceOnly(reason: "SVG preview is disabled until a sanitized renderer is available.")
+            self = .sourceOnly(reason: "The app shows the code of this drawing. Open the chat on the web to see the drawing.")
         case "application/vnd.mermaid":
-            self = .sourceOnly(reason: "Diagram preview is not available in this build.")
+            self = .sourceOnly(reason: "The app shows the text of this diagram. Open the chat on the web to see the diagram.")
         case "application/vnd.react":
-            self = .sourceOnly(reason: "React code is never executed inside the native chat view.")
+            self = .sourceOnly(reason: "The app shows the code of this artifact but does not run it. Open the chat on the web to see it running.")
         default:
-            self = .sourceOnly(reason: "This artifact type does not have a native preview yet.")
+            self = .sourceOnly(reason: "The app cannot show a preview of this kind yet.")
         }
     }
 
@@ -290,7 +290,7 @@ struct ArtifactWorkspaceView: View {
                         .accessibilityHint(
                             canEditNow
                                 ? "Saves this artifact source to LibreChat."
-                                : "Finish or recover the current generation before saving."
+                                : "Wait until the reply is finished before saving."
                         )
                 } else {
                     Button("Edit") {
@@ -301,7 +301,7 @@ struct ArtifactWorkspaceView: View {
                     .accessibilityHint(
                         canEditNow
                             ? "Edits this artifact source."
-                            : "Finish or recover the current generation before editing."
+                            : "Wait until the reply is finished before editing."
                     )
                 }
             }

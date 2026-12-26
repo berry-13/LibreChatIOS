@@ -475,6 +475,7 @@ struct ChatView: View {
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
+        .readableTitleBar()
         .toolbar {
             if let onOpenSidebar {
                 ToolbarItem(placement: .topBarLeading) {

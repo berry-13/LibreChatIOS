@@ -30,6 +30,10 @@ extension ChatView {
                 Button("Try again") { Task { await model.reload() } }
                     .buttonStyle(.main)
             }
+            .onAppear {
+                Haptics.error()
+                UIAccessibility.post(notification: .announcement, argument: "Couldn’t load messages. \(message)")
+            }
         default:
             messageList
         }
@@ -149,13 +153,14 @@ extension ChatView {
                 }
 
                 if !model.renderProjection.isStructurallyValid {
-                    ContentUnavailableView(
-                        "Conversation branches unavailable",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(
-                            "LibreChat returned an inconsistent message tree. Refresh before continuing this conversation."
-                        )
-                    )
+                    ContentUnavailableView {
+                        Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("Some messages are missing or out of order.")
+                    } actions: {
+                        Button("Try again") { Task { await model.reload() } }
+                            .buttonStyle(.main)
+                    }
                     .padding(.top, 60)
                 } else {
                     ForEach(model.renderProjection.visibleEntries) { entry in

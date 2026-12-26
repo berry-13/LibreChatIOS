@@ -136,7 +136,7 @@ public enum MessageEditError: LocalizedError, Equatable, Sendable {
         case .localIdentifier:
             "Only persisted LibreChat messages can be edited."
         case .blankIdentifier:
-            "The server message coordinates are incomplete."
+            "This message is not saved yet. Wait a moment and try again."
         case .blankText:
             "An edited message cannot be blank."
         case let .textTooLong(maximum):

@@ -31,7 +31,7 @@ enum MessageEditPresentationError: LocalizedError, Equatable, Sendable {
         case .operationInProgress:
             "Another message edit is already being saved."
         case .invalidAuthoritativeHistory:
-            "LibreChat returned history that could not safely confirm this edit. Refresh the conversation."
+            "It is not clear whether your change was saved. Close and refresh the chat to check."
         }
     }
 }
@@ -122,7 +122,7 @@ struct MessageTextEditSheet: View {
                             .foregroundStyle(.red)
 
                         if requiresReview {
-                            Button("Close and refresh conversation") {
+                            Button("Close and refresh chat") {
                                 Task { @MainActor in
                                     await refresh()
                                     dismiss()
@@ -173,9 +173,9 @@ struct MessageTextEditSheet: View {
                 requiresReview = true
                 failureMessage = switch ambiguity.reason {
                 case .authoritativeMismatch:
-                    "LibreChat contains a different version. The conversation was refreshed. Review it before editing again."
+                    "The saved message is different from your change. Close and refresh the chat before editing again."
                 case .verificationUnavailable:
-                    "LibreChat may have saved this edit, but its current value could not be verified. Refresh before trying again."
+                    "It is not clear whether your change was saved. Close and refresh to check before trying again."
                 }
             } catch is CancellationError {
                 failureMessage = "Saving was cancelled."
@@ -217,19 +217,19 @@ enum PromptResubmitPresentationError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            "This prompt cannot be edited and sent right now. Close and refresh the conversation."
+            "This message cannot be edited and sent right now. Close and refresh the chat."
         case .stale:
-            "The source prompt or its branch changed. Close and review the refreshed conversation."
+            "This message has changed. Close and look at the updated chat."
         case .operationInProgress:
-            "Another edited prompt is already being submitted."
+            "Another edited message is already being sent."
         case .blankText:
-            "The edited prompt cannot be blank."
+            "The message cannot be empty."
         case .textTooLong:
-            "The edited prompt exceeds the native client’s safety limit."
+            "This message is too long. Shorten it."
         case .invalidAdmission:
-            "LibreChat did not return safe generation ownership for this edited prompt."
+            "The server’s answer was not clear. Close and refresh the chat to see whether your message was sent."
         case .handoff:
-            "A different response won generation admission. Your edited prompt was not sent."
+            "Another reply is already running, so your message was not sent. Try again when it is finished."
         }
     }
 }
@@ -317,7 +317,7 @@ struct PromptResubmitSheet: View {
                             .foregroundStyle(.red)
 
                         if requiresReview {
-                            Button("Close and refresh conversation") {
+                            Button("Close and refresh chat") {
                                 Task { @MainActor in
                                     await refresh()
                                     dismiss()
@@ -430,17 +430,17 @@ enum ResponseRegenerationPresentationError: LocalizedError, Equatable, Sendable 
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            "This response cannot be regenerated right now. Close and refresh the conversation."
+            "This reply cannot be written again right now. Close and refresh the chat."
         case .stale:
-            "The selected prompt or response changed. Close and review the refreshed conversation."
+            "This reply has changed. Close and look at the updated chat."
         case .operationInProgress:
-            "Another response regeneration is already being submitted."
+            "A new reply is already being requested."
         case .invalidAdmission:
-            "LibreChat did not return safe generation ownership for this regeneration."
+            "The server’s answer was not clear. Close and refresh the chat to see whether a new reply started."
         case .ambiguousAuthoritativeHistory:
-            "LibreChat returned history that could not safely identify the regenerated response. Close and refresh the conversation."
+            "The new reply could not be found. Close and refresh the chat to look for it."
         case .handoff:
-            "A different response won generation admission. The requested regeneration was not started."
+            "Another reply is already running, so no new one was started. Try again when it is finished."
         }
     }
 }
@@ -482,7 +482,7 @@ struct ResponseRegenerationSheet: View {
                         systemImage: "arrow.triangle.branch"
                     )
                     Text(
-                        "A new response branch will be generated using the current chat target: \(selection.targetLabel)."
+                        "The new reply comes from the model of this chat: \(selection.targetLabel)."
                     )
                         .foregroundStyle(.secondary)
                 } header: {
@@ -495,7 +495,7 @@ struct ResponseRegenerationSheet: View {
                             .foregroundStyle(.red)
 
                         if requiresReview {
-                            Button("Close and refresh conversation") {
+                            Button("Close and refresh chat") {
                                 Task { @MainActor in
                                     await refresh()
                                     dismiss()
@@ -517,7 +517,7 @@ struct ResponseRegenerationSheet: View {
                     Button("Regenerate") { performSubmit() }
                         .disabled(!confirmationState.canSubmit)
                         .accessibilityHint(
-                            "Keeps the existing response and creates a new response branch using the current chat target."
+                            "Keeps this reply and adds a new one from the model of this chat."
                         )
                         .accessibilityIdentifier("response-regeneration-submit")
                 }
@@ -545,12 +545,12 @@ struct ResponseRegenerationSheet: View {
                 _ = try await submit(selection)
                 UIAccessibility.post(
                     notification: .announcement,
-                    argument: "Response regeneration started as a new branch"
+                    argument: "New reply started"
                 )
                 dismiss()
             } catch is CancellationError {
                 requiresReview = true
-                failureMessage = "Regeneration was cancelled. Refresh before trying again."
+                failureMessage = "Cancelled. Close and refresh the chat before trying again."
             } catch {
                 // Admission can be ambiguous. This surface never repeats the
                 // generation POST; refresh and explicitly reopen the action.

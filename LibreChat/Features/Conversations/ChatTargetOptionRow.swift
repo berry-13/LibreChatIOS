@@ -51,7 +51,7 @@ struct ChatTargetOptionRow: View {
         .accessibilityLabel(option.label)
         .accessibilityValue(isSelected ? "Selected" : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint("Starts a new chat with this target.")
+        .accessibilityHint("Starts a new chat with it.")
     }
 
     private var categoryGlyph: some View {

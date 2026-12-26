@@ -455,6 +455,23 @@ final class PreviewTourUITests: XCTestCase {
         shot("75-chat-not-loaded")
     }
 
+    func test30LoadAgain() {
+        launch("newest-failed")
+        openSavedChat()
+        pause(1.5)
+        openSavedChat("conversation-preview-1")
+        pause(1.5)
+        openSavedChat()
+        let again = app.buttons["Load again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("76-newest-not-loaded")
+        again.tap()
+        XCTAssertTrue(again.waitForNonExistence(timeout: 10))
+        pause(1)
+        shot("76-loaded-again")
+    }
+
     // MARK: - Pictures and files
 
     func test26PicturesInTheChat() {
@@ -477,7 +494,7 @@ final class PreviewTourUITests: XCTestCase {
         let pictures = app.buttons.matching(identifier: "message-picture")
         XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 10))
         pause(1)
-        guard let picture = pictures.allElementsBoundByIndex.last(where: \.isHittable) else {
+        guard let picture = pictures.allElementsBoundByIndex.last(where: { $0.isHittable && $0.frame.midY > app.frame.height * 0.25 }) else {
             return XCTFail("No picture to tap")
         }
         picture.tap()

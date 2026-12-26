@@ -67,7 +67,7 @@ jobs:
           # Only what this round touches; the round before ran everything.
           tests=()
           for test in test01FirstMessageToFinishedReply test07LoadingAndSavedChat test08LongTextAndMenus test10Attachment \
-            test11RichReply test23SharedChat test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
+            test11RichReply test22Approval test23SharedChat test25ChatNotLoaded test30LoadAgain test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light

@@ -184,7 +184,7 @@ extension AppModel {
                     guard selectionEpoch == profileSelectionEpoch else { return }
                     authenticationState = .authenticatedOffline(resolvedCached)
                     phase = .signedIn
-                    notice = "Offline. Showing the last verified cache; remote changes are disabled."
+                    notice = "You are offline. Saved chats can be read; changes need a connection."
                 } else {
                     authenticationState = .signedOut(profile.id)
                     phase = .signedOut

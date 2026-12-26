@@ -405,7 +405,7 @@ struct MessageRow: View, Equatable {
                 Label("Regenerate response", systemImage: "arrow.clockwise")
             }
             .accessibilityHint(
-                "Keeps the existing response and creates a new branch using the current chat target."
+                "Keeps this reply and adds a new one from the model of this chat."
             )
             .accessibilityIdentifier(
                 "response-regeneration-action-\(message.id.rawValue)"
@@ -741,7 +741,7 @@ struct MessageContentView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(error.message)
                     if error.isRecoverable {
-                        Text("This may be recoverable.").font(.caption)
+                        Text("It may still be possible to continue it.").font(.caption)
                     }
                 }
             } icon: {

@@ -88,7 +88,7 @@ final class SharedSnapshotModel {
               state == .loaded,
               let currentSnapshot = snapshot else { return nil }
         guard let revision = currentSnapshot.revision else {
-            forkUnavailableReason = "This server did not provide a snapshot revision, so the app cannot safely create a copy."
+            forkUnavailableReason = "This shared chat lacks something the app needs to copy it. You can still read it here."
             return nil
         }
         guard !forkOutcomeMayBeAmbiguous, forkUnavailableReason == nil else { return nil }
@@ -170,7 +170,7 @@ final class SharedSnapshotModel {
         if forkOutcomeMayBeAmbiguous {
             forkUnavailableReason = "The previous copy request may have succeeded. Refresh your chat list before trying again."
         } else if loadedSnapshot.revision == nil {
-            forkUnavailableReason = "This server did not provide a snapshot revision, so the app cannot safely create a copy."
+            forkUnavailableReason = "This shared chat lacks something the app needs to copy it. You can still read it here."
         } else {
             forkUnavailableReason = nil
         }
@@ -262,6 +262,7 @@ struct SharedSnapshotView: View {
         }
         .navigationTitle(model.snapshot?.title?.nonEmpty ?? "Shared conversation")
         .navigationBarTitleDisplayMode(.inline)
+        .readableTitleBar()
         .toolbar {
             if canFork, model.snapshot != nil {
                 ToolbarItem(placement: .primaryAction) {

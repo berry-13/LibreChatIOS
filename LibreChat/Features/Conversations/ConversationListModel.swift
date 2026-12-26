@@ -217,13 +217,13 @@ final class ConversationListModel {
             case .agentPermissionDenied:
                 appendOnce("Agent choices are hidden because this account does not have permission to use them.")
             case .agentDiscoveryUnavailable:
-                appendOnce("Agent choices could not be verified and are hidden for now.")
+                appendOnce("Agents could not be loaded and are hidden for now.")
             case .unsupportedTargetKind:
-                appendOnce("Some server target types are not supported by this native client yet.")
+                appendOnce("Some models cannot be used in the app yet and are hidden.")
             case .userKeyRequired, .userKeyExpired, .userKeyStatusUnavailable:
-                appendOnce("Some providers are hidden until their account credentials can be verified.")
+                appendOnce("Some providers are hidden because they need a key from you. Add it in Settings.")
             case .invalidModelSpec:
-                appendOnce("Some invalid server model entries were hidden.")
+                appendOnce("Some models are not set up correctly on the server and are hidden.")
             }
         }
         return notices
@@ -289,13 +289,13 @@ final class ConversationListModel {
             case .ready:
                 nil
             case let .unsupportedSettings(settings):
-                "This preset uses settings the native client cannot reproduce yet: \(settings.joined(separator: ", "))."
+                "The app cannot use some settings of this preset yet: \(settings.joined(separator: ", "))."
             case .targetUnavailable:
-                "This preset’s model or agent is not currently authorized for this account."
+                "You cannot use this preset’s model or agent. Choose another preset."
             case .ambiguousTarget:
-                "This preset does not identify one exact authorized model. Choose the model manually instead."
+                "It is not clear which model this preset means. Choose the model yourself."
             case .staleOrForeign:
-                "This preset is no longer part of the current account’s live preset library. Refresh and choose again."
+                "This preset no longer exists. Choose another one."
             }
         }
     }
@@ -596,7 +596,7 @@ final class ConversationListModel {
         guard !isOffline() else {
             targetCatalog = nil
             creationError = nil
-            targetError = "Chat targets are unavailable offline."
+            targetError = "Models cannot be loaded without a connection."
             return
         }
         if !forceRefresh, targetCatalog != nil { return }
@@ -788,7 +788,7 @@ final class ConversationListModel {
         guard case let .ready(option) = presetResolution(preset),
               let presetTarget = preset.target else {
             creationError = presetResolution(preset).blockingMessage
-                ?? "This preset cannot be applied safely."
+                ?? "This preset cannot be used. Choose another one."
             return nil
         }
 

@@ -45,7 +45,7 @@ extension AppModel {
               let profile = selectedServer,
               let runtime = activeRuntime else {
             throw LibreChatProtocolError.unsupported(
-                "This server does not provide the mobile authorization-code extension."
+                "This server does not offer sign-in through the browser. Use another way to sign in."
             )
         }
         let selectionEpoch = profileSelectionEpoch
@@ -190,7 +190,7 @@ extension AppModel {
         guard canRegisterAccount, let repository = activeRuntime?.repository else {
             throw LibreChatProtocolError.unsupported(
                 registrationRequiresBrowserChallenge
-                    ? "Registration requires this server’s browser challenge."
+                    ? "Create your account on the server’s website, then sign in here."
                     : "Registration is not available on this server."
             )
         }
@@ -200,7 +200,7 @@ extension AppModel {
     func resendEmailVerification(email: String) async throws -> EmailVerificationResendResult {
         guard canResendEmailVerification, let repository = activeRuntime?.repository else {
             throw LibreChatProtocolError.unsupported(
-                "Email verification delivery is not available on this server."
+                "This server cannot send confirmation emails. Ask its owner for help."
             )
         }
         return try await repository.resendEmailVerification(email: email)

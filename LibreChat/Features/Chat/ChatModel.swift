@@ -424,7 +424,7 @@ final class ChatModel {
         respondingInteractionKey = key
         interactionTask?.cancel()
         if interactionIsExpired(interaction, at: now()) {
-            errorMessage = "This request has expired. Checking LibreChat’s current generation status."
+            errorMessage = "This question has expired. Checking what happened…"
             interactionTask = Task { [weak self] in
                 guard let self else { return }
                 await reconcileAmbiguousInteractionSubmission(
@@ -600,17 +600,17 @@ final class ChatModel {
                reconciled.state == .awaitingApproval(submittedInteraction) {
                 if interactionIsExpired(submittedInteraction, at: now()) {
                     isStreaming = false
-                    errorMessage = "This request has expired and LibreChat still reports it as pending. It will not be submitted again."
+                    errorMessage = "This question has expired, but the server is still waiting. Check again in a moment or start a new chat."
                     return
                 }
                 clearInteractionSubmission(key)
-                errorMessage = "Still generating — review and send again."
+                errorMessage = "Your answer did not arrive. Check it and send it again."
                 return
             }
 
             clearInteractionSubmission(key)
             if reconciled.pendingInteraction != nil {
-                errorMessage = "LibreChat returned an updated request. Review it before continuing."
+                errorMessage = "The question has changed. Look at it again before you answer."
                 return
             }
 
@@ -651,7 +651,7 @@ final class ChatModel {
                 return
             }
             isStreaming = false
-            errorMessage = "Couldn’t verify the response — use Resume to check."
+            errorMessage = "It is not clear whether your answer arrived. Tap Resume to check."
         }
     }
 
@@ -668,7 +668,7 @@ final class ChatModel {
               owns(handle) else { return }
         isStreaming = false
         isStopping = false
-        errorMessage = "Your response was submitted. The live connection could not reopen; use Resume to continue."
+        errorMessage = "Your answer was sent, but the connection was lost. Tap Resume to continue."
         if error.isUnauthorized { await onUnauthorized() }
     }
 }

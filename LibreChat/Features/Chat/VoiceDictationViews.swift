@@ -295,13 +295,13 @@ final class VoiceDictationModel {
             switch protocolError {
             case let .httpStatus(status, _, retryAfter) where status == 429:
                 if let retryAfter {
-                    return "LibreChat is rate limiting transcription. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
+                    return "Too many recordings at once. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
                 }
-                return "LibreChat is rate limiting transcription. Try again later."
+                return "Too many recordings at once. Try again later."
             case .transport:
-                return "The transcription response was lost. The recording was not sent again; retry only if you want LibreChat to process it again."
+                return "The text did not arrive. The recording was not sent again; try again to send it once more."
             case let .httpStatus(status, _, _) where status >= 500:
-                return "LibreChat could not transcribe that recording. Retry may repeat provider work."
+                return "This recording could not be turned into text. Trying again may use the speech service twice."
             default:
                 return protocolError.localizedDescription
             }

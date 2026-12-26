@@ -213,7 +213,7 @@ struct UserKeysView: View {
             }
             Button("Cancel", role: .cancel) { pendingRevocation = nil }
         } message: { requirement in
-            Text("This disables targets that require your \(requirement.displayName) credential until you add another one.")
+            Text("Models that need your \(requirement.displayName) key stop working until you add another one.")
         }
         .accessibilityIdentifier("provider-credentials")
     }
@@ -228,7 +228,7 @@ struct UserKeysView: View {
             ContentUnavailableView(
                 "Credentials need a network",
                 systemImage: "wifi.slash",
-                description: Text("Provider credential status and changes are never served from the offline cache.")
+                description: Text("Connect to the internet to see and change your keys.")
             )
             .listRowSeparator(.hidden)
         case .unauthorized:
@@ -267,7 +267,7 @@ struct UserKeysView: View {
             ContentUnavailableView(
                 "No credentials requested",
                 systemImage: "key.horizontal",
-                description: Text("This LibreChat server does not currently advertise a native-compatible user-provided provider credential.")
+                description: Text("This server does not ask for keys of your own.")
             )
             .listRowSeparator(.hidden)
         } else {

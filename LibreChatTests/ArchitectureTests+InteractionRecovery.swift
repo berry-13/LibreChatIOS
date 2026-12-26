@@ -141,7 +141,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 
@@ -196,7 +196,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 
@@ -248,7 +248,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 
@@ -355,7 +355,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 
@@ -410,7 +410,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 
@@ -464,7 +464,7 @@ extension ArchitectureTests {
 
         model.respondToInteraction(answer: "Yes")
         for _ in 0..<200 {
-            if model.errorMessage?.contains("response was submitted") == true { break }
+            if model.errorMessage?.contains("answer was sent") == true { break }
             await Task.yield()
         }
 

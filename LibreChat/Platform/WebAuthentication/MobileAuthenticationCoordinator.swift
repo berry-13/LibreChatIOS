@@ -64,8 +64,8 @@ enum MobileAuthenticationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidConfiguration: "This server returned an invalid mobile sign-in configuration."
-        case .invalidCallback: "LibreChat did not return a usable authorization code."
+        case .invalidConfiguration: "This server’s sign-in is not set up correctly for the app. Tell the server’s owner."
+        case .invalidCallback: "Signing in did not finish. Try again."
         case .stateMismatch: "The sign-in response could not be verified. Please try again."
         }
     }

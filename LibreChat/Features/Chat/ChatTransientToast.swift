@@ -32,10 +32,6 @@ struct ChatTransientToast: View {
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .padding(.vertical, 8)
-        .background(
-            Color(uiColor: .systemBackground).opacity(0.94),
-            in: Capsule()
-        )
         .adaptiveInteractiveGlass(in: Capsule())
         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
         .padding(.horizontal, 16)

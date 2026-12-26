@@ -171,7 +171,7 @@ final class MessageReadAloudModel {
             if let selectedVoice = resolvedPreference.selectedVoice,
                !resolvedVoices.contains(selectedVoice) {
                 resolvedPreference = .serverDefault
-                voicePreferenceMessage = "Your previous voice is no longer advertised. LibreChat’s server default will be used."
+                voicePreferenceMessage = "Your voice is no longer offered. The server’s standard voice is used instead."
                 try? await repository.setSpeechSynthesisVoicePreference(.serverDefault)
             }
 
@@ -199,7 +199,7 @@ final class MessageReadAloudModel {
         }
         if let selectedVoice = preference.selectedVoice,
            !voices.contains(selectedVoice) {
-            voicePreferenceMessage = "That voice is no longer advertised by this LibreChat server."
+            voicePreferenceMessage = "This server no longer offers that voice. Choose another one."
             return false
         }
 
@@ -247,7 +247,7 @@ final class MessageReadAloudModel {
             return ReadAloudActionPresentation(
                 title: "Read response aloud",
                 systemImage: "speaker.wave.2",
-                accessibilityHint: "Asks this LibreChat server to synthesize the visible assistant prose."
+                accessibilityHint: "Reads this reply aloud."
             )
         }
         switch phase {
@@ -273,13 +273,13 @@ final class MessageReadAloudModel {
             return ReadAloudActionPresentation(
                 title: "Try read aloud again",
                 systemImage: "exclamationmark.triangle",
-                accessibilityHint: "Makes a new synthesis request that may repeat provider work."
+                accessibilityHint: "Asks for the audio again."
             )
         case .idle:
             return ReadAloudActionPresentation(
                 title: "Read response aloud",
                 systemImage: "speaker.wave.2",
-                accessibilityHint: "Asks this LibreChat server to synthesize the visible assistant prose."
+                accessibilityHint: "Reads this reply aloud."
             )
         }
     }
@@ -543,13 +543,13 @@ final class MessageReadAloudModel {
             switch protocolError {
             case let .httpStatus(status, _, retryAfter) where status == 429:
                 if let retryAfter {
-                    return "LibreChat is rate limiting read aloud. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
+                    return "Too many requests to read aloud. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
                 }
-                return "LibreChat is rate limiting read aloud. Try again later."
+                return "Too many requests to read aloud. Try again later."
             case .transport:
-                return "The audio response was lost. It was not requested again; retry only if you want LibreChat to synthesize it again."
+                return "The audio did not arrive and was not requested again. Try again to have it read once more."
             case let .httpStatus(status, _, _) where status >= 500:
-                return "LibreChat could not synthesize this response. Retrying may repeat provider work."
+                return "This reply could not be read aloud. Trying again may use the speech service twice."
             default:
                 return protocolError.localizedDescription
             }
@@ -563,11 +563,11 @@ final class MessageReadAloudModel {
             switch protocolError {
             case let .httpStatus(status, _, retryAfter) where status == 429:
                 if let retryAfter {
-                    return "LibreChat is rate limiting voice discovery. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
+                    return "Too many requests for voices. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
                 }
-                return "LibreChat is rate limiting voice discovery. Try again later."
+                return "Too many requests for voices. Try again later."
             case .transport:
-                return "The voice list could not be reached. No synthesis request was made."
+                return "The voices could not be loaded. Check your connection and try again."
             default:
                 return protocolError.localizedDescription
             }
@@ -611,7 +611,7 @@ struct ReadAloudVoiceSheet: View {
                                 synchronizeDraft()
                             }
                         }
-                        .accessibilityHint("Retries the read-only voice list request.")
+                        .accessibilityHint("Loads the voices again.")
                     }
                 case let .loaded(voices, serverPreferredVoice):
                     Section {
@@ -627,8 +627,8 @@ struct ReadAloudVoiceSheet: View {
                         Text("Reading voice")
                     } footer: {
                         Text(voices.isEmpty
-                            ? "This server did not advertise named voices. LibreChat can still choose its configured default."
-                            : "Voice names come directly from this LibreChat server. The choice affects new synthesis requests, not audio already playing.")
+                            ? "This server has no list of voices. Its standard voice is used."
+                            : "The voices come from this server. A new choice starts with the next reply you listen to.")
                     }
                 }
 
@@ -787,7 +787,7 @@ struct ReadAloudBar: View {
                     .accessibilityIdentifier("read-aloud-toggle")
                 } else if canRetry {
                     Button("Retry") { Task { await model.retry() } }
-                        .accessibilityHint("May repeat speech-provider work.")
+                        .accessibilityHint("Asks for the audio again.")
                         .accessibilityIdentifier("read-aloud-retry")
                 }
 

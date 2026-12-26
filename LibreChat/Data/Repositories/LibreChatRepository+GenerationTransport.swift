@@ -8,7 +8,7 @@ extension LibreChatRepository {
         guard handle.profileID == profile.id,
               handle.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported(
-                "This generation belongs to another server profile or account."
+                "This reply belongs to another account. Switch to that account to continue it."
             )
         }
         var query = [URLQueryItem(name: "generationProtocolVersion", value: String(handle.protocolVersion))]

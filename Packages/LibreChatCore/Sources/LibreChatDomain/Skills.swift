@@ -192,7 +192,7 @@ public enum SkillInvocationError: LocalizedError, Equatable, Sendable {
         case .unavailable:
             "Skills are unavailable for this account or model."
         case .invalidCatalog:
-            "LibreChat returned a Skills catalog that could not be verified."
+            "The Skills did not load correctly. Try again."
         case .invalidSelection:
             "The selected Skills request is invalid."
         case .tooManySelected:
@@ -357,13 +357,13 @@ public enum SkillManagementError: LocalizedError, Equatable, Sendable {
         case .unavailable:
             "Skills are unavailable for this account."
         case .invalidCatalog:
-            "LibreChat returned a Skills catalog that could not be verified."
+            "The Skills did not load correctly. Try again."
         case .reviewedScopeMismatch:
             "The active LibreChat account changed. Reload Skills before changing this setting."
         case .skillUnavailable:
             "This Skill is no longer available to the active account."
         case .immutableSkillIdentifier:
-            "This deployment-managed Skill cannot be changed from the native app."
+            "This Skill is managed by the server and cannot be changed here."
         case .mutationInProgress:
             "Wait for the current Skill setting to finish saving."
         }

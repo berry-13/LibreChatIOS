@@ -130,8 +130,8 @@ extension ChatModel {
             uncertainFeedbackTargets.insert(operation.messageID)
             historyState = .notCurrent
             errorMessage = ambiguity.reason == .authoritativeMismatch
-                ? "Feedback changed on the server. Refresh before another update."
-                : "Feedback delivery could not be verified. Refresh before another update."
+                ? "The saved feedback is not what you chose. Load the chat again to see it."
+                : "It is not clear whether your feedback was saved. Load the chat again to check."
             throw MessageFeedbackError.ambiguous(ambiguity)
         } catch {
             if error.isUnauthorized {

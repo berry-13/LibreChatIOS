@@ -39,7 +39,7 @@ struct GenerationSteerDraftState: Equatable, Sendable {
             return "Write how you want the current response to change."
         }
         if utf16Count > Self.maximumUTF16Length {
-            return "Shorten this direction to 16,000 characters or fewer."
+            return "Shorten this instruction to 16,000 characters or fewer."
         }
         return nil
     }
@@ -56,17 +56,17 @@ enum GenerationSteeringPresentationError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .invalidText:
-            "Write a valid response direction before submitting."
+            "Write how the reply should change first."
         case .generationChanged:
-            "This response changed before the direction could be submitted. Close and review the current response."
+            "The reply has changed, so your instruction was not sent. Close this and look at it again."
         case .staleAcknowledgement:
-            "LibreChat replied after this response changed. The direction will not be submitted again; review the current response."
+            "The reply has changed in the meantime. Close this and look at it before sending another instruction."
         case .unavailable:
-            "Response guidance is not available for this generation."
+            "This reply cannot be changed while it is being written."
         case .rejected:
-            "LibreChat rejected this direction. It was not submitted again."
+            "The server did not accept this instruction."
         case .sessionExpired:
-            "Your LibreChat session expired. Sign in again before guiding a response."
+            "You are signed out. Sign in again to continue."
         }
     }
 
@@ -91,6 +91,7 @@ struct GenerationSteerSheet: View {
         case editing
         case submitting
         case completed(title: String, message: String)
+        case uncertain
         case failed(String)
     }
 
@@ -121,7 +122,7 @@ struct GenerationSteerSheet: View {
                     )
                     .lineLimit(3...10)
                     .disabled(submissionState != .editing)
-                    .accessibilityLabel("Response direction")
+                    .accessibilityLabel("Instruction for the reply")
                     .accessibilityIdentifier("steer-direction")
 
                     HStack {
@@ -134,17 +135,17 @@ struct GenerationSteerSheet: View {
                 } header: {
                     Text("Guide current response")
                 } footer: {
-                    Text("This applies only to the exact response currently being generated.")
+                    Text("This is only for the reply being written now.")
                 }
 
                 Section {
                     Toggle("Try to apply sooner", isOn: $applySooner)
                         .disabled(submissionState != .editing)
                         .accessibilityHint(
-                            "LibreChat may fall back to the next normal boundary when this run cannot apply the direction sooner."
+                            "If that is not possible, the instruction is used at the next step."
                         )
                 } footer: {
-                    Text("The server decides whether this run can safely apply the direction sooner.")
+                    Text("The server uses it at once if it can, otherwise at the next step.")
                 }
 
                 switch submissionState {
@@ -154,7 +155,7 @@ struct GenerationSteerSheet: View {
                     Section {
                         HStack {
                             ProgressView()
-                            Text("Submitting once…")
+                            Text("Sending…")
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -165,12 +166,19 @@ struct GenerationSteerSheet: View {
                         Text(message).foregroundStyle(.secondary)
                         Button("Close") { dismiss() }
                     }
+                case .uncertain:
+                    Section {
+                        Label("Checking your instruction", systemImage: "questionmark.circle")
+                        Text("It is not clear yet whether it arrived. Look at the reply before sending it again.")
+                            .foregroundStyle(.secondary)
+                        Button("Close and look at the reply") { dismiss() }
+                    }
                 case let .failed(message):
                     Section {
-                        Label("Direction not submitted", systemImage: "exclamationmark.triangle.fill")
+                        Label("Instruction not sent", systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.red)
                         Text(message).foregroundStyle(.secondary)
-                        Button("Close and review response") { dismiss() }
+                        Button("Close and look at the reply") { dismiss() }
                     }
                 }
             }
@@ -188,7 +196,7 @@ struct GenerationSteerSheet: View {
                             Task { await submitOnce() }
                         }
                         .disabled(!draftState.canSubmit)
-                        .accessibilityHint("Submits this direction once to the current generation")
+                        .accessibilityHint("Sends this instruction to the current reply")
                         .accessibilityIdentifier("submit-steer")
                     }
                 }
@@ -207,34 +215,32 @@ struct GenerationSteerSheet: View {
             case let .queued(receipt):
                 if applySooner, !receipt.preempt {
                     submissionState = .completed(
-                        title: "Direction queued",
-                        message: "This run will apply it at the next normal response boundary."
+                        title: "Instruction waiting",
+                        message: "It is used at the next step of the reply."
                     )
                 } else {
                     dismiss()
                 }
             case .replayed:
                 submissionState = .completed(
-                    title: "Direction already queued",
-                    message: "LibreChat recognized the original submission. It was not sent twice."
+                    title: "Instruction already waiting",
+                    message: "It had already arrived and was not sent twice."
                 )
             case .settled:
                 submissionState = .completed(
-                    title: "Direction already processed",
-                    message: "The response state is being refreshed from LibreChat."
+                    title: "Instruction already used",
+                    message: "The reply is being updated."
                 )
             case .leftover:
                 submissionState = .completed(
-                    title: "Direction saved for recovery",
-                    message: "The response ended before applying it. The words will not be sent as a new message without an explicit choice."
+                    title: "Instruction saved",
+                    message: "The reply ended before it was used. You can send it as your next message."
                 )
             case .deliveryUncertain:
-                submissionState = .failed(
-                    "Syncing your direction…"
-                )
+                submissionState = .uncertain
             }
         } catch is CancellationError {
-            submissionState = .failed("Submission was interrupted. Review the current response before trying another direction.")
+            submissionState = .uncertain
         } catch {
             submissionState = .failed(
                 GenerationSteeringPresentationError.from(error).localizedDescription
@@ -256,7 +262,7 @@ struct PendingSteerStrip: View {
                     ForEach(steers) { steer in
                         VStack(alignment: .leading, spacing: 6) {
                             Label(
-                                steer.preempt == true ? "Applying sooner" : "Waiting direction",
+                                steer.preempt == true ? "Applying sooner" : "Waiting instruction",
                                 systemImage: steer.preempt == true
                                     ? "bolt.horizontal.circle.fill"
                                     : "arrow.triangle.turn.up.right.diamond"
@@ -288,7 +294,7 @@ struct PendingSteerStrip: View {
                     }
                 }
             }
-            .accessibilityLabel("Queued response directions")
+            .accessibilityLabel("Waiting instructions")
             .accessibilityIdentifier("pending-steers")
         }
     }
@@ -299,12 +305,12 @@ struct PendingSteerStrip: View {
             Button("Apply sooner") { arm(steer) }
                 .buttonStyle(.bordered)
                 .disabled(isBusy)
-                .accessibilityHint("Requests the next safe response boundary without resending the direction")
+                .accessibilityHint("Uses this instruction as soon as possible")
         }
         Button("Cancel", role: .destructive) { cancel(steer) }
             .buttonStyle(.bordered)
             .disabled(isBusy)
-            .accessibilityHint("Requests removal of this exact queued direction")
+            .accessibilityHint("Takes this instruction back")
     }
 }
 
@@ -357,7 +363,7 @@ struct FollowUpQueueStrip: View {
                                     .controlSize(.small)
                                     .disabled(isBusy)
                                     .accessibilityHint(
-                                        "Retries admission after verifying the exact completed response"
+                                        "Tries to send this message again"
                                     )
                             }
 
@@ -376,8 +382,8 @@ struct FollowUpQueueStrip: View {
                                 .accessibilityLabel(accessibilityRemoveLabel(for: item))
                                 .accessibilityHint(
                                     isBlocked(item)
-                                        ? "Removes this definitively rejected local follow-up"
-                                        : "Removes this unsent local follow-up"
+                                        ? "Removes this message"
+                                        : "Removes this message"
                                 )
                             }
                         }
@@ -385,10 +391,6 @@ struct FollowUpQueueStrip: View {
                         .padding(.trailing, 8)
                         .padding(.vertical, 7)
                         .frame(minHeight: 40)
-                        .background(
-                            Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
-                            in: Capsule()
-                        )
                         .adaptiveGlass(in: Capsule())
                         .accessibilityElement(children: .contain)
                         .accessibilityHint(accessibilityHint(for: item.state) ?? "")
@@ -428,7 +430,7 @@ struct FollowUpQueueStrip: View {
 
     private func accessibilityRemoveLabel(for item: FollowUpQueueItem) -> String {
         isBlocked(item)
-            ? "Remove rejected next message"
+            ? "Remove message that was not sent"
             : "Remove next message"
     }
 
@@ -437,22 +439,22 @@ struct FollowUpQueueStrip: View {
         case .queued, .deliveredWithoutEpoch, .delivered:
             nil
         case .reserved:
-            "LibreChat admission is being prepared without retries."
+            "This message is about to be sent."
         case .admitted:
-            "LibreChat accepted this exact message."
+            "This message was sent."
         case .blocked:
-            "Review is required before another send."
+            "Look at this message before sending it again."
         case .deliveryUncertain:
-            "This message will not be posted again until its status is proven."
+            "It is not clear yet whether this message was sent."
         case .committed:
-            "The user message exists; generation status is still being reconciled."
+            "This message was sent. The reply is being checked."
         }
     }
 
     private func statusTitle(for state: FollowUpQueueItemState) -> String {
         switch state {
         case .queued: "Next message"
-        case .reserved: "Preparing once"
+        case .reserved: "Preparing"
         case .admitted: "Sending next"
         case .blocked: "Needs review"
         case .deliveryUncertain: "Checking delivery"
@@ -486,8 +488,11 @@ struct RecoverableSteerStrip: View {
     var body: some View {
         if !batches.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Saved response directions", systemImage: "tray.full")
+                Label("Instructions not used", systemImage: "tray.full")
                     .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .adaptiveGlass(in: Capsule())
 
                 ForEach(batches, id: \.handle) { batch in
                     ForEach(batch.steers, id: \.recoveryIdentity) { steer in
@@ -499,7 +504,7 @@ struct RecoverableSteerStrip: View {
 
                             if !steer.files.isEmpty {
                                 Label(
-                                    "This direction includes files. Keep or dismiss it here; file-safe next-turn recovery is not enabled yet.",
+                                    "This instruction has files and cannot be sent as a message. Copy its text or dismiss it.",
                                     systemImage: "paperclip"
                                 )
                                 .font(.caption2)
@@ -533,13 +538,13 @@ struct RecoverableSteerStrip: View {
             .disabled(isBusy || !canQueue(steer, batch))
             .accessibilityHint(
                 canQueue(steer, batch)
-                    ? "Queues this exact saved text after its completed response"
-                    : "Keep this direction until its completed response coordinates can be proven"
+                    ? "Sends this text as your next message"
+                    : "Not possible yet. Wait until the reply is finished."
             )
         Button("Dismiss", role: .destructive) { discard(steer, batch) }
             .buttonStyle(.bordered)
             .disabled(isBusy || steer.clientSteerID == nil)
-            .accessibilityHint("Requests one exact server-confirmed discard; uncertain results are not repeated")
+            .accessibilityHint("Deletes this instruction")
     }
 }
 
@@ -606,10 +611,6 @@ struct ServerQueueStrip: View {
                         .padding(.trailing, 8)
                         .padding(.vertical, 7)
                         .frame(minHeight: 40)
-                        .background(
-                            Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
-                            in: RoundedRectangle(cornerRadius: 22)
-                        )
                         .adaptiveGlass(in: RoundedRectangle(cornerRadius: 22))
                         .accessibilityElement(children: .contain)
                         .accessibilityHint(hint(for: turn.state) ?? "")

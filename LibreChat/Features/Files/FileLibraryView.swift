@@ -91,9 +91,9 @@ struct FileLibraryView: View {
             .listRowSeparator(.hidden)
         case .unavailable:
             ContentUnavailableView(
-                "File library unsupported",
+                "No file list",
                 systemImage: "doc.badge.ellipsis",
-                description: Text("This LibreChat deployment does not expose the owner file catalog used by the native library.")
+                description: Text("This server does not offer a list of your files.")
             )
             .listRowSeparator(.hidden)
         case .unauthorized:
@@ -173,7 +173,7 @@ struct FileLibraryView: View {
             } header: {
                 Text("This account")
             } footer: {
-                Text("This is live metadata from the selected LibreChat account. The native app does not keep a separate offline file catalog.")
+                Text("These are the files of your account on this server.")
             }
         }
     }
@@ -483,7 +483,7 @@ private struct FileLibraryDetailView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("file-preview-forbidden")
         case .unsupported:
-            Label("This LibreChat deployment does not support file previews.", systemImage: "doc.badge.ellipsis")
+            Label("This server does not offer previews.", systemImage: "doc.badge.ellipsis")
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("file-preview-unsupported")
         case .unauthorized:
@@ -592,7 +592,7 @@ private struct FileLibraryDetailView: View {
             )
         case .unavailable:
             downloadUnavailable(
-                "This file cannot be downloaded from this LibreChat deployment.",
+                "This server does not allow downloading this file.",
                 systemImage: "doc.badge.ellipsis"
             )
         case .unauthorized:
@@ -643,7 +643,7 @@ private struct FileLibraryDetailView: View {
             )
         case .unavailable:
             deletionFailure(
-                "This file does not have the server metadata required for safe deletion.",
+                "This file cannot be deleted in the app. Delete it in LibreChat on the web.",
                 systemImage: "doc.badge.ellipsis"
             )
         case .unauthorized:

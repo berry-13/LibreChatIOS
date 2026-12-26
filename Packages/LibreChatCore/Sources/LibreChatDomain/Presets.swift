@@ -233,11 +233,11 @@ public enum PresetCreationError: LocalizedError, Equatable, Sendable {
         case .invalidTitle:
             "Enter a preset title of 200 characters or fewer."
         case .invalidTarget, .unsupportedTargetState:
-            "Choose a currently supported target for a new conversation."
+            "Choose a model or an agent for the new chat."
         case .invalidPromptPrefix:
             "The prompt prefix is not valid for a preset."
         case .reviewedScopeMismatch, .reviewedTargetUnavailable, .reviewedTargetChanged:
-            "That target changed. Review it again before saving the preset."
+            "The model has changed. Look at it again before saving the preset."
         case .invalidResponse:
             "LibreChat did not confirm that this preset was saved."
         }

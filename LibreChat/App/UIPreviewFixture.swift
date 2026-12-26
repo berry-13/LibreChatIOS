@@ -37,6 +37,7 @@ final class UIPreviewServer: @unchecked Sendable {
     private var messages: [String: [[String: Any]]]
     private var turns: [String: Turn] = [:]
     private var uploads = 0
+    private var reads = 0
 
     private init(state: String) {
         self.state = state
@@ -148,6 +149,11 @@ final class UIPreviewServer: @unchecked Sendable {
             }
             if state == "messages-failed", path.hasPrefix("/api/messages/") {
                 return (500, ["message": "The server could not read this chat."])
+            }
+            // Opened once, then the newest messages fail until loaded again.
+            if state == "newest-failed", path == "/api/messages/preview-0" {
+                reads += 1
+                if reads == 2 { return (500, ["message": "The server could not read this chat."]) }
             }
             if path.hasPrefix("/api/messages/") {
                 return (200, messages[String(path.dropFirst("/api/messages/".count))] ?? [])

@@ -150,7 +150,7 @@ extension ChatModel {
             let reconciled = try await repository.reconcile(handle)
             guard activeOperationID == operationID, activeGeneration == handle else { return }
             apply(reconciled)
-            errorMessage = "A newer response is already in progress, so the chat was not compacted."
+            errorMessage = "Another reply is already running, so older messages were not summarized."
             guard !reconciled.state.isTerminal else {
                 await reloadAfterGeneration()
                 finishOperation(operationID)
@@ -172,7 +172,7 @@ extension ChatModel {
             historyState = .notCurrent
             errorMessage = error.isUnauthorized
                 ? nil
-                : "Connection to the newer response paused. Use Resume to reconnect."
+                : "The connection to a newer reply was lost. Tap Resume to continue it."
             if error.isUnauthorized { await onUnauthorized() }
         }
     }
