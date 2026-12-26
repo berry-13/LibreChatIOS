@@ -153,12 +153,13 @@ extension ArchitectureTests {
     }
 
     func testPageWithoutNewChatsIsNotTheEndOfTheSearch() async throws {
+        let deleted = Conversation(id: .init(rawValue: "deleted"), title: "Paged and deleted elsewhere")
         let model = SearchModel(
-            repository: SearchRepositoryDouble(), isOffline: { false }, onUnauthorized: {}, debounce: {}
+            repository: SearchRepositoryDouble(cached: [deleted]), isOffline: { false }, onUnauthorized: {}, debounce: {}
         )
         model.query = "paged"
         model.queryChanged()
-        try await waitUntil { model.state == .loaded }
+        try await waitUntil { model.state == .loaded && model.chats.count == 2 }
 
         await model.loadMoreIfNeeded(after: try XCTUnwrap(model.chats.last))
 

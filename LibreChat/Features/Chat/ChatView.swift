@@ -505,6 +505,8 @@ struct ChatView: View {
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
+            // A chat that opens at a message can have left its end by now.
+            isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
         }
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)

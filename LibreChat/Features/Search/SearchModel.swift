@@ -301,6 +301,7 @@ final class SearchModel {
                 }
                 chats += new
                 cursor = new.isEmpty ? nextConversationCursor : nil
+                if page.nextCursor == nil { dropUnknownChats() }
             }
         } catch {
             // The failure of an older search says nothing about this one.
@@ -309,6 +310,16 @@ final class SearchModel {
             guard generation == requestGeneration else { return }
             paginationError = error.userFacingMessage
         }
+    }
+
+    /// The server has named every chat now. One that is only saved here was
+    /// deleted or renamed elsewhere.
+    private func dropUnknownChats() {
+        serverIsComplete = true
+        let known = Set(serverConversations.map(\.id))
+            .union(listedConversations().map(\.id))
+            .union(messages.map(\.conversationID))
+        chats.removeAll { !known.contains($0.id) }
     }
 
     /// Chats with the words in their title come first, then those where only
