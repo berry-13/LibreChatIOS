@@ -180,10 +180,10 @@ extension ChatModel {
             return
         }
         let text = draft
-        draftTask = Task { [repository, conversation] in
+        draftTask = Task { [repository, conversation, accountID] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            await repository.saveDraft(text, conversationID: conversation.id)
+            await repository.saveDraft(text, conversationID: conversation.id, accountID: accountID)
         }
     }
 
@@ -191,6 +191,6 @@ extension ChatModel {
         draftTask?.cancel()
         draftTask = nil
         guard !conversation.isTemporaryConversation else { return }
-        await repository.saveDraft(draft, conversationID: conversation.id)
+        await repository.saveDraft(draft, conversationID: conversation.id, accountID: accountID)
     }
 }

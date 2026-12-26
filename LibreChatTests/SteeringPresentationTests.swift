@@ -395,5 +395,5 @@ private actor SteeringFenceRepositoryDouble: ChatFeatureRepository {
     }
     func recoverableGenerations() async throws -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) async -> String { "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) async {}
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) async {}
 }

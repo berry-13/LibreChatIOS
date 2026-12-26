@@ -143,6 +143,7 @@ extension LibreChatRepository {
 
     func startGeneration(
         _ request: APIRequest<GenerationStartResponseDTO>,
+        accountID: AccountID,
         conversationID: ConversationID,
         messageID: MessageID,
         allowsActiveDeterministicRecovery: Bool,
@@ -202,6 +203,8 @@ extension LibreChatRepository {
                 }
                 lastAmbiguousError = error
                 try await generationStartSleep(delay)
+                // Someone else may have signed in during the wait.
+                guard self.accountID == accountID else { throw CancellationError() }
             }
         }
         if let recovered = try await recoverAmbiguousStart(

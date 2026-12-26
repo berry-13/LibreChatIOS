@@ -369,7 +369,7 @@ private actor ConversationForkModelRepositoryDouble: ChatFeatureRepository {
     }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) { drafts[conversationID] = text }
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) { drafts[conversationID] = text }
 
     private func result() -> ConversationForkResult {
         let forkedID = resultConversationID ?? ConversationID(rawValue: "forked")

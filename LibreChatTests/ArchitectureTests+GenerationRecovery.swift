@@ -337,6 +337,50 @@ extension ArchitectureTests {
         XCTAssertNotEqual(conversationID.rawValue, "new")
     }
 
+    func testWaitingMessageAndDraftStayWithTheirAccount() async throws {
+        let recorder = AmbiguousStartRecorder()
+        RepositoryURLProtocolStub.handler = { request in
+            XCTAssertEqual(request.url?.path, "/api/agents/chat/agents")
+            let object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: Self.bodyData(for: request)) as? [String: Any]
+            )
+            recorder.record(
+                clientRequestID: object["clientRequestId"] as? String,
+                messageID: object["messageId"] as? String
+            )
+            throw URLError(.networkConnectionLost)
+        }
+        let switcher = AccountSwitcher()
+        let (repository, _) = try await makeRepository(generationStartSleep: { _ in await switcher.signInSomeoneElse() })
+        await switcher.use(repository)
+        let chat = ConversationID(rawValue: "conversation")
+
+        do {
+            _ = try await repository.send(ChatRequest(
+                profileID: ServerProfileID(rawValue: "profile"),
+                accountID: AccountID(rawValue: "account"),
+                conversation: Conversation(
+                    id: ConversationID(rawValue: "new"),
+                    title: "New chat",
+                    target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+                ),
+                text: "Hello"
+            ))
+            XCTFail("The message belongs to the account before")
+        } catch is CancellationError {}
+        XCTAssertEqual(recorder.attemptCount, 1)
+
+        await repository.saveDraft("Mine", conversationID: chat, accountID: AccountID(rawValue: "account"))
+        let othersDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(othersDraft, "")
+        await repository.saveDraft("Theirs", conversationID: chat, accountID: AccountID(rawValue: "someone-else"))
+        let ownDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(ownDraft, "Theirs")
+        await repository.clearDraft(conversationID: chat)
+        let clearedDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(clearedDraft, "")
+    }
+
     func testAmbiguousNewConversationReattachesOnlyToItsDeterministicActiveRun() async throws {
         let recorder = AmbiguousStartRecorder()
         RepositoryURLProtocolStub.handler = { request in
@@ -450,5 +494,14 @@ extension ArchitectureTests {
             return XCTFail("An errored terminal receipt must not create a synthetic stream handle")
         }
         XCTAssertEqual(failure.code, "generation_failed")
+    }
+}
+
+private actor AccountSwitcher {
+    private var repository: LibreChatRepository?
+
+    func use(_ repository: LibreChatRepository) { self.repository = repository }
+    func signInSomeoneElse() async {
+        await repository?.activate(account: UserAccount(id: AccountID(rawValue: "someone-else")))
     }
 }

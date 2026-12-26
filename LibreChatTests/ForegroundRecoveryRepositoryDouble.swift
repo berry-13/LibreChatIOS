@@ -116,7 +116,7 @@ actor ForegroundRecoveryRepositoryDouble: ChatFeatureRepository {
         return snapshot
     }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) {
         drafts[conversationID] = text
     }
 }

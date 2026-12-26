@@ -8,7 +8,8 @@ final class ArchitectureTests: XCTestCase {
     func makeRepository(
         eventStreamTransport: (any EventStreamTransport)? = nil,
         dependencies suppliedDependencies: AppDependencies? = nil,
-        capabilities suppliedCapabilities: ServerCapabilities? = nil
+        capabilities suppliedCapabilities: ServerCapabilities? = nil,
+        generationStartSleep: @escaping @Sendable (Duration) async throws -> Void = { _ in }
     ) async throws -> (LibreChatRepository, GenerationHandle) {
         let dependencies: AppDependencies
         if let suppliedDependencies {
@@ -51,7 +52,7 @@ final class ArchitectureTests: XCTestCase {
             runtime: runtime,
             cache: dependencies.cache,
             eventStreamTransport: eventStreamTransport,
-            generationStartSleep: { _ in }
+            generationStartSleep: generationStartSleep
         )
         let handle = GenerationHandle(
             profileID: profile.id,
