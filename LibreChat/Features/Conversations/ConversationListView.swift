@@ -71,17 +71,7 @@ struct ConversationListView: View {
         }
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: searchModel.query) { _, query in
-            #if DEBUG
-            let found = searchModel
-            PreviewSearchMeter.shared.typed(query) { () -> PreviewSearchMeter.Rows in
-                let isDone: Bool = found.state == .loaded
-                let usable: Int = isDone ? found.conversationResults.count : 0
-                return PreviewSearchMeter.Rows(usable: usable, isDone: isDone)
-            }
-            #endif
-            searchModel.queryChanged()
-        }
+        .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
         .onChange(of: searchModel.scope) { _, _ in searchModel.scopeChanged() }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(

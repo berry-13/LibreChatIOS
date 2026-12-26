@@ -61,6 +61,15 @@ final class SearchModel {
     }
 
     func queryChanged() {
+        #if DEBUG
+        PreviewSearchMeter.shared.typed(query) { [weak self] in
+            var rows = PreviewSearchMeter.Rows()
+            guard let self else { return rows }
+            rows.isDone = state == .loaded
+            if rows.isDone { rows.usable = conversationResults.count }
+            return rows
+        }
+        #endif
         searchTask?.cancel()
         requestGeneration &+= 1
         paginationError = nil
