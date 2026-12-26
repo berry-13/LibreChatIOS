@@ -450,11 +450,13 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText(words)
     }
 
+    /// In the chat, not in the list that stands beside it on a tablet.
     private func isShown(_ words: String) -> Bool {
-        let text = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
-        guard text.waitForExistence(timeout: 10) else { return false }
+        let texts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
+        guard texts.firstMatch.waitForExistence(timeout: 10) else { return false }
         pause(1.2)
-        return text.isHittable
+        let edge = UIDevice.current.userInterfaceIdiom == .pad ? app.searchFields.firstMatch.frame.maxX : 0
+        return texts.allElementsBoundByIndex.contains { $0.frame.minX > edge && $0.isHittable }
     }
 
     func test31FindByText() {
