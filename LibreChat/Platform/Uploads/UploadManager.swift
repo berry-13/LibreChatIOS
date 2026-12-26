@@ -18,6 +18,10 @@ actor UploadManager: UploadRepository {
     private let cache: CacheCoordinator
     private var uploadsByID: [UUID: PendingUpload] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// Files of messages the server has not answered yet. Every chat screen
+    /// asks here, so a second one cannot delete a file on its way.
+    var sendingIDs: Set<UUID> { sending.values.reduce(into: []) { $0.formUnion($1) } }
+    private var sending: [UUID: Set<UUID>] = [:]
     /// Advanced on every resetAfterCachePurge; a stage() call that began
     /// under a previous session must never enqueue against stale credentials.
     private(set) var sessionEpoch = UUID()
@@ -102,6 +106,7 @@ actor UploadManager: UploadRepository {
         await immediateUsageRenewalTask?.value
         immediateUsageRenewalTask = nil
         uploadsByID.removeAll()
+        sending.removeAll()
         publish()
     }
 
@@ -124,9 +129,13 @@ actor UploadManager: UploadRepository {
         mimeType: String?,
         conversationID: ConversationID?,
         target: ConversationTarget,
-        isTemporary: Bool = false
+        isTemporary: Bool = false,
+        session: UUID? = nil
     ) async throws -> PendingUpload {
-        let stageEpoch = sessionEpoch
+        let stageEpoch = session ?? sessionEpoch
+        guard stageEpoch == sessionEpoch else {
+            throw LibreChatProtocolError.unsupported("That attachment belonged to a previous session. Attach it again.")
+        }
         guard !data.isEmpty else {
             throw LibreChatProtocolError.unsupported("That file is empty.")
         }
@@ -338,8 +347,10 @@ actor UploadManager: UploadRepository {
         return upload
     }
 
+    /// Starts what is still wanted: saving takes a moment, in which the file
+    /// can be taken out or its chat can get another address.
     func enqueue(_ upload: PendingUpload) async throws {
-        uploadsByID[upload.id] = upload
+        guard uploadsByID[upload.id]?.state == .staged else { return }
         tasks[upload.id]?.cancel()
         tasks[upload.id] = Task { await self.performUpload(id: upload.id) }
     }
@@ -369,8 +380,76 @@ actor UploadManager: UploadRepository {
         await scheduleUsageRenewal(immediate: false)
     }
 
+    func beginSending(ids: [UUID], operation: UUID) {
+        guard !ids.isEmpty else { return }
+        sending[operation] = Set(ids)
+        publish()
+    }
+
+    func endSending(operation: UUID) {
+        guard sending.removeValue(forKey: operation) != nil else { return }
+        publish()
+    }
+
+    /// The chat got another address, and maybe another model; its unsent files
+    /// follow. False when the new model does not take one of them.
+    @discardableResult
+    func moveUploads(
+        from oldID: ConversationID,
+        to newID: ConversationID,
+        target: ConversationTarget? = nil
+    ) async -> Bool {
+        var configuration: FileConfigurationDTO?
+        if target != nil { configuration = try? await loadFileConfiguration() }
+        var moved: [UUID] = []
+        var refused: [UUID] = []
+        for var upload in currentUploads()
+        where upload.conversationID == oldID && upload.state != .attached && upload.state != .cancelled {
+            if let target, upload.endpoint != target.endpoint || upload.endpointType != target.endpointType {
+                guard accepts(upload, in: newID, target: target, configuration: configuration) else {
+                    refused.append(upload.id)
+                    continue
+                }
+                upload.endpoint = target.endpoint
+                upload.endpointType = target.endpointType
+            }
+            upload.conversationID = newID
+            uploadsByID[upload.id] = upload
+            moved.append(upload.id)
+        }
+        publish()
+        for id in refused { await cancel(id: id) }
+        for id in moved {
+            guard let upload = uploadsByID[id] else { continue }
+            try? await cache.save(upload: upload)
+        }
+        return refused.isEmpty
+    }
+
+    private func accepts(
+        _ upload: PendingUpload,
+        in conversationID: ConversationID,
+        target: ConversationTarget,
+        configuration: FileConfigurationDTO?
+    ) -> Bool {
+        guard GenerationEndpointPolicy.route(for: target).supportsResumableV2 else { return false }
+        do {
+            try validate(
+                byteCount: Int(clamping: Self.localFileSize(upload.localURL) ?? upload.remoteFile?.bytes ?? 0),
+                mimeType: Self.mimeType(for: upload.filename, supplied: upload.mimeType),
+                conversationID: conversationID,
+                endpoint: target.endpoint,
+                endpointType: target.endpointType,
+                configuration: configuration
+            )
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func cancel(id: UUID) async {
-        guard uploadsByID[id]?.queuedTurnRequestID == nil else { return }
+        guard uploadsByID[id]?.queuedTurnRequestID == nil, !sendingIDs.contains(id) else { return }
         tasks[id]?.cancel()
         tasks[id] = nil
         guard var upload = uploadsByID[id] else { return }
@@ -416,6 +495,8 @@ actor UploadManager: UploadRepository {
                 "LibreChat has not confirmed this attachment yet. Check again later or remove it."
             )
         }
+        // Taken out while the server was asked: it stays out.
+        guard uploadsByID[id]?.state == .deliveryUncertain else { return }
         try await update(recovered)
         await scheduleUsageRenewal(immediate: true)
     }
@@ -555,11 +636,14 @@ actor UploadManager: UploadRepository {
             upload.state = .cancelled
             try? await update(upload)
         } catch {
+            var recovered: PendingUpload?
+            if !Task.isCancelled, Self.requiresReconciliation(error) {
+                recovered = try? await reconcileUpload(upload)
+            }
             if Task.isCancelled {
                 upload.state = .cancelled
                 try? await update(upload)
-            } else if Self.requiresReconciliation(error),
-               let recovered = try? await reconcileUpload(upload) {
+            } else if let recovered {
                 upload = recovered
                 try? await update(upload)
                 await scheduleUsageRenewal(immediate: true)
@@ -650,6 +734,13 @@ actor UploadManager: UploadRepository {
     }
 
     private func update(_ upload: PendingUpload) async throws {
+        var upload = upload
+        // The chat can get its real address during an upload.
+        if let current = uploadsByID[upload.id] {
+            upload.conversationID = current.conversationID
+            upload.endpoint = current.endpoint
+            upload.endpointType = current.endpointType
+        }
         uploadsByID[upload.id] = upload
         try await cache.save(upload: upload)
         publish()

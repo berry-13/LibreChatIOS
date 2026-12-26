@@ -60,10 +60,8 @@ extension ChatModel {
     /// promotion does, so navigation and the sidebar stay on this page.
     func replaceUnsentDraft(with newConversation: LibreChatDomain.Conversation) {
         guard conversation.id != newConversation.id, messages.isEmpty else { return }
-        // Picked for the chat being replaced, which may keep files for a
-        // shorter time than the new one.
-        cancelPreparingAttachments()
         let previousID = conversation.id
+        carryUploads(from: conversation, to: newConversation)
         // The typed draft must follow the identity: the manifest moves with
         // the canvas, so text left under the old key becomes unreachable.
         let carriedDraft = draft
@@ -92,6 +90,30 @@ extension ChatModel {
         onConversationIdentityChanged(previousID, newConversation)
     }
 
+    /// Files stay in the message box when only the model changes and the new
+    /// one takes them. The server keeps files of a temporary chat for a
+    /// shorter time, so they cannot cross over in either direction.
+    private func carryUploads(
+        from old: LibreChatDomain.Conversation,
+        to new: LibreChatDomain.Conversation
+    ) {
+        guard old.isTemporaryConversation != new.isTemporaryConversation else {
+            Task { await moveUploads(from: old.id, to: new) }
+            return
+        }
+        if preparingAttachmentCount > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        cancelPreparingAttachments()
+        removedUploadIDs.formUnion(uploads.map(\.id))
+        uploads = []
+        Task { await uploadManager?.discardUploads(for: old.id) }
+    }
+
+    func moveUploads(from oldID: ConversationID, to new: LibreChatDomain.Conversation) async {
+        if await uploadManager?.moveUploads(from: oldID, to: new.id, target: new.target) == false {
+            transientNotice = "This model does not take some of your files, so they were removed."
+        }
+    }
+
     @discardableResult
     func promoteLocalConversation(to conversationID: ConversationID) -> Bool {
         guard conversationID != conversation.id else { return true }
@@ -113,6 +135,8 @@ extension ChatModel {
         )
         routingState = .unverified
         historyState = .notCurrent
+        // Files picked for the next message while the first one was leaving.
+        Task { await uploadManager?.moveUploads(from: previousID, to: conversationID) }
         onConversationIdentityChanged(previousID, conversation)
         return true
     }

@@ -896,13 +896,10 @@ struct ChatView: View {
             CameraCaptureSheet { result in
                 switch result {
                 case let .success(photo):
-                    Task {
-                        await model.attach(
-                            data: photo.data,
-                            filename: photo.filename,
-                            mimeType: photo.mimeType
-                        )
-                    }
+                    let picked = PickedAttachment(
+                        data: photo.data, filename: photo.filename, mimeType: photo.mimeType
+                    )
+                    model.attachPicked([picked]) { $0 }
                 case let .failure(error):
                     model.errorMessage = error.localizedDescription
                 }

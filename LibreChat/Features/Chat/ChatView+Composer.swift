@@ -130,8 +130,8 @@ extension ChatView {
                                 )
                                 .transition(attachmentTransition)
                             }
-                            ForEach(0 ..< model.preparingAttachmentCount, id: \.self) { _ in
-                                PreparingAttachmentTile { model.cancelPreparingAttachments() }
+                            ForEach(model.preparingAttachments, id: \.self) { id in
+                                PreparingAttachmentTile { model.cancelPreparingAttachment(id) }
                                     .transition(attachmentTransition)
                             }
                         }

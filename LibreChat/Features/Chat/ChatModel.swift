@@ -243,8 +243,9 @@ final class ChatModel {
         didSet { sendPendingDraft() }
     }
     /// Picks still being loaded and prepared, before they become uploads.
-    var preparingAttachmentCount = 0
-    var attachmentPreparation = AttachmentPreparation()
+    var preparingAttachments: [UUID] = []
+    var preparingAttachmentCount: Int { preparingAttachments.count }
+    var attachmentPreparation: Task<Void, Never>?
     /// Files of a message on its way. They leave the message box at once, so
     /// nobody can delete one while the server is reading it.
     var sendingUploadIDs: Set<UUID> = []
