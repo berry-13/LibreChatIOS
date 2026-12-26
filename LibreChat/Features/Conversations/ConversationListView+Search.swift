@@ -5,23 +5,13 @@ extension ConversationListView {
     @ViewBuilder
     var searchResults: some View {
         if let problem = searchModel.problem {
-            HStack(spacing: 12) {
-                Label {
-                    Text(problem == .noConnection
-                        ? "No connection. You see what is saved on this device."
-                        : "The server cannot search right now. You see what is saved on this device.")
-                } icon: {
-                    Image(systemName: problem == .noConnection ? "wifi.slash" : "exclamationmark.triangle")
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button("Try again") { searchModel.retry() }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .disabled(searchModel.state == .searching)
-                    .accessibilityIdentifier("search-try-again")
-            }
+            SearchNotice(
+                text: problem == .noConnection
+                    ? "No connection. Showing saved chats only."
+                    : "Search does not work right now. Showing saved chats only.",
+                systemImage: problem == .noConnection ? "wifi.slash" : "exclamationmark.triangle"
+            ) { searchModel.retry() }
+            .disabled(searchModel.state == .searching)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         }
@@ -86,14 +76,8 @@ extension ConversationListView {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         } else if searchModel.scope == .conversations, let message = searchModel.paginationError {
-            HStack(spacing: 12) {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button("Try again") { Task { await searchModel.loadMoreAgain() } }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.bordered)
+            SearchNotice(text: message, systemImage: "exclamationmark.triangle") {
+                Task { await searchModel.loadMoreAgain() }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -114,7 +98,7 @@ extension ConversationListView {
             } else if isWholeSearch {
                 Text("Try fewer or other words.")
             } else {
-                Text("Only chats you opened on this device before can be searched right now.")
+                Text("Only chats you have opened on this device can be searched now.")
             }
         } actions: {
             if showsChats {
@@ -153,5 +137,33 @@ extension ConversationListView {
     private func include(_ conversation: LibreChatDomain.Conversation) {
         guard model.conversation(withID: conversation.id) == nil else { return }
         model.includeConversation(conversation)
+    }
+}
+
+/// What went wrong with a search, and the way to try again.
+private struct SearchNotice: View {
+    let text: String
+    let systemImage: String
+    let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        // Beside each other large text would be squeezed into a narrow column.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: systemImage).accessibilityHidden(true)
+                Text(text)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.hint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Try again", action: retry)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("search-try-again")
+        }
     }
 }
