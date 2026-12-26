@@ -275,30 +275,3 @@ public struct ComposerExecutionControl: View {
         .accessibilityIdentifier("execution-envelope")
     }
 }
-
-private struct ComposerChromeModifier<SurfaceShape: Shape>: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    let shape: SurfaceShape
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if reduceTransparency {
-            content
-                .background(.background, in: shape)
-                .overlay { shape.stroke(.primary.opacity(0.18), lineWidth: 1) }
-        } else if #available(iOS 26.0, macOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            // ChatGPT-style neutral field rather than a translucent blur.
-            content
-                .background(.fill.quaternary, in: shape)
-                .overlay { shape.stroke(.primary.opacity(0.08), lineWidth: 0.5) }
-        }
-    }
-}
-
-public extension View {
-    func composerChrome<S: Shape>(in shape: S) -> some View {
-        modifier(ComposerChromeModifier(shape: shape))
-    }
-}

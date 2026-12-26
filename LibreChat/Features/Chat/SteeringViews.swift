@@ -385,10 +385,6 @@ struct FollowUpQueueStrip: View {
                         .padding(.trailing, 8)
                         .padding(.vertical, 7)
                         .frame(minHeight: 40)
-                        .background(
-                            Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
-                            in: Capsule()
-                        )
                         .adaptiveGlass(in: Capsule())
                         .accessibilityElement(children: .contain)
                         .accessibilityHint(accessibilityHint(for: item.state) ?? "")
@@ -488,6 +484,9 @@ struct RecoverableSteerStrip: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Saved response directions", systemImage: "tray.full")
                     .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .adaptiveGlass(in: Capsule())
 
                 ForEach(batches, id: \.handle) { batch in
                     ForEach(batch.steers, id: \.recoveryIdentity) { steer in
@@ -606,10 +605,6 @@ struct ServerQueueStrip: View {
                         .padding(.trailing, 8)
                         .padding(.vertical, 7)
                         .frame(minHeight: 40)
-                        .background(
-                            Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92),
-                            in: RoundedRectangle(cornerRadius: 22)
-                        )
                         .adaptiveGlass(in: RoundedRectangle(cornerRadius: 22))
                         .accessibilityElement(children: .contain)
                         .accessibilityHint(hint(for: turn.state) ?? "")
