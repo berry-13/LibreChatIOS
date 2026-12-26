@@ -84,8 +84,11 @@ extension ChatModel {
             var refusal: String?
             var failure: String?
             for (id, pick) in zip(ids, picks) where preparingAttachments.contains(id) {
+                defer { attachmentLoads[id] = nil }
                 do {
-                    let picked = try await load(pick)
+                    let loading = Task { try await load(pick) }
+                    attachmentLoads[id] = loading
+                    let picked = try await loading.value
                     // The first message is getting its real address; the chat
                     // takes files again right after.
                     while isStreaming, routingState == .unverified || routingState == .hydrating,
@@ -115,14 +118,15 @@ extension ChatModel {
 
     func cancelPreparingAttachment(_ id: UUID) {
         preparingAttachments.removeAll { $0 == id }
-        if preparingAttachments.isEmpty { cancelPreparingAttachments() }
+        // The next pick does not wait for one nobody wants any more.
+        attachmentLoads[id]?.cancel()
     }
 
     /// Gives up on picks that have not become uploads yet, such as photos
     /// that still come from iCloud.
     func cancelPreparingAttachments() {
         preparingAttachments = []
-        attachmentPreparation?.cancel()
+        attachmentLoads.values.forEach { $0.cancel() }
         attachmentPreparation = nil
     }
 
