@@ -152,10 +152,11 @@ extension ChatView {
                                 } label: {
                                     Label(name, systemImage: "xmark")
                                         .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10)
+                                        .padding(.horizontal, 14)
                                         .frame(minHeight: 44)
+                                        .background(Color(uiColor: .secondarySystemFill), in: Capsule())
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(name) Skill")
                             }
                         }
@@ -639,8 +640,9 @@ private struct ComposerNotice: View {
                     .foregroundStyle(isError ? Color.primary : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let action {
+                    // The system's grey button cannot be seen on glass.
                     Button(action.title, action: action.run)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.main)
                         .disabled(action.isRunning)
                 }
             }
