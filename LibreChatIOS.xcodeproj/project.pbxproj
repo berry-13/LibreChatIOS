@@ -98,6 +98,8 @@
 		D54A6A4C0C0F7F3C9AAF8EBD /* PendingInteractionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6979F620F722AAF8B5C1AD23 /* PendingInteractionView.swift */; };
 		CB5641DFB7B56AE8A76868DA /* ChatTransientToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C900E64377E39113C6B194C9 /* ChatTransientToast.swift */; };
 		30BB6124F611319634A0612A /* UploadChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */; };
+		A100010000000000000F0014 /* PictureViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0014 /* PictureViewer.swift */; };
+		A100010000000000000F0013 /* MessagePicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0013 /* MessagePicture.swift */; };
 		2C758A0BDDF6C2BB0C5ACCE0 /* PhotoAssetFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */; };
 		7E3B8340CDB48B9F2FE254DA /* PhotoImportTooLarge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */; };
 		01B0743685FB215CA3D2FB6B /* SkillPickerPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E97809E488E9B1E3193233CC /* SkillPickerPresentation.swift */; };
@@ -507,6 +509,8 @@
 		6979F620F722AAF8B5C1AD23 /* PendingInteractionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PendingInteractionView.swift"; sourceTree = "<group>"; };
 		C900E64377E39113C6B194C9 /* ChatTransientToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatTransientToast.swift"; sourceTree = "<group>"; };
 		A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UploadChip.swift"; sourceTree = "<group>"; };
+		B200010000000000000F0014 /* PictureViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureViewer.swift; sourceTree = "<group>"; };
+		B200010000000000000F0013 /* MessagePicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePicture.swift; sourceTree = "<group>"; };
 		14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoAssetFile.swift"; sourceTree = "<group>"; };
 		F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoImportTooLarge.swift"; sourceTree = "<group>"; };
 		E97809E488E9B1E3193233CC /* SkillPickerPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SkillPickerPresentation.swift"; sourceTree = "<group>"; };
@@ -1049,6 +1053,8 @@
 				6979F620F722AAF8B5C1AD23 /* PendingInteractionView.swift */,
 				C900E64377E39113C6B194C9 /* ChatTransientToast.swift */,
 				A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */,
+				B200010000000000000F0014 /* PictureViewer.swift */,
+				B200010000000000000F0013 /* MessagePicture.swift */,
 				14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */,
 				F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */,
 				E97809E488E9B1E3193233CC /* SkillPickerPresentation.swift */,
@@ -1732,6 +1738,8 @@
 				D54A6A4C0C0F7F3C9AAF8EBD /* PendingInteractionView.swift in Sources */,
 				CB5641DFB7B56AE8A76868DA /* ChatTransientToast.swift in Sources */,
 				30BB6124F611319634A0612A /* UploadChip.swift in Sources */,
+				A100010000000000000F0014 /* PictureViewer.swift in Sources */,
+				A100010000000000000F0013 /* MessagePicture.swift in Sources */,
 				2C758A0BDDF6C2BB0C5ACCE0 /* PhotoAssetFile.swift in Sources */,
 				7E3B8340CDB48B9F2FE254DA /* PhotoImportTooLarge.swift in Sources */,
 				01B0743685FB215CA3D2FB6B /* SkillPickerPresentation.swift in Sources */,

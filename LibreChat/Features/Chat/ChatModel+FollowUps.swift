@@ -123,7 +123,12 @@ extension ChatModel {
             pendingSend = nil
             return
         }
-        guard pending.uploadIDs.isSubset(of: uploads.map(\.id)) else { return }
+        let attached = Set(uploads.map(\.id))
+        guard pending.uploadIDs.isSubset(of: attached) else { return }
+        guard pending.uploadIDs == attached, preparingAttachmentCount == 0 else {
+            pendingSend = nil
+            return
+        }
         if canSend {
             send()
         } else if canQueueFollowUp, !isStopping {

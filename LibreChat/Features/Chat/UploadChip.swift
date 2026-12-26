@@ -1,184 +1,219 @@
 import DesignKit
-import ImageIO
 import LibreChatDomain
 import SwiftUI
 import UIKit
 
+/// One attachment in the message box: a picture as a square, anything else as
+/// a card with its name. Both can always be taken out again.
 struct UploadChip: View {
+    static let side: CGFloat = 72
+
     let upload: PendingUpload
     let cancel: () -> Void
     let retry: () -> Void
     let reconcile: () -> Void
 
+    @Environment(\.fetchServerImage) private var fetchServerImage
     @State private var thumbnail: UIImage?
+    @State private var session = 0
 
-    /// Human-readable size when the server reported one, keeping the card's
-    /// second line informative without another layout pass.
-    private var sizeLine: String? {
-        guard let bytes = upload.remoteFile?.bytes, bytes > 0 else { return nil }
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
+    private var isPicture: Bool { upload.width != nil && upload.height != nil }
+
+    private var needsAttention: Bool {
+        upload.state == .failed || upload.state == .deliveryUncertain
+    }
+
+    private var isWaiting: Bool {
+        upload.state == .staged || upload.state == .uploading
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            statusIcon
-                .frame(width: 34, height: 34)
-                .background(thumbnail == nil ? Color.secondary.opacity(0.16) : Color.clear, in: Circle())
-                .task(id: upload.localURL) {
-                    guard thumbnail == nil,
-                          upload.width != nil, upload.height != nil else { return }
-                    // A highly compressed staged image can decompress to
-                    // hundreds of MB at full resolution; the chip renders at
-                    // ~34pt, so decode a pixel-limited thumbnail instead.
-                    guard let source = CGImageSourceCreateWithURL(upload.localURL as CFURL, nil) else { return }
-                    let options: [CFString: Any] = [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceShouldCacheImmediately: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 240,
-                    ]
-                    guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
-                    thumbnail = UIImage(cgImage: cgImage)
-                }
+        Group {
+            if isPicture { pictureTile } else { fileCard }
+        }
+        .overlay(alignment: .topTrailing) {
+            AttachmentRemoveButton(label: "Remove \(upload.filename)", action: cancel)
+        }
+        .accessibilityElement(children: .contain)
+        .task(id: upload.localURL) {
+            guard thumbnail == nil, isPicture else { return }
+            let file = upload.localURL
+            session = ChatPictureStore.session
+            // Large enough to stand in for the sent picture in the chat.
+            thumbnail = await Task.detached {
+                ChatPictureStore.downsampled(fileAt: file, maxPixel: 1_024)
+            }.value
+            if thumbnail == nil, let url = upload.remoteFile?.pictureURL {
+                // A file from the library was never on this phone.
+                thumbnail = await ChatPictureStore.load(url, fetch: fetchServerImage)
+            } else {
+                handOverToChat()
+            }
+        }
+        .onChange(of: upload.remoteFile?.filepath) { handOverToChat() }
+    }
 
-            VStack(alignment: .leading, spacing: 1) {
+    /// The chat shows this copy the moment the message is sent, instead of
+    /// loading from the server what the phone already has.
+    private func handOverToChat() {
+        guard let thumbnail, let url = upload.remoteFile?.pictureURL else { return }
+        ChatPictureStore.remember(thumbnail, for: url, session: session)
+    }
+
+    // MARK: - Picture
+
+    private var pictureTile: some View {
+        Color(uiColor: .secondarySystemFill)
+            .overlay {
+                if let thumbnail {
+                    Image(uiImage: thumbnail).resizable().scaledToFill().accessibilityHidden(true)
+                } else if !needsAttention, !isWaiting {
+                    Image(systemName: "photo").foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                if needsAttention {
+                    Button(action: upload.state == .failed ? retry : reconcile) {
+                        Image(systemName: upload.state == .failed ? "arrow.clockwise" : "questionmark")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.black.opacity(0.55))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(upload.state == .failed ? "Try again" : "Check upload")
+                    .accessibilityHint(attentionHint)
+                } else if isWaiting {
+                    ZStack {
+                        Color.black.opacity(0.35)
+                        progressRing.tint(.white)
+                    }
+                }
+            }
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background {
+                Color.clear
+                    .accessibilityElement()
+                    .accessibilityLabel("Attachment \(upload.filename)")
+                    .accessibilityValue(statusLine)
+            }
+    }
+
+    // MARK: - File
+
+    private var fileCard: some View {
+        HStack(spacing: 10) {
+            Group {
+                if isWaiting {
+                    progressRing.tint(.primary)
+                } else {
+                    Image(systemName: needsAttention ? "exclamationmark" : "doc")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(needsAttention ? Color.red : Color.primary)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .background(Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(upload.filename)
                     .font(.footnote.weight(.medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(statusLine)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(upload.remoteFile?.warningText == nil ? Color.secondary : Color.orange)
                     .lineLimit(1)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Attachment \(upload.filename)")
+            .accessibilityValue(statusLine)
 
-            Spacer(minLength: 4)
-
-            trailingControl
+            if needsAttention {
+                Button(upload.state == .failed ? "Try again" : "Check") {
+                    upload.state == .failed ? retry() : reconcile()
+                }
+                .font(.footnote.weight(.medium))
+                .frame(minHeight: 44)
+                .accessibilityHint(attentionHint)
+            }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .padding(.vertical, 7)
-        .frame(minWidth: 210, maxWidth: 300)
+        .padding(.leading, 12)
+        // Room for the remove button in the corner.
+        .padding(.trailing, 32)
+        .padding(.vertical, 8)
+        .frame(minWidth: 150, maxWidth: 280, minHeight: Self.side, alignment: .leading)
         .background(
-            Color(uiColor: .systemBackground).opacity(0.94),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            Color(uiColor: .secondarySystemFill),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
-        .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Attachment \(upload.filename)")
-        .accessibilityValue(statusLine)
+    }
+
+    // MARK: - State
+
+    private var progressRing: some View {
+        // Driven by the bytes that were sent, not a looping spinner.
+        ProgressView(value: max(0.02, upload.progress))
+            .progressViewStyle(.circular)
+            .accessibilityHidden(true)
+    }
+
+    private var attentionHint: String {
+        upload.state == .failed
+            ? "Uploads \(upload.filename) again."
+            : "Asks LibreChat for the original upload without sending the file again."
     }
 
     private var statusLine: String {
         if let warning = upload.remoteFile?.warningText { return warning }
         switch upload.state {
-        case .staged:
-            return "Preparing…"
-        case .uploading:
-            if let sizeLine {
-                return "\(sizeLine) · Uploading…"
+        case .staged: return "Preparing…"
+        case .uploading: return "Uploading…"
+        case .failed: return "Upload failed"
+        case .deliveryUncertain: return "Not confirmed"
+        case .completed, .attached, .queued, .cancelled:
+            guard let bytes = upload.remoteFile?.bytes, bytes > 0 else { return "Attached" }
+            return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        }
+    }
+}
+
+/// A pick that is still being loaded, for instance from iCloud.
+struct PreparingAttachmentTile: View {
+    let cancel: () -> Void
+
+    var body: some View {
+        Color(uiColor: .secondarySystemFill)
+            .overlay { ProgressView() }
+            .frame(width: UploadChip.side, height: UploadChip.side)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityElement()
+            .accessibilityLabel("Preparing attachment")
+            .overlay(alignment: .topTrailing) {
+                AttachmentRemoveButton(label: "Stop preparing attachments", action: cancel)
             }
-            return "Uploading…"
-        case .completed:
-            return sizeLine ?? "Attached"
-        case .failed:
-            return "Upload failed"
-        case .deliveryUncertain:
-            return "Delivery uncertain"
-        case .attached, .queued, .cancelled:
-            return sizeLine ?? "Attached"
-        }
     }
+}
 
-    @ViewBuilder
-    private var statusIcon: some View {
-        if let thumbnail {
-            Image(uiImage: thumbnail)
-                .resizable()
-                .scaledToFill()
-                .clipShape(Circle())
-                .overlay {
-                    if upload.state == .uploading {
-                        // The determinate ring stays readable over the image.
-                        ZStack {
-                            Circle().fill(Color(uiColor: .systemBackground).opacity(0.6))
-                            ProgressView(value: max(0.02, upload.progress))
-                                .progressViewStyle(.circular)
-                                .tint(.primary)
-                        }
-                    }
-                }
-                .accessibilityHidden(true)
-        } else {
-            glyphStatusIcon
-        }
-    }
+private struct AttachmentRemoveButton: View {
+    let label: String
+    let action: () -> Void
 
-    @ViewBuilder
-    private var glyphStatusIcon: some View {
-        switch upload.state {
-        case .uploading:
-            // Real progress: a determinate ring driven by the transport's
-            // byte counts, not a looping placeholder spinner.
-            ProgressView(value: max(0.02, upload.progress))
-                .progressViewStyle(.circular)
-                .tint(.primary)
-                .accessibilityHidden(true)
-        case .completed:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.green)
-                .accessibilityHidden(true)
-        case .failed:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.red)
-                .accessibilityHidden(true)
-        case .deliveryUncertain:
-            Image(systemName: "questionmark.circle.fill")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-        case .staged:
-            Image(systemName: "doc")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.primary)
-                .accessibilityHidden(true)
-        case .attached, .queued, .cancelled:
-            Image(systemName: "doc")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.primary)
-                .accessibilityHidden(true)
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(.black.opacity(0.7), in: Circle())
+                .padding(5)
+                .frame(width: 44, height: 44, alignment: .topTrailing)
+                .contentShape(Rectangle())
         }
-    }
-
-    @ViewBuilder
-    private var trailingControl: some View {
-        switch upload.state {
-        case .failed:
-            Button("Retry", action: retry)
-                .font(.caption.weight(.medium))
-        case .deliveryUncertain:
-            Button("Check", action: reconcile)
-                .font(.caption.weight(.medium))
-                .accessibilityHint("Checks LibreChat for the original upload without sending the file again.")
-        case .staged, .uploading, .completed, .attached, .queued, .cancelled:
-            if upload.state == .staged || upload.state == .uploading
-                || upload.state == .deliveryUncertain {
-                Button(action: cancel) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 17))
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel(
-                    upload.state == .deliveryUncertain
-                        ? "Remove uncertain \(upload.filename) attachment"
-                        : "Cancel \(upload.filename) upload"
-                )
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

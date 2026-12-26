@@ -230,6 +230,7 @@ private struct SubagentThreadView: View {
         .navigationTitle(child.title.isEmpty ? child.subagentType : child.title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await loadLatest() }
+        .pictureViewer()
         .task { if messages == nil { await loadLatest() } }
         // Outputs open read-only: a subagent's thread is not edited from here.
         .sheet(item: $citationSelection) { CitationSourceSheet(selection: $0) }

@@ -68,8 +68,8 @@ extension ChatView {
                     .accessibilityIdentifier("generation-compatibility-warning")
             }
 
-            if let uploadStatusMessage = model.uploadStatusMessage {
-                ComposerNotice(text: uploadStatusMessage, systemImage: "paperclip")
+            if let uploadNotice = model.uploadNotice {
+                ComposerNotice(text: uploadNotice, systemImage: "paperclip")
                     .accessibilityIdentifier("attachment-status")
             }
 
@@ -118,21 +118,26 @@ extension ChatView {
             )
 
             VStack(spacing: 8) {
-                if !model.uploads.isEmpty {
+                if hasAttachments {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(model.uploads) { upload in
+                        HStack(spacing: 8) {
+                            ForEach(model.composerUploads) { upload in
                                 UploadChip(
                                     upload: upload,
                                     cancel: { model.cancelUpload(upload) },
                                     retry: { model.retryUpload(upload) },
                                     reconcile: { model.reconcileUpload(upload) }
                                 )
+                                .transition(attachmentTransition)
+                            }
+                            ForEach(model.preparingAttachments, id: \.self) { id in
+                                PreparingAttachmentTile { model.cancelPreparingAttachment(id) }
+                                    .transition(attachmentTransition)
                             }
                         }
+                        .padding(8)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Attachments")
                 }
@@ -171,6 +176,14 @@ extension ChatView {
             reduceMotion ? nil : .snappy(duration: 0.22),
             value: model.activeFollowUpItems.map(\.id)
         )
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.22),
+            value: model.composerUploads.map(\.id)
+        )
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.22),
+            value: model.preparingAttachmentCount
+        )
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -187,8 +200,16 @@ extension ChatView {
     /// windows keep it open, since the room is there.
     private var isMessageBoxOpen: Bool {
         horizontalSizeClass == .regular || isComposerFocused || !model.draft.isEmpty
-            || !model.uploads.isEmpty || !model.selectedSkillNames.isEmpty
+            || hasAttachments || !model.selectedSkillNames.isEmpty
             || model.pendingReasoning != nil || isShowingModelPicker
+    }
+
+    private var hasAttachments: Bool {
+        !model.composerUploads.isEmpty || model.preparingAttachmentCount > 0
+    }
+
+    private var attachmentTransition: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity)
     }
 
     private var hasDraftText: Bool {

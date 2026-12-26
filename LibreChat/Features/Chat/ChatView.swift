@@ -12,16 +12,16 @@ struct ChatView: View {
 
     /// Decodes a photo asset through a pixel-limited CGImageSource so huge
     /// ProRAW/panorama sources never allocate their full decompressed size.
-    private static func isMultiFrame(at url: URL) -> Bool {
+    nonisolated private static func isMultiFrame(at url: URL) -> Bool {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
         return CGImageSourceGetCount(source) > 1
     }
 
-    private static func boundedDownsampledImageData(
+    nonisolated private static func boundedDownsampledImage(
         at url: URL,
         limit: Int,
         maxPixel: Int
-    ) throws -> Data {
+    ) throws -> UIImage {
         struct PhotoTooLarge: LocalizedError {
             let limit: Int
             var errorDescription: String? {
@@ -37,11 +37,10 @@ struct ChatView: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let jpeg = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.92) else {
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             throw CameraCaptureFailure.encodingFailed
         }
-        return jpeg
+        return UIImage(cgImage: cgImage)
     }
 
     /// Copies the security-scoped file to a staging file in bounded chunks,
@@ -83,7 +82,57 @@ struct ChatView: View {
         }
     }
 
-    private static func boundedFileData(at url: URL, limit: Int) throws -> Data {
+    /// Security-scoped files are materialized incrementally: providers can
+    /// omit the size or grow the file after the metadata read, so nothing may
+    /// buffer an unbounded file.
+    nonisolated private static func pickedFile(at url: URL) async throws -> PickedAttachment {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.contentTypeKey, .nameKey, .fileSizeKey])
+        if let fileSize = values.fileSize, fileSize > maximumPhotoImportBytes {
+            throw ImportedFileTooLarge(limit: maximumPhotoImportBytes)
+        }
+        // A bounded copy on disk and a memory-mapped view of it keep very
+        // large files out of RAM.
+        let stagedCopy = try boundedStagedCopy(of: url, limit: maximumPhotoImportBytes)
+        defer { try? FileManager.default.removeItem(at: stagedCopy) }
+        return PickedAttachment(
+            data: try Data(contentsOf: stagedCopy, options: [.mappedIfSafe]),
+            filename: values.name ?? url.lastPathComponent,
+            mimeType: values.contentType?.preferredMIMEType
+        )
+    }
+
+    /// Photos can be enormous: load the copy on disk, bound its bytes, and
+    /// decode through a pixel-limited source instead of the complete asset.
+    nonisolated private static func pickedPhoto(_ item: PhotosPickerItem) async throws -> PickedAttachment {
+        guard let asset = try await item.loadTransferable(type: PhotoAssetFile.self) else {
+            throw PhotoNotLoaded()
+        }
+        defer { try? FileManager.default.removeItem(at: asset.url) }
+        // Animated pictures keep their original bytes, so every frame
+        // reaches the server.
+        if isMultiFrame(at: asset.url) {
+            return PickedAttachment(
+                data: try boundedFileData(at: asset.url, limit: maximumPhotoImportBytes),
+                filename: asset.url.lastPathComponent,
+                mimeType: nil
+            )
+        }
+        let image = try boundedDownsampledImage(at: asset.url, limit: maximumPhotoImportBytes, maxPixel: 4096)
+        let photo = try CameraPhotoEncoder.encode(image)
+        return PickedAttachment(
+            data: photo.data,
+            filename: photo.filename.replacingOccurrences(of: "camera-", with: "photo-"),
+            mimeType: photo.mimeType
+        )
+    }
+
+    private struct PhotoNotLoaded: LocalizedError {
+        var errorDescription: String? { "That photo could not be loaded. Check your connection and try again." }
+    }
+
+    nonisolated private static func boundedFileData(at url: URL, limit: Int) throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var data = Data()
@@ -101,7 +150,7 @@ struct ChatView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.scenePhase) var scenePhase
     @State var model: ChatModel
-    @State var photoItem: PhotosPickerItem?
+    @State var photoItems: [PhotosPickerItem] = []
     @State var mcpAppEnvironment: MCPAppEnvironment?
     @State var isImportingFile = false
     @State var sharePointContext: SharePointContext?
@@ -565,6 +614,7 @@ struct ChatView: View {
 
     private var conversationPresentations: some View {
         AnyView(chatSurface)
+        .pictureViewer()
         .modifier(ChatRenameAndDeletePresentations(
             conversationToRename: $conversationToRename,
             renameTitle: $renameTitle,
@@ -846,13 +896,10 @@ struct ChatView: View {
             CameraCaptureSheet { result in
                 switch result {
                 case let .success(photo):
-                    Task {
-                        await model.attach(
-                            data: photo.data,
-                            filename: photo.filename,
-                            mimeType: photo.mimeType
-                        )
-                    }
+                    let picked = PickedAttachment(
+                        data: photo.data, filename: photo.filename, mimeType: photo.mimeType
+                    )
+                    model.attachPicked([picked]) { $0 }
                 case let .failure(error):
                     model.errorMessage = error.localizedDescription
                 }
@@ -875,81 +922,25 @@ struct ChatView: View {
                 dismissButton: .default(Text("OK"))
             )
         }
-        .photosPicker(isPresented: $isPickingPhoto, selection: $photoItem, matching: .images)
-        .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.data, .image, .pdf, .plainText]) { result in
-            guard case let .success(url) = result else { return }
-            Task {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let values = try url.resourceValues(forKeys: [.contentTypeKey, .nameKey, .fileSizeKey])
-                    // Security-scoped files are materialized incrementally:
-                    // providers can omit fileSize or grow after the metadata
-                    // read, so nothing may buffer an unbounded file.
-                    if let fileSize = values.fileSize, fileSize > Self.maximumImportedFileBytes {
-                        model.errorMessage = "That file is too large to attach (over \(Self.maximumImportedFileBytes / 1_048_576) MB)."
-                        return
-                    }
-                    // Copy through bounded chunks into a file-backed
-                    // staging copy and hand the uploader a memory-mapped
-                    // view, so near-ceiling imports never buffer fully in
-                    // RAM.
-                    let stagedCopy = try Self.boundedStagedCopy(
-                        of: url,
-                        limit: Self.maximumImportedFileBytes
-                    )
-                    defer { try? FileManager.default.removeItem(at: stagedCopy) }
-                    let data = try Data(
-                        contentsOf: stagedCopy,
-                        options: [.mappedIfSafe]
-                    )
-                    try await model.attach(
-                        data: data,
-                        filename: values.name ?? url.lastPathComponent,
-                        mimeType: values.contentType?.preferredMIMEType
-                    )
-                } catch { model.errorMessage = error.userFacingMessage }
-            }
+        .photosPicker(
+            isPresented: $isPickingPhoto,
+            selection: $photoItems,
+            maxSelectionCount: 10,
+            selectionBehavior: .ordered,
+            matching: .images
+        )
+        .fileImporter(
+            isPresented: $isImportingFile,
+            allowedContentTypes: [.data, .image, .pdf, .plainText],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case let .success(urls) = result else { return }
+            model.attachPicked(urls) { try await Self.pickedFile(at: $0) }
         }
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task {
-                do {
-                    // Provider-backed assets can be enormous: load the
-                    // file-backed copy, bound its bytes, and decode through
-                    // a pixel-limited CGImageSource instead of
-                    // materializing the complete asset as raw data.
-                    guard let asset = try await item.loadTransferable(type: PhotoAssetFile.self) else { return }
-                    defer { try? FileManager.default.removeItem(at: asset.url) }
-                    // Animated (multi-frame) sources stage their original
-                    // bounded bytes so UploadManager's multi-frame
-                    // preservation path sees them intact.
-                    if Self.isMultiFrame(at: asset.url) {
-                        let data = try Self.boundedFileData(at: asset.url, limit: Self.maximumImportedFileBytes)
-                        try await model.attach(
-                            data: data,
-                            filename: asset.url.lastPathComponent,
-                            mimeType: nil
-                        )
-                        return
-                    }
-                    let data = try Self.boundedDownsampledImageData(
-                        at: asset.url,
-                        limit: Self.maximumImportedFileBytes,
-                        maxPixel: 4096
-                    )
-                    guard let image = UIImage(data: data) else {
-                        throw CameraCaptureFailure.encodingFailed
-                    }
-                    let photo = try CameraPhotoEncoder.encode(image)
-                    await model.attach(
-                        data: photo.data,
-                        filename: photo.filename.replacingOccurrences(of: "camera-", with: "photo-"),
-                        mimeType: photo.mimeType
-                    )
-                } catch { model.errorMessage = error.userFacingMessage }
-                photoItem = nil
-            }
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            model.attachPicked(items) { try await Self.pickedPhoto($0) }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase != .active else {

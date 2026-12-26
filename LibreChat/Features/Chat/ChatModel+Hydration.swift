@@ -61,6 +61,7 @@ extension ChatModel {
     func replaceUnsentDraft(with newConversation: LibreChatDomain.Conversation) {
         guard conversation.id != newConversation.id, messages.isEmpty else { return }
         let previousID = conversation.id
+        carryUploads(from: conversation, to: newConversation)
         // The typed draft must follow the identity: the manifest moves with
         // the canvas, so text left under the old key becomes unreachable.
         let carriedDraft = draft
@@ -89,6 +90,44 @@ extension ChatModel {
         onConversationIdentityChanged(previousID, newConversation)
     }
 
+    /// Files stay in the message box when only the model changes and the new
+    /// one takes them. The server keeps files of a temporary chat for a
+    /// shorter time, so they cannot cross over in either direction.
+    private func carryUploads(
+        from old: LibreChatDomain.Conversation,
+        to new: LibreChatDomain.Conversation
+    ) {
+        // One after another, or files could stay behind at a stop between.
+        let earlier = lastUploadMove
+        guard old.isTemporaryConversation != new.isTemporaryConversation else {
+            guard !uploads.isEmpty || preparingAttachmentCount > 0 || uploadMoves > 0 else { return }
+            uploadMoves += 1
+            lastUploadMove = Task {
+                await earlier?.value
+                await moveUploads(from: old.id, to: new)
+                uploadMoves -= 1
+            }
+            return
+        }
+        if preparingAttachmentCount > 0 || uploadMoves > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        cancelPreparingAttachments()
+        removedUploadIDs.formUnion(uploads.map(\.id))
+        uploads = []
+        lastUploadMove = Task {
+            await earlier?.value
+            await uploadManager?.discardUploads(for: old.id)
+        }
+    }
+
+    func moveUploads(from oldID: ConversationID, to new: LibreChatDomain.Conversation) async {
+        if await uploadManager?.moveUploads(from: oldID, to: new.id, target: new.target) == false {
+            transientNotice = "This model does not take some of your files, so they were removed."
+        }
+        guard let kept = await uploadManager?.pendingUploads(conversationID: new.id),
+              conversation.id == new.id else { return }
+        uploads.removeAll { upload in !kept.contains { $0.id == upload.id } }
+    }
+
     @discardableResult
     func promoteLocalConversation(to conversationID: ConversationID) -> Bool {
         guard conversationID != conversation.id else { return true }
@@ -110,6 +149,8 @@ extension ChatModel {
         )
         routingState = .unverified
         historyState = .notCurrent
+        // Files picked for the next message while the first one was leaving.
+        Task { await uploadManager?.moveUploads(from: previousID, to: conversationID) }
         onConversationIdentityChanged(previousID, conversation)
         return true
     }

@@ -90,14 +90,30 @@ extension ChatModel {
         return !Self.isLocalMessageID(tail.id)
     }
 
+    /// What someone has to do something about. Waiting is shown on the
+    /// attachment itself, so the message box does not move for it.
+    var uploadNotice: String? {
+        let needsAttention = uploads.contains { upload in
+            upload.state == .failed || upload.state == .deliveryUncertain
+                || (upload.state == .completed && upload.remoteFile == nil)
+        }
+        return needsAttention ? uploadStatusMessage : nil
+    }
+
+    var composerUploads: [PendingUpload] {
+        guard isStreaming, !sendingUploadIDs.isEmpty else { return uploads }
+        return uploads.filter { !sendingUploadIDs.contains($0.id) }
+    }
+
     var uploadStatusMessage: String? {
         if uploads.contains(where: { $0.state == .deliveryUncertain }) {
-            return "An attachment may have reached LibreChat, but its acknowledgement was lost. Check its status or remove it; the file will not be posted again."
+            return "It is not clear whether a file arrived. Tap it to check, or remove it."
         }
         if uploads.contains(where: { $0.state == .failed }) {
-            return "Retry failed attachments before sending."
+            return "Try failed attachments again or remove them before sending."
         }
-        if uploads.contains(where: { $0.state == .staged || $0.state == .uploading }) {
+        if preparingAttachmentCount > 0 || uploadMoves > 0
+            || uploads.contains(where: { $0.state == .staged || $0.state == .uploading }) {
             return "Wait for attachments to finish uploading."
         }
         if uploads.contains(where: { $0.state == .completed && $0.remoteFile == nil }) {
@@ -107,7 +123,7 @@ extension ChatModel {
     }
 
     var followUpAttachmentCandidates: [FollowUpQueuedAttachment]? {
-        guard let target = conversation.target else { return nil }
+        guard preparingAttachmentCount == 0, uploadMoves == 0, let target = conversation.target else { return nil }
         var result: [FollowUpQueuedAttachment] = []
         for upload in uploads {
             guard upload.profileID == profileID,
