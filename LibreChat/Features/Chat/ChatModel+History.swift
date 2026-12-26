@@ -5,7 +5,9 @@ import LibreChatProtocol
 import OSLog
 
 extension ChatModel {
-    func loadIfNeeded() async {
+    /// `onMessages` runs once the saved messages are there and again after the
+    /// server's, before the rest of the loading.
+    func loadIfNeeded(onMessages: @MainActor () -> Void = {}) async {
         guard state == .idle else { return }
         // Draft hydration runs alongside the message loads instead of ahead
         // of them: the transcript is the thing the user is waiting for.
@@ -35,9 +37,11 @@ extension ChatModel {
         async let draftHydration: Void = hydrateDraft()
         let hydrationStart = Date()
         await loadCache()
+        if historyState == .cached { onMessages() }
         let cacheMs = Date().timeIntervalSince(hydrationStart) * 1000
         let reloadStart = Date()
         await reload()
+        onMessages()
         let reloadMs = Date().timeIntervalSince(reloadStart) * 1000
         await draftHydration
         await recoverGenerationIfNeeded()
@@ -191,18 +195,19 @@ extension ChatModel {
     }
 
     /// Selects the exact ancestor path needed to reveal a message-search hit.
-    /// Only the current conversation's authoritative, structurally valid
-    /// history is eligible; stale search results never choose a nearby branch.
+    /// Only the current conversation's structurally valid history is eligible;
+    /// stale search results never choose a nearby branch. Saved messages will
+    /// do, but only the server's can say that a message is gone.
     func focusSearchResult(
         _ request: ConversationMessageFocusRequest
     ) -> SearchResultFocusOutcome {
-        guard !isMutatingMessage, request.conversationID == conversation.id,
-              historyState == .authoritative else { return .unavailable }
+        guard !isMutatingMessage, request.conversationID == conversation.id else { return .unavailable }
 
         let tree = messageTree
         guard tree.isStructurallyValid,
               let focusedSelections = tree.selections(focusing: request.messageID) else {
-            errorMessage = "The matched message is no longer available in this conversation."
+            guard historyState == .authoritative else { return .notLoaded }
+            errorMessage = "The message you looked for is no longer in this chat."
             return .unavailable
         }
 

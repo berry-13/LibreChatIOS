@@ -56,6 +56,15 @@ struct ChatScrollFollowState: Equatable {
         isFollowingBottom = false
     }
 
+    /// Nobody has scrolled since the chat opened at a message.
+    var isHoldingFocus: Bool { isExternalFocusSuspended }
+
+    /// The chat has opened there. From now on its end counts again.
+    mutating func releaseFocus() {
+        isExternalFocusSuspended = false
+        reconcileGeometry()
+    }
+
     private var distanceFromBottom: CGFloat {
         max(0, bottomOffset - viewportHeight)
     }

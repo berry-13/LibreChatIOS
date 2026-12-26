@@ -89,6 +89,7 @@ struct CitationTextView: View {
     /// A person's own line breaks are kept where they typed them.
     var keepsLineBreaks = false
     let onSelect: (CitationSheetSelection) -> Void
+    @Environment(\.foundWords) private var foundWords
 
     var body: some View {
         let presentation = CitationTextPresentation.cached(
@@ -98,7 +99,9 @@ struct CitationTextView: View {
             keepsLineBreaks: keepsLineBreaks,
             remembers: !isArriving
         )
-        ReplyBlocksView(blocks: presentation.blocks)
+        ReplyBlocksView(
+            blocks: presentation.blocks, foundPath: ReplyBlock.path(to: foundWords, in: presentation.blocks)
+        )
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == CitationTextPresentation.selectionScheme {
                     guard let indexText = url.pathComponents.last,

@@ -126,6 +126,11 @@ extension ChatView {
         return authors.contains { $0.author.displayName != first }
     }
 
+    private func foundWords(in messageID: MessageID) -> SearchWords {
+        guard let found, found.messageID == messageID else { return SearchWords() }
+        return found.words
+    }
+
     private func turnRole(of entry: MessageTree.BranchEntry) -> ChatTurnRow.Role {
         let entries = model.renderProjection.visibleEntries
         if entry.id == entries.last?.id { return entry.message.author == .user ? .other : .reply }
@@ -222,6 +227,7 @@ extension ChatView {
                                 onPlaygroundInsert: playgroundInsertAction(for: entry.message)
                             )
                             .equatable()
+                            .environment(\.foundWords, foundWords(in: entry.message.id))
 
                             if entry.siblings.count > 1 {
                                 BranchSiblingControl(entry: entry) { messageID in

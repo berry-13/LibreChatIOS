@@ -27,36 +27,36 @@ struct SignedInRootView: View {
         guard let repository = appModel.repository else {
             preconditionFailure("A signed-in AppModel must expose an active repository.")
         }
-        _model = State(
-            initialValue: ConversationListModel(
-                repository: repository,
-                presetRepository: repository,
-                presetCreationRepository: repository,
-                isOffline: { appModel.isOffline },
-                presetsEnabled: { appModel.canUsePresets },
-                onUnauthorized: appModel.expireSessionCallback(),
-                draftCanvasProbe: { conversationID in
-                    // Local content check for the sidebar's draft rows: saved
-                    // composer text, else in-flight attachments.
-                    let text = await repository.draft(conversationID: conversationID)
-                    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        return true
-                    }
-                    let uploads = await appModel.uploadManager?.pendingUploads(
-                        conversationID: conversationID
-                    ) ?? []
-                    return !uploads.isEmpty
-                },
-                onDiscardUploads: { conversationID in
-                    await appModel.discardUploadsForConversation(conversationID)
+        let list = ConversationListModel(
+            repository: repository,
+            presetRepository: repository,
+            presetCreationRepository: repository,
+            isOffline: { appModel.isOffline },
+            presetsEnabled: { appModel.canUsePresets },
+            onUnauthorized: appModel.expireSessionCallback(),
+            draftCanvasProbe: { conversationID in
+                // Local content check for the sidebar's draft rows: saved
+                // composer text, else in-flight attachments.
+                let text = await repository.draft(conversationID: conversationID)
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return true
                 }
-            )
+                let uploads = await appModel.uploadManager?.pendingUploads(
+                    conversationID: conversationID
+                ) ?? []
+                return !uploads.isEmpty
+            },
+            onDiscardUploads: { conversationID in
+                await appModel.discardUploadsForConversation(conversationID)
+            }
         )
+        _model = State(initialValue: list)
         _searchModel = State(
             initialValue: SearchModel(
                 repository: repository,
                 isOffline: { appModel.isOffline },
-                onUnauthorized: appModel.expireSessionCallback()
+                onUnauthorized: appModel.expireSessionCallback(),
+                listedConversations: { list.listedConversations }
             )
         )
     }
@@ -154,10 +154,11 @@ struct SignedInRootView: View {
                             dropLink()
                             isShowingChats = false
                         },
-                        selectMessage: { messageID, conversationID in
+                        selectMessage: { messageID, conversationID, words in
                             navigation.replaceCurrentChat(
                                 withMessage: messageID,
                                 in: conversationID,
+                                words: words,
                                 isPhone: true
                             )
                             dropLink()
@@ -273,10 +274,11 @@ struct SignedInRootView: View {
                     navigation.select(id, isPhone: false)
                     dropLink()
                 },
-                selectMessage: { messageID, conversationID in
+                selectMessage: { messageID, conversationID, words in
                     navigation.selectMessage(
                         messageID,
                         in: conversationID,
+                        words: words,
                         isPhone: false
                     )
                     dropLink()
@@ -482,6 +484,8 @@ struct ConversationMessageFocusRequest: Equatable, Hashable, Sendable {
     let sequence: UInt64
     let conversationID: ConversationID
     let messageID: MessageID
+    /// What was searched for, to open the message at that place.
+    var words = SearchWords()
 }
 
 /// Navigation state is intentionally separate from the conversation cache.
@@ -520,13 +524,15 @@ struct ConversationNavigationState: Equatable {
     mutating func replaceCurrentChat(
         withMessage messageID: MessageID,
         in conversationID: ConversationID,
+        words: SearchWords = SearchWords(),
         isPhone: Bool
     ) {
         messageFocusSequence &+= 1
         messageFocusRequest = ConversationMessageFocusRequest(
             sequence: messageFocusSequence,
             conversationID: conversationID,
-            messageID: messageID
+            messageID: messageID,
+            words: words
         )
         selectConversation(conversationID, isPhone: isPhone, replacingCurrentChat: true)
     }
@@ -551,13 +557,15 @@ struct ConversationNavigationState: Equatable {
     mutating func selectMessage(
         _ messageID: MessageID,
         in conversationID: ConversationID,
+        words: SearchWords = SearchWords(),
         isPhone: Bool
     ) {
         messageFocusSequence &+= 1
         messageFocusRequest = ConversationMessageFocusRequest(
             sequence: messageFocusSequence,
             conversationID: conversationID,
-            messageID: messageID
+            messageID: messageID,
+            words: words
         )
         selectConversation(conversationID, isPhone: isPhone)
     }
@@ -623,7 +631,8 @@ struct ConversationNavigationState: Equatable {
             messageFocusRequest = ConversationMessageFocusRequest(
                 sequence: focus.sequence,
                 conversationID: canonicalID,
-                messageID: focus.messageID
+                messageID: focus.messageID,
+                words: focus.words
             )
         }
     }
