@@ -118,58 +118,7 @@ extension ChatView {
                 remove: { model.removeQueuedFollowUp($0) }
             )
 
-            VStack(spacing: 8) {
-                if hasAttachments {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(model.composerUploads) { upload in
-                                UploadChip(
-                                    upload: upload,
-                                    cancel: { model.cancelUpload(upload) },
-                                    retry: { model.retryUpload(upload) },
-                                    reconcile: { model.reconcileUpload(upload) }
-                                )
-                                .transition(attachmentTransition)
-                            }
-                            ForEach(model.preparingAttachments, id: \.self) { id in
-                                PreparingAttachmentTile { model.cancelPreparingAttachment(id) }
-                                    .transition(attachmentTransition)
-                            }
-                        }
-                        .padding(8)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityLabel("Attachments")
-                }
-
-                if !model.selectedSkillNames.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(model.selectedSkillNames, id: \.self) { name in
-                                Button {
-                                    model.removeSelectedSkill(named: name)
-                                } label: {
-                                    Label(name, systemImage: "xmark")
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 14)
-                                        .frame(minHeight: 44)
-                                        .background(Color(uiColor: .secondarySystemFill), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(name) Skill")
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .accessibilityLabel("Selected Skills")
-                    .accessibilityIdentifier("selected-skills")
-                }
-
-                messageBox
-            }
+            messageBox
         }
         // Queue churn (a message queued, drained, or cancelled) animates as
         // one motion so the composer never jumps; the send-slot symbol swap
@@ -239,24 +188,80 @@ extension ChatView {
 
     private var messageBox: some View {
         let isOpen = isMessageBoxOpen
-        return MessageBoxLayout(isOpen: isOpen) {
-            draftField
-                .layoutValue(key: MessageBoxSlotKey.self, value: .field)
-            composerPlusButton
-                .layoutValue(key: MessageBoxSlotKey.self, value: .leading)
-            if isOpen {
-                messageBoxOptions
-                    .layoutValue(key: MessageBoxSlotKey.self, value: .options)
-                    .transition(.opacity)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return VStack(spacing: 0) {
+            if hasAttachments { attachmentRow.transition(.opacity) }
+            if !model.selectedSkillNames.isEmpty { skillRow.transition(.opacity) }
+            MessageBoxLayout(isOpen: isOpen) {
+                draftField
+                    .layoutValue(key: MessageBoxSlotKey.self, value: .field)
+                composerPlusButton
+                    .layoutValue(key: MessageBoxSlotKey.self, value: .leading)
+                if isOpen {
+                    messageBoxOptions
+                        .layoutValue(key: MessageBoxSlotKey.self, value: .options)
+                        .transition(.opacity)
+                }
+                messageBoxTrailing
+                    .layoutValue(key: MessageBoxSlotKey.self, value: .trailing)
             }
-            messageBoxTrailing
-                .layoutValue(key: MessageBoxSlotKey.self, value: .trailing)
         }
+        // Rows that scroll sideways end at the round corners of the box.
+        .clipShape(shape)
         // Anywhere in the box that is not a button starts writing.
-        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .contentShape(shape)
         .onTapGesture { if model.canEditDraft { isComposerFocused = true } }
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .adaptiveGlass(in: shape)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isOpen)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.selectedSkillNames)
+    }
+
+    /// What goes with the next message, above its text.
+    private var attachmentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.composerUploads) { upload in
+                    UploadChip(
+                        upload: upload,
+                        cancel: { model.cancelUpload(upload) },
+                        retry: { model.retryUpload(upload) },
+                        reconcile: { model.reconcileUpload(upload) }
+                    )
+                    .transition(attachmentTransition)
+                }
+                ForEach(model.preparingAttachments, id: \.self) { id in
+                    PreparingAttachmentTile { model.cancelPreparingAttachment(id) }
+                        .transition(attachmentTransition)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+        }
+        .accessibilityLabel("Attachments")
+    }
+
+    private var skillRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.selectedSkillNames, id: \.self) { name in
+                    Button {
+                        model.removeSelectedSkill(named: name)
+                    } label: {
+                        Label(name, systemImage: "xmark")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .background(Color(uiColor: .secondarySystemFill), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(name) Skill")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+        .accessibilityLabel("Selected Skills")
+        .accessibilityIdentifier("selected-skills")
     }
 
     private var draftField: some View {
