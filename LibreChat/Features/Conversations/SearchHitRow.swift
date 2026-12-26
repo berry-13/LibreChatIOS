@@ -87,8 +87,33 @@ extension SearchWords {
 
 extension EnvironmentValues {
     /// Set on the message a search has opened.
-    @Entry var foundWords = SearchWords()
+    @Entry var foundText: FoundText?
     @Entry var foundPlace: FoundPlace?
+}
+
+/// The piece of a message with the most of the words. A reply can have several,
+/// between its tools and artifacts, but the chat goes to one place.
+struct FoundText: Equatable {
+    let messageID: MessageID
+    let words: SearchWords
+    let text: String
+
+    init?(_ words: SearchWords, in message: ChatMessage) {
+        var best: (score: Int, text: String) = (0, "")
+        for case let .text(content) in message.content {
+            let document = ArtifactParser.parse(
+                messageID: message.id, text: content, startingDocumentOrderIndex: 0
+            )
+            for case let .text(piece) in document.segments {
+                let score = piece.split(whereSeparator: \.isNewline).map { words.score(in: String($0)) }.max() ?? 0
+                if score > best.score { best = (score, piece) }
+            }
+        }
+        guard best.score > 0 else { return nil }
+        messageID = message.id
+        self.words = words
+        text = best.text
+    }
 }
 
 /// Tells when the place that search found is drawn: only then can the chat

@@ -54,6 +54,14 @@ actor SearchRepositoryDouble: ConversationRepository {
                 title: call == 1 ? "Stale alpha" : "Fresh alpha"
             )])
         }
+        if query == "paged" {
+            // The second page brings nothing new.
+            let id = cursor == "3" ? "last" : "first"
+            return ConversationPage(
+                conversations: [Conversation(id: .init(rawValue: id), title: "Paged \(id)")],
+                nextCursor: cursor == nil ? "2" : cursor == "2" ? "3" : nil
+            )
+        }
         try? await Task.sleep(for: .milliseconds(50))
         return ConversationPage(conversations: [Conversation(
             id: .init(rawValue: "beta"),

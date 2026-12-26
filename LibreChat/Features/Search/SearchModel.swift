@@ -268,24 +268,30 @@ final class SearchModel {
         await loadMore(cursor: nextConversationCursor)
     }
 
-    private func loadMore(cursor: String) async {
+    private func loadMore(cursor first: String) async {
         let generation = requestGeneration
         isLoadingMore = true
         paginationError = nil
         defer { isLoadingMore = false }
         do {
-            let page = try await repository.searchConversations(query: normalizedQuery, cursor: cursor, limit: 25)
-            guard generation == requestGeneration else { return }
-            nextConversationCursor = page.nextCursor
-            serverConversations += page.conversations
-            // Below what is on screen, so nothing moves under a finger.
-            let known = Set(chats.map(\.id))
-            chats += page.conversations.filter { !known.contains($0.id) }.map { conversation in
-                ChatHit(
-                    conversation: conversation,
-                    message: words.matches(conversation.title)
-                        ? nil : messages.first { $0.conversationID == conversation.id }
-                )
+            var cursor: String? = first
+            // Only a new last row asks for more, so go on until there is one.
+            while let current = cursor {
+                let page = try await repository.searchConversations(query: normalizedQuery, cursor: current, limit: 25)
+                guard generation == requestGeneration else { return }
+                nextConversationCursor = page.nextCursor == current ? nil : page.nextCursor
+                serverConversations += page.conversations
+                // Below what is on screen, so nothing moves under a finger.
+                let known = Set(chats.map(\.id))
+                let new = page.conversations.filter { !known.contains($0.id) }.map { conversation in
+                    ChatHit(
+                        conversation: conversation,
+                        message: words.matches(conversation.title)
+                            ? nil : messages.first { $0.conversationID == conversation.id }
+                    )
+                }
+                chats += new
+                cursor = new.isEmpty ? nextConversationCursor : nil
             }
         } catch {
             // The failure of an older search says nothing about this one.

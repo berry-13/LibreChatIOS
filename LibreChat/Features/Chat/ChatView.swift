@@ -219,7 +219,7 @@ struct ChatView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
     /// What search found stays marked until the next message is sent.
-    @State var found: ConversationMessageFocusRequest?
+    @State var found: FoundText?
     @State var foundPlace = FoundPlace()
     let serverBaseURL: URL
     let repository: LibreChatRepository
@@ -366,7 +366,7 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
-        found = request
+        found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         await Task.yield()
         guard isWanted() else { return nil }
         // Without gliding: past dozens of long replies that takes seconds.

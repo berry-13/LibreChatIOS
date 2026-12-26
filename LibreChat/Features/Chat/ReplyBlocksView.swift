@@ -6,14 +6,12 @@ import UIKit
 struct ReplyBlocksView: View {
     let blocks: [ReplyBlock]
     var spacing: CGFloat = 12
-    /// Leads to the block that search found, through lists and quotes.
-    var foundPath: ArraySlice<Int> = []
+    var found: FoundPath?
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks) { block in
-                ReplyBlockView(block: block, foundPath: foundPath.first == block.id ? foundPath.dropFirst() : nil)
-                    .equatable()
+                ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
             }
         }
     }
@@ -21,17 +19,16 @@ struct ReplyBlocksView: View {
 
 private struct ReplyBlockView: View, @MainActor Equatable {
     let block: ReplyBlock
-    let foundPath: ArraySlice<Int>?
-    @Environment(\.foundWords) private var foundWords
+    let found: FoundPath?
     @Environment(\.foundPlace) private var foundPlace
 
     static func == (left: Self, right: Self) -> Bool {
-        left.block == right.block && left.foundPath == right.foundPath
+        left.block == right.block && left.found == right.found
     }
 
-    private var isFound: Bool { foundPath?.isEmpty == true }
+    private var isFound: Bool { found?.isHere == true }
     /// Only the place itself is marked: a short word is all over a long reply.
-    private var marks: SearchWords { isFound ? foundWords : SearchWords() }
+    private var marks: SearchWords { isFound ? found?.words ?? SearchWords() : SearchWords() }
 
     var body: some View {
         if isFound {
@@ -62,14 +59,14 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         case let .code(language, code):
             CodeBlock(language: language, code: code, marks: marks)
         case let .quote(blocks):
-            ReplyBlocksView(blocks: blocks, foundPath: foundPath ?? [])
+            ReplyBlocksView(blocks: blocks, found: found)
                 .opacity(0.75)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule().fill(.tertiary).frame(width: 3)
                 }
         case let .list(items):
-            ReplyListView(items: items, foundPath: foundPath ?? [])
+            ReplyListView(items: items, found: found)
         case let .table(table):
             ReplyTableView(table: table, marks: marks)
         case .divider:
@@ -89,7 +86,7 @@ private struct ReplyBlockView: View, @MainActor Equatable {
 
 private struct ReplyListView: View {
     let items: [ReplyListItem]
-    let foundPath: ArraySlice<Int>
+    let found: FoundPath?
 
     var body: some View {
         // The last number is the widest, so every item starts at the same place.
@@ -110,10 +107,7 @@ private struct ReplyListView: View {
             }
             .monospacedDigit()
             .accessibilityHidden(!item.isNumbered)
-            ReplyBlocksView(
-                blocks: item.blocks, spacing: 8,
-                foundPath: foundPath.first == item.id ? foundPath.dropFirst() : []
-            )
+            ReplyBlocksView(blocks: item.blocks, spacing: 8, found: found?.next(item.id))
         }
         // A number is read together with its line, unless there is more in the
         // item that has to be reachable on its own.

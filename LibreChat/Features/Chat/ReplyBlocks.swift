@@ -40,10 +40,23 @@ struct ReplyTable: Equatable {
     let measured = ReplyTableSizes()
 }
 
-extension ReplyBlock {
-    /// The way to the first block with the most of the words, or empty.
-    static func path(to words: SearchWords, in blocks: [ReplyBlock]) -> ArraySlice<Int> {
-        guard !words.isEmpty else { return [] }
+/// The way to the block that search found, through lists and quotes.
+struct FoundPath: Equatable {
+    let words: SearchWords
+    private var steps: ArraySlice<Int>
+
+    /// It ends at this block.
+    var isHere: Bool { steps.isEmpty }
+
+    func next(_ id: Int) -> FoundPath? {
+        guard steps.first == id else { return nil }
+        var next = self
+        next.steps.removeFirst()
+        return next
+    }
+
+    /// To the first block with the most of the words.
+    init?(to words: SearchWords, in blocks: [ReplyBlock]) {
         var best: (score: Int, path: [Int]) = (0, [])
         func visit(_ blocks: [ReplyBlock], _ path: [Int]) {
             for block in blocks {
@@ -67,9 +80,13 @@ extension ReplyBlock {
             }
         }
         visit(blocks, [])
-        return best.path[...]
+        guard best.score > 0 else { return nil }
+        self.words = words
+        steps = best.path[...]
     }
+}
 
+extension ReplyBlock {
     static func blocks(from text: AttributedString) -> [ReplyBlock] {
         let pieces = text.runs[\.presentationIntent].map { intent, range in
             var piece = AttributedString(text[range])

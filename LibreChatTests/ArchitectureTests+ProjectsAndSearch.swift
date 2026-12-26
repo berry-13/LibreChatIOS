@@ -152,6 +152,33 @@ extension ArchitectureTests {
         XCTAssertNil(model.problem)
     }
 
+    func testPageWithoutNewChatsIsNotTheEndOfTheSearch() async throws {
+        let model = SearchModel(
+            repository: SearchRepositoryDouble(), isOffline: { false }, onUnauthorized: {}, debounce: {}
+        )
+        model.query = "paged"
+        model.queryChanged()
+        try await waitUntil { model.state == .loaded }
+
+        await model.loadMoreIfNeeded(after: try XCTUnwrap(model.chats.last))
+
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["first", "last"])
+        XCTAssertNil(model.nextConversationCursor)
+    }
+
+    func testChatGoesToThePieceOfTheReplyWithMostOfTheWords() {
+        let message = ChatMessage(
+            id: .init(rawValue: "m"), conversationID: .init(rawValue: "c"),
+            content: [.text("I will look for a train."), .text("Found it.\nThe train to Vienna leaves at 19:40.")],
+            author: .assistant(name: "Helper")
+        )
+        XCTAssertEqual(
+            FoundText(SearchWords("vienna train"), in: message)?.text,
+            "Found it.\nThe train to Vienna leaves at 19:40."
+        )
+        XCTAssertNil(FoundText(SearchWords("zeppelin"), in: message))
+    }
+
     func testLostConnectionStillFindsWhatIsSaved() async throws {
         let saved = Conversation(id: .init(rawValue: "saved"), title: "Saved gamma")
         let model = SearchModel(

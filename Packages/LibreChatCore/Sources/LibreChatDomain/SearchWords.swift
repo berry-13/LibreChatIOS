@@ -47,22 +47,24 @@ public struct SearchWords: Hashable, Sendable {
     }
 
     /// A short piece of a long text, around the place with the most of the
-    /// words. It starts with the text when no word is there: the server also
+    /// words close together. It starts with the text when no word is there: the server also
     /// finds words with a typing mistake.
     public func excerpt(of text: String, length: Int = 160) -> String {
         let places = places(in: text)
         var best = text.startIndex
-        var bestCount = 0
+        var (bestCount, bestSpan) = (0, 0)
         for (index, place) in places.enumerated() {
             var nearby = Set<Int>()
+            var reach = place.range.upperBound
             let end = text.index(place.range.lowerBound, offsetBy: length, limitedBy: text.endIndex) ?? text.endIndex
             for other in places[index...] {
                 guard other.range.upperBound <= end else { break }
-                nearby.insert(other.word)
+                if nearby.insert(other.word).inserted { reach = other.range.upperBound }
             }
-            if nearby.count > bestCount {
-                (best, bestCount) = (place.range.lowerBound, nearby.count)
-                if bestCount == words.count { break }
+            guard nearby.count >= bestCount else { continue }
+            let span = text.distance(from: place.range.lowerBound, to: reach)
+            if nearby.count > bestCount || span < bestSpan {
+                (best, bestCount, bestSpan) = (place.range.lowerBound, nearby.count, span)
             }
         }
 
