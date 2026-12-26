@@ -285,7 +285,7 @@ extension ChatModel {
                   conversation.id == handle.conversationID else { return }
         }
         if originalDraft != nil {
-            await repository.saveDraft(draft, conversationID: conversation.id)
+            await repository.saveDraft(draft, conversationID: conversation.id, accountID: accountID)
         }
 
         activeGeneration = handle

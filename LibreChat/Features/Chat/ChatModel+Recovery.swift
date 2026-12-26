@@ -222,6 +222,8 @@ extension ChatModel {
     func recoverGenerationIfNeeded() async {
         guard let snapshot = try? await repository.recoverableGenerations()
             .first(where: { owns($0.handle) }) else { return }
+        // A message sent in the meantime is the one to follow.
+        guard !isStreaming, activeGeneration == nil else { return }
         generationSnapshot = snapshot
         activeGeneration = snapshot.handle
         let operationID = UUID()

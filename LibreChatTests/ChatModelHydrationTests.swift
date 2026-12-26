@@ -1210,7 +1210,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { draftValues[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) {
         draftValues[conversationID] = text
     }
 }

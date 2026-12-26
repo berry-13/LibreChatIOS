@@ -67,9 +67,10 @@ extension ChatModel {
         let carriedDraft = draft
         if !carriedDraft.isEmpty {
             let repository = self.repository
+            let accountID = self.accountID
             Task {
-                await repository.saveDraft(carriedDraft, conversationID: newConversation.id)
-                await repository.saveDraft("", conversationID: previousID)
+                await repository.saveDraft(carriedDraft, conversationID: newConversation.id, accountID: accountID)
+                await repository.saveDraft("", conversationID: previousID, accountID: accountID)
             }
         }
         draftTask?.cancel()
