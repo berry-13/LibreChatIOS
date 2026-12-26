@@ -481,16 +481,26 @@ final class PreviewTourUITests: XCTestCase {
             return XCTFail("No picture to tap")
         }
         picture.tap()
-        let done = app.buttons["Done"].firstMatch
         let close = app.buttons["Close"].firstMatch
-        let isOpen = done.waitForExistence(timeout: 10) || close.exists
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
         pause(0.8)
         shot("81-picture-large")
-        guard isOpen else { return note("viewer", app.debugDescription) }
-        (done.exists ? done : close).tap()
-        XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 5))
+        let large = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Picture, '")).firstMatch
+        XCTAssertTrue(large.exists)
+        large.doubleTap()
+        pause(1)
+        shot("81-picture-zoomed")
+        XCTAssertTrue(close.isHittable, "The way out stays while zoomed")
+        large.doubleTap()
+        pause(1)
+        large.swipeDown(velocity: .fast)
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "A swipe down closes the picture")
         pause(0.8)
         shot("81-picture-closed")
+        picture.tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
 
     func test28SeveralPhotos() {
