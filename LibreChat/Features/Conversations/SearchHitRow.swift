@@ -131,12 +131,24 @@ struct FoundText: Equatable {
 /// scrolled to.
 @MainActor
 final class FoundPlace {
-    /// From the middle of the chat, in heights of it. Nil while not drawn.
-    var offset: CGFloat?
+    struct Spot: Equatable {
+        /// What to line up, in the place and in the chat alike: the middle, or
+        /// the line with the words in a place longer than the screen.
+        let anchor: CGFloat
+        /// Where that is now, from the top (0) to the bottom (1) of the chat.
+        let position: CGFloat
 
-    nonisolated static func offset(of place: GeometryProxy) -> CGFloat? {
+        /// Near an end of the chat it cannot stand where it should.
+        var isInSight: Bool { abs(position - anchor) < 0.05 || (0.1 ... 0.9).contains(position) }
+    }
+
+    /// Nil while not drawn.
+    var spot: Spot?
+
+    nonisolated static func spot(of place: GeometryProxy, share: CGFloat) -> Spot? {
         guard let chat = place.bounds(of: .scrollView), chat.height > 0 else { return nil }
-        return (place.size.height / 2 - chat.midY) / chat.height
+        let anchor = place.size.height > chat.height / 2 ? share : 0.5
+        return Spot(anchor: anchor, position: (place.size.height * anchor - chat.minY) / chat.height)
     }
 }
 
@@ -145,5 +157,12 @@ extension SearchWords {
     /// black text.
     func highlighted(_ text: AttributedString) -> AttributedString {
         marked(text) { $0.backgroundColor = .yellow.opacity(0.4) }
+    }
+}
+
+extension View {
+    func isFoundPlace(_ place: FoundPlace?, share: Double) -> some View {
+        onGeometryChange(for: FoundPlace.Spot?.self) { FoundPlace.spot(of: $0, share: share) } action: { place?.spot = $0 }
+            .onDisappear { place?.spot = nil }
     }
 }

@@ -18,16 +18,14 @@ extension ChatView {
              .loaded where model.messages.isEmpty && model.generationSnapshot == nil:
             newChat
         case .idle, .loading:
-            ProgressView("Loading messages…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .appearsLate()
+            Color.clear
         case let .failed(message) where model.messages.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
             } description: {
                 Text(message)
             } actions: {
-                Button("Try again") { model.loadAgain() }
+                Button("Try again") { loadAgain() }
                     .buttonStyle(.main)
             }
             .onAppear {
@@ -35,7 +33,12 @@ extension ChatView {
                 UIAccessibility.post(notification: .announcement, argument: "Couldn’t load messages. \(message)")
             }
         default:
+            // Laid out behind the loading sign: only then is there a place to go to.
             messageList
+                .id(ObjectIdentifier(chatEnd))
+                .opacity(isGoingToFound ? 0 : 1)
+                .allowsHitTesting(!isGoingToFound)
+                .accessibilityHidden(isGoingToFound)
         }
     }
 
@@ -232,6 +235,11 @@ extension ChatView {
                                 }
                             }
                         }
+                        .background {
+                            if found == nil, foundMessageID == entry.message.id {
+                                Color.clear.isFoundPlace(foundPlace, share: 0)
+                            }
+                        }
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
                         .id(entry.message.id)
                     }
@@ -257,6 +265,7 @@ extension ChatView {
                         .frame(height: 1)
                         .id(ChatScrollAnchor.bottom)
                         .modifier(ChatBottomOffsetPreferenceEmitter())
+                        .isChatEnd(chatEnd)
                 }
             }
             .padding(.horizontal, 16)
@@ -282,7 +291,10 @@ extension ChatView {
             }
         )
         .modifier(ChatScrollInteractionModifier(
-            began: { scrollFollowController.beginUserInteraction() },
+            began: {
+                chatEnd.search?.cancel()
+                scrollFollowController.beginUserInteraction()
+            },
             ended: { scrollFollowController.endUserInteraction() }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
@@ -351,5 +363,46 @@ extension ChatView {
         } else {
             proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
         }
+    }
+
+    /// Also from far away. The list only guesses the length of messages it has
+    /// not drawn, so a long jump can end far below the last one, where there is
+    /// nothing. A new list starts at the real end, as when a chat opens.
+    func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        scrollToBottom(using: proxy, animated: animated)
+        chatEnd.search?.cancel()
+        chatEnd.search = Task {
+            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
+            // It can take a moment until the end is drawn.
+            for _ in 1...3 {
+                if Task.isCancelled || chatEnd.isInSight || model.messages.isEmpty { return }
+                try? await Task.sleep(for: .milliseconds(60))
+            }
+            guard !Task.isCancelled, !chatEnd.isInSight else { return }
+            // A new list would forget an answer that is only half written.
+            guard model.generationSnapshot?.pendingInteraction == nil else {
+                return proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
+            }
+            chatEnd = ChatEnd()
+            scrollFollowController.requestFollowBottom()
+        }
+    }
+}
+
+/// The end of the chat, and the way there. A new one makes a new list.
+@MainActor
+final class ChatEnd {
+    /// False while it is not drawn.
+    var isInSight = false
+    var search: Task<Void, Never>?
+}
+
+private extension View {
+    func isChatEnd(_ end: ChatEnd) -> some View {
+        onGeometryChange(for: Bool.self) { place in
+            guard let chat = place.bounds(of: .scrollView) else { return false }
+            return chat.minY <= place.size.height && chat.maxY >= 0
+        } action: { end.isInSight = $0 }
+            .onDisappear { end.isInSight = false }
     }
 }

@@ -96,6 +96,20 @@ final class ChatScrollFollowTests: XCTestCase {
         XCTAssertFalse(state.shouldFollowContent)
     }
 
+    @MainActor
+    func testFocusIsLeftOnceTheChatHasOpenedThereOrThePersonHasScrolled() {
+        let controller = ChatScrollFollowController()
+        XCTAssertFalse(controller.hasLeftFocus(1))
+        controller.holdFocus(1)
+        XCTAssertFalse(controller.hasLeftFocus(1))
+        controller.beginUserInteraction()
+        XCTAssertTrue(controller.hasLeftFocus(1))
+        controller.holdFocus(2)
+        XCTAssertFalse(controller.hasLeftFocus(1))
+        controller.releaseFocus()
+        XCTAssertTrue(controller.hasLeftFocus(2))
+    }
+
     private func stateAtBottom() -> ChatScrollFollowState {
         var state = ChatScrollFollowState()
         state.updateViewportHeight(500)

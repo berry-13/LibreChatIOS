@@ -111,9 +111,7 @@ extension ChatModel {
             installAuthoritativeConversation(authoritative, expectedID: expectedConversationID)
             installedAuthoritativeConversation = true
         } catch is CancellationError {
-            routingState = previousRoutingState
-            historyState = previousHistoryState
-            state = previousState
+            leaveReload(to: previousState, previousRoutingState, previousHistoryState)
             return
         } catch {
             if error.isUnauthorized {
@@ -148,9 +146,10 @@ extension ChatModel {
                 ? nil
                 : "Part of this chat could not be loaded, so you can read but not send."
         } catch is CancellationError {
-            if !installedAuthoritativeConversation { routingState = previousRoutingState }
-            historyState = previousHistoryState
-            state = previousState
+            leaveReload(
+                to: previousState, installedAuthoritativeConversation ? routingState : previousRoutingState,
+                previousHistoryState
+            )
             return
         } catch {
             if error.isUnauthorized {
@@ -175,6 +174,16 @@ extension ChatModel {
             } else {
                 "This chat could not be loaded, so the reply is not shown yet."
             }
+        }
+    }
+
+    /// Two loads can overlap. The one that is cut off must not undo what the
+    /// other one brought, nor go back to a state that waits for a load.
+    private func leaveReload(to state: State, _ routing: RoutingState, _ history: HistoryState) {
+        if self.state == .loading { self.state = state == .loading ? .idle : state }
+        if routingState == .hydrating { routingState = routing == .hydrating ? .unverified : routing }
+        if historyState == .loading {
+            historyState = history == .loading ? (isShowingCache ? .cached : .notCurrent) : history
         }
     }
 
