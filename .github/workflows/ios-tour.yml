@@ -66,7 +66,8 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # Only what this round touches; the round before ran everything.
           tests=()
-          for test in test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
+          for test in test01FirstMessageToFinishedReply test07LoadingAndSavedChat test08LongTextAndMenus test10Attachment \
+            test11RichReply test23SharedChat test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light
@@ -92,11 +93,10 @@ jobs:
   # this build over it and checks that both are still there.
   update:
     name: Update keeps drafts
-    if: false
     runs-on: macos-26
     timeout-minutes: 100
     env:
-      BEFORE: origin/preview/ios-ux-round5
+      BEFORE: origin/preview/ios-pictures
     steps:
       - uses: actions/checkout@v5
         with:
