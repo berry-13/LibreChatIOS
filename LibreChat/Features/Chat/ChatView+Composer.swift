@@ -499,7 +499,7 @@ extension ChatView {
                 .foregroundStyle(canSubmit ? sendGlyph : Color(uiColor: .systemBackground))
                 .frame(width: 38, height: 38)
                 .background(
-                    canSubmit ? sendFill : Color.secondary,
+                    canSubmit ? sendFill : Color.primary.opacity(0.16),
                     in: Circle()
                 )
                 .frame(width: 44, height: 44)
