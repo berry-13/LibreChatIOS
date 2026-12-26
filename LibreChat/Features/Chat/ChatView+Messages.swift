@@ -35,6 +35,7 @@ extension ChatView {
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
             messageList
+                .id(ObjectIdentifier(chatEnd))
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -364,34 +365,27 @@ extension ChatView {
         }
     }
 
-    /// Also from far away. A long jump can leave the list empty until it moves
-    /// again, so make sure that the end is really there.
+    /// Also from far away. The list only guesses the length of messages it has
+    /// not drawn, so a long jump can end far below the last one, where there is
+    /// nothing. A new list starts at the real end, as when a chat opens.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
         scrollToBottom(using: proxy, animated: animated)
         chatEnd.search?.cancel()
         chatEnd.search = Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 450 : 100))
-            var misses = 0
-            for _ in 1...30 {
-                guard !Task.isCancelled, !model.messages.isEmpty else { return }
-                if chatEnd.isInSight { return }
-                misses += 1
-                // Once is only a list that is still being laid out.
-                if misses > 1 {
-                    withAnimation(.linear(duration: 0.1)) {
-                        proxy.scrollTo(ChatScrollAnchor.bottom, anchor: misses.isMultiple(of: 2) ? .center : .bottom)
-                    }
-                    try? await Task.sleep(for: .milliseconds(120))
-                    guard !Task.isCancelled else { return }
-                    scrollToBottom(using: proxy, animated: false)
-                }
-                try? await Task.sleep(for: .milliseconds(80))
+            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
+            // It can take a moment until the end is drawn.
+            for _ in 1...3 {
+                if Task.isCancelled || chatEnd.isInSight || model.messages.isEmpty { return }
+                try? await Task.sleep(for: .milliseconds(60))
             }
+            guard !Task.isCancelled, !chatEnd.isInSight else { return }
+            chatEnd = ChatEnd()
+            scrollFollowController.requestFollowBottom()
         }
     }
 }
 
-/// The end of the chat, and the way there.
+/// The end of the chat, and the way there. A new one makes a new list.
 @MainActor
 final class ChatEnd {
     /// False while it is not drawn.
