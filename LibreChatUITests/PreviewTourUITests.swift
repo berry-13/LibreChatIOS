@@ -431,6 +431,119 @@ final class PreviewTourUITests: XCTestCase {
         pause(0.6)
         shot("72-approval-chosen")
         XCTAssertTrue(app.buttons["Submit decision"].isEnabled)
+        let answer = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Or type an answer'")).firstMatch
+        let field = answer.exists ? answer : app.textViews.firstMatch
+        guard field.waitForExistence(timeout: 3) else { return note("answer", app.debugDescription) }
+        field.tap()
+        app.typeText("Sunday afternoon, if the weather is good, otherwise one of the evenings next week")
+        pause(0.6)
+        shot("72-answer-typed")
+    }
+
+    // MARK: - Finding an old chat
+
+    private func search(_ words: String) {
+        openList()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        app.typeText(words)
+    }
+
+    private func isShown(_ words: String) -> Bool {
+        let text = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        guard text.waitForExistence(timeout: 10) else { return false }
+        pause(1.2)
+        return text.isHittable
+    }
+
+    func test31FindByText() {
+        launch("find")
+        search("vien")
+        pause(1.5)
+        shot("90-found")
+        app.typeText("na")
+        pause(1.5)
+        shot("90-found-word")
+        app.buttons["Messages"].tap()
+        pause(1.5)
+        shot("91-messages")
+        app.buttons["Chats"].tap()
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-1"].tap()
+        let isAtTheWords = isShown("night train to Vienna")
+        shot("92-opened")
+        XCTAssertTrue(isAtTheWords, "The chat opens at the words")
+        openList()
+        pause(1)
+        shot("92-back-in-the-list")
+    }
+
+    func test32SearchStates() {
+        launch("find", environment: ["PREVIEW_SEARCH_DELAY": "5"])
+        search("li")
+        pause(1.5)
+        shot("93-first-letters")
+        app.typeText("ttle zeppelin")
+        pause(1)
+        shot("93-searching")
+        pause(6)
+        shot("93-nothing")
+    }
+
+    func test33SearchWithoutNetwork() {
+        launch("lost")
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        search("week 41 in short")
+        pause(2.5)
+        shot("94-no-network")
+        let hit = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-conversation-'")).firstMatch
+        guard hit.waitForExistence(timeout: 3) else { return XCTFail("Saved chats are found without a network") }
+        hit.tap()
+        let isAtTheWords = isShown("Week 41 in short")
+        shot("94-opened-without-network")
+        XCTAssertTrue(isAtTheWords, "The saved chat opens at the words")
+    }
+
+    func test34NothingWithoutNetwork() {
+        launch("lost")
+        search("zeppelin")
+        pause(2.5)
+        shot("95-nothing-without-network")
+    }
+
+    func test35ListAfterAnOldChat() {
+        launch("find")
+        search("vienna")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-2"].tap()
+        pause(1.5)
+        openList()
+        pause(1)
+        let clear = app.searchFields.firstMatch.buttons["Clear text"]
+        if clear.exists { clear.tap() }
+        pause(1)
+        shot("96-list-top")
+        let row = app.buttons["conversation-preview-old-2"]
+        for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        pause(0.6)
+        shot("96-list-old-chat")
+    }
+
+    /// Run by the workflow on both builds, on the same machine.
+    func testSearchSpeed() {
+        launch("find", environment: ["PREVIEW_SEARCH_METER": "/tmp/preview-search.txt"])
+        openList()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        for words in ["lisbon", "vienna", "night train", "week 41", "lisbon", "vienna", "night train", "week 41"] {
+            app.typeText(words)
+            pause(2)
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: words.count))
+            pause(0.6)
+        }
     }
 
     func test23SharedChat() {

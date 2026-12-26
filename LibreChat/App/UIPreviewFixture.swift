@@ -38,6 +38,8 @@ final class UIPreviewServer: @unchecked Sendable {
     private var turns: [String: Turn] = [:]
     private var uploads = 0
     private var reads = 0
+    /// In the state "lost" the network goes away with the first search.
+    private var isDown = false
 
     private init(state: String) {
         self.state = state
@@ -47,7 +49,9 @@ final class UIPreviewServer: @unchecked Sendable {
         messages = [
             "preview-0": Self.history(conversationID: "preview-0", turns: Self.savedTurns),
             "preview-1": Self.history(conversationID: "preview-1", turns: Self.longChatTurns),
-            "preview-4": Self.pictureHistory
+            "preview-4": Self.pictureHistory,
+            "preview-old-1": Self.history(conversationID: "preview-old-1", turns: Self.trainTurns, day: "2026-11-05"),
+            "preview-old-2": Self.history(conversationID: "preview-old-2", turns: Self.springTurns, day: "2026-10-12")
         ]
         if let path = ProcessInfo.processInfo.environment["PREVIEW_METER"] {
             Task { @MainActor in PreviewFrameMeter.shared.start(path: path) }
@@ -85,7 +89,10 @@ final class UIPreviewServer: @unchecked Sendable {
                 conversations.removeAll { $0["conversationId"] as? String == id }
                 return (201, ["acknowledged": true, "deletedCount": 1] as [String: Any])
             case "/api/convos":
+                if let words = Self.searched(request) { return (200, ["conversations": found(words), "nextCursor": NSNull()] as [String: Any]) }
                 return (200, conversations)
+            case "/api/messages":
+                if let words = Self.searched(request) { return (200, ["messages": foundMessages(words), "nextCursor": NSNull()] as [String: Any]) }
             case "/api/convos/pin", "/api/convos/archive":
                 guard let change = body["arg"] as? [String: Any],
                       let index = conversations.firstIndex(where: {
@@ -145,7 +152,7 @@ final class UIPreviewServer: @unchecked Sendable {
             }
             if path.hasPrefix("/api/convos/") {
                 let id = String(path.dropFirst("/api/convos/".count))
-                return conversations.first { $0["conversationId"] as? String == id }.map { (200, $0) }
+                return (conversations + Self.oldConversations).first { $0["conversationId"] as? String == id }.map { (200, $0) }
             }
             if state == "messages-failed", path.hasPrefix("/api/messages/") {
                 return (500, ["message": "The server could not read this chat."])
@@ -162,6 +169,47 @@ final class UIPreviewServer: @unchecked Sendable {
         }
     }
 
+    // MARK: - Search
+
+    /// Long finished chats, which only a search brings up.
+    private static let oldConversations = [
+        conversation(id: "preview-old-1", title: "Getting around without flying", date: "2026-11-05T18:20:00.000Z"),
+        conversation(id: "preview-old-2", title: "Vienna in spring", date: "2026-10-12T10:05:00.000Z",
+                     endpoint: "anthropic", model: "claude-sonnet-4-5")
+    ]
+
+    private static func searched(_ request: URLRequest) -> [String]? {
+        URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "search" }?.value?.lowercased().split(separator: " ").map(String.init)
+    }
+
+    private static func has(_ words: [String], in value: Any?) -> Bool {
+        let text = (value as? String ?? "").lowercased()
+        return words.allSatisfy(text.contains)
+    }
+
+    /// As the current server does it: by title or by text, newest first.
+    private func found(_ words: [String]) -> [[String: Any]] {
+        (conversations + Self.oldConversations).filter { conversation in
+            Self.has(words, in: conversation["title"])
+                || messages[conversation["conversationId"] as? String ?? ""]?.contains { Self.has(words, in: $0["text"]) } == true
+        }
+    }
+
+    private func foundMessages(_ words: [String]) -> [[String: Any]] {
+        (conversations + Self.oldConversations).flatMap { conversation in
+            (messages[conversation["conversationId"] as? String ?? ""] ?? []).filter { Self.has(words, in: $0["text"]) }.prefix(6)
+                .map { $0.merging(["title": conversation["title"]!]) { first, _ in first } }
+        }
+    }
+
+    func isUnreachable(_ request: URLRequest) -> Bool {
+        lock.withLock {
+            if state == "lost", Self.searched(request) != nil { isDown = true }
+            return isDown
+        }
+    }
+
     /// Seconds an ordinary route waits, so loading states can be captured.
     func delay(for request: URLRequest) -> TimeInterval {
         let path = request.url?.path ?? ""
@@ -169,6 +217,9 @@ final class UIPreviewServer: @unchecked Sendable {
         if path.hasPrefix("/images/") { return 0.6 }
         if request.httpMethod == "POST", path.hasPrefix("/api/files") { return path.hasSuffix("usage") ? 0.05 : 1.5 }
         if state == "slow-start", path == "/api/models" { return 12 }
+        if Self.searched(request) != nil {
+            return ProcessInfo.processInfo.environment["PREVIEW_SEARCH_DELAY"].flatMap(TimeInterval.init) ?? 0.3
+        }
         return ProcessInfo.processInfo.environment["PREVIEW_DELAY"].flatMap(TimeInterval.init) ?? 0.05
     }
 
@@ -387,10 +438,26 @@ final class UIPreviewServer: @unchecked Sendable {
         ("Question \(number): what changed in week \(number)?", "Week \(number) in short.\n\n" + richAnswer)
     }
 
-    private static func history(conversationID: String, turns: [(String, String)]) -> [[String: Any]] {
+    private static let trainTurns = (1...24).map { number in
+        number == 13
+            ? ("Which way to go without a plane?", "Here is the way with one change.\n\n" + richAnswer + "\n\n## By train\n\n"
+                + "- Leave after lunch, so there is time for the change.\n"
+                + "- The night train to Vienna leaves at 19:40 and has beds for two.\n"
+                + "- Breakfast comes with the ticket.\n\n" + richAnswer)
+            : ("Question \(number) about getting around", "Answer \(number).\n\n" + richAnswer)
+    }
+
+    private static let springTurns = [
+        ("When do the parks open?", "Most parks open at six in the morning."),
+        ("And the big wheel?", "From ten in the morning until late.")
+    ]
+
+    private static func history(
+        conversationID: String, turns: [(String, String)], day: String = "2026-12-23"
+    ) -> [[String: Any]] {
         var parent = "00000000-0000-0000-0000-000000000000"
         return turns.enumerated().flatMap { index, turn -> [[String: Any]] in
-            let time = String(format: "2026-12-23T%02d:%02d", 9 + index / 60, index % 60)
+            let time = String(format: "\(day)T%02d:%02d", 9 + index / 60, index % 60)
             let question = "\(conversationID)-user-\(index)"
             let user: [String: Any] = [
                 "messageId": question, "conversationId": conversationID, "parentMessageId": parent,
@@ -749,6 +816,53 @@ struct PreviewControls: View {
                 CopyButton(title: "Copy artifact source", text: secret).labelStyle(.iconOnly)
             }
         }
+    }
+}
+
+/// Writes how long after the last letter the first chats were there, and when
+/// the search had finished. Asked on every screen update, in both builds.
+@MainActor
+final class PreviewSearchMeter: NSObject {
+    static let shared = PreviewSearchMeter()
+
+    struct Rows {
+        var usable = 0
+        var isDone = false
+    }
+
+    private let path = ProcessInfo.processInfo.environment["PREVIEW_SEARCH_METER"]
+    private var link: CADisplayLink?
+    private var rows: () -> Rows = { Rows() }
+    private var query = ""
+    private var typedAt = 0.0
+    private var firstAt: Double?
+    private var isWritten = true
+
+    func typed(_ query: String, rows: @escaping () -> Rows) {
+        guard path != nil else { return }
+        self.query = query
+        self.rows = rows
+        typedAt = CACurrentMediaTime()
+        firstAt = nil
+        isWritten = query.isEmpty
+        guard link == nil else { return }
+        link = CADisplayLink(target: self, selector: #selector(update))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func update() {
+        guard !isWritten, let path else { return }
+        let now = CACurrentMediaTime()
+        let current = rows()
+        if firstAt == nil, current.usable > 0 { firstAt = now }
+        guard current.isDone, now > typedAt + 0.05 else { return }
+        isWritten = true
+        let line = String(
+            format: "%@ first_ms=%.0f done_ms=%.0f rows=%d\n", query.replacingOccurrences(of: " ", with: "_"),
+            ((firstAt ?? now) - typedAt) * 1_000, (now - typedAt) * 1_000, current.usable
+        )
+        let earlier = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        try? (earlier + line).write(toFile: path, atomically: true, encoding: .utf8)
     }
 }
 
