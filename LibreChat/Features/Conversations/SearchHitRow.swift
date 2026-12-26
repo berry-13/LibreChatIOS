@@ -147,3 +147,10 @@ extension SearchWords {
         marked(text) { $0.backgroundColor = .yellow.opacity(0.4) }
     }
 }
+
+extension View {
+    func isFoundPlace(_ place: FoundPlace?) -> some View {
+        onGeometryChange(for: CGFloat?.self) { FoundPlace.offset(of: $0) } action: { place?.offset = $0 }
+            .onDisappear { place?.offset = nil }
+    }
+}

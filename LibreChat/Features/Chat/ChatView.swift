@@ -203,6 +203,8 @@ struct ChatView: View {
     @State var isShowingParameters = false
     @State var parameterTarget: ConversationTarget?
     @State var isPickingPhoto = false
+    @State var isShowingRecentPhotos = false
+    @State var picksFromAllPhotos = false
     @State var presetSheet: ChatPresetSheet?
     @State var promptLibraryPresentation: PromptLibraryPresentation?
     @State var skillPickerPresentation: SkillPickerPresentation?
@@ -221,6 +223,14 @@ struct ChatView: View {
     /// What search found stays marked until the next message is sent.
     @State var found: FoundText?
     @State var foundPlace = FoundPlace()
+    /// The message search has opened. It is the place itself where the words
+    /// are not in its visible text.
+    @State var foundMessageID: MessageID?
+    /// The chat stays covered until the place it opens at is there.
+    @State var isGoingToFound = false
+    /// The place was not among the messages that could be loaded.
+    @State private var hasMissedFound = false
+    @State private var focusAttempt = 0
     let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
@@ -366,22 +376,25 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
+        foundMessageID = messageID
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         await Task.yield()
         guard isWanted() else { return nil }
         withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .center) }
-        guard found != nil else { return outcome }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
+        let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.offset
-            if before != nil {
+            if before != nil, found != nil {
                 proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
-            } else if round.isMultiple(of: 8) {
+            } else if before != nil {
+                proxy.scrollTo(messageID, anchor: .center)
+            } else if round.isMultiple(of: nudge) {
                 // A long jump can leave the list empty until it moves again.
                 withAnimation(.linear(duration: 0.1)) {
-                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: 16) ? .center : .top)
+                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? .center : .top)
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
@@ -392,6 +405,51 @@ struct ChatView: View {
             }
         }
         return outcome
+    }
+
+    /// `isLast` once nothing more is being loaded: until then a message that is
+    /// not there may still come.
+    private func open(
+        at request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy,
+        glides: Bool = false, isLast: Bool = false
+    ) async {
+        switch await show(request, using: proxy, glides: glides) {
+        case .focused:
+            uncover()
+            guard isLast else { return }
+            scrollFollowController.releaseFocus()
+            UIAccessibility.post(notification: .announcement, argument: "Search result")
+        case .notLoaded where !isLast, nil: break
+        case let outcome?:
+            hasMissedFound = outcome == .notLoaded
+            scrollFollowController.requestFollowBottom()
+            scrollToBottom(using: proxy, animated: false)
+            uncover()
+            UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
+        }
+    }
+
+    private struct MessageFocusAttempt: Equatable {
+        let request: ConversationMessageFocusRequest?
+        let count: Int
+    }
+
+    private func uncover() {
+        guard isGoingToFound else { return }
+        withAnimation(.easeOut(duration: 0.15)) { isGoingToFound = false }
+    }
+
+    /// Loading again also goes to the place that was missing the first time.
+    func loadAgain() {
+        if hasMissedFound, messageFocusRequest != nil { focusAttempt += 1 } else { model.loadAgain() }
+    }
+
+    private var isWaitingForMessages: Bool {
+        switch model.state {
+        case .idle: !model.conversation.id.isLocalDraft
+        case .loading: true
+        default: isGoingToFound && !model.messages.isEmpty
+        }
     }
 
     // Build 7 exhausted the main stack resolving the nested modifier type in
@@ -406,7 +464,7 @@ struct ChatView: View {
                 // There is nothing to jump to on a blank canvas, and any
                 // swipe there flips the follow controller, so the button
                 // only exists once a thread exists.
-                if !model.messages.isEmpty, isJumpToLatestVisible {
+                if !model.messages.isEmpty, isJumpToLatestVisible, !isGoingToFound {
                     Button {
                         scrollToBottom(using: proxy, animated: !reduceMotion)
                     } label: {
@@ -439,6 +497,8 @@ struct ChatView: View {
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
                     found = nil
+                    foundMessageID = nil
+                    isGoingToFound = false
                     turnFill.isActive = model.runningComparison == nil
                 } else if turnFill.isActive {
                     // The saved reply replaces the live one and the box may
@@ -464,38 +524,46 @@ struct ChatView: View {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }
             }
-            .task(id: messageFocusRequest) {
+            .task(id: MessageFocusAttempt(request: messageFocusRequest, count: focusAttempt)) {
                 guard let request = messageFocusRequest else {
                     // Initial positioning is owned by `.defaultScrollAnchor(.bottom)`
                     // on the scroll view: it lands on the bottom edge from the lazy
                     // list's estimates. A programmatic marker scroll here would
                     // materialize every row of a long conversation before drawing.
+                    isGoingToFound = false
                     await model.loadIfNeeded()
                     return
                 }
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
-                let glides = model.state == .loaded && !reduceMotion
+                var needsReload = hasMissedFound
+                if case .failed = model.state { needsReload = true }
+                hasMissedFound = false
+                if needsReload || model.state != .loaded { isGoingToFound = true }
+                let glides = !isGoingToFound && !reduceMotion
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
+                if needsReload { await model.reload() }
                 await model.loadIfNeeded {
-                    Task { await show(request, using: proxy) }
+                    Task { await open(at: request, using: proxy) }
                 }
                 while model.isReloading, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
                 guard !Task.isCancelled else { return }
-
-                switch await show(request, using: proxy, glides: glides) {
-                case .focused:
-                    scrollFollowController.releaseFocus()
-                    UIAccessibility.post(notification: .announcement, argument: "Search result")
-                case nil: break
-                case .notLoaded, .unavailable:
-                    scrollFollowController.requestFollowBottom()
-                    scrollToBottom(using: proxy, animated: false)
-                    UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
-                }
+                // The request before this one was cut off while it was loading.
+                if model.historyState == .cached { await model.reload() }
+                await model.loadIfNeeded()
+                guard !Task.isCancelled else { return }
+                await open(at: request, using: proxy, glides: glides, isLast: true)
+                if !Task.isCancelled { uncover() }
+            }
+        }
+        // One sign for the whole wait, so it does not start over in between.
+        .overlay {
+            if isWaitingForMessages {
+                ProgressView("Loading messages…")
+                    .appearsLate()
             }
         }
         .onAppear {
