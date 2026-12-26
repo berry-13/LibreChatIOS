@@ -26,26 +26,23 @@ struct SearchHitRow: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-                layout {
-                    Text(marked(title))
-                        .font(.callout)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let date {
-                        Text(date, format: .relative(presentation: .named))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .layoutPriority(1)
+                // The date only stands beside a title that is still whole.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        titleText.lineLimit(1)
+                        Spacer(minLength: 0)
+                        dateText
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleText.lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        dateText
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let message {
                     Text(AttributedString("\(message.speaker ?? "You"): ") + marked(message.excerpt))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hint)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
                 }
             }
@@ -55,6 +52,20 @@ struct SearchHitRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint(message == nil ? "Opens this chat." : "Opens this chat at these words.")
+    }
+
+    private var titleText: some View {
+        Text(marked(title)).font(.callout)
+    }
+
+    @ViewBuilder
+    private var dateText: some View {
+        if let date {
+            Text(date, format: .relative(presentation: .named))
+                .font(.caption)
+                .foregroundStyle(Color.hint)
+                .lineLimit(1)
+        }
     }
 
     private func marked(_ text: String) -> AttributedString {
