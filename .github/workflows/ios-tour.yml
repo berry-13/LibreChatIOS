@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         machine: [0, 1, 2]
     steps:
