@@ -24,9 +24,13 @@ public struct SearchWords: Hashable, Sendable {
         !isEmpty && words.allSatisfy { text.range(of: $0, options: Self.options) != nil }
     }
 
-    /// How many of the words are there.
-    public func count(in text: String) -> Int {
-        words.count { text.range(of: $0, options: Self.options) != nil }
+    /// More of the words is better. As many of them are better where they
+    /// begin a word and are not inside another one.
+    public func score(in text: String) -> Int {
+        let places = places(in: text)
+        let found = Set(places.map(\.word)).count
+        let beginnings = Set(places.lazy.filter { Self.beginsWord($0.range, in: text) }.map(\.word)).count
+        return found * (words.count + 1) + beginnings
     }
 
     /// Where the words stand, in reading order and without overlaps.
@@ -84,16 +88,18 @@ public struct SearchWords: Hashable, Sendable {
             var rest = text.startIndex
             while rest < text.endIndex, starts.count + inside.count < 1_000,
                   let range = text.range(of: word, options: Self.options, range: rest..<text.endIndex) {
-                let isStart = range.lowerBound == text.startIndex || {
-                    let before = text[text.index(before: range.lowerBound)]
-                    return !before.isLetter && !before.isNumber
-                }()
-                if isStart { starts.append(range) } else { inside.append(range) }
+                if Self.beginsWord(range, in: text) { starts.append(range) } else { inside.append(range) }
                 rest = range.upperBound > rest ? range.upperBound : text.index(after: rest)
             }
             result += (starts.isEmpty ? inside : starts).map { ($0, number) }
         }
         return result.sorted { ($0.range.lowerBound, $0.range.upperBound) < ($1.range.lowerBound, $1.range.upperBound) }
+    }
+
+    private static func beginsWord(_ range: Range<String.Index>, in text: String) -> Bool {
+        guard range.lowerBound > text.startIndex else { return true }
+        let before = text[text.index(before: range.lowerBound)]
+        return !before.isLetter && !before.isNumber
     }
 
     private static func withoutFormatting(_ text: String) -> String {

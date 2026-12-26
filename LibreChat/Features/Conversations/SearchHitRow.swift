@@ -88,6 +88,18 @@ extension SearchWords {
 extension EnvironmentValues {
     /// Set on the message a search has opened.
     @Entry var foundWords = SearchWords()
+    @Entry var foundPlace: FoundPlace?
+}
+
+/// Tells when the place that search found is drawn: only then can the chat
+/// scroll to it.
+@MainActor
+final class FoundPlace {
+    private var count = 0
+    var isDrawn: Bool { count > 0 }
+
+    func appeared() { count += 1 }
+    func disappeared() { count -= 1 }
 }
 
 extension SearchWords {

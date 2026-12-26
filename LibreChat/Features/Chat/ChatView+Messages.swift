@@ -228,6 +228,7 @@ extension ChatView {
                             )
                             .equatable()
                             .environment(\.foundWords, foundWords(in: entry.message.id))
+                            .environment(\.foundPlace, foundPlace)
 
                             if entry.siblings.count > 1 {
                                 BranchSiblingControl(entry: entry) { messageID in

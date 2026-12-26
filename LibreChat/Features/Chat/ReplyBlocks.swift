@@ -44,7 +44,7 @@ extension ReplyBlock {
     /// The way to the first block with the most of the words, or empty.
     static func path(to words: SearchWords, in blocks: [ReplyBlock]) -> ArraySlice<Int> {
         guard !words.isEmpty else { return [] }
-        var best: (count: Int, path: [Int]) = (0, [])
+        var best: (score: Int, path: [Int]) = (0, [])
         func visit(_ blocks: [ReplyBlock], _ path: [Int]) {
             for block in blocks {
                 let path = path + [block.id]
@@ -62,8 +62,8 @@ extension ReplyBlock {
                     continue
                 case .divider: continue
                 }
-                let count = words.count(in: text)
-                if count > best.count { best = (count, path) }
+                let score = words.score(in: text)
+                if score > best.score { best = (score, path) }
             }
         }
         visit(blocks, [])
