@@ -82,13 +82,13 @@ public struct SearchWords: Hashable, Sendable {
             var starts: [Range<String.Index>] = []
             var inside: [Range<String.Index>] = []
             var rest = text.startIndex
-            while rest < text.endIndex, starts.count < 200,
+            while rest < text.endIndex, starts.count + inside.count < 1_000,
                   let range = text.range(of: word, options: Self.options, range: rest..<text.endIndex) {
                 let isStart = range.lowerBound == text.startIndex || {
                     let before = text[text.index(before: range.lowerBound)]
                     return !before.isLetter && !before.isNumber
                 }()
-                if isStart { starts.append(range) } else if inside.count < 200 { inside.append(range) }
+                if isStart { starts.append(range) } else { inside.append(range) }
                 rest = range.upperBound > rest ? range.upperBound : text.index(after: rest)
             }
             result += (starts.isEmpty ? inside : starts).map { ($0, number) }
