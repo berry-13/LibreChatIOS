@@ -446,7 +446,10 @@ final class PreviewTourUITests: XCTestCase {
         openList()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap()
+        for _ in 0..<4 where field.value(forKey: "hasKeyboardFocus") as? Bool != true {
+            field.tap()
+            pause(0.8)
+        }
         app.typeText(words)
     }
 
@@ -609,7 +612,23 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
         waitForReply(containing: "Lisbon")
         pause(3)
-        XCTAssertTrue(sent.isHittable, "It stays there while the reply arrives")
+        // Large letters make the reply taller than the screen: its end is followed.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || sent.isHittable, "It stays there while the reply arrives")
+    }
+
+    /// From the middle of the long chat to its end.
+    func test47ArrowAfterFindingAChat() {
+        launch("find")
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        element("jump-to-latest").tap()
+        pause(2)
+        shot("99-arrow-to-the-end")
+        XCTAssertTrue(app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }, "The chat is not empty")
+        XCTAssertFalse(element("jump-to-latest").exists, "It is at the end")
     }
 
     /// Opened from search, and then from the list before the server answered.
