@@ -597,8 +597,8 @@ final class PreviewTourUITests: XCTestCase {
         shot("99-long-paragraph")
     }
 
-    func test44SendAfterFindingAChat() {
-        launch("find")
+    func test44JumpA() {
+        launch("find", environment: ["PREVIEW_JUMP": "a"])
         search("week 41 in short")
         pause(2)
         app.buttons["search-conversation-preview-1"].firstMatch.tap()
@@ -607,7 +607,67 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText(question)
         element("composer-send").tap()
         pause(2.5)
-        shot("99-sent-after-finding")
+        shot("99-jump-a")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
+        waitForReply(containing: "Lisbon")
+        pause(3)
+        // Large letters make the reply taller than the screen: its end is followed.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || sent.isHittable, "It stays there while the reply arrives")
+    }
+
+    func test44JumpB() {
+        launch("find", environment: ["PREVIEW_JUMP": "b"])
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        openBox()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(2.5)
+        shot("99-jump-b")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
+        waitForReply(containing: "Lisbon")
+        pause(3)
+        // Large letters make the reply taller than the screen: its end is followed.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || sent.isHittable, "It stays there while the reply arrives")
+    }
+
+    func test44JumpC() {
+        launch("find", environment: ["PREVIEW_JUMP": "c"])
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        openBox()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(2.5)
+        shot("99-jump-c")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
+        waitForReply(containing: "Lisbon")
+        pause(3)
+        // Large letters make the reply taller than the screen: its end is followed.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || sent.isHittable, "It stays there while the reply arrives")
+    }
+
+    func test44JumpD() {
+        launch("find", environment: ["PREVIEW_JUMP": "d"])
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        openBox()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(2.5)
+        shot("99-jump-d")
         let sent = app.staticTexts[question].firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
         waitForReply(containing: "Lisbon")

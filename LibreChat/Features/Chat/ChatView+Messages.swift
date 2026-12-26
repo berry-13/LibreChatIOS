@@ -296,6 +296,7 @@ extension ChatView {
             },
             ended: { scrollFollowController.endUserInteraction() }
         ))
+        .modifier(ChatScrollGeometryLog())
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
         })
@@ -367,27 +368,49 @@ extension ChatView {
     /// Also from far away. A long jump can leave the list empty until it moves
     /// again, so make sure that the end is really there.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
-        scrollToBottom(using: proxy, animated: animated)
+        let kind = JumpTrial.kind
+        JumpTrial.log("go \(kind) animated \(animated) following \(scrollFollowController.state.isFollowingBottom)")
+        let last = model.renderProjection.visibleEntries.last { $0.message.author == .user }?.id
+        switch kind {
+        case "d":
+            scrollFollowController.requestFollowBottom()
+            if let last { proxy.scrollTo(last, anchor: .top) }
+        case "c": scrollToBottom(using: proxy, animated: false)
+        default: scrollToBottom(using: proxy, animated: animated)
+        }
         chatEnd.search?.cancel()
         chatEnd.search = Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 450 : 100))
+            try? await Task.sleep(for: .milliseconds(animated && kind != "c" && kind != "d" ? 450 : 100))
             var misses = 0
-            for _ in 1...30 {
-                guard !Task.isCancelled, !model.messages.isEmpty else { return }
-                if chatEnd.isInSight { return }
-                misses += 1
-                // Once is only a list that is still being laid out.
-                if misses > 1 {
-                    withAnimation(.linear(duration: 0.1)) {
-                        proxy.scrollTo(ChatScrollAnchor.bottom, anchor: misses.isMultiple(of: 2) ? .center : .bottom)
+            for round in 1...40 {
+                guard !Task.isCancelled else { return JumpTrial.log("cancelled") }
+                JumpTrial.log("\(round) end \(chatEnd.isInSight) prompt \(JumpTrial.prompt) \(JumpTrial.geometry)")
+                if !chatEnd.isInSight {
+                    misses += 1
+                    if misses > 1 {
+                        withAnimation(.linear(duration: 0.1)) {
+                            proxy.scrollTo(ChatScrollAnchor.bottom, anchor: misses.isMultiple(of: 2) ? .center : .bottom)
+                        }
+                        try? await Task.sleep(for: .milliseconds(120))
+                        guard !Task.isCancelled else { return JumpTrial.log("cancelled") }
+                        if kind == "a" { scrollToBottom(using: proxy, animated: false) }
                     }
-                    try? await Task.sleep(for: .milliseconds(120))
-                    guard !Task.isCancelled else { return }
-                    scrollToBottom(using: proxy, animated: false)
                 }
                 try? await Task.sleep(for: .milliseconds(80))
             }
         }
+    }
+}
+
+@MainActor
+enum JumpTrial {
+    static let kind = ProcessInfo.processInfo.environment["PREVIEW_JUMP"] ?? "a"
+    static var prompt = "-"
+    static var geometry = "-"
+    static func log(_ line: String) {
+        guard let file = fopen("/tmp/preview-jump.txt", "a") else { return }
+        fputs("\(kind) \(Date().timeIntervalSince1970) \(line)\n", file)
+        fclose(file)
     }
 }
 
@@ -406,5 +429,17 @@ private extension View {
             return chat.minY <= place.size.height && chat.maxY >= 0
         } action: { end.isInSight = $0 }
             .onDisappear { end.isInSight = false }
+    }
+}
+
+private struct ChatScrollGeometryLog: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: String.self) { geometry in
+                "y \(Int(geometry.contentOffset.y)) of \(Int(geometry.contentSize.height)) box \(Int(geometry.containerSize.height)) insets \(Int(geometry.contentInsets.top)) \(Int(geometry.contentInsets.bottom))"
+            } action: { _, now in JumpTrial.geometry = now }
+        } else {
+            content
+        }
     }
 }

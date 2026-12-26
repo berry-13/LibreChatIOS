@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, pad]
+        device: [phone]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,11 +68,15 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # Only what this round touches; the round before ran everything.
           tests=()
-          for test in test31FindByText test33SearchWithoutNetwork test36FindInAVeryLongChat test37SavedChatAndASlowServer test38FoundMessageIsGone test39TryAgainGoesToTheWords test40FoundWithoutTheWords test41TapAndSlowTapOpenTheMenu test42RecentPhotos test43WordsInALongParagraph test44SendAfterFindingAChat test45OpenedAgainWhileLoading test46HoldingTheListIsNotHoldingPlus test47ArrowAfterFindingAChat; do
+          for test in test44JumpA test44JumpB test44JumpC test44JumpD; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light
           tour light "${tests[@]}"
+          echo "== large text" >> /tmp/preview-jump.txt
+          xcrun simctl ui "$UDID" content_size accessibility-large
+          tour large-text "${tests[@]}"
+          cp /tmp/preview-jump.txt preview/
           if [[ "$TRIAL" == true ]]; then [ ! -f failed ]; exit; fi
           xcrun simctl ui "$UDID" appearance dark
           tour dark "${tests[@]}"

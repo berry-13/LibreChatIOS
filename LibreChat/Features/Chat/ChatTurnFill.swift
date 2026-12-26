@@ -46,6 +46,12 @@ struct ChatTurnRow: ViewModifier {
                 if role != .reply { measured.height = height }
                 if role == .prompt { fill.promptHeight = height }
             }
+            .onGeometryChange(for: Int.self) { proxy in
+                Int(proxy.frame(in: .scrollView).minY)
+            } action: { top in
+                if role == .prompt { JumpTrial.prompt = "\(top)" }
+            }
+            .onDisappear { if role == .prompt { JumpTrial.prompt = "gone" } }
             .onChange(of: role) { _, role in
                 // A queued message arrives before its reply, so it was already
                 // measured when it becomes the prompt.
