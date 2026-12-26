@@ -379,6 +379,10 @@ extension ChatView {
                 try? await Task.sleep(for: .milliseconds(60))
             }
             guard !Task.isCancelled, !chatEnd.isInSight else { return }
+            // A new list would forget an answer that is only half written.
+            guard model.generationSnapshot?.pendingInteraction == nil else {
+                return proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
+            }
             chatEnd = ChatEnd()
             scrollFollowController.requestFollowBottom()
         }

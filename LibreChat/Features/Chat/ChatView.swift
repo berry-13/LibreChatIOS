@@ -1124,6 +1124,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
+            chatEnd.search?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {
