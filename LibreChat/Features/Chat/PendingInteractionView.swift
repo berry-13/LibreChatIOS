@@ -64,7 +64,6 @@ struct PendingInteractionView: View {
                                 if let detail = item.detail { Text(detail).font(.callout) }
                                 if item.options.isEmpty {
                                     field("Answer", text: batchAnswerBinding(for: item))
-                                        .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Answer \(item.prompt)")
                                 } else {
                                     ForEach(item.options, id: \.self) { option in
@@ -83,7 +82,6 @@ struct PendingInteractionView: View {
                                         .accessibilityAddTraits(isSelected(option, for: item) ? .isSelected : [])
                                     }
                                     field("Or type an answer", text: batchAnswerBinding(for: item))
-                                        .textFieldStyle(.roundedBorder)
                                         .accessibilityLabel("Custom answer for \(item.prompt)")
                                 }
                             }
@@ -112,7 +110,6 @@ struct PendingInteractionView: View {
                             .accessibilityAddTraits(singleSelections.contains(option) ? .isSelected : [])
                         }
                         field(question.options.isEmpty ? "Answer" : "Or type an answer", text: $answer)
-                            .textFieldStyle(.roundedBorder)
                             .accessibilityLabel("Answer \(question.prompt)")
                             .onChange(of: answer) { _, value in
                                 if question.allowsMultipleSelection != true,
@@ -147,7 +144,15 @@ struct PendingInteractionView: View {
     }
 
     private func field(_ hint: String, text: Binding<String>) -> some View {
-        TextField(hint, text: text, prompt: Text(hint).foregroundStyle(Color.hint), axis: .vertical)
+        // Round like the message box, also when it has grown to several lines.
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return TextField(hint, text: text, prompt: Text(hint).foregroundStyle(Color.hint), axis: .vertical)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .frame(minHeight: 44)
+            .background(Color(uiColor: .systemBackground), in: shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.45), lineWidth: 1) }
+            .contentShape(shape)
     }
 
     @ViewBuilder
@@ -184,13 +189,10 @@ struct PendingInteractionView: View {
             case .edit:
                 field("Edited arguments as a JSON object", text: dictionaryBinding($editedArguments, key: item.id))
                     .font(.system(.caption, design: .monospaced))
-                    .textFieldStyle(.roundedBorder)
             case .respond:
                 field("Tool response", text: dictionaryBinding($responseTexts, key: item.id))
-                    .textFieldStyle(.roundedBorder)
             case .reject:
                 field("Reason (optional)", text: dictionaryBinding($rejectionReasons, key: item.id))
-                    .textFieldStyle(.roundedBorder)
             default:
                 EmptyView()
             }
