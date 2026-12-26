@@ -34,17 +34,17 @@ extension ChatModel {
             return nil
         }
         let chat = conversation
-        let preparation = attachmentPreparation
         do {
             let upload = try await stage(uploadManager, chat, target)
-            guard !preparation.isCancelled else {
+            guard conversation.isTemporaryConversation == chat.isTemporaryConversation else {
                 await uploadManager.cancel(id: upload.id)
                 return nil
             }
-            // A new chat gets its real address while its first message is on
-            // its way.
+            transientNotice = nil
+            // Meanwhile the model was changed, or a new chat got its real
+            // address because its first message is on its way.
             if conversation.id != chat.id {
-                await uploadManager.moveUploads(from: chat.id, to: conversation.id)
+                await moveUploads(from: chat.id, to: conversation)
             }
             // The stream of uploads arrives a moment later. Until then a
             // message could leave without this file.
@@ -53,7 +53,6 @@ extension ChatModel {
                !uploads.contains(where: { $0.id == upload.id }) {
                 uploads.append(staged)
             }
-            transientNotice = nil
             return upload
         } catch let rejection as FileUploadRejection {
             // Size and count limits surface as a toast: no persistent inline
@@ -75,57 +74,64 @@ extension ChatModel {
         guard !picks.isEmpty else { return }
         // A message still waiting to be sent was tapped without these.
         pendingSend = nil
-        preparingAttachmentCount += picks.count
-        let preparation = attachmentPreparation
-        let earlier = preparation.last
-        preparation.last = Task {
+        let ids = picks.map { _ in UUID() }
+        preparingAttachments += ids
+        let earlier = attachmentPreparation
+        attachmentPreparation = Task {
             // Loading can outlast the sign-in it was started under.
             let session = await uploadManager?.sessionEpoch
             await earlier?.value
             var refusal: String?
             var failure: String?
-            for pick in picks {
-                guard !preparation.isCancelled else { return }
+            for (id, pick) in zip(ids, picks) where preparingAttachments.contains(id) {
                 do {
                     let picked = try await load(pick)
                     // The first message is getting its real address; the chat
                     // takes files again right after.
-                    while isStreaming, routingState == .unverified, !preparation.isCancelled {
+                    while isStreaming, routingState == .unverified || routingState == .hydrating,
+                          preparingAttachments.contains(id) {
                         try await Task.sleep(for: .milliseconds(50))
                     }
-                    guard !preparation.isCancelled else { return }
+                    guard preparingAttachments.contains(id) else { continue }
                     transientNotice = nil
                     let upload = await stagedUpload(picked, session: session)
+                    guard preparingAttachments.contains(id) else {
+                        if let upload { cancelUpload(upload) }
+                        continue
+                    }
                     if upload == nil {
                         if let transientNotice { refusal = transientNotice } else { failure = errorMessage }
                     }
                 } catch {
-                    guard !preparation.isCancelled else { return }
+                    guard preparingAttachments.contains(id) else { continue }
                     failure = error.userFacingMessage
                 }
-                guard !preparation.isCancelled else { return }
-                preparingAttachmentCount -= 1
+                preparingAttachments.removeAll { $0 == id }
             }
             if let refusal { transientNotice = refusal }
             if let failure { errorMessage = failure }
         }
     }
 
+    func cancelPreparingAttachment(_ id: UUID) {
+        preparingAttachments.removeAll { $0 == id }
+        if preparingAttachments.isEmpty { cancelPreparingAttachments() }
+    }
+
     /// Gives up on picks that have not become uploads yet, such as photos
     /// that still come from iCloud.
     func cancelPreparingAttachments() {
-        attachmentPreparation.isCancelled = true
-        attachmentPreparation.last?.cancel()
-        attachmentPreparation = AttachmentPreparation()
-        preparingAttachmentCount = 0
+        preparingAttachments = []
+        attachmentPreparation?.cancel()
+        attachmentPreparation = nil
     }
 
     /// Attaches a file already in the user's library.
     func attachExisting(_ file: UploadedFile) async {
         pendingSend = nil
-        let preparation = attachmentPreparation
-        preparingAttachmentCount += 1
-        _ = await stagedUpload { manager, chat, target in
+        let id = UUID()
+        preparingAttachments.append(id)
+        let upload = await stagedUpload { manager, chat, target in
             try await manager.attachExisting(
                 file,
                 conversationID: chat.id,
@@ -133,7 +139,8 @@ extension ChatModel {
                 isTemporary: chat.isTemporaryConversation
             )
         }
-        if !preparation.isCancelled { preparingAttachmentCount -= 1 }
+        if let upload, !preparingAttachments.contains(id) { cancelUpload(upload) }
+        preparingAttachments.removeAll { $0 == id }
     }
 
     func cancelUpload(_ upload: PendingUpload) {
@@ -248,10 +255,4 @@ struct PickedAttachment: Sendable {
     let data: Data
     let filename: String
     let mimeType: String?
-}
-
-@MainActor
-final class AttachmentPreparation {
-    var last: Task<Void, Never>?
-    var isCancelled = false
 }

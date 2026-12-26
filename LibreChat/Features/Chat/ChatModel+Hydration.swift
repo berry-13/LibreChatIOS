@@ -60,12 +60,8 @@ extension ChatModel {
     /// promotion does, so navigation and the sidebar stay on this page.
     func replaceUnsentDraft(with newConversation: LibreChatDomain.Conversation) {
         guard conversation.id != newConversation.id, messages.isEmpty else { return }
-        // Picked for the chat being replaced, which may keep files for a
-        // shorter time than the new one.
-        let isPreparing = preparingAttachmentCount > 0
-        cancelPreparingAttachments()
         let previousID = conversation.id
-        moveUploads(from: conversation, to: newConversation, losesPicks: isPreparing)
+        carryUploads(from: conversation, to: newConversation)
         // The typed draft must follow the identity: the manifest moves with
         // the canvas, so text left under the old key becomes unreachable.
         let carriedDraft = draft
@@ -97,23 +93,25 @@ extension ChatModel {
     /// Files stay in the message box when only the model changes and the new
     /// one takes them. The server keeps files of a temporary chat for a
     /// shorter time, so they cannot cross over in either direction.
-    private func moveUploads(
+    private func carryUploads(
         from old: LibreChatDomain.Conversation,
-        to new: LibreChatDomain.Conversation,
-        losesPicks: Bool
+        to new: LibreChatDomain.Conversation
     ) {
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
-            Task {
-                if await uploadManager?.moveUploads(from: old.id, to: new.id, target: new.target) == false {
-                    transientNotice = "This model does not take some of your files, so they were removed."
-                }
-            }
+            Task { await moveUploads(from: old.id, to: new) }
             return
         }
-        if losesPicks || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        if preparingAttachmentCount > 0 || !uploads.isEmpty { transientNotice = "Attach your files again for this chat." }
+        cancelPreparingAttachments()
         removedUploadIDs.formUnion(uploads.map(\.id))
         uploads = []
         Task { await uploadManager?.discardUploads(for: old.id) }
+    }
+
+    func moveUploads(from oldID: ConversationID, to new: LibreChatDomain.Conversation) async {
+        if await uploadManager?.moveUploads(from: oldID, to: new.id, target: new.target) == false {
+            transientNotice = "This model does not take some of your files, so they were removed."
+        }
     }
 
     @discardableResult

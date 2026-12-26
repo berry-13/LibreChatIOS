@@ -107,7 +107,7 @@ extension ChatModel {
 
     var uploadStatusMessage: String? {
         if uploads.contains(where: { $0.state == .deliveryUncertain }) {
-            return "An attachment may have reached LibreChat, but its acknowledgement was lost. Check its status or remove it; the file will not be posted again."
+            return "It is not clear whether a file arrived. Tap it to check, or remove it."
         }
         if uploads.contains(where: { $0.state == .failed }) {
             return "Try failed attachments again or remove them before sending."
