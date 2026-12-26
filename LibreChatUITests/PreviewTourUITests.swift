@@ -609,7 +609,7 @@ final class PreviewTourUITests: XCTestCase {
         pause(2.5)
         shot("99-sent-after-finding")
         let sent = app.staticTexts[question].firstMatch
-        XCTAssertTrue(sent.waitForExistence(timeout: 5) && sent.isHittable, "What was sent is in sight")
+        XCTAssertTrue(sent.exists && sent.isHittable, "What was sent is in sight at once, not only with the reply")
         waitForReply(containing: "Lisbon")
         pause(3)
         // Large letters make the reply taller than the screen: its end is followed.
