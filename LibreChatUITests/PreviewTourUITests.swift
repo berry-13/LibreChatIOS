@@ -446,7 +446,10 @@ final class PreviewTourUITests: XCTestCase {
         openList()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap()
+        for _ in 0..<4 where field.value(forKey: "hasKeyboardFocus") as? Bool != true {
+            field.tap()
+            pause(0.8)
+        }
         app.typeText(words)
     }
 
@@ -581,6 +584,83 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 10))
         pause(1)
         shot("99-without-the-words")
+    }
+
+    /// The words are near the top of one paragraph of several screens.
+    func test43WordsInALongParagraph() {
+        launch("find")
+        search("periwinkle")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-2"].tap()
+        XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 10))
+        pause(1)
+        shot("99-long-paragraph")
+    }
+
+    func test44SendAfterFindingAChat() {
+        launch("find")
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        openBox()
+        app.typeText(question)
+        element("composer-send").tap()
+        pause(2.5)
+        shot("99-sent-after-finding")
+        let sent = app.staticTexts[question].firstMatch
+        XCTAssertTrue(sent.exists && sent.isHittable, "What was sent is in sight at once, not only with the reply")
+        waitForReply(containing: "Lisbon")
+        pause(3)
+        // Large letters make the reply taller than the screen: its end is followed.
+        let isLargeText = UIApplication.shared.preferredContentSizeCategory > .extraLarge
+        XCTAssertTrue(isLargeText || sent.isHittable, "It stays there while the reply arrives")
+    }
+
+    /// From the middle of the long chat to its end.
+    func test47ArrowAfterFindingAChat() {
+        launch("find")
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        element("jump-to-latest").tap()
+        pause(2)
+        shot("99-arrow-to-the-end")
+        XCTAssertTrue(app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }, "The chat is not empty")
+        XCTAssertFalse(element("jump-to-latest").exists, "It is at the end")
+    }
+
+    /// Opened from search, and then from the list before the server answered.
+    func test45OpenedAgainWhileLoading() {
+        launch("find", environment: ["PREVIEW_DELAY": "3"])
+        search("week 41 in short")
+        pause(3)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        pause(0.8)
+        openList()
+        let clear = app.searchFields.firstMatch.buttons["Clear text"]
+        if clear.waitForExistence(timeout: 3) { clear.tap() }
+        let row = app.buttons["conversation-preview-1"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let chat = app.scrollViews["chat-view-preview-1"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 20), "It does not load for good")
+        pause(2)
+        shot("99-opened-again")
+        XCTAssertFalse(app.staticTexts["Loading messages…"].exists)
+    }
+
+    func test46HoldingTheListIsNotHoldingPlus() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        pause(1)
+        let plus = element("attachment-menu").frame
+        openList()
+        pause(1)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: plus.midX, dy: plus.midY)).press(forDuration: 1)
+        XCTAssertFalse(app.buttons["all-photos"].waitForExistence(timeout: 2))
     }
 
     // MARK: - Recent photos
