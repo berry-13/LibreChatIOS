@@ -13,13 +13,19 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          set -uo pipefail
+          set +e -uo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           mkdir -p /tmp/glass
           t() { xcodebuild "$1" -project LibreChatIOS.xcodeproj -scheme LibreChat -destination "platform=iOS Simulator,id=$id" \
-            -derivedDataPath build -parallel-testing-enabled NO "${@:2}" CODE_SIGNING_ALLOWED=NO > /tmp/log.txt 2>&1 || grep -E "error:|failed" /tmp/log.txt | head -20; }
+            -derivedDataPath build -parallel-testing-enabled NO "${@:2}" CODE_SIGNING_ALLOWED=NO > /tmp/log.txt 2>&1 && return
+            grep -E "error:|failed" /tmp/log.txt | head -20
+            if grep -q "Unable to find a device" /tmp/log.txt; then
+              xcrun simctl list devices booted; xcrun simctl shutdown all; sleep 5; xcrun simctl bootstatus "$id" -b > /dev/null
+              xcodebuild "$1" -project LibreChatIOS.xcodeproj -scheme LibreChat -destination "platform=iOS Simulator,id=$id" \
+                -derivedDataPath build -parallel-testing-enabled NO "${@:2}" CODE_SIGNING_ALLOWED=NO > /tmp/log.txt 2>&1 || grep -E "error:|failed" /tmp/log.txt | head
+            fi; }
           only=LibreChatTests/MainButtonTests
           t build-for-testing
           echo "== calm" | tee -a /tmp/glass/values.txt
@@ -28,7 +34,7 @@ jobs:
           for n in $(seq 8); do yes > /dev/null & done
           t test-without-building -only-testing:$only/testGlassOverTime; grep GLASS /tmp/log.txt | sort -u | tee -a /tmp/glass/values.txt
           for n in 1 2 3; do t test-without-building -only-testing:$only/testFloatingTextStaysReadableOverPictures; done
-          kill $(jobs -p)
+          kill $(jobs -p); test $(grep -c GLASS /tmp/glass/values.txt) -gt 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
