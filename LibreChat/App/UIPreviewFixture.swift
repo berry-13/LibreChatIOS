@@ -172,11 +172,11 @@ final class UIPreviewServer: @unchecked Sendable {
     // MARK: - Search
 
     /// Long finished chats, which only a search brings up.
-    private static let oldConversations = [
+    private static var oldConversations: [[String: Any]] { [
         conversation(id: "preview-old-1", title: "Getting around without flying", date: "2026-11-05T18:20:00.000Z"),
         conversation(id: "preview-old-2", title: "Vienna in spring", date: "2026-10-12T10:05:00.000Z",
                      endpoint: "anthropic", model: "claude-sonnet-4-5")
-    ]
+    ] }
 
     private static func searched(_ request: URLRequest) -> [String]? {
         URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?
