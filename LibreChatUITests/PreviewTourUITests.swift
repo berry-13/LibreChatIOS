@@ -519,6 +519,8 @@ final class PreviewTourUITests: XCTestCase {
         shot("81-picture-closed")
         picture.tap()
         XCTAssertTrue(close.waitForExistence(timeout: 10))
+        // It moves until the picture has slid in.
+        pause(1)
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }
