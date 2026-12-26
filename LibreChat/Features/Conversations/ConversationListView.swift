@@ -73,9 +73,11 @@ struct ConversationListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, query in
             #if DEBUG
-            PreviewSearchMeter.shared.typed(query) { [searchModel] in
-                .init(usable: searchModel.state == .loaded ? searchModel.conversationResults.count : 0,
-                      isDone: searchModel.state == .loaded)
+            let found = searchModel
+            PreviewSearchMeter.shared.typed(query) { () -> PreviewSearchMeter.Rows in
+                let isDone: Bool = found.state == .loaded
+                let usable: Int = isDone ? found.conversationResults.count : 0
+                return PreviewSearchMeter.Rows(usable: usable, isDone: isDone)
             }
             #endif
             searchModel.queryChanged()
