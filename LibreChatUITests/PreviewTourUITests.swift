@@ -513,6 +513,16 @@ final class PreviewTourUITests: XCTestCase {
         shot("95-nothing-without-network")
     }
 
+    func test36FindInAVeryLongChat() {
+        launch("find")
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        let isAtTheWords = isShown("Week 41 in short")
+        shot("97-very-long-chat")
+        XCTAssertTrue(isAtTheWords, "The long chat opens at the words")
+    }
+
     func test35ListAfterAnOldChat() {
         launch("find")
         search("vienna")
