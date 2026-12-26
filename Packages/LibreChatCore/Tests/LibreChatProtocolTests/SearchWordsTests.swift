@@ -9,6 +9,13 @@ struct SearchWordsTests {
         #expect(!SearchWords(" ").matches("anything"))
     }
 
+    @Test func sharePointsAtTheWordsInALongText() {
+        let text = String(repeating: "word ", count: 300) + "Vienna " + String(repeating: "word ", count: 100)
+        #expect(abs(SearchWords("vienna").share(in: text) - 0.75) < 0.01)
+        #expect(SearchWords("lisbon").share(in: text) == 0)
+        #expect(SearchWords("lisbon").share(in: "") == 0)
+    }
+
     @Test func excerptShowsThePlaceWithMostWordsInALongText() {
         let text = String(repeating: "Trains leave every hour from the main station. ", count: 60)
             + "The **night train** to [Vienna](https://example.com) has beds. "

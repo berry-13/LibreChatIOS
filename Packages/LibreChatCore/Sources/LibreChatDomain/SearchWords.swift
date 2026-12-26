@@ -46,10 +46,14 @@ public struct SearchWords: Hashable, Sendable {
         return merged
     }
 
-    /// A short piece of a long text, around the place with the most of the
-    /// words close together. It starts with the text when no word is there: the server also
-    /// finds words with a typing mistake.
-    public func excerpt(of text: String, length: Int = 160) -> String {
+    /// How far into the text the place with the most of the words is, 0 to 1.
+    public func share(in text: String) -> Double {
+        guard !text.isEmpty else { return 0 }
+        return Double(text.distance(from: text.startIndex, to: best(in: text, length: 160))) / Double(text.count)
+    }
+
+    /// Where the most of the words stand close together, or the start.
+    private func best(in text: String, length: Int) -> String.Index {
         let places = places(in: text)
         var best = text.startIndex
         var (bestCount, bestSpan) = (0, 0)
@@ -67,7 +71,13 @@ public struct SearchWords: Hashable, Sendable {
                 (best, bestCount, bestSpan) = (place.range.lowerBound, nearby.count, span)
             }
         }
+        return best
+    }
 
+    /// A short piece of a long text, around that place. It starts with the text
+    /// when no word is there: the server also finds words with a typing mistake.
+    public func excerpt(of text: String, length: Int = 160) -> String {
+        let best = best(in: text, length: length)
         var start = text.index(best, offsetBy: -40, limitedBy: text.startIndex) ?? text.startIndex
         if start > text.startIndex {
             // Not in the middle of a word, unless there are no spaces.
