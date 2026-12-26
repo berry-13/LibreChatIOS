@@ -523,6 +523,7 @@ final class PreviewTourUITests: XCTestCase {
         let isAtTheWords = isShown("Week 41 in short")
         shot("97-very-long-chat")
         XCTAssertTrue(isAtTheWords, "The long chat opens at the words")
+        XCTAssertTrue(app.buttons["jump-to-latest"].exists, "There is a way to the newest message")
     }
 
     func test35ListAfterAnOldChat() {
