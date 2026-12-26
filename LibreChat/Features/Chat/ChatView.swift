@@ -228,6 +228,8 @@ struct ChatView: View {
     @State var foundMessageID: MessageID?
     /// The chat stays covered until the place it opens at is there.
     @State var isGoingToFound = false
+    /// Measuring a long chat holds up everything that moves.
+    @State private var listHasSlidAway = ContinuousClock.now
     /// The place was not among the messages that could be loaded.
     @State private var hasMissedFound = false
     @State private var focusAttempt = 0
@@ -378,7 +380,7 @@ struct ChatView: View {
         guard case let .focused(messageID) = outcome else { return outcome }
         foundMessageID = messageID
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
-        await Task.yield()
+        if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
         withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .center) }
         // The list goes on correcting a long way while it measures the messages
@@ -539,7 +541,10 @@ struct ChatView: View {
                 var needsReload = hasMissedFound
                 if case .failed = model.state { needsReload = true }
                 hasMissedFound = false
-                if needsReload || model.state != .loaded { isGoingToFound = true }
+                if needsReload || model.state != .loaded {
+                    isGoingToFound = true
+                    listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
+                }
                 let glides = !isGoingToFound && !reduceMotion
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()

@@ -454,9 +454,14 @@ final class PreviewTourUITests: XCTestCase {
     private func isShown(_ words: String) -> Bool {
         let texts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
         guard texts.firstMatch.waitForExistence(timeout: 10) else { return false }
-        pause(1.2)
         let edge = UIDevice.current.userInterfaceIdiom == .pad ? app.searchFields.firstMatch.frame.maxX : 0
-        return texts.allElementsBoundByIndex.contains { $0.frame.minX > edge && $0.isHittable }
+        // The list that slides away shows the same words.
+        for _ in 0..<8 {
+            pause(1.2)
+            if app.searchFields.firstMatch.exists, edge == 0 { continue }
+            if texts.allElementsBoundByIndex.contains(where: { $0.frame.minX > edge && $0.isHittable }) { return true }
+        }
+        return false
     }
 
     func test31FindByText() {
@@ -580,37 +585,18 @@ final class PreviewTourUITests: XCTestCase {
 
     // MARK: - Recent photos
 
-    func test41WaysToHold() {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        var report = ""
-        for way in ["a", "b", "c", "d", "e", "f"] {
-            launch(environment: ["PREVIEW_HOLD": way])
-            XCTAssertTrue(draft.waitForExistence(timeout: 10))
-            pause(1.5)
+    func test41TapAndSlowTapOpenTheMenu() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        pause(1.5)
+        for seconds in [0, 0.2] {
             let plus = element("attachment-menu")
-            func result() -> String {
-                let menu = app.buttons["attach-photo"].waitForExistence(timeout: 2)
-                let photos = app.buttons["all-photos"].exists
-                return "menu=\(menu) photos=\(photos)"
-            }
-            func close() {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-                pause(1)
-            }
-            plus.tap()
-            report += "\(way) tap: \(result())\n"
-            close()
-            plus.press(forDuration: 0.2)
-            report += "\(way) slow tap: \(result())\n"
-            close()
-            plus.press(forDuration: 1)
-            report += "\(way) hold: \(result())\n"
-            shot("hold-\(way)")
-            close()
-            plus.tap()
-            report += "\(way) tap after: \(result())\n"
+            if seconds == 0 { plus.tap() } else { plus.press(forDuration: seconds) }
+            XCTAssertTrue(app.buttons["attach-photo"].waitForExistence(timeout: 3))
+            pause(1)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            pause(1)
         }
-        note("hold", report)
     }
 
     func test42RecentPhotos() {
@@ -623,6 +609,11 @@ final class PreviewTourUITests: XCTestCase {
         let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'"))
         let hasPhotos = photos.firstMatch.waitForExistence(timeout: 30)
         pause(1)
+        shot("100-recent-first-time")
+        // The system explains itself once, over the row.
+        let understood = app.buttons["OK"].firstMatch
+        if understood.waitForExistence(timeout: 3) { understood.tap() }
+        pause(1)
         shot("100-recent")
         if !hasPhotos { note("recent", app.debugDescription); return XCTFail("No photos in the row") }
         photos.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -631,9 +622,14 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(remove.firstMatch.waitForExistence(timeout: 30))
         pause(3)
         shot("101-picked")
+        // With text and the keyboard open.
+        openBox()
+        app.typeText("What is on this picture?")
         element("attachment-menu").press(forDuration: 1)
         XCTAssertTrue(all.waitForExistence(timeout: 5))
+        _ = photos.firstMatch.waitForExistence(timeout: 30)
         pause(1)
+        shot("101-with-text")
         all.tap()
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20), "All photos opens the normal picker")
         pause(2)

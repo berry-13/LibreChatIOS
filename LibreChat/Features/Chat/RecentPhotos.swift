@@ -39,7 +39,7 @@ extension View {
     /// as soon as a finger rests on it, so it has to wait until the finger is
     /// up again or has stayed.
     func onHold(isEnabled: Bool, perform action: @escaping @MainActor () -> Void) -> some View {
-        modifier(HoldTrial(isEnabled: isEnabled, action: action))
+        background { HoldArea(isEnabled: isEnabled, action: action).accessibilityHidden(true) }
     }
 }
 
@@ -69,7 +69,6 @@ private final class HoldAreaView: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         hold.minimumPressDuration = 0.35
-        hold.delaysTouchesBegan = HoldTrial.way != "b"
         hold.delegate = self
         hold.addTarget(self, action: #selector(held))
     }
@@ -97,41 +96,4 @@ private final class HoldAreaView: UIView, UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool { true }
-}
-
-/// Preview only: several ways to tell a hold from a tap on a menu.
-private struct HoldTrial: ViewModifier {
-    static let way = ProcessInfo.processInfo.environment["PREVIEW_HOLD"] ?? "a"
-    let isEnabled: Bool
-    let action: @MainActor () -> Void
-
-    func body(content: Content) -> some View {
-        switch Self.way {
-        case "c": content.highPriorityGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in action() })
-        case "d": content.simultaneousGesture(LongPressGesture(minimumDuration: 0.35).onEnded { _ in action() })
-        case "e":
-            content.overlay {
-                Color.clear.contentShape(Rectangle())
-                    .onTapGesture { MenuFinder.open() }
-                    .onLongPressGesture(minimumDuration: 0.35) { action() }
-            }
-        case "f": content
-        default: content.background { HoldArea(isEnabled: isEnabled, action: action).accessibilityHidden(true) }
-        }
-    }
-}
-
-@MainActor private enum MenuFinder {
-    static func open() {
-        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows }.joined()
-        var buttons: [UIButton] = []
-        func visit(_ view: UIView) {
-            if let button = view as? UIButton, button.menu != nil { buttons.append(button) }
-            view.subviews.forEach(visit)
-        }
-        windows.forEach(visit)
-        // The plus is the menu lowest on the screen.
-        let plus = buttons.max { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
-        if #available(iOS 17.4, *) { plus?.performPrimaryAction() }
-    }
 }
