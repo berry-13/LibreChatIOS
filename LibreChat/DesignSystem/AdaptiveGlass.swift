@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Glass takes on the colours of what lies behind it, and turns text inside it
 /// from dark to light with them: for a moment nothing can be read. So the glass
-/// lies behind a nearly solid backing, and the text on top knows neither.
+/// lies behind a nearly solid backing, and the text on top knows neither. Its
+/// secondary grey is ours, because the system's is too faint on the backing.
 private struct AdaptiveGlassModifier<SurfaceShape: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let shape: SurfaceShape
@@ -10,6 +11,7 @@ private struct AdaptiveGlassModifier<SurfaceShape: Shape>: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         let backing = Color(uiColor: .secondarySystemGroupedBackground)
+        let content = content.foregroundStyle(.primary, Color.hint)
         if reduceTransparency {
             content
                 .background(backing, in: shape)
@@ -80,7 +82,8 @@ private struct AdaptiveClearInteractiveGlassModifier<SurfaceShape: Shape>: ViewM
 }
 
 extension Color {
-    /// Text in an empty field. The system's own grey is too faint to read.
+    /// Text in an empty field and second to other text on glass. The system's
+    /// own grey is too faint to read.
     static let hint = Color.primary.opacity(0.6)
 }
 

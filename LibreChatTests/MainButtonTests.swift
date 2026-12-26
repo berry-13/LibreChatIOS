@@ -25,7 +25,10 @@ final class MainButtonTests: XCTestCase {
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
             for (name, picture) in pictures {
-                for (kind, color) in [("text", Color.primary), ("hint", .hint)] {
+                let kinds = [
+                    ("text", AnyShapeStyle(.primary)), ("hint", AnyShapeStyle(Color.hint)), ("second", AnyShapeStyle(.secondary))
+                ]
+                for (kind, color) in kinds {
                     let floating = ZStack {
                         picture
                         Text("MMMMMM").foregroundStyle(color).padding().adaptiveGlass(in: Capsule())
