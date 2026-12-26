@@ -25,6 +25,10 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var activeStreamTasks: [GenerationHandle: Task<Void, Never>] = [:]
     var steeringControlLanes: [GenerationHandle: SteeringControlLane] = [:]
     var fileTransferEpoch: UInt64 = 0
+    /// Changes with every sign-out, also when the same person comes back.
+    var signInEpoch: UInt64 = 0
+    /// A chat still open while it is deleted must not save its draft again.
+    var deletedConversationIDs: Set<ConversationID> = []
     var scheduleDiscovery = UUID()
     var setupContext: EventContext?
     var setupMutation: UUID?

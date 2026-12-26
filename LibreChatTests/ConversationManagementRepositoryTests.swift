@@ -339,9 +339,13 @@ final class ConversationManagementRepositoryTests: XCTestCase {
         let repository = try await makeRepository(dependencies: dependencies)
 
         try await repository.delete(id: draftID)
+        // The chat still on screen saves what is in its message box.
+        await repository.saveDraft("Late", conversationID: draftID, accountID: AccountID(rawValue: "account"))
 
         let cached = try await cachedConversations(from: dependencies)
         XCTAssertTrue(cached.isEmpty)
+        let draft = await repository.draft(conversationID: draftID)
+        XCTAssertEqual(draft, "")
         XCTAssertEqual(requestCounter.count, 0)
     }
 

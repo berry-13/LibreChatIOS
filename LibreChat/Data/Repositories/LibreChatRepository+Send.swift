@@ -17,6 +17,7 @@ extension LibreChatRepository {
         guard request.profileID == profile.id, request.accountID == (try activeAccountID()) else {
             throw LibreChatProtocolError.unsupported("You switched accounts before this message was sent. Send it again.")
         }
+        let signIn = signInEpoch
         if case .unsupported = profile.capabilities?.generation {
             throw LibreChatProtocolError.unsupported(
                 "You can read your chats here, but this server is too old for sending from the app. Ask its owner to update LibreChat."
@@ -363,6 +364,7 @@ extension LibreChatRepository {
         let receipt = try await startGeneration(
             startRequest,
             accountID: request.accountID,
+            signIn: signIn,
             conversationID: recoveryConversationID,
             messageID: MessageID(rawValue: messageID),
             allowsActiveDeterministicRecovery: fullConversation.id.isLocalDraft,

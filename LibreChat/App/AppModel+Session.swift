@@ -13,7 +13,7 @@ extension AppModel {
         isWorking = true
         cancelGenerationRecovery()
         generationRecoverySignal = nil
-        await signingOutRuntime.repository.detachActiveStreams()
+        await signingOutRuntime.repository.endSession()
         // A same-profile account replacement during the detach suspension
         // owns the shared session; the stale sign-out must not log it out.
         // Compare the LIVE selection, not the entry-time snapshot.
@@ -85,7 +85,7 @@ extension AppModel {
         if let effectiveAccountID, selectedServer.accountIdentifier != effectiveAccountID { return }
         cancelGenerationRecovery()
         generationRecoverySignal = nil
-        await expiringRuntime.repository.detachActiveStreams()
+        await expiringRuntime.repository.endSession()
         // Ownership can also change across each suspension: read the LIVE
         // selection, not the entry-time snapshot.
         guard self.selectedServer?.accountIdentifier == effectiveAccountID else { return }

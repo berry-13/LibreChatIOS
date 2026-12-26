@@ -6,11 +6,7 @@ extension LibreChatRepository {
     func delete(id: ConversationID) async throws {
         let accountID = try activeAccountID()
         if id.isLocalDraft {
-            try await cache.deleteConversation(
-                profileID: profile.id,
-                accountID: accountID,
-                conversationID: id
-            )
+            try await forgetConversation(id, accountID: accountID)
             return
         }
         let payload = DeleteConversationRequest(conversationID: id.rawValue)
@@ -26,11 +22,7 @@ extension LibreChatRepository {
             let deletionError = error
             if let protocolError = error as? LibreChatProtocolError,
                case .httpStatus(404, _, _) = protocolError {
-                try await cache.deleteConversation(
-                    profileID: profile.id,
-                    accountID: accountID,
-                    conversationID: id
-                )
+                try await forgetConversation(id, accountID: accountID)
                 return
             }
             guard Self.isAmbiguousDeletionFailure(error) else { throw error }
@@ -43,11 +35,7 @@ extension LibreChatRepository {
                 _ = try await runtime.restClient.send(existenceRequest)
             } catch let reconciliationError as LibreChatProtocolError {
                 if case .httpStatus(404, _, _) = reconciliationError {
-                    try await cache.deleteConversation(
-                        profileID: profile.id,
-                        accountID: accountID,
-                        conversationID: id
-                    )
+                    try await forgetConversation(id, accountID: accountID)
                     return
                 }
                 if case .unauthorized = reconciliationError {
@@ -65,6 +53,11 @@ extension LibreChatRepository {
             }
             throw deletionError
         }
+        try await forgetConversation(id, accountID: accountID)
+    }
+
+    private func forgetConversation(_ id: ConversationID, accountID: AccountID) async throws {
+        deletedConversationIDs.insert(id)
         try await cache.deleteConversation(profileID: profile.id, accountID: accountID, conversationID: id)
     }
 

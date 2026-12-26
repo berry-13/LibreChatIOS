@@ -332,6 +332,8 @@ final class ChatModel {
     var generatedFilePreviewPollingCoordinator: GeneratedFilePreviewPollingCoordinator?
     var activeGeneration: GenerationHandle?
     var activeOperationID: UUID?
+    /// An unfinished reply was found while a new message was leaving.
+    var recoveryPostponed = false
     var branchingMessageID: MessageID?
     var isMutatingMessage: Bool { branchingMessageID != nil || isSavingMessageEdit }
     var messageEditOperation: MessageEditOperationKey?
