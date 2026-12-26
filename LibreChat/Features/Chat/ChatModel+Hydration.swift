@@ -97,11 +97,11 @@ extension ChatModel {
         from old: LibreChatDomain.Conversation,
         to new: LibreChatDomain.Conversation
     ) {
+        // One after another, or files could stay behind at a stop between.
+        let earlier = lastUploadMove
         guard old.isTemporaryConversation != new.isTemporaryConversation else {
             guard !uploads.isEmpty || preparingAttachmentCount > 0 else { return }
             uploadMoves += 1
-            // One after another, or files could stay behind at a stop between.
-            let earlier = lastUploadMove
             lastUploadMove = Task {
                 await earlier?.value
                 await moveUploads(from: old.id, to: new)
@@ -113,7 +113,10 @@ extension ChatModel {
         cancelPreparingAttachments()
         removedUploadIDs.formUnion(uploads.map(\.id))
         uploads = []
-        Task { await uploadManager?.discardUploads(for: old.id) }
+        lastUploadMove = Task {
+            await earlier?.value
+            await uploadManager?.discardUploads(for: old.id)
+        }
     }
 
     func moveUploads(from oldID: ConversationID, to new: LibreChatDomain.Conversation) async {
