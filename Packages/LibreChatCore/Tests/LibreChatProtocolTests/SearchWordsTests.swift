@@ -27,6 +27,8 @@ struct SearchWordsTests {
     @Test func marksWordBeginningsAndOnlyThenPlacesInsideWords() {
         let art = "Start with art, then smart artists"
         #expect(SearchWords("art").ranges(in: art).map { String(art[$0]) } == ["art", "art"])
+        #expect(SearchWords("art").score(in: "An art") > SearchWords("art").score(in: "A start"))
+        #expect(SearchWords("art now").score(in: "Start nowhere") > SearchWords("art now").score(in: "An art"))
         let japanese = "東京都の天気"
         #expect(SearchWords("京都").ranges(in: japanese).map { String(japanese[$0]) } == ["京都"])
         let overlap = "sunflower"

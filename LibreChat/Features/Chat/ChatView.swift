@@ -219,7 +219,8 @@ struct ChatView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
     /// What search found stays marked until the next message is sent.
-    @State var found: ConversationMessageFocusRequest?
+    @State var found: FoundText?
+    @State var foundPlace = FoundPlace()
     let serverBaseURL: URL
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
@@ -359,20 +360,22 @@ struct ChatView: View {
     /// person has moved on: they stay where they are.
     @discardableResult
     private func show(
-        _ request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy, glides: Bool
+        _ request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy
     ) async -> ChatModel.SearchResultFocusOutcome? {
         func isWanted() -> Bool { !Task.isCancelled && scrollFollowController.isHoldingFocus(request.sequence) }
         guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
-        found = request
-        let animation: Animation? = glides ? .easeInOut(duration: 0.25) : nil
+        found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         await Task.yield()
         guard isWanted() else { return nil }
-        withAnimation(animation) { proxy.scrollTo(messageID, anchor: .center) }
-        try? await Task.sleep(for: .milliseconds(glides ? 300 : 30))
-        guard isWanted() else { return nil }
-        withAnimation(animation) { proxy.scrollTo(ChatScrollAnchor.found, anchor: .center) }
+        // Without gliding: past dozens of long replies that takes seconds.
+        proxy.scrollTo(messageID, anchor: .center)
+        for attempt in 0..<30 where attempt == 0 || !foundPlace.isDrawn {
+            try? await Task.sleep(for: .milliseconds(30))
+            guard isWanted() else { return nil }
+        }
+        proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
         return outcome
     }
 
@@ -455,20 +458,17 @@ struct ChatView: View {
                     await model.loadIfNeeded()
                     return
                 }
-                // A chat that is already on screen glides there. Another one
-                // opens there, from the saved copy if there is one.
-                let glides = model.state == .loaded && !reduceMotion
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 await model.loadIfNeeded {
-                    Task { await show(request, using: proxy, glides: false) }
+                    Task { await show(request, using: proxy) }
                 }
                 while model.isReloading, !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
                 guard !Task.isCancelled else { return }
 
-                switch await show(request, using: proxy, glides: glides) {
+                switch await show(request, using: proxy) {
                 case .focused:
                     scrollFollowController.releaseFocus()
                     UIAccessibility.post(notification: .announcement, argument: "Search result")

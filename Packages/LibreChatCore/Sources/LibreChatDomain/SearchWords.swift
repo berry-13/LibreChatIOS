@@ -24,9 +24,13 @@ public struct SearchWords: Hashable, Sendable {
         !isEmpty && words.allSatisfy { text.range(of: $0, options: Self.options) != nil }
     }
 
-    /// How many of the words are there.
-    public func count(in text: String) -> Int {
-        words.count { text.range(of: $0, options: Self.options) != nil }
+    /// More of the words is better. As many of them are better where they
+    /// begin a word and are not inside another one.
+    public func score(in text: String) -> Int {
+        let places = places(in: text)
+        let found = Set(places.map(\.word)).count
+        let beginnings = Set(places.lazy.filter { Self.beginsWord($0.range, in: text) }.map(\.word)).count
+        return found * (words.count + 1) + beginnings
     }
 
     /// Where the words stand, in reading order and without overlaps.
@@ -43,22 +47,24 @@ public struct SearchWords: Hashable, Sendable {
     }
 
     /// A short piece of a long text, around the place with the most of the
-    /// words. It starts with the text when no word is there: the server also
+    /// words close together. It starts with the text when no word is there: the server also
     /// finds words with a typing mistake.
     public func excerpt(of text: String, length: Int = 160) -> String {
         let places = places(in: text)
         var best = text.startIndex
-        var bestCount = 0
+        var (bestCount, bestSpan) = (0, 0)
         for (index, place) in places.enumerated() {
             var nearby = Set<Int>()
+            var reach = place.range.upperBound
             let end = text.index(place.range.lowerBound, offsetBy: length, limitedBy: text.endIndex) ?? text.endIndex
             for other in places[index...] {
                 guard other.range.upperBound <= end else { break }
-                nearby.insert(other.word)
+                if nearby.insert(other.word).inserted { reach = other.range.upperBound }
             }
-            if nearby.count > bestCount {
-                (best, bestCount) = (place.range.lowerBound, nearby.count)
-                if bestCount == words.count { break }
+            guard nearby.count >= bestCount else { continue }
+            let span = text.distance(from: place.range.lowerBound, to: reach)
+            if nearby.count > bestCount || span < bestSpan {
+                (best, bestCount, bestSpan) = (place.range.lowerBound, nearby.count, span)
             }
         }
 
@@ -84,16 +90,18 @@ public struct SearchWords: Hashable, Sendable {
             var rest = text.startIndex
             while rest < text.endIndex, starts.count + inside.count < 1_000,
                   let range = text.range(of: word, options: Self.options, range: rest..<text.endIndex) {
-                let isStart = range.lowerBound == text.startIndex || {
-                    let before = text[text.index(before: range.lowerBound)]
-                    return !before.isLetter && !before.isNumber
-                }()
-                if isStart { starts.append(range) } else { inside.append(range) }
+                if Self.beginsWord(range, in: text) { starts.append(range) } else { inside.append(range) }
                 rest = range.upperBound > rest ? range.upperBound : text.index(after: rest)
             }
             result += (starts.isEmpty ? inside : starts).map { ($0, number) }
         }
         return result.sorted { ($0.range.lowerBound, $0.range.upperBound) < ($1.range.lowerBound, $1.range.upperBound) }
+    }
+
+    private static func beginsWord(_ range: Range<String.Index>, in text: String) -> Bool {
+        guard range.lowerBound > text.startIndex else { return true }
+        let before = text[text.index(before: range.lowerBound)]
+        return !before.isLetter && !before.isNumber
     }
 
     private static func withoutFormatting(_ text: String) -> String {
