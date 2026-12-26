@@ -275,8 +275,9 @@ extension ChatView {
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
-        .defaultScrollAnchor(.bottom)
+        .modifier(EndAnchorTrial(followsEnd: FindTrial.kind != "c" || foundMessageID == nil))
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
+        .modifier(FindOffsetTrial(token: findToken, y: findOffset))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
         // gesture is simultaneous, so buttons, links, text selection, message
@@ -404,5 +405,90 @@ private extension View {
             return chat.minY <= place.size.height && chat.maxY >= 0
         } action: { end.isInSight = $0 }
             .onDisappear { end.isInSight = false }
+    }
+}
+
+@MainActor
+enum FindTrial {
+    static let kind = ProcessInfo.processInfo.environment["PREVIEW_FIND"] ?? "a"
+    static var geometry = "-"
+    static var y: CGFloat = 0
+    static var height: CGFloat = 0
+    static func log(_ line: String) {
+        guard let file = fopen("/tmp/preview-find.txt", "a") else { return }
+        fputs("\(kind) \(Date().timeIntervalSince1970) \(line)\n", file)
+        fclose(file)
+    }
+}
+
+private struct EndAnchorTrial: ViewModifier {
+    let followsEnd: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.defaultScrollAnchor(.bottom).defaultScrollAnchor(followsEnd ? .bottom : nil, for: .sizeChanges)
+        } else {
+            content.defaultScrollAnchor(.bottom)
+        }
+    }
+}
+
+private struct FindOffsetTrial: ViewModifier {
+    let token: Int
+    let y: CGFloat
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.modifier(Mover(token: token, y: y))
+        } else {
+            content
+        }
+    }
+
+    @available(iOS 18.0, *)
+    private struct Mover: ViewModifier {
+        let token: Int
+        let y: CGFloat
+        func body(content: Content) -> some View {
+            content
+                .background { ScrollFinder(token: token, y: y) }
+                .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, now in
+                    FindTrial.y = now.contentOffset.y
+                    FindTrial.height = now.containerSize.height
+                    FindTrial.geometry = "y \(Int(now.contentOffset.y)) of \(Int(now.contentSize.height)) box \(Int(now.containerSize.height))"
+                }
+        }
+    }
+}
+
+/// Moves the scroll view under the list by a plain distance.
+private struct ScrollFinder: UIViewRepresentable {
+    let token: Int
+    let y: CGFloat
+
+    final class Coordinator { var token = 0 }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        guard token != context.coordinator.token else { return }
+        context.coordinator.token = token
+        func scrolls(in root: UIView) -> UIScrollView? {
+            if let scroll = root as? UIScrollView, scroll.bounds.height > 200 { return scroll }
+            for child in root.subviews { if let found = scrolls(in: child) { return found } }
+            return nil
+        }
+        var root: UIView? = view.superview
+        while let current = root {
+            if let scroll = scrolls(in: current) {
+                FindTrial.log("move \(Int(scroll.contentOffset.y)) to \(Int(y))")
+                scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                return
+            }
+            root = current.superview
+        }
+        FindTrial.log("no scroll view")
     }
 }

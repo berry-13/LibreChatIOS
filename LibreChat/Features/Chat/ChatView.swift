@@ -167,6 +167,8 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatEnd = ChatEnd()
+    @State var findOffset: CGFloat = 0
+    @State var findToken = 0
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -385,14 +387,21 @@ struct ChatView: View {
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
-        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .center) }
+        let kind = FindTrial.kind
+        let first: UnitPoint = kind == "b" || kind == "d" ? .top : .center
+        FindTrial.log("message \(first.y)")
+        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: first) }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
-            if let before {
+            FindTrial.log("round \(round) spot \(before.map { "\($0.anchor) at \($0.position)" } ?? "-") \(FindTrial.geometry)")
+            if let before, kind == "d", FindTrial.height > 0 {
+                findOffset = FindTrial.y + (before.position - before.anchor) * FindTrial.height
+                findToken += 1
+            } else if let before {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
                 if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
@@ -402,7 +411,7 @@ struct ChatView: View {
             } else if round.isMultiple(of: nudge) {
                 // A long jump can leave the list empty until it moves again.
                 withAnimation(.linear(duration: 0.1)) {
-                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? .center : .top)
+                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? first : (first == .top ? .bottom : .top))
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
@@ -411,6 +420,7 @@ struct ChatView: View {
                 isThere = now.isInSight && abs(now.position - before.position) < 0.01
             }
         }
+        FindTrial.log("done \(isThere)")
         return outcome
     }
 

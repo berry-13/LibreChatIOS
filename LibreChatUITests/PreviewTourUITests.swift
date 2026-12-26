@@ -588,7 +588,7 @@ final class PreviewTourUITests: XCTestCase {
 
     /// The words are near the top of one paragraph of several screens.
     func test43WordsInALongParagraph() {
-        launch("find")
+        launch("find", environment: ["PREVIEW_FIND": ProcessInfo.processInfo.environment["PREVIEW_FIND"] ?? "a"])
         search("periwinkle")
         pause(1.5)
         app.buttons["search-conversation-preview-old-2"].tap()

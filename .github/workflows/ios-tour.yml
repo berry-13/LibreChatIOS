@@ -16,16 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: new-1, ref: '' }
-          - { name: new-2, ref: '' }
-          - { name: before-1, ref: preview/ios-recent-photos-before }
-          - { name: before-2, ref: preview/ios-recent-photos-before }
+        name: [a, b, c, d]
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          ref: ${{ matrix.ref }}
       - name: Build
         run: |
           set -euo pipefail
@@ -39,31 +34,41 @@ jobs:
             -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
       - name: Repeat
+        env:
+          TEST_RUNNER_PREVIEW_FIND: ${{ matrix.name }}
         run: |
           mkdir -p preview
+          # A frozen app is recorded once and then ended, so the next pass can start.
           watch_app() {
-            local busy=0 count=0
-            while sleep 4; do
+            local busy=0 count=0 pid cpu
+            while sleep 3; do
+              pid=; cpu=0
               read -r pid cpu < <(ps -Ao pid,pcpu,comm | awk '/LibreChat.app\/LibreChat$/ { print $1, int($2); exit }') || true
-              if [ -n "${pid:-}" ] && [ "${cpu:-0}" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
-              if [ "$busy" -ge 4 ] && [ "$count" -lt 6 ]; then
+              if [ -n "$pid" ] && [ "$cpu" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
+              if [ "$busy" -ge 8 ]; then
                 count=$((count + 1)); busy=0
-                date >> preview/freezes.txt
-                sample "$pid" 2 -file "preview/sample-$count.txt" > /dev/null 2>&1 || true
-                xcrun simctl io "$UDID" screenshot "preview/freeze-$count.png" > /dev/null 2>&1 || true
+                echo "freeze $count" >> /tmp/preview-find.txt
+                [ "$count" -gt 3 ] || sample "$pid" 2 -file "preview/sample-$count.txt" > /dev/null 2>&1 || true
+                [ "$count" -gt 3 ] || xcrun simctl io "$UDID" screenshot "preview/freeze-$count.png" > /dev/null 2>&1 || true
+                kill -9 "$pid" || true
               fi
             done
           }
           watch_app &
           watcher=$!
-          xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-            -only-testing:LibreChatUITests/PreviewTourUITests/test43WordsInALongParagraph -test-iterations 60 \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee preview/log.txt | xcbeautify --renderer github-actions || true
+          end=$((SECONDS + 2400)); passes=0; good=0
+          while [ "$SECONDS" -lt "$end" ]; do
+            passes=$((passes + 1))
+            echo "pass $passes" >> /tmp/preview-find.txt
+            if xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+              -only-testing:LibreChatUITests/PreviewTourUITests/test43WordsInALongParagraph \
+              CODE_SIGNING_ALLOWED=NO > pass.txt 2>&1; then good=$((good + 1)); else grep -E "error:" pass.txt | head -3 >> preview/failures.txt; fi
+          done
           kill "$watcher" || true
-          grep -c "Test Case.*passed" preview/log.txt || true
-          grep -c "Test Case.*failed" preview/log.txt || true
-          cat preview/freezes.txt || true
+          cp /tmp/preview-find.txt preview/
+          xcrun simctl io "$UDID" screenshot preview/last.png || true
+          echo "passes $passes good $good freezes $(grep -c '^freeze' /tmp/preview-find.txt)" | tee preview/result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
