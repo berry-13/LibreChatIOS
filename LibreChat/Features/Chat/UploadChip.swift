@@ -7,6 +7,8 @@ import UIKit
 /// a card with its name. Both can always be taken out again.
 struct UploadChip: View {
     static let side: CGFloat = 72
+    /// Follows the round corner of the message box around it.
+    static let cornerRadius: CGFloat = 16
 
     let upload: PendingUpload
     let cancel: () -> Void
@@ -92,7 +94,7 @@ struct UploadChip: View {
                 }
             }
             .frame(width: Self.side, height: Self.side)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .background {
                 Color.clear
                     .accessibilityElement()
@@ -148,7 +150,7 @@ struct UploadChip: View {
         .frame(minWidth: 150, maxWidth: 280, minHeight: Self.side, alignment: .leading)
         .background(
             Color(uiColor: .secondarySystemFill),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         )
     }
 
@@ -189,7 +191,7 @@ struct PreparingAttachmentTile: View {
         Color(uiColor: .secondarySystemFill)
             .overlay { ProgressView() }
             .frame(width: UploadChip.side, height: UploadChip.side)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: UploadChip.cornerRadius, style: .continuous))
             .accessibilityElement()
             .accessibilityLabel("Preparing attachment")
             .overlay(alignment: .topTrailing) {
