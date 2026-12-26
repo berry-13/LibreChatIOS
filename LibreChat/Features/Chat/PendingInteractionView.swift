@@ -61,7 +61,7 @@ struct PendingInteractionView: View {
                                     Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 }
                                 Text(item.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
-                                if let detail = item.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                                if let detail = item.detail { Text(detail).font(.callout) }
                                 if item.options.isEmpty {
                                     field("Answer", text: batchAnswerBinding(for: item))
                                         .textFieldStyle(.roundedBorder)
@@ -94,7 +94,7 @@ struct PendingInteractionView: View {
                     } else {
                         Text(question.prompt).font(.headline).fixedSize(horizontal: false, vertical: true)
                         if let detail = question.detail {
-                            Text(detail).font(.callout).foregroundStyle(.secondary)
+                            Text(detail).font(.callout)
                         }
                         ForEach(question.options, id: \.self) { option in
                             Button {
@@ -155,7 +155,7 @@ struct PendingInteractionView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(item.name).font(.headline)
             if let summary = item.summary, !summary.isEmpty {
-                Text(summary).font(.callout).foregroundStyle(.secondary)
+                Text(summary).font(.callout)
             }
             if let arguments = item.arguments {
                 DisclosureGroup("Arguments") {
