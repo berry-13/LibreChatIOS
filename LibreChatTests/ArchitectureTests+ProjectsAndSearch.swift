@@ -108,7 +108,7 @@ extension ArchitectureTests {
     func testSearchAnswersFromTheListBeforeTheServerIsAsked() {
         let listed = [
             Conversation(id: .init(rawValue: "old"), title: "Trip to Vienna", updatedAt: Date(timeIntervalSince1970: 1)),
-            Conversation(id: .init(rawValue: "new"), title: "Vienna hotels", updatedAt: Date(timeIntervalSince1970: 2)),
+            Conversation(id: .init(rawValue: "recent"), title: "Vienna hotels", updatedAt: Date(timeIntervalSince1970: 2)),
             Conversation(id: .init(rawValue: "miss"), title: "Cooking")
         ]
         let model = SearchModel(
@@ -119,12 +119,12 @@ extension ArchitectureTests {
         model.query = "vie"
         model.queryChanged()
 
-        XCTAssertEqual(model.chats.map(\.id.rawValue), ["new", "old"])
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["recent", "old"])
         XCTAssertEqual(model.state, .searching)
 
         model.query = "vienna h"
         model.queryChanged()
-        XCTAssertEqual(model.chats.map(\.id.rawValue), ["new"])
+        XCTAssertEqual(model.chats.map(\.id.rawValue), ["recent"])
 
         model.query = ""
         model.queryChanged()
