@@ -138,7 +138,7 @@ extension ChatView {
                         .padding(8)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Attachments")
                 }
 
@@ -161,7 +161,7 @@ extension ChatView {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .accessibilityLabel("Selected Skills")
                     .accessibilityIdentifier("selected-skills")
                 }
@@ -234,7 +234,7 @@ extension ChatView {
         // Anywhere in the box that is not a button starts writing.
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .onTapGesture { if model.canEditDraft { isComposerFocused = true } }
-        .composerChrome(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isOpen)
     }
 
@@ -242,7 +242,7 @@ extension ChatView {
         TextField(
             "Message",
             text: $model.draft,
-            prompt: Text(messagePrompt),
+            prompt: Text(messagePrompt).foregroundStyle(Color.primary.opacity(0.6)),
             axis: .vertical
         )
         .lineLimit(1...(needsCompactComposer ? 2 : 8))
@@ -631,7 +631,7 @@ private struct ComposerNotice: View {
         .font(.subheadline)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .composerChrome(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -650,6 +650,9 @@ private struct SharedDraftBanner: View {
                 Button("Review shared draft", systemImage: "square.and.arrow.down") {
                     reviewing = true
                 }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .adaptiveGlass(in: Capsule())
                 .disabled(importing)
                 .sheet(isPresented: $reviewing) {
                     NavigationStack {

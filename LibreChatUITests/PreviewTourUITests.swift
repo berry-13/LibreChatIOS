@@ -471,6 +471,22 @@ final class PreviewTourUITests: XCTestCase {
         shot("80-pictures-6")
     }
 
+    func test30TitleTrial() {
+        for style in ["today", "hard", "bar", "pill"] {
+            launch(environment: ["PREVIEW_TITLE": style])
+            openSavedChat("conversation-preview-4")
+            let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+            XCTAssertTrue(app.buttons.matching(identifier: "message-picture").firstMatch.waitForExistence(timeout: 10))
+            pause(1.5)
+            for page in 1 ... 7 {
+                shot("90-\(style)-\(page)")
+                let start = chat.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 170)))
+                pause(1)
+            }
+        }
+    }
+
     func test27PictureOpensLarge() {
         launch()
         openSavedChat("conversation-preview-4")

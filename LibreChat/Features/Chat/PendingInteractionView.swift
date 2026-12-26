@@ -212,16 +212,20 @@ struct PendingInteractionView: View {
         _ decision: ToolApprovalDecision,
         item: ToolApprovalItem
     ) -> some View {
-        Button(decisionLabel(decision)) {
-            toolDecisions[item.id] = toolDecisions[item.id] == decision ? nil : decision
+        let isSelected = toolDecisions[item.id] == decision
+        Button {
+            toolDecisions[item.id] = isSelected ? nil : decision
             if decision == .edit, editedArguments[item.id] == nil {
                 editedArguments[item.id] = item.arguments ?? "{}"
             }
+        } label: {
+            Label(decisionLabel(decision), systemImage: isSelected ? "checkmark.circle.fill" : "circle")
         }
         .buttonStyle(.bordered)
         .frame(minWidth: 44, minHeight: 44)
-        .accessibilityValue(toolDecisions[item.id] == decision ? "Selected" : "Not selected")
-        .accessibilityAddTraits(toolDecisions[item.id] == decision ? .isSelected : [])
+        .accessibilityLabel(decisionLabel(decision))
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func decisionLabel(_ decision: ToolApprovalDecision) -> String {

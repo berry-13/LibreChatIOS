@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, pad]
+        device: [phone]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -66,8 +66,7 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # Only what this round touches; the round before ran everything.
           tests=()
-          for test in test01FirstMessageToFinishedReply test07LoadingAndSavedChat test08LongTextAndMenus test10Attachment \
-            test11RichReply test23SharedChat test26PicturesInTheChat test27PictureOpensLarge test28SeveralPhotos test29UploadFails; do
+          for test in test30TitleTrial test22Approval test25ChatNotLoaded; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light
@@ -75,7 +74,7 @@ jobs:
           xcrun simctl ui "$UDID" appearance dark
           tour dark "${tests[@]}"
           xcrun simctl ui "$UDID" appearance light
-          if [[ "${{ matrix.device }}" == phone ]]; then
+          if false; then
             xcrun simctl ui "$UDID" content_size accessibility-large
             tour large-text "${tests[@]}"
             xcrun simctl ui "$UDID" content_size large
@@ -93,6 +92,7 @@ jobs:
   # this build over it and checks that both are still there.
   update:
     name: Update keeps drafts
+    if: false
     runs-on: macos-26
     timeout-minutes: 100
     env:

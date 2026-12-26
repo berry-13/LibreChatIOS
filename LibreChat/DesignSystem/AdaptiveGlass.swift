@@ -1,21 +1,27 @@
 import SwiftUI
 
+/// Glass takes on the colours of what lies behind it, so text on it can vanish
+/// over a picture. A nearly solid backing keeps it readable on anything.
 private struct AdaptiveGlassModifier<SurfaceShape: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let shape: SurfaceShape
+    var isInteractive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let backing = Color(uiColor: .secondarySystemGroupedBackground)
         if reduceTransparency {
             content
-                .background(.background, in: shape)
+                .background(backing, in: shape)
                 .overlay { shape.stroke(.primary.opacity(0.18), lineWidth: 1) }
         } else if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
+            content
+                .background(backing.opacity(0.92), in: shape)
+                .glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
         } else {
             content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay { shape.stroke(.white.opacity(0.16), lineWidth: 0.5) }
+                .background(backing.opacity(0.92), in: shape)
+                .overlay { shape.stroke(.primary.opacity(0.12), lineWidth: 0.5) }
         }
     }
 }
@@ -100,15 +106,9 @@ extension View {
         }
     }
 
-    /// `.regular` Liquid Glass whose specular highlight reacts to touches.
-    @ViewBuilder
+    /// The same glass with a highlight that reacts to touches.
     func adaptiveInteractiveGlass<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26.0, *) {
-            let glass = Glass.regular.interactive()
-            self.glassEffect(glass, in: shape)
-        } else {
-            modifier(AdaptiveGlassModifier(shape: shape))
-        }
+        modifier(AdaptiveGlassModifier(shape: shape, isInteractive: true))
     }
 
     func adaptiveSurface<S: Shape>(in shape: S) -> some View {

@@ -475,6 +475,7 @@ struct ChatView: View {
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(TitleTrial(title: model.conversation.title))
         .toolbar {
             if let onOpenSidebar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -1018,4 +1019,28 @@ private struct WatchAvailabilityKey: Equatable {
 private struct TraceAvailabilityKey: Hashable {
     let conversationID: ConversationID
     let isStreaming: Bool
+}
+
+private struct TitleTrial: ViewModifier {
+    let title: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch ProcessInfo.processInfo.environment["PREVIEW_TITLE"] {
+        case "hard":
+            if #available(iOS 26.0, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content }
+        case "bar":
+            content.toolbarBackground(Color(uiColor: .systemBackground).opacity(0.92), for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+        case "pill":
+            content.toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title).font(.headline).lineLimit(1)
+                        .padding(.horizontal, 14).frame(height: 44)
+                        .adaptiveGlass(in: Capsule())
+                }
+            }
+        default: content
+        }
+    }
 }
