@@ -355,21 +355,23 @@ struct ChatView: View {
     }
 
     /// The message comes into sight first. Only then is there a place in it to
-    /// go to, which matters when it is longer than the screen. Whoever has
-    /// scrolled meanwhile stays where they are.
+    /// go to, which matters when it is longer than the screen. Nil once the
+    /// person has moved on: they stay where they are.
     @discardableResult
     private func show(
         _ request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy, glides: Bool
-    ) async -> ChatModel.SearchResultFocusOutcome {
+    ) async -> ChatModel.SearchResultFocusOutcome? {
+        func isWanted() -> Bool { !Task.isCancelled && scrollFollowController.isHoldingFocus(request.sequence) }
+        guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
         found = request
         let animation: Animation? = glides ? .easeInOut(duration: 0.25) : nil
         await Task.yield()
-        guard !Task.isCancelled, scrollFollowController.state.isHoldingFocus else { return outcome }
+        guard isWanted() else { return nil }
         withAnimation(animation) { proxy.scrollTo(messageID, anchor: .center) }
         try? await Task.sleep(for: .milliseconds(glides ? 300 : 30))
-        guard !Task.isCancelled, scrollFollowController.state.isHoldingFocus else { return outcome }
+        guard isWanted() else { return nil }
         withAnimation(animation) { proxy.scrollTo(ChatScrollAnchor.found, anchor: .center) }
         return outcome
     }
@@ -456,7 +458,7 @@ struct ChatView: View {
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
                 let glides = model.state == .loaded && !reduceMotion
-                scrollFollowController.suspendFollowing()
+                scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 await model.loadIfNeeded {
                     Task { await show(request, using: proxy, glides: false) }
@@ -470,6 +472,7 @@ struct ChatView: View {
                 case .focused:
                     scrollFollowController.releaseFocus()
                     UIAccessibility.post(notification: .announcement, argument: "Search result")
+                case nil: break
                 case .notLoaded, .unavailable:
                     scrollFollowController.requestFollowBottom()
                     scrollToBottom(using: proxy, animated: false)

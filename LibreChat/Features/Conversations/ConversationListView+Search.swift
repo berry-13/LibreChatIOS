@@ -41,7 +41,7 @@ extension ConversationListView {
                     )
                 }
                 .buttonStyle(.plain)
-                .task { await searchModel.loadMoreIfNeeded(after: hit) }
+                .task(id: searchModel.state) { await searchModel.loadMoreIfNeeded(after: hit) }
                 .accessibilityIdentifier("search-conversation-\(hit.id.rawValue)")
             }
         case .messages:

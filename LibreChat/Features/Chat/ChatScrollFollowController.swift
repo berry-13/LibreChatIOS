@@ -13,6 +13,7 @@ final class ChatScrollFollowController {
     private(set) var state = ChatScrollFollowState()
     var onFollowStateChanged: ((Bool) -> Void)?
     private var lastReportedFollowing: Bool
+    private var heldFocus: UInt64?
 
     init() {
         lastReportedFollowing = state.isFollowingBottom
@@ -36,6 +37,17 @@ final class ChatScrollFollowController {
 
     func suspendFollowing() {
         mutate { $0.suspendFollowing() }
+    }
+
+    /// The chat opens at a message. Holds until a newer request comes, or the
+    /// person scrolls or picks another version of a reply.
+    func holdFocus(_ sequence: UInt64) {
+        heldFocus = sequence
+        suspendFollowing()
+    }
+
+    func isHoldingFocus(_ sequence: UInt64) -> Bool {
+        heldFocus == sequence && state.isHoldingFocus
     }
 
     func releaseFocus() {

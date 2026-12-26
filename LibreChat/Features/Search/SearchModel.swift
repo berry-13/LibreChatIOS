@@ -76,6 +76,7 @@ final class SearchModel {
     private var searchTask: Task<Void, Never>?
     private var savedTask: Task<Void, Never>?
     private var requestGeneration: UInt64 = 0
+    private var searchedQuery = ""
     /// Chats saved on this device, read once for each visit to the search.
     private var saved: [LibreChatDomain.Conversation] = []
     private var serverConversations: [LibreChatDomain.Conversation] = []
@@ -119,12 +120,12 @@ final class SearchModel {
     /// What is already here answers at once; the server adds to it.
     func queryChanged() {
         guard isActive else { return clear() }
-        let newWords = SearchWords(query)
         // Only a space was added or taken away.
-        guard newWords != words || state == .idle else { return }
-        words = newWords
+        guard normalizedQuery != searchedQuery else { return }
+        searchedQuery = normalizedQuery
+        words = SearchWords(query)
         loadSaved()
-        messages.removeAll { !words.matches($0.excerpt) && !words.matches($0.title) }
+        messages.removeAll { !words.matches($0.excerpt) }
         let found = Set(messages.map(\.conversationID))
         serverConversations.removeAll { !words.matches($0.title) && !found.contains($0.id) }
         start(waits: true)
@@ -143,6 +144,7 @@ final class SearchModel {
         state = .idle
         problem = nil
         words = SearchWords()
+        searchedQuery = ""
         saved = []
         serverConversations = []
         serverIsComplete = false
@@ -275,6 +277,7 @@ final class SearchModel {
             let page = try await repository.searchConversations(query: normalizedQuery, cursor: cursor, limit: 25)
             guard generation == requestGeneration else { return }
             nextConversationCursor = page.nextCursor
+            serverConversations += page.conversations
             // Below what is on screen, so nothing moves under a finger.
             let known = Set(chats.map(\.id))
             chats += page.conversations.filter { !known.contains($0.id) }.map { conversation in

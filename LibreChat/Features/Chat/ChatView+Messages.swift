@@ -231,6 +231,7 @@ extension ChatView {
 
                             if entry.siblings.count > 1 {
                                 BranchSiblingControl(entry: entry) { messageID in
+                                    scrollFollowController.releaseFocus()
                                     model.selectSibling(messageID, under: entry.parent)
                                 }
                             }
