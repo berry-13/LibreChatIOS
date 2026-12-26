@@ -707,7 +707,8 @@ final class ChatModelHydrationTests: XCTestCase {
             return PickedAttachment(data: Data(name.utf8), filename: name, mimeType: nil)
         }
         XCTAssertFalse(model.canSend)
-        model.cancelPreparingAttachments()
+        await settle { !model.attachmentLoads.isEmpty }
+        model.cancelPreparingAttachment(model.preparingAttachments[0])
 
         XCTAssertTrue(model.canSend)
         try await Task.sleep(for: .milliseconds(100))

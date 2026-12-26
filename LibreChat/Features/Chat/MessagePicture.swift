@@ -127,9 +127,8 @@ struct MessagePicture: View {
 
     private var maximumWidth: CGFloat {
         switch kind {
-        case .answer: .infinity
+        case .answer, .square: .infinity
         case .single: min(260, 320 * aspect)
-        case .square: 96
         }
     }
 
@@ -183,7 +182,7 @@ struct MessagePicture: View {
                         Text("Tap to try again").font(.footnote)
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
@@ -213,13 +212,14 @@ struct MessagePicture: View {
 struct SentPictures: View {
     let files: [UploadedFile]
 
-    private static let columns = 3
+    /// Two and four fill their rows as pairs, so they can be larger.
+    private var columns: Int { files.count == 2 || files.count == 4 ? 2 : 3 }
 
     private var rows: [[UploadedFile?]] {
-        stride(from: 0, to: files.count, by: Self.columns).map { start in
-            let row = files[start ..< min(start + Self.columns, files.count)].map(Optional.some)
+        stride(from: 0, to: files.count, by: columns).map { start in
+            let row = files[start ..< min(start + columns, files.count)].map(Optional.some)
             // Blank places keep the squares of a short row the same size.
-            return Array(repeating: nil, count: Self.columns - row.count) + row
+            return Array(repeating: nil, count: columns - row.count) + row
         }
     }
 
@@ -236,13 +236,13 @@ struct SentPictures: View {
                             } else {
                                 Color.clear
                                     .aspectRatio(1, contentMode: .fit)
-                                    .frame(maxWidth: 96)
                                     .accessibilityHidden(true)
                             }
                         }
                     }
                 }
             }
+            .frame(maxWidth: 300)
         }
     }
 }

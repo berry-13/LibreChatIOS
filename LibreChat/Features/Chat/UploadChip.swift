@@ -206,9 +206,9 @@ private struct AttachmentRemoveButton: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Color(uiColor: .systemBackground))
+                .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(Color(uiColor: .label).opacity(0.85), in: Circle())
+                .background(.black.opacity(0.7), in: Circle())
                 .padding(5)
                 .frame(width: 44, height: 44, alignment: .topTrailing)
                 .contentShape(Rectangle())
