@@ -71,15 +71,7 @@ struct ConversationListView: View {
         }
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: searchModel.query) { _, query in
-            #if DEBUG
-            PreviewSearchMeter.shared.typed(query) { [searchModel] in
-                .init(usable: searchModel.chats.count,
-                      isDone: searchModel.state == .loaded)
-            }
-            #endif
-            searchModel.queryChanged()
-        }
+        .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(
                 appModel: appModel,
