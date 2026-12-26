@@ -211,6 +211,8 @@ private struct AttachmentRemoveButton: View {
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(.black.opacity(0.7), in: Circle())
+                // Its edge stays visible on a dark photo.
+                .overlay { Circle().strokeBorder(.white.opacity(0.5), lineWidth: 1) }
                 .padding(5)
                 .frame(width: 44, height: 44, alignment: .topTrailing)
                 .contentShape(Rectangle())
