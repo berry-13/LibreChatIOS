@@ -166,6 +166,7 @@ struct ChatView: View {
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
+    @State var chatEnd = ChatEnd()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -428,8 +429,7 @@ struct ChatView: View {
         case .notLoaded where !isLast, nil: break
         case let outcome?:
             hasMissedFound = outcome == .notLoaded
-            scrollFollowController.requestFollowBottom()
-            scrollToBottom(using: proxy, animated: false)
+            goToBottom(using: proxy, animated: false)
             uncover()
             UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
         }
@@ -495,7 +495,7 @@ struct ChatView: View {
                 // only exists once a thread exists.
                 if !model.messages.isEmpty, isJumpToLatestVisible, !isGoingToFound {
                     Button {
-                        scrollToBottom(using: proxy, animated: !reduceMotion)
+                        goToBottom(using: proxy, animated: !reduceMotion)
                     } label: {
                         Image(systemName: "arrow.down")
                             .font(.body.weight(.semibold))
@@ -522,7 +522,8 @@ struct ChatView: View {
                 if new > old { showsNextMessage = false }
                 // A message just sent glides to the top; history that loads
                 // appears in place.
-                scrollToBottom(using: proxy, animated: model.isStreaming && old > 0 && new > old && !reduceMotion)
+                guard old > 0 else { return scrollToBottom(using: proxy, animated: false) }
+                goToBottom(using: proxy, animated: model.isStreaming && new > old && !reduceMotion)
             }
             .onChange(of: model.isStreaming, initial: true) { _, isStreaming in
                 if isStreaming {
@@ -565,7 +566,7 @@ struct ChatView: View {
                     // materialize every row of a long conversation before drawing.
                     if isGoingToFound {
                         isGoingToFound = false
-                        scrollToBottom(using: proxy, animated: false)
+                        goToBottom(using: proxy, animated: false)
                     }
                     await load()
                     return
@@ -588,6 +589,7 @@ struct ChatView: View {
                     listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
                 }
                 let glides = !isGoingToFound && !reduceMotion
+                chatEnd.search?.cancel()
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }
