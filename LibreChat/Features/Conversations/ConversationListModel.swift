@@ -15,7 +15,6 @@ protocol ConversationListFeatureRepository: ConversationRepository, TargetCatalo
     func recentChatTargetOptionIDs(profileID: ServerProfileID, accountID: AccountID) async -> [String]
     /// Reads one saved composer draft; backs the sidebar's unsent-draft rows.
     func draft(conversationID: ConversationID) async -> String
-    func clearDraft(conversationID: ConversationID) async
     // Requirements, not extension-only members: through the existential an
     // extension-only method dispatches statically to the empty default, and
     // the live favorites were never read.
@@ -46,7 +45,6 @@ extension ConversationListFeatureRepository {
     func replaceChatFavorites(_ favorites: [ChatFavorite]) async throws -> [ChatFavorite] { favorites }
     func recentChatTargetOptionIDs(profileID: ServerProfileID, accountID: AccountID) async -> [String] { [] }
     func draft(conversationID: ConversationID) async -> String { "" }
-    func clearDraft(conversationID: ConversationID) async {}
 }
 extension LibreChatRepository: ConversationListFeatureRepository {}
 
@@ -273,7 +271,7 @@ final class ConversationListModel {
     func discardDraftCanvas(_ id: ConversationID) async {
         unregisterUnsentCanvas(id)
         await onDiscardUploads?(id)
-        await repository.clearDraft(conversationID: id)
+        if id.isLocalDraft { try? await repository.delete(id: id) }
         await refreshDraftCanvases()
     }
 

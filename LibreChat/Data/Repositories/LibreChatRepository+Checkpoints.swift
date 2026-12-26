@@ -25,7 +25,7 @@ extension LibreChatRepository {
     /// Before the credentials go: whatever still waits must not leave with
     /// those of the next person.
     func endSession() async {
-        signInEpoch &+= 1
+        isSignedOut = true
         await detachActiveStreams()
     }
 

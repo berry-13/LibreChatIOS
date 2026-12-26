@@ -71,6 +71,7 @@ extension ArchitectureTests {
         model.routingState = .authoritative
         model.historyState = .authoritative
         model.state = .loaded
+        model.isDraftLoaded = true
         model.draft = "Next question"
 
         model.send()

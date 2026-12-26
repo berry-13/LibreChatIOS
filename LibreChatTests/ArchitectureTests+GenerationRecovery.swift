@@ -358,9 +358,6 @@ extension ArchitectureTests {
         await repository.saveDraft("Theirs", conversationID: chat, accountID: AccountID(rawValue: "someone-else"))
         let ownDraft = await repository.draft(conversationID: chat)
         XCTAssertEqual(ownDraft, "Theirs")
-        await repository.clearDraft(conversationID: chat)
-        let clearedDraft = await repository.draft(conversationID: chat)
-        XCTAssertEqual(clearedDraft, "")
     }
 
     /// Sends a message that has to wait, and lets something happen meanwhile.

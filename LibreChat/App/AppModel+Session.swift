@@ -305,6 +305,9 @@ extension AppModel {
         selectionEpoch: Int,
         originatingAccountID: AccountID? = nil
     ) async {
+        await runtime.repository.endSession()
+        guard selectedServer?.id != profile.id
+                || selectedServer?.accountIdentifier == profile.accountIdentifier else { return }
         try? await runtime.protocolRuntime.authSession.clearAuthentication(clearCookies: true)
         generationRecoverySignal = nil
         if let accountID = profile.accountIdentifier {

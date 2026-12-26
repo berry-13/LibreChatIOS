@@ -404,11 +404,6 @@ extension LibreChatRepository {
         guard self.accountID == accountID, !deletedConversationIDs.contains(conversationID) else { return }
         try? await cache.saveDraft(text, profileID: profile.id, accountID: accountID, conversationID: conversationID)
     }
-
-    func clearDraft(conversationID: ConversationID) async {
-        guard let accountID else { return }
-        await saveDraft("", conversationID: conversationID, accountID: accountID)
-    }
 }
 
 extension LibreChatRepository {
