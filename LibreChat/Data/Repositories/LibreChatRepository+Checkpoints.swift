@@ -22,6 +22,13 @@ extension LibreChatRepository {
         )
     }
 
+    /// Before the credentials go: whatever still waits must not leave with
+    /// those of the next person.
+    func endSession() async {
+        isSignedOut = true
+        await detachActiveStreams()
+    }
+
     func detachActiveStreams(validating: (@MainActor @Sendable () -> Bool)? = nil) async {
         fileTransferEpoch &+= 1
         let activeStreamCount = activeStreamTasks.count

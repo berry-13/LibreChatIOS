@@ -222,6 +222,12 @@ extension ChatModel {
     func recoverGenerationIfNeeded() async {
         guard let snapshot = try? await repository.recoverableGenerations()
             .first(where: { owns($0.handle) }) else { return }
+        // A message sent in the meantime is the one to follow, unless the
+        // server refuses it.
+        guard !isStreaming, activeGeneration == nil else {
+            recoveryPostponed = activeGeneration == nil
+            return
+        }
         generationSnapshot = snapshot
         activeGeneration = snapshot.handle
         let operationID = UUID()
@@ -235,11 +241,14 @@ extension ChatModel {
         reconcileBranchSelection()
         do {
             let reconciled = try await repository.reconcile(snapshot.handle)
+            // The next reply can have started while the server was asked.
+            guard activeOperationID == operationID, activeGeneration == snapshot.handle else { return }
             apply(reconciled)
             guard reconciled.state.isTerminal else { return retryRecovery() }
             await reloadAfterGeneration()
             finishOperation(operationID)
         } catch {
+            guard activeOperationID == operationID, activeGeneration == snapshot.handle else { return }
             errorMessage = "A reply is not finished. Tap Resume to continue it."
         }
     }

@@ -97,7 +97,7 @@ extension ChatModel {
                 await applyQueuedTurnReceipts([receipt])
                 // The saved draft keeps the text until the server holds it,
                 // so a relaunch mid-request cannot lose the follow-up.
-                if draft.isEmpty { await repository.saveDraft("", conversationID: conversationID) }
+                if draft.isEmpty { await repository.saveDraft("", conversationID: conversationID, accountID: accountID) }
             } catch QueuedTurnFailure.unsupported {
                 await settleFiles(requestID, in: conversationID)
                 guard conversation.id == conversationID else { return }

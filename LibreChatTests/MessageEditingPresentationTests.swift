@@ -929,7 +929,7 @@ private actor MessageEditRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) { drafts[conversationID] = text }
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) { drafts[conversationID] = text }
 }
 
 @MainActor
@@ -1378,7 +1378,7 @@ private actor PromptResubmitRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) { drafts[conversationID] = text }
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) { drafts[conversationID] = text }
 
     private func handle(for request: ChatRequest) -> GenerationHandle {
         GenerationHandle(
@@ -1975,7 +1975,7 @@ private actor ResponseRegenerationRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) { drafts[conversationID] = text }
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) { drafts[conversationID] = text }
 
     private func handle(for request: ChatRequest) -> GenerationHandle {
         GenerationHandle(

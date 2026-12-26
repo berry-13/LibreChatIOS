@@ -285,7 +285,7 @@ extension ChatModel {
                   conversation.id == handle.conversationID else { return }
         }
         if originalDraft != nil {
-            await repository.saveDraft(draft, conversationID: conversation.id)
+            await repository.saveDraft(draft, conversationID: conversation.id, accountID: accountID)
         }
 
         activeGeneration = handle
@@ -434,6 +434,8 @@ extension ChatModel {
         thinkingTimes.finish(in: messages.first { $0.id == optimisticAssistantID }?.content ?? [])
         activeOperationID = nil
         admittedComparison = nil
+        let recovers = recoveryPostponed && activeGeneration == nil
+        recoveryPostponed = false
         activeGeneration = nil
         optimisticUserID = nil
         optimisticAssistantID = nil
@@ -453,5 +455,6 @@ extension ChatModel {
         stopTask?.cancel()
         stopTask = nil
         sendPendingDraft()
+        if recovers { Task { await recoverGenerationIfNeeded() } }
     }
 }

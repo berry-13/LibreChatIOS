@@ -458,8 +458,17 @@ final class ChatModelHydrationTests: XCTestCase {
         model.draft = "First request"
 
         model.send()
+        model.draft = "Next request"
+        await repository.saveDraft(model.draft, conversationID: localID, accountID: accountID)
         await waitUntil { !model.isStreaming }
 
+        for _ in 0..<500 {
+            if await repository.draft(conversationID: localID).isEmpty { break }
+            await Task.yield()
+        }
+        let leftBehind = await repository.draft(conversationID: localID)
+        let moved = await repository.draft(conversationID: canonicalID)
+        XCTAssertEqual([leftBehind, moved], ["", "Next request"])
         XCTAssertEqual(model.conversation, authoritative)
         XCTAssertEqual(model.messages, history)
         XCTAssertEqual(model.routingState, .authoritative)
@@ -1210,7 +1219,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { draftValues[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) {
         draftValues[conversationID] = text
     }
 }

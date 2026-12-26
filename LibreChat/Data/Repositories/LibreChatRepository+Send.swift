@@ -362,6 +362,7 @@ extension LibreChatRepository {
 
         let receipt = try await startGeneration(
             startRequest,
+            accountID: request.accountID,
             conversationID: recoveryConversationID,
             messageID: MessageID(rawValue: messageID),
             allowsActiveDeterministicRecovery: fullConversation.id.isLocalDraft,

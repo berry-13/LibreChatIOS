@@ -337,6 +337,66 @@ extension ArchitectureTests {
         XCTAssertNotEqual(conversationID.rawValue, "new")
     }
 
+    func testWaitingMessageStopsWhenItsPersonSignsOut() async throws {
+        let (repository, attempts) = try await sendWhile { await $0.endSession() }
+        XCTAssertEqual(attempts, 1)
+        await repository.saveDraft("Mine", conversationID: ConversationID(rawValue: "conversation"), accountID: AccountID(rawValue: "account"))
+        let draft = await repository.draft(conversationID: ConversationID(rawValue: "conversation"))
+        XCTAssertEqual(draft, "Mine")
+    }
+
+    func testWaitingMessageAndDraftStayWithTheirAccount() async throws {
+        let (repository, attempts) = try await sendWhile {
+            await $0.activate(account: UserAccount(id: AccountID(rawValue: "someone-else")))
+        }
+        XCTAssertEqual(attempts, 1)
+        let chat = ConversationID(rawValue: "conversation")
+
+        await repository.saveDraft("Mine", conversationID: chat, accountID: AccountID(rawValue: "account"))
+        let othersDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(othersDraft, "")
+        await repository.saveDraft("Theirs", conversationID: chat, accountID: AccountID(rawValue: "someone-else"))
+        let ownDraft = await repository.draft(conversationID: chat)
+        XCTAssertEqual(ownDraft, "Theirs")
+    }
+
+    /// Sends a message that has to wait, and lets something happen meanwhile.
+    private func sendWhile(
+        _ change: @escaping @Sendable (LibreChatRepository) async -> Void
+    ) async throws -> (LibreChatRepository, Int) {
+        let recorder = AmbiguousStartRecorder()
+        RepositoryURLProtocolStub.handler = { request in
+            XCTAssertEqual(request.url?.path, "/api/agents/chat/agents")
+            let object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: Self.bodyData(for: request)) as? [String: Any]
+            )
+            recorder.record(
+                clientRequestID: object["clientRequestId"] as? String,
+                messageID: object["messageId"] as? String
+            )
+            throw URLError(.networkConnectionLost)
+        }
+        let waiting = WaitingRepository()
+        let (repository, _) = try await makeRepository(generationStartSleep: { _ in
+            if let repository = await waiting.repository { await change(repository) }
+        })
+        await waiting.use(repository)
+        do {
+            _ = try await repository.send(ChatRequest(
+                profileID: ServerProfileID(rawValue: "profile"),
+                accountID: AccountID(rawValue: "account"),
+                conversation: Conversation(
+                    id: ConversationID(rawValue: "new"),
+                    title: "New chat",
+                    target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+                ),
+                text: "Hello"
+            ))
+            XCTFail("The message belongs to the person before")
+        } catch is CancellationError {}
+        return (repository, recorder.attemptCount)
+    }
+
     func testAmbiguousNewConversationReattachesOnlyToItsDeterministicActiveRun() async throws {
         let recorder = AmbiguousStartRecorder()
         RepositoryURLProtocolStub.handler = { request in
@@ -451,4 +511,10 @@ extension ArchitectureTests {
         }
         XCTAssertEqual(failure.code, "generation_failed")
     }
+}
+
+private actor WaitingRepository {
+    private(set) var repository: LibreChatRepository?
+
+    func use(_ repository: LibreChatRepository) { self.repository = repository }
 }

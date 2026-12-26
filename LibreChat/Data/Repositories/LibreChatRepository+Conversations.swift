@@ -398,9 +398,10 @@ extension LibreChatRepository {
         return (try? await cache.draft(profileID: profile.id, accountID: accountID, conversationID: conversationID)) ?? ""
     }
 
-    func saveDraft(_ text: String, conversationID: ConversationID) async {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) async {
         guard !temporaryConversationIDs.contains(conversationID) else { return }
-        guard let accountID else { return }
+        // A chat left open by the account before must not write into this one.
+        guard self.accountID == accountID, !deletedConversationIDs.contains(conversationID) else { return }
         try? await cache.saveDraft(text, profileID: profile.id, accountID: accountID, conversationID: conversationID)
     }
 }

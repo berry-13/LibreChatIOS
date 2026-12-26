@@ -54,6 +54,35 @@ extension ArchitectureTests {
         )
     }
 
+    func testUnfinishedReplyIsFollowedAfterANewMessageWasRefused() async {
+        let handle = GenerationHandle(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            clientRequestID: UUID(),
+            streamID: "conversation",
+            conversationID: ConversationID(rawValue: "conversation"),
+            generationCreatedAt: 1000,
+            protocolVersion: 2
+        )
+        let model = makeInteractionChatModel(handle: handle, repository: ChatFeatureRepositoryDouble(
+            sendError: .unsupported("Refused"),
+            recoverableSnapshots: [GenerationSnapshot(handle: handle, state: .streaming)]
+        ))
+        model.routingState = .authoritative
+        model.historyState = .authoritative
+        model.state = .loaded
+        model.isDraftLoaded = true
+        model.draft = "Next question"
+
+        model.send()
+        XCTAssertTrue(model.isStreaming)
+        await model.recoverGenerationIfNeeded()
+
+        for _ in 0..<500 where model.activeGeneration == nil { await Task.yield() }
+        XCTAssertEqual(model.activeGeneration, handle)
+        XCTAssertEqual(model.draft, "Next question")
+    }
+
     func testChatModelAdoptsProvenWinnerRestoresAndPersistsDraftWithoutResending() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

@@ -143,6 +143,7 @@ extension LibreChatRepository {
 
     func startGeneration(
         _ request: APIRequest<GenerationStartResponseDTO>,
+        accountID: AccountID,
         conversationID: ConversationID,
         messageID: MessageID,
         allowsActiveDeterministicRecovery: Bool,
@@ -155,6 +156,8 @@ extension LibreChatRepository {
         var networkAttempts = 0
 
         startAttempts: while true {
+            // Someone else may have signed in since, or be about to.
+            guard self.accountID == accountID, !isSignedOut else { throw CancellationError() }
             requestAttempts += 1
             do {
                 return try await runtime.restClient.send(request)

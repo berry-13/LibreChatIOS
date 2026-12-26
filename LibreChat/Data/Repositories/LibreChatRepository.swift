@@ -25,6 +25,10 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var activeStreamTasks: [GenerationHandle: Task<Void, Never>] = [:]
     var steeringControlLanes: [GenerationHandle: SteeringControlLane] = [:]
     var fileTransferEpoch: UInt64 = 0
+    /// Nothing is sent between a sign-out and the next activated account.
+    var isSignedOut = false
+    /// A chat still open while it is deleted must not save its draft again.
+    var deletedConversationIDs: Set<ConversationID> = []
     var scheduleDiscovery = UUID()
     var setupContext: EventContext?
     var setupMutation: UUID?
@@ -68,6 +72,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
 
     func activate(account: UserAccount) {
         accountID = account.id
+        isSignedOut = false
         activeUserRole = account.role
         activeUserProvider = account.provider
         startupConfiguration = nil

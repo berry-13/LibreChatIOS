@@ -34,7 +34,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     private var holdsFollowUpQueue = false
     private var holdsStoredFollowUp = false
 
-    init(sendError: LibreChatProtocolError) {
+    init(sendError: LibreChatProtocolError, recoverableSnapshots: [GenerationSnapshot] = []) {
         self.sendError = sendError
         sendOutcome = nil
         serverMessages = []
@@ -43,7 +43,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         streamSnapshots = [:]
         reconciliationError = nil
         reconciliationSequence = [:]
-        recoverableSnapshots = []
+        self.recoverableSnapshots = recoverableSnapshots
         interactionError = nil
         resumeFailure = nil
         resumeFailureCall = nil
@@ -228,7 +228,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     }
     func recoverableGenerations() -> [GenerationSnapshot] { recoverableSnapshots }
     func draft(conversationID: ConversationID) -> String { drafts[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) {
         drafts[conversationID] = text
     }
 
