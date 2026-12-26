@@ -373,9 +373,9 @@ struct ChatView: View {
                             .foregroundStyle(.primary)
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
+                            .adaptiveGlass(in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .adaptiveInteractiveGlass(in: Circle())
+                    .buttonStyle(PressingScaleButtonStyle())
                     .accessibilityLabel("Jump to latest message")
                     .accessibilityIdentifier("jump-to-latest")
                     .padding(.trailing, 16)

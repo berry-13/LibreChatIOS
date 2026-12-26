@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Glass takes on the colours of what lies behind it, so text on it can vanish
-/// over a picture. A nearly solid backing keeps it readable on anything.
+/// Glass takes on the colours of what lies behind it, and turns text inside it
+/// from dark to light with them: for a moment nothing can be read. So the glass
+/// lies behind a nearly solid backing, and the text on top knows neither.
 private struct AdaptiveGlassModifier<SurfaceShape: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let shape: SurfaceShape
-    var isInteractive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -17,7 +17,7 @@ private struct AdaptiveGlassModifier<SurfaceShape: Shape>: ViewModifier {
         } else if #available(iOS 26.0, *) {
             content
                 .background(backing.opacity(0.92), in: shape)
-                .glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
+                .background { Color.clear.glassEffect(.regular, in: shape) }
         } else {
             content
                 .background(backing.opacity(0.92), in: shape)
@@ -109,11 +109,6 @@ extension View {
         } else {
             self.background(Color.primary, in: shape)
         }
-    }
-
-    /// The same glass with a highlight that reacts to touches.
-    func adaptiveInteractiveGlass<S: Shape>(in shape: S) -> some View {
-        modifier(AdaptiveGlassModifier(shape: shape, isInteractive: true))
     }
 
     /// Under a soft edge the title changes its colour with the picture behind

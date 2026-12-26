@@ -17,7 +17,8 @@ final class MainButtonTests: XCTestCase {
         }
     }
 
-    /// Whatever floats over the chat can lie on any picture.
+    /// Whatever floats over the chat can lie on any picture. Glass fades to its
+    /// final look, so the worst moment on the way counts too.
     func testFloatingTextStaysReadableOverPictures() throws {
         let pictures: [(String, Color)] = [
             ("black", .black), ("white", .white), ("purple", Color(red: 0.66, green: 0.6, blue: 0.95)), ("green", .green)
@@ -30,7 +31,7 @@ final class MainButtonTests: XCTestCase {
                         Text("MMMMMM").foregroundStyle(color).padding().adaptiveGlass(in: Capsule())
                     }
                     XCTAssertGreaterThan(
-                        try contrast(of: floating, in: style), 4.5,
+                        try contrast(of: floating, in: style, moments: 6), 4.5,
                         "\(kind) over \(name), \(style == .dark ? "dark" : "light")"
                     )
                 }
@@ -53,7 +54,8 @@ final class MainButtonTests: XCTestCase {
 
     /// The contrast ratio between text and fill in the middle of the button,
     /// where nothing else is. Single odd pixels at either end do not count.
-    private func contrast(of button: some View, in style: UIUserInterfaceStyle) throws -> Double {
+    /// With more than one moment, the lowest of them.
+    private func contrast(of button: some View, in style: UIUserInterfaceStyle, moments: Int = 1) throws -> Double {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 240, height: 100)
@@ -64,8 +66,13 @@ final class MainButtonTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         window.layoutIfNeeded()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        return try (0..<moments).map { _ in
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: moments == 1 ? 0.2 : 0.1))
+            return try contrast(in: window)
+        }.min() ?? 0
+    }
 
+    private func contrast(in window: UIWindow) throws -> Double {
         let size = (width: 120, height: 24)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 3
