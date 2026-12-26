@@ -371,11 +371,24 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         // Without gliding: past dozens of long replies that takes seconds.
         proxy.scrollTo(messageID, anchor: .center)
-        for attempt in 0..<30 where attempt == 0 || !foundPlace.isDrawn {
-            try? await Task.sleep(for: .milliseconds(30))
+        guard found != nil else { return outcome }
+        // The list goes on correcting a long jump while it measures the
+        // messages on the way, so ask again until the place is there.
+        var isThere = false
+        for _ in 0..<40 where !isThere {
+            let before = foundPlace.offset
+            if before == nil {
+                proxy.scrollTo(messageID, anchor: .center)
+            } else {
+                proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
+            }
+            try? await Task.sleep(for: .milliseconds(50))
             guard isWanted() else { return nil }
+            if let before, let now = foundPlace.offset {
+                // Near an end of the chat it cannot stand in the middle.
+                isThere = abs(now) < 0.4 && abs(now - before) < 0.01
+            }
         }
-        proxy.scrollTo(ChatScrollAnchor.found, anchor: .center)
         return outcome
     }
 

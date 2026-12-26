@@ -34,8 +34,8 @@ private struct ReplyBlockView: View, @MainActor Equatable {
         if isFound {
             content
                 .id(ChatScrollAnchor.found)
-                .onAppear { foundPlace?.appeared() }
-                .onDisappear { foundPlace?.disappeared() }
+                .onGeometryChange(for: CGFloat?.self) { FoundPlace.offset(of: $0) } action: { foundPlace?.offset = $0 }
+                .onDisappear { foundPlace?.offset = nil }
         } else {
             content
         }
