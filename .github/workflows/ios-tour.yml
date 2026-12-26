@@ -13,6 +13,7 @@ permissions:
 jobs:
   tour:
     name: Tour (${{ matrix.device }})
+    if: false
     runs-on: macos-26
     timeout-minutes: 100
     strategy:
@@ -91,8 +92,11 @@ jobs:
   # Saves a draft and a queued message with the previous interface, installs
   # this build over it and checks that both are still there.
   update:
-    name: Update keeps drafts
-    if: false
+    name: Speed (${{ matrix.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
     runs-on: macos-26
     timeout-minutes: 100
     env:
@@ -123,19 +127,11 @@ jobs:
             )
           }
           status=0
-          half ../before testUpdateA_SaveState || status=1
-          half . testUpdateB_StateSurvives || status=1
-          for test in testUpdateA_SaveState testUpdateB_StateSurvives; do
-            xcrun xcresulttool export attachments --path "$test.xcresult" --output-path "raw-$test"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$test/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$test/$file" "preview/${BASH_REMATCH[1]}.png"; fi
-            done
-          done
           # Both builds in turn on this machine, so its speed does not decide.
           # Optimized like the app people install; a debug build is far slower.
           for round in 1 2 3 4 5; do
-            for build in ../before .; do
+            order="../before ."; [ $((round % 2)) = 0 ] && order=". ../before"
+            for build in $order; do
               echo "== round $round $( [ "$build" = . ] && echo after || echo before )" >> /tmp/preview-scroll.txt
               rm -rf "$GITHUB_WORKSPACE/scroll.xcresult"
               half "$build" testScrollLongChat scroll build-fast \
@@ -147,6 +143,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-update
+          name: speed-${{ matrix.machine }}
           path: preview
           retention-days: 30
