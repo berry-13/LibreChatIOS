@@ -67,6 +67,16 @@ extension ChatModel {
 
     var isReloading: Bool { routingState == .hydrating || historyState == .loading }
 
+    /// For the buttons: a second tap waits for the first, and leaving the chat
+    /// ends it, so a late answer cannot bring back a chat put away meanwhile.
+    func loadAgain() {
+        guard !isReloading, loadAgainTask == nil else { return }
+        loadAgainTask = Task {
+            await reload()
+            loadAgainTask = nil
+        }
+    }
+
     func reload() async {
         guard !isMutatingMessage,
               messageFeedbackOperation == nil,

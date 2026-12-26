@@ -362,7 +362,12 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertNotNil(model.errorMessage)
 
         await repository.comeBackOnline()
-        await model.reload()
+        let readsBefore = await repository.historyReadCount()
+        model.loadAgain()
+        model.loadAgain()
+        await model.loadAgainTask?.value
+        let readsAfter = await repository.historyReadCount()
+        XCTAssertEqual(readsAfter, readsBefore + 1, "A second tap does not load a second time")
         XCTAssertFalse(model.needsReload)
         XCTAssertNil(model.errorMessage)
         XCTAssertTrue(model.canSend)
@@ -1111,6 +1116,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     private let skillCatalogValue: SkillInvocationCatalog?
     private var draftValues: [ConversationID: String]
     private var sends = 0
+    private var historyReads = 0
     private var requests: [ChatRequest] = []
 
     init(
@@ -1134,6 +1140,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     }
 
     func sendCount() -> Int { sends }
+    func historyReadCount() -> Int { historyReads }
     func sentRequests() -> [ChatRequest] { requests }
 
     func comeBackOnline() {
@@ -1154,6 +1161,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     }
     func cachedMessages(conversationID: ConversationID) -> [ChatMessage] { cachedMessageValues }
     func messages(conversationID: ConversationID) throws -> [ChatMessage] {
+        historyReads += 1
         if let messagesError { throw messagesError }
         return messageValues
     }
@@ -1202,7 +1210,7 @@ private actor HydrationRepositoryDouble: ChatFeatureRepository {
     ) -> GenerationSnapshot { GenerationSnapshot(handle: handle, state: .streaming) }
     func recoverableGenerations() -> [GenerationSnapshot] { [] }
     func draft(conversationID: ConversationID) -> String { draftValues[conversationID] ?? "" }
-    func saveDraft(_ text: String, conversationID: ConversationID) {
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) {
         draftValues[conversationID] = text
     }
 }

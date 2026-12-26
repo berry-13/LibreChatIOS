@@ -274,11 +274,11 @@ extension ChatModel {
                     draftTask?.cancel()
                     draftTask = nil
                     draft = ""
-                    await repository.saveDraft("", conversationID: conversation.id)
+                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
                 } else if draft.isEmpty {
                     // The fallback kept the saved copy until now; anything
                     // typed since is the composer's own draft and stays.
-                    await repository.saveDraft("", conversationID: conversation.id)
+                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
                 }
                 errorMessage = nil
 

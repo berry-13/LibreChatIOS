@@ -494,6 +494,9 @@ final class PreviewTourUITests: XCTestCase {
         let pictures = app.buttons.matching(identifier: "message-picture")
         XCTAssertTrue(pictures.firstMatch.waitForExistence(timeout: 10))
         pause(1)
+        // On a phone the chat can end below its last picture.
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch.swipeDown(velocity: .slow)
+        pause(1.2)
         guard let picture = pictures.allElementsBoundByIndex.last(where: { $0.isHittable && $0.frame.midY > app.frame.height * 0.25 }) else {
             return XCTFail("No picture to tap")
         }

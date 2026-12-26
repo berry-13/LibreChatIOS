@@ -31,7 +31,7 @@ extension ArchitectureTests {
             isTemporary: true
         )
 
-        await repository.saveDraft("must not persist", conversationID: conversation.id)
+        await repository.saveDraft("must not persist", conversationID: conversation.id, accountID: AccountID(rawValue: "account"))
         let storedDraft = try await dependencies.cache.draft(
             profileID: ServerProfileID(rawValue: "profile"),
             accountID: AccountID(rawValue: "account"),

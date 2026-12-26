@@ -359,7 +359,7 @@ struct FollowUpQueueStrip: View {
                             if case .queued = item.state, canRetry(item) {
                                 Button("Retry") { retry(item) }
                                     .font(.caption2.weight(.semibold))
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.main)
                                     .controlSize(.small)
                                     .disabled(isBusy)
                                     .accessibilityHint(

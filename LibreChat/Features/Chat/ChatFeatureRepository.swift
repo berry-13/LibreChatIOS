@@ -19,7 +19,7 @@ protocol ChatFeatureRepository: ChatRepository, ConversationRepository, Conversa
     ) async throws -> GenerationSnapshot
     func recoverableGenerations() async throws -> [GenerationSnapshot]
     func draft(conversationID: ConversationID) async -> String
-    func saveDraft(_ text: String, conversationID: ConversationID) async
+    func saveDraft(_ text: String, conversationID: ConversationID, accountID: AccountID) async
     /// The composer's thinking control for a target, or nil when it offers none.
     func thinkingSetting(for target: ConversationTarget) async throws -> ReasoningSetting?
     /// What the composer's code approval and workspace controls read; nil when it offers neither.
