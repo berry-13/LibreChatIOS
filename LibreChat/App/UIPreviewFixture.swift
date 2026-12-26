@@ -460,6 +460,9 @@ final class UIPreviewServer: @unchecked Sendable {
 
     private static let springTurns = [
         ("When do the parks open?", "Most parks open at six in the morning."),
+        ("Tell me the whole story of the garden", String(repeating: "The garden was laid out for a queen who loved long walks. ", count: 8)
+            + "In one corner a periwinkle has grown since then. "
+            + String(repeating: "Every spring the gardeners plant new flowers along the wide paths. ", count: 60)),
         ("And the big wheel?", "From ten in the morning until late.")
     ]
 
