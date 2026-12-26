@@ -69,7 +69,6 @@ private final class HoldAreaView: UIView, UIGestureRecognizerDelegate {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         hold.minimumPressDuration = 0.35
-        hold.delaysTouchesBegan = true
         hold.delegate = self
         hold.addTarget(self, action: #selector(held))
     }
