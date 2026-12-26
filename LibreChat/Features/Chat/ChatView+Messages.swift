@@ -18,16 +18,14 @@ extension ChatView {
              .loaded where model.messages.isEmpty && model.generationSnapshot == nil:
             newChat
         case .idle, .loading:
-            ProgressView("Loading messages…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .appearsLate()
+            Color.clear
         case let .failed(message) where model.messages.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
             } description: {
                 Text(message)
             } actions: {
-                Button("Try again") { model.loadAgain() }
+                Button("Try again") { loadAgain() }
                     .buttonStyle(.main)
             }
             .onAppear {
@@ -35,7 +33,11 @@ extension ChatView {
                 UIAccessibility.post(notification: .announcement, argument: "Couldn’t load messages. \(message)")
             }
         default:
+            // Laid out behind the loading sign: only then is there a place to go to.
             messageList
+                .opacity(isGoingToFound ? 0 : 1)
+                .allowsHitTesting(!isGoingToFound)
+                .accessibilityHidden(isGoingToFound)
         }
     }
 
@@ -230,6 +232,11 @@ extension ChatView {
                                     scrollFollowController.releaseFocus()
                                     model.selectSibling(messageID, under: entry.parent)
                                 }
+                            }
+                        }
+                        .background {
+                            if found == nil, foundMessageID == entry.message.id {
+                                Color.clear.isFoundPlace(foundPlace)
                             }
                         }
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))

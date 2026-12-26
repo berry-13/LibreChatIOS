@@ -150,7 +150,7 @@ extension ChatView {
             return .init(title: "Resume") { model.retryRecovery() }
         }
         guard offersReload || model.isReloading else { return nil }
-        return .init(title: "Load again", isRunning: model.isReloading) { model.loadAgain() }
+        return .init(title: "Load again", isRunning: model.isReloading) { loadAgain() }
     }
 
     /// When nothing could be loaded the page itself offers to try again.
@@ -301,6 +301,8 @@ extension ChatView {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
+        .onHold(isEnabled: model.canStageAttachments) { openRecentPhotos() }
+        .popover(isPresented: $isShowingRecentPhotos, arrowEdge: .bottom) { recentPhotos }
         .disabled(
             !(hasResponseActions || model.canStageAttachments
                 || (skillsAvailable && model.canPresentSkills)
@@ -308,7 +310,32 @@ extension ChatView {
         )
         .accessibilityLabel("Message actions")
         .accessibilityHint("Add content or manage a running response.")
+        .accessibilityActions {
+            if model.canStageAttachments { Button("Recent photos") { openRecentPhotos() } }
+        }
         .accessibilityIdentifier("attachment-menu")
+    }
+
+    private func openRecentPhotos() {
+        guard model.canStageAttachments else { return }
+        Haptics.impact(.light)
+        isShowingRecentPhotos = true
+    }
+
+    private var recentPhotos: some View {
+        RecentPhotos { photo in
+            isShowingRecentPhotos = false
+            photoItems = [photo]
+        } showAll: {
+            picksFromAllPhotos = true
+            isShowingRecentPhotos = false
+        }
+        // The picker can only come once this window is gone.
+        .onDisappear {
+            if picksFromAllPhotos { isPickingPhoto = true }
+            picksFromAllPhotos = false
+        }
+        .presentationCompactAdaptation(.popover)
     }
 
     /// What the next message runs with. The thinking level shortens to its

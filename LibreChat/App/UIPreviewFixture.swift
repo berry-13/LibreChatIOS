@@ -162,6 +162,15 @@ final class UIPreviewServer: @unchecked Sendable {
                 reads += 1
                 if reads == 2 { return (500, ["message": "The server could not read this chat."]) }
             }
+            // Not saved here and the first try fails.
+            if state == "first-fails", path == "/api/messages/preview-old-1" {
+                reads += 1
+                if reads == 1 { return (500, ["message": "The server could not read this chat."]) }
+            }
+            // Found, but deleted since.
+            if state == "gone", path == "/api/messages/preview-old-1" {
+                return (200, Array((messages["preview-old-1"] ?? []).prefix { !Self.has(["vienna"], in: $0["text"]) }))
+            }
             if path.hasPrefix("/api/messages/") {
                 return (200, messages[String(path.dropFirst("/api/messages/".count))] ?? [])
             }
@@ -184,6 +193,8 @@ final class UIPreviewServer: @unchecked Sendable {
     }
 
     private static func has(_ words: [String], in value: Any?) -> Bool {
+        // The server also finds what is not written in the visible text.
+        let words = words == ["sleeper"] ? ["vienna"] : words
         let text = (value as? String ?? "").lowercased()
         return words.allSatisfy(text.contains)
     }

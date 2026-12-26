@@ -526,6 +526,120 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["jump-to-latest"].exists, "There is a way to the newest message")
     }
 
+    /// Saved chat, and the server answers a second later: it must not move.
+    func test37SavedChatAndASlowServer() {
+        launch("find", environment: ["PREVIEW_DELAY": "1"])
+        openSavedChat("conversation-preview-1")
+        pause(4)
+        openSavedChat()
+        pause(3)
+        search("week 41 in short")
+        pause(3)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        let isAtTheWords = isShown("Week 41 in short")
+        pause(2)
+        shot("98-saved-and-slow")
+        XCTAssertTrue(isAtTheWords)
+    }
+
+    func test38FoundMessageIsGone() {
+        launch("gone")
+        search("vienna")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-1"].tap()
+        let notice = app.staticTexts["The message you looked for is no longer in this chat."]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("98-gone")
+        XCTAssertFalse(app.staticTexts["Loading messages…"].exists)
+    }
+
+    func test39TryAgainGoesToTheWords() {
+        launch("first-fails")
+        search("vienna")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-1"].tap()
+        let again = app.buttons["Try again"].firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("99-not-loaded")
+        again.tap()
+        XCTAssertTrue(isShown("night train to Vienna"), "Trying again goes to the words")
+        shot("99-tried-again")
+    }
+
+    func test40FoundWithoutTheWords() {
+        launch("find")
+        search("sleeper")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-1"].tap()
+        XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 10))
+        pause(1)
+        shot("99-without-the-words")
+    }
+
+    // MARK: - Recent photos
+
+    func test41WaysToHold() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        var report = ""
+        for way in ["a", "b", "c", "d", "e", "f"] {
+            launch(environment: ["PREVIEW_HOLD": way])
+            XCTAssertTrue(draft.waitForExistence(timeout: 10))
+            pause(1.5)
+            let plus = element("attachment-menu")
+            func result() -> String {
+                let menu = app.buttons["attach-photo"].waitForExistence(timeout: 2)
+                let photos = app.buttons["all-photos"].exists
+                return "menu=\(menu) photos=\(photos)"
+            }
+            func close() {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+                pause(1)
+            }
+            plus.tap()
+            report += "\(way) tap: \(result())\n"
+            close()
+            plus.press(forDuration: 0.2)
+            report += "\(way) slow tap: \(result())\n"
+            close()
+            plus.press(forDuration: 1)
+            report += "\(way) hold: \(result())\n"
+            shot("hold-\(way)")
+            close()
+            plus.tap()
+            report += "\(way) tap after: \(result())\n"
+        }
+        note("hold", report)
+    }
+
+    func test42RecentPhotos() {
+        launch()
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        pause(1.5)
+        element("attachment-menu").press(forDuration: 1)
+        let all = app.buttons["all-photos"]
+        guard all.waitForExistence(timeout: 5) else { shot("100-no-recent"); return XCTFail("Holding shows the recent photos") }
+        let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'"))
+        let hasPhotos = photos.firstMatch.waitForExistence(timeout: 30)
+        pause(1)
+        shot("100-recent")
+        if !hasPhotos { note("recent", app.debugDescription); return XCTFail("No photos in the row") }
+        photos.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(all.waitForNonExistence(timeout: 5), "One tap is enough")
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'"))
+        XCTAssertTrue(remove.firstMatch.waitForExistence(timeout: 30))
+        pause(3)
+        shot("101-picked")
+        element("attachment-menu").press(forDuration: 1)
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        pause(1)
+        all.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20), "All photos opens the normal picker")
+        pause(2)
+        shot("102-all-photos")
+    }
+
     func test35ListAfterAnOldChat() {
         launch("find")
         search("vienna")
