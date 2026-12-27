@@ -57,6 +57,18 @@ final class ChatScrollFollowTests: XCTestCase {
         XCTAssertTrue(state.shouldFollowContent)
     }
 
+    func testOnlyALongWayFromTheEndIsFar() {
+        var state = stateAtBottom()
+        XCTAssertFalse(state.isFarFromBottom)
+
+        state.beginUserInteraction()
+        state.updateDistanceFromBottom(1_000)
+        XCTAssertFalse(state.isFarFromBottom)
+
+        state.updateDistanceFromBottom(4_000)
+        XCTAssertTrue(state.isFarFromBottom)
+    }
+
     func testScrollGeometryDistanceSuspendsFollowingAwayFromBottom() {
         var state = stateAtBottom()
 
