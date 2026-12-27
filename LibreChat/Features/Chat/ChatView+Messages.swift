@@ -342,7 +342,11 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
+            let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
+            // The message box grew or the keyboard came: the end stays in sight.
+            guard isShorter, scrollFollowController.shouldFollowContent else { return }
+            scrollToBottom(using: proxy, animated: false)
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
