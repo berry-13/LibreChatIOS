@@ -368,6 +368,9 @@ extension ChatView {
     // MARK: - Scrolling
 
     func scrollToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        #if DEBUG
+        PreviewWay.log("jump to the edge, animated \(animated), \(scrollFollowController.state)")
+        #endif
         scrollFollowController.requestFollowBottom()
         if #available(iOS 18.0, *) {
             // Edge jump: the scroll view moves to the content's bottom edge
@@ -410,6 +413,9 @@ extension ChatView {
     /// The list can also put the end away by itself while it follows it, when
     /// fresh messages come and its guess changes.
     private func findTheEndAgain() {
+        #if DEBUG
+        PreviewWay.log("put away, \(scrollFollowController.state)")
+        #endif
         guard scrollFollowController.shouldFollowContent else { return }
         chatEnd.search?.cancel()
         findTheEnd(after: .milliseconds(400))
@@ -433,6 +439,9 @@ extension ChatView {
     }
 
     private func startAtTheEnd() {
+        #if DEBUG
+        PreviewWay.log("new list, \(scrollFollowController.state)")
+        #endif
         chatEnd = ChatEnd()
         // Not what the list before has measured.
         scrollFollowController.updateDistanceFromBottom(0)
@@ -454,6 +463,7 @@ final class ChatEnd {
 private extension View {
     /// Once another row is the last one, this one no longer counts.
     func isChatEnd(_ end: ChatEnd, of row: some Hashable, putAway: @escaping () -> Void) -> some View {
+        let row = AnyHashable(row)
         func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
         // The position and not only yes or no, so that it answers again after
         // every move.
@@ -461,7 +471,7 @@ private extension View {
             guard let chat = place.bounds(of: .scrollView),
                   chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
             return chat.maxY.rounded()
-        } action: { if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
+        } action: { PreviewWay.log("end \(row) \(String(describing: $0))"); if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
             .onDisappear {
                 guard end.rowInSight == nil || end.rowInSight == AnyHashable(row) else { return }
                 end.rowInSight = nil

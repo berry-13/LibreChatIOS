@@ -939,4 +939,21 @@ private final class PreviewFrameMeter: NSObject {
         lines = ""
     }
 }
+
+/// What the chat does on its way to a place, for the tests to read.
+@MainActor
+enum PreviewWay {
+    static func log(_ text: String) {
+        guard UIPreviewServer.current != nil else { return }
+        let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
+        let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 10_000)) + text + "\n"
+        if let file = try? FileHandle(forWritingTo: url) {
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data(line.utf8))
+            try? file.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+}
 #endif
