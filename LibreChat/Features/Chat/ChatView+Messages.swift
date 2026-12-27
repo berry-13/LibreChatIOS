@@ -156,12 +156,13 @@ extension ChatView {
         Color.clear
             .frame(height: 1)
             .modifier(ChatBottomOffsetPreferenceEmitter())
-            .isChatEnd(chatEnd, of: row)
+            .isChatEnd(chatEnd, of: row, putAway: findTheEndAgain)
     }
 
     private var messageList: some View {
         let showsAuthor = showsReplyAuthors
         let activity = shownActivity
+        let end = chatEnd
         return ScrollView {
             LazyVStack(spacing: 24) {
                 if model.isShowingCache {
@@ -291,6 +292,8 @@ extension ChatView {
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
+        .onAppear { end.isListShown = true }
+        .onDisappear { end.isListShown = false }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
@@ -401,16 +404,29 @@ extension ChatView {
         // no longer says where it is.
         if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
+        findTheEnd(after: .milliseconds(animated ? 400 : 100), using: proxy)
+    }
+
+    /// The list can also put the end away by itself while it follows it, when
+    /// fresh messages come and its guess changes.
+    private func findTheEndAgain() {
+        guard scrollFollowController.shouldFollowContent else { return }
+        chatEnd.search?.cancel()
+        findTheEnd(after: .milliseconds(400))
+    }
+
+    private func findTheEnd(after wait: Duration, using proxy: ScrollViewProxy? = nil) {
         chatEnd.search = Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
+            try? await Task.sleep(for: wait)
             // It can take a moment until the end is drawn.
             for _ in 1...3 {
                 if Task.isCancelled || chatEnd.isInSight || model.messages.isEmpty { return }
                 try? await Task.sleep(for: .milliseconds(60))
             }
-            guard !Task.isCancelled, !chatEnd.isInSight else { return }
+            guard !Task.isCancelled, !chatEnd.isInSight, chatEnd.isListShown else { return }
             guard model.generationSnapshot?.pendingInteraction == nil else {
-                return scrollToLastRow(using: proxy)
+                if let proxy { scrollToLastRow(using: proxy) }
+                return
             }
             startAtTheEnd()
         }
@@ -430,12 +446,14 @@ final class ChatEnd {
     /// The last row, while its end is on the screen.
     var rowInSight: AnyHashable?
     var isInSight: Bool { rowInSight != nil }
+    /// False while another screen covers the chat.
+    var isListShown = false
     var search: Task<Void, Never>?
 }
 
 private extension View {
     /// Once another row is the last one, this one no longer counts.
-    func isChatEnd(_ end: ChatEnd, of row: some Hashable) -> some View {
+    func isChatEnd(_ end: ChatEnd, of row: some Hashable, putAway: @escaping () -> Void) -> some View {
         func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
         // The position and not only yes or no, so that it answers again after
         // every move.
@@ -444,6 +462,10 @@ private extension View {
                   chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
             return chat.maxY.rounded()
         } action: { if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
-            .onDisappear(perform: leave)
+            .onDisappear {
+                guard end.rowInSight == nil || end.rowInSight == AnyHashable(row) else { return }
+                end.rowInSight = nil
+                putAway()
+            }
     }
 }
