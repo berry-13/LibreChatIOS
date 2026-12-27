@@ -426,7 +426,7 @@ struct GenerationActivityView: View, @MainActor Equatable {
     /// Phases where nothing is rendered yet and the dot is the only sign of
     /// life. Streaming hands presence to the response text; approvals hand
     /// it to the interaction card.
-    private static func showsThinkingDot(in state: GenerationState) -> Bool {
+    nonisolated private static func showsThinkingDot(in state: GenerationState) -> Bool {
         switch state {
         case .starting, .reconnecting, .reconciling: true
         default: false
@@ -434,7 +434,7 @@ struct GenerationActivityView: View, @MainActor Equatable {
     }
 
     /// False when it would be an empty row.
-    static func showsSomething(for snapshot: GenerationSnapshot, replyShowsProgress: Bool) -> Bool {
+    nonisolated static func showsSomething(for snapshot: GenerationSnapshot, replyShowsProgress: Bool) -> Bool {
         if showsThinkingDot(in: snapshot.state) { return !replyShowsProgress }
         return snapshot.pendingInteraction.map { snapshot.state == .awaitingApproval($0) } ?? false
     }
