@@ -511,6 +511,13 @@ final class ChatModelHydrationTests: XCTestCase {
         await model.checkpointDraft()
         let emptied = await repository.draft(conversationID: id)
         XCTAssertEqual(emptied, "")
+
+        // Saved once, so what the other window writes afterwards stays.
+        await repository.saveDraft("Written later", conversationID: id, accountID: accountID)
+        model.draftChanged()
+        await model.checkpointDraft()
+        let later = await repository.draft(conversationID: id)
+        XCTAssertEqual(later, "Written later")
     }
 
     func testForeignProfileGenerationReceiptCannotPromoteOrReplaceLocalConversation() async {

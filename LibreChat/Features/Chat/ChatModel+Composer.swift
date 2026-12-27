@@ -175,16 +175,21 @@ extension ChatModel {
 
     func draftChanged() {
         draftTask?.cancel()
-        guard !conversation.isTemporaryConversation else {
-            draftTask = nil
-            return
-        }
-        let text = draft
-        draftTask = Task { [repository, conversation, accountID] in
+        draftTask = nil
+        // Showing what was read is a change for the field, but not an edit.
+        guard !conversation.isTemporaryConversation, draftAsSaved != conversation.id else { return }
+        draftTask = Task {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            await repository.saveDraft(text, conversationID: conversation.id, accountID: accountID)
+            await saveShownDraft()
         }
+    }
+
+    private func saveShownDraft() async {
+        let text = draft
+        let id = conversation.id
+        await repository.saveDraft(text, conversationID: id, accountID: accountID)
+        if draft == text { draftAsSaved = id }
     }
 
     func checkpointDraft() async {
@@ -192,6 +197,6 @@ extension ChatModel {
         draftTask = nil
         // Before it is read, the draft is empty here and not in the store.
         guard !conversation.isTemporaryConversation, isDraftLoaded, draftAsSaved != conversation.id else { return }
-        await repository.saveDraft(draft, conversationID: conversation.id, accountID: accountID)
+        await saveShownDraft()
     }
 }

@@ -20,6 +20,8 @@ final class ReadingSpot {
     var message: MessageID?
     var offset: CGFloat = 0
     var isAtTheEnd = true
+    /// The chat still goes to the place saved before, so that one counts.
+    var isOnTheWay = false
 }
 
 extension EnvironmentValues {
