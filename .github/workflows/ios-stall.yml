@@ -1,0 +1,144 @@
+name: iOS Preview Stall
+
+# Does the app stop answering while a reply arrives, without any scrolling? The
+# same two walks again and again on build 59, build 60 and this one. When the app
+# is busy for ten seconds without a pause its call stack is kept, after 45 it is
+# counted and ended. And the speed of a long chat in more rounds, with the two
+# builds taking turns in going first. Runs only for a head commit with [stall].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  stall:
+    name: Stall (${{ matrix.build }}, ${{ matrix.part }})
+    runs-on: macos-26
+    timeout-minutes: 110
+    if: ${{ contains(github.event.head_commit.message, '[stall]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: 61, part: 1, ref: '' }
+          - { build: 61, part: 2, ref: '' }
+          - { build: 60, part: 1, ref: preview/ios-freeze }
+          - { build: 60, part: 2, ref: preview/ios-freeze }
+          - { build: 59, part: 1, ref: preview/ios-freeze-59 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Look for a standstill
+        run: |
+          mkdir -p preview/stacks
+          app='LibreChat\.app/LibreChat( |$)'
+          spent() { ps -o time= -p "$1" 2>/dev/null | awk -F'[:.]' '{print $1 * 6000 + $2 * 100 + $3}'; }
+          watch_app() {
+            local last="" before=0 busy=0
+            while true; do
+              sleep 2
+              pid=$(pgrep -f "$app" | head -1)
+              if [ -z "$pid" ] || [ "$pid" != "$last" ]; then last=$pid; busy=0; before=$(spent "${pid:-0}"); continue; fi
+              now=$(spent "$pid"); [ -n "$now" ] || continue
+              if [ $(( now - ${before:-0} )) -ge 160 ]; then busy=$((busy + 2)); else busy=0; fi
+              before=$now
+              if [ "$busy" = 10 ] || [ "$busy" = 20 ] || [ "$busy" = 40 ]; then
+                echo "$(date -u +%H%M%S) busy $busy load $(sysctl -n vm.loadavg)" >> preview/busy.txt
+                sample "$pid" 2 -mayDie -file "preview/stacks/$(date -u +%H%M%S)-$busy.txt" > /dev/null 2>&1 || true
+                xcrun simctl io "$UDID" screenshot "preview/stacks/$(date -u +%H%M%S)-$busy.png" > /dev/null 2>&1 || true
+                before=$(spent "$pid")
+              fi
+              if [ "$busy" -ge 46 ]; then touch /tmp/stalled; kill -9 "$pid" || true; busy=0; fi
+            done
+          }
+          watch_app &
+          watcher=$!
+          suite=LibreChatUITests/PreviewTourUITests
+          end=$(( $(date +%s) + 78 * 60 )); try=0; stalled=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            try=$((try + 1)); rm -f /tmp/stalled
+            if [ $((try % 2)) = 1 ]; then
+              test=test01FirstMessageToFinishedReply; size=large; look=dark
+            else
+              test=testRepeatScrollUpAfterTryAgain; size=extra-extra-extra-large; look=light
+            fi
+            xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
+            from=$(date -u +%H%M%S)
+            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+              "-only-testing:$suite/$test" CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 && how=passed || how=failed
+            if [ -f /tmp/stalled ] || grep -q 'main thread busy' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
+            [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
+            echo "$try $test $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
+          done
+          kill "$watcher" || true
+          echo "tries $try, stalled $stalled" | tee preview/result.txt
+          cat preview/busy.txt || true
+          [ "$stalled" = 0 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stall-${{ matrix.build }}-${{ matrix.part }}
+          path: preview
+          retention-days: 30
+
+  speed:
+    name: Speed in turns
+    runs-on: macos-26
+    timeout-minutes: 110
+    if: ${{ contains(github.event.head_commit.message, '[stall]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Measure
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          git worktree add ../59 origin/preview/ios-freeze-59
+          git worktree add ../60 origin/preview/ios-freeze
+          for build in 59 60; do
+            (cd "../$build" && xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast CODE_SIGNING_ALLOWED=NO \
+              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
+          done
+          mkdir -p preview; status=0
+          for round in $(seq 0 12); do
+            order="59 60"; [ $((round % 2)) = 0 ] || order="60 59"
+            for build in $order; do
+              # Round 0 only warms the machine up.
+              echo "== round $round build $build" >> /tmp/preview-scroll.txt
+              (cd "../$build" && xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+                -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast -parallel-testing-enabled NO \
+                "-only-testing:LibreChatUITests/PreviewTourUITests/testScrollLongChat" CODE_SIGNING_ALLOWED=NO \
+                > try.txt 2>&1) || status=1
+            done
+          done
+          cp /tmp/preview-scroll.txt preview/
+          cat preview/preview-scroll.txt
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-in-turns
+          path: preview
+          retention-days: 30
