@@ -162,7 +162,7 @@ struct ChatView: View {
     /// telemetry itself updates at frame rate and must never be readable from
     /// `body`, or every frame of scrolling would re-evaluate this whole view
     /// (including the full history ForEach diff) and stutter long chats.
-    @State private var isJumpToLatestVisible = false
+    @State var isJumpToLatestVisible = false
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false

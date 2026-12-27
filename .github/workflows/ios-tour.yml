@@ -13,11 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-new-chat, build: old, test: test70ScrollUpInANewChat }
-          - { name: new-new-chat, build: new, test: test70ScrollUpInANewChat }
-          - { name: old-again, build: old, test: test72ScrollUpAfterTryAgain }
-          - { name: new-again, build: new, test: test72ScrollUpAfterTryAgain }
-          - { name: new-file, build: new, test: test71ScrollUpAfterTryAgainWithAFile }
+          - { name: following, build: new, list: following, test: test72ScrollUpAfterTryAgain }
+          - { name: opening, build: new, list: opening, test: test72ScrollUpAfterTryAgain }
+          - { name: natural, build: new, list: natural, test: test72ScrollUpAfterTryAgain }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -56,6 +54,7 @@ jobs:
           }
           watch_app &
           watcher=$!
+          export TEST_RUNNER_PREVIEW_LIST="${{ matrix.list }}"
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
             "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" -test-iterations 20 \

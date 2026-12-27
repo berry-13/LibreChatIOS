@@ -18,6 +18,7 @@ final class PreviewTourUITests: XCTestCase {
         app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + arguments
         app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0"]
             .merging(environment) { $1 }
+        app.launchEnvironment["PREVIEW_LIST"] = ProcessInfo.processInfo.environment["PREVIEW_LIST"] ?? ""
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60))
     }

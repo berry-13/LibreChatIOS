@@ -275,7 +275,7 @@ extension ChatView {
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
-        .defaultScrollAnchor(.bottom)
+        .modifier(TrialAnchor(isFollowing: !isJumpToLatestVisible))
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
@@ -404,5 +404,24 @@ private extension View {
             return chat.minY <= place.size.height && chat.maxY >= 0
         } action: { end.isInSight = $0 }
             .onDisappear { end.isInSight = false }
+    }
+}
+
+enum Trial {
+    static let list = ProcessInfo.processInfo.environment["PREVIEW_LIST"] ?? ""
+}
+
+struct TrialAnchor: ViewModifier {
+    let isFollowing: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), Trial.list == "following" {
+            content.defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(isFollowing ? .bottom : .top, for: .sizeChanges)
+        } else if #available(iOS 18.0, *), Trial.list == "opening" {
+            content.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .sizeChanges)
+        } else {
+            content.defaultScrollAnchor(.bottom)
+        }
     }
 }

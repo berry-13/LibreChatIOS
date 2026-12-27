@@ -16,7 +16,7 @@ final class ChatTurnFill {
     private static let surroundings: CGFloat = 97
 
     var replyHeight: CGFloat? {
-        guard isActive, viewportHeight > 0 else { return nil }
+        guard Trial.list != "natural", isActive, viewportHeight > 0 else { return nil }
         // A long message may not push its own reply off the screen.
         let prompt = min(promptHeight, viewportHeight * 0.4)
         return max(0, viewportHeight - prompt - Self.surroundings)
