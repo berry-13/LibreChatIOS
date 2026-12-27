@@ -632,6 +632,44 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertFalse(element("jump-to-latest").exists, "It is at the end")
     }
 
+    /// The same again and again, sooner and later after the chat has opened.
+    func test48ArrowAgainAndAgain() {
+        for round in 1...5 {
+            try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+            launch("find")
+            search("week 41 in short")
+            pause(1)
+            app.buttons["search-conversation-preview-1"].firstMatch.tap()
+            let arrow = element("jump-to-latest")
+            XCTAssertTrue(arrow.waitForExistence(timeout: 30))
+            pause(Double(round - 1) * 0.4)
+            arrow.tap()
+            pause(3)
+            shot("99-again-\(round)")
+            let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
+            XCTAssertTrue(isFilled, "The chat is not empty, round \(round)")
+            XCTAssertFalse(arrow.exists, "It is at the end, round \(round)")
+            note("way-\(round)", "\(isFilled)\n" + ((try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? ""))
+            app.terminate()
+        }
+    }
+
+    /// A long chat opens at its end, never in the empty space below it.
+    func test49OpenedAgainAndAgain() {
+        for round in 1...5 {
+            try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+            launch("find")
+            openSavedChat("conversation-preview-1")
+            pause(2.5)
+            shot("99-opened-\(round)")
+            let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
+            XCTAssertTrue(isFilled, "The chat is not empty, round \(round)")
+            XCTAssertFalse(element("jump-to-latest").exists, "It is at the end, round \(round)")
+            note("opened-\(round)", "\(isFilled)\n" + ((try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? ""))
+            app.terminate()
+        }
+    }
+
     /// Opened from search, and then from the list before the server answered.
     func test45OpenedAgainWhileLoading() {
         launch("find", environment: ["PREVIEW_DELAY": "3"])

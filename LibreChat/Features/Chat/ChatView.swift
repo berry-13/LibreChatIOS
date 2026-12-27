@@ -165,7 +165,6 @@ struct ChatView: View {
     @State private var isJumpToLatestVisible = false
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
-    @State private var boxTop: CGFloat = 0
     @State var animatesBottomJump = false
     @State var chatEnd = ChatEnd()
     @State private var isShowingShare = false
@@ -408,7 +407,7 @@ struct ChatView: View {
             let before = foundPlace.spot
             if let before {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
-                if found == nil, readFrom == nil {
+                if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
@@ -420,11 +419,6 @@ struct ChatView: View {
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
-            #if DEBUG
-            if let offset = request.offset {
-                PreviewWay.log("round \(round) \(messageID.rawValue) offset \(offset) wanted \(isWanted()) before \(String(describing: before)) now \(String(describing: foundPlace.spot))")
-            }
-            #endif
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
                 let rests = abs(now.position - before.position) < 0.01
@@ -520,23 +514,12 @@ struct ChatView: View {
         }
     }
 
-    /// The message box grew or the keyboard came: the end stays in sight.
-    private func chatAboveTheBox(using proxy: ScrollViewProxy) -> some View {
-        chatStateContent.onChange(of: boxTop) { old, new in
-            #if DEBUG
-            PreviewWay.log("changed \(old) -> \(new) \(scrollFollowController.state)")
-            #endif
-            guard new < old, scrollFollowController.shouldFollowContent else { return }
-            scrollToBottom(using: proxy, animated: false)
-        }
-    }
-
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.
     private var chatSurface: some View {
         ScrollViewReader { proxy in
-            chatAboveTheBox(using: proxy)
+            chatStateContent(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
@@ -641,7 +624,7 @@ struct ChatView: View {
                     listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
                 }
                 let glides = !isGoingToFound && !reduceMotion
-                chatEnd.search?.cancel()
+                chatEnd.stopSearch()
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }
@@ -810,19 +793,7 @@ struct ChatView: View {
             }
         }
         .bottomBar {
-            bottomBox
-        }
-    }
-
-    private var bottomBox: some View {
-        Group {
             if isPlaygroundActive { playgroundBar } else { composer }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
-            #if DEBUG
-            PreviewWay.log("box \(boxTop) -> \(top) \(scrollFollowController.state)")
-            #endif
-            boxTop = top
         }
     }
 
@@ -1192,7 +1163,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
-            chatEnd.search?.cancel()
+            chatEnd.stopSearch()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {
@@ -1236,21 +1207,3 @@ private struct TraceAvailabilityKey: Hashable {
     let conversationID: ConversationID
     let isStreaming: Bool
 }
-
-#if DEBUG
-@MainActor
-enum PreviewWay {
-    static func log(_ text: String) {
-        guard UIPreviewServer.current != nil else { return }
-        let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
-        let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 10000)) + text + "\n"
-        if let file = try? FileHandle(forWritingTo: url) {
-            _ = try? file.seekToEnd()
-            try? file.write(contentsOf: Data(line.utf8))
-            try? file.close()
-        } else {
-            try? Data(line.utf8).write(to: url)
-        }
-    }
-}
-#endif
