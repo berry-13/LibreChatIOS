@@ -44,6 +44,7 @@ jobs:
       - name: Record the tour
         env:
           TRIAL: ${{ contains(github.event.head_commit.message, '[trial]') }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           mkdir -p preview
           tour() { # name, tests...
@@ -63,7 +64,7 @@ jobs:
             jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
             while IFS=$'\t' read -r file shot; do
               if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
-              if [[ "$shot" =~ ^note-([a-z]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
+              if [[ "$shot" =~ ^note-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
             done
           }
           suite=LibreChatUITests/PreviewTourUITests
@@ -72,6 +73,17 @@ jobs:
           for test in test01FirstMessageToFinishedReply test05Offline test07LoadingAndSavedChat test19TryAgainAfterThinking test22Approval test47ArrowAfterFindingAChat test60TryAgainWithAFile; do
             tests+=("-only-testing:$suite/$test")
           done
+          # "[only test72 test71]" films just these, three times in each look.
+          only=$(grep -oE '\[only [^]]+' <<< "$MESSAGE" | cut -c7- || true)
+          if [ -n "$only" ]; then
+            tests=()
+            for test in $only; do tests+=("-only-testing:$suite/$test"); done
+            for look in light large-text; do
+              xcrun simctl ui "$UDID" content_size "$([ "$look" = light ] && echo large || echo accessibility-large)"
+              for part in 1 2 3; do tour "$look-$part" "${tests[@]}"; done
+            done
+            [ ! -f failed ]; exit
+          fi
           xcrun simctl ui "$UDID" appearance light
           tour light "${tests[@]}"
           if [[ "$TRIAL" == true ]]; then
