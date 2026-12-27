@@ -416,7 +416,10 @@ struct ChatView: View {
             try? await Task.sleep(for: .milliseconds(50))
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
-                isThere = now.isInSight && abs(now.position - before.position) < 0.01
+                let rests = abs(now.position - before.position) < 0.01
+                // Somewhere in sight is not yet where someone was reading.
+                isThere = readFrom == nil ? now.isInSight && rests
+                    : rests && (abs(now.position - now.anchor) < 0.01 || round >= 30)
             }
         }
         return outcome
@@ -438,7 +441,11 @@ struct ChatView: View {
             }
             guard isLast else { return }
             scrollFollowController.releaseFocus()
-            guard request.offset == nil else { return }
+            guard request.offset == nil else {
+                foundMessageID = nil
+                readFrom = nil
+                return
+            }
             UIAccessibility.post(notification: .announcement, argument: "Search result")
         case .notLoaded where !isLast, nil: break
         case let outcome?:

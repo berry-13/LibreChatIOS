@@ -55,11 +55,12 @@ struct AppRootView: View {
             && (model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active))
     }
 
-    /// One launch screen covers every step up to the first usable screen.
+    /// One launch screen covers every step up to the first usable screen. Below
+    /// the lock too, so that it stands there when the lock goes.
     private var isOpening: Bool {
         switch model.phase {
         case .restoring: true
-        case .signedIn: !isLocked && !isFirstScreenReady
+        case .signedIn: !isFirstScreenReady
         case .needsServer, .signedOut: false
         }
     }
