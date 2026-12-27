@@ -351,7 +351,7 @@ extension ChatModel {
             createdAt: now()
         ))
         branchSelection[.message(operation.sourceUserMessage.id)] = localAssistantID
-        searchedMessageID = nil
+        keptMessageID = nil
         preferredBranchFocusID = localAssistantID
         preferredBranchFallbackID = operation.sourceUserMessage.id
         optimisticUserID = nil
@@ -411,7 +411,7 @@ extension ChatModel {
             throw ResponseRegenerationPresentationError.ambiguousAuthoritativeHistory
         }
 
-        searchedMessageID = nil
+        keptMessageID = nil
         preferredBranchFocusID = accepted.id
         preferredBranchFallbackID = operation.sourceUserMessage.id
         installMessages(history)

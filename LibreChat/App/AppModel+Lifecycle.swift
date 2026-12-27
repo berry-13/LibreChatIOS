@@ -45,6 +45,8 @@ extension AppModel {
         // sibling window keeps working; the global lock below engages only
         // when the LAST active scene resigns.
         guard activeSceneCount == 0 else { return }
+        // At once: a return before the task below has run must not skip it.
+        engageAppLock()
         lifecycleGeneration &+= 1
         let generation = lifecycleGeneration
         Task { await applicationBecameInactive(lifecycleGeneration: generation) }
@@ -59,8 +61,7 @@ extension AppModel {
         // iOS can capture the app-switcher snapshot as soon as the scene
         // resigns active, and stream teardown below can await persistence
         // work with conversations still on screen.
-        // Also while a session is being restored: it is there on the return.
-        if appLock.isEnabled, phase == .signedIn || phase == .restoring { isAppLocked = true }
+        engageAppLock()
         AppLog.generation.info("Application became inactive; checkpointing and detaching generation streams.")
         cancelGenerationRecovery()
         generationRecoverySignal = nil
@@ -117,6 +118,12 @@ extension AppModel {
             accountID: activatingAccountID,
             publishToVisibleChat: true
         )
+    }
+
+    /// Whatever is on screen: a session can be restored, or another saved server
+    /// opened, by the time of the return.
+    private func engageAppLock() {
+        if appLock.isEnabled { isAppLocked = true }
     }
 
     func setAppLockEnabled(_ enabled: Bool) async {

@@ -260,7 +260,7 @@ extension ChatModel {
             operation.sourceParentMessageID.map(MessageTree.BranchParent.message) ?? .root
         ] = operation.clientMessageID
         branchSelection[.message(operation.clientMessageID)] = localAssistantID
-        searchedMessageID = nil
+        keptMessageID = nil
         preferredBranchFocusID = operation.clientMessageID
         preferredBranchFallbackID = operation.sourceParentMessageID
         optimisticUserID = operation.clientMessageID
@@ -301,7 +301,7 @@ extension ChatModel {
             throw PromptResubmitPresentationError.invalidAdmission
         }
 
-        searchedMessageID = nil
+        keptMessageID = nil
         preferredBranchFocusID = operation.clientMessageID
         preferredBranchFallbackID = operation.sourceParentMessageID
         installMessages(history)

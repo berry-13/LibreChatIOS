@@ -363,9 +363,10 @@ final class ChatModel {
     var branchSelectionBeforeOptimisticSend: [MessageTree.BranchParent: MessageID]?
     var preferredBranchFocusID: MessageID?
     var preferredBranchFallbackID: MessageID?
-    /// What search has opened. A reply that arrives on another branch does not
-    /// take its place; what the person does themselves does.
-    var searchedMessageID: MessageID?
+    /// What search has opened or the person has switched to. A reply that
+    /// arrives on another branch does not take its place; asking again or
+    /// changing a question does.
+    var keptMessageID: MessageID?
     var stopRequested = false
     var respondingInteractionKey: InteractionSubmissionKey?
     var lastGenerationRecoverySequence: UInt64?
