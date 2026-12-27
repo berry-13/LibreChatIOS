@@ -20,6 +20,9 @@ final class AppLockCoordinator {
     }
 
     func unlock() async throws -> Bool {
+        #if DEBUG
+        if UIPreviewServer.current != nil { return true }
+        #endif
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"
         var error: NSError?
