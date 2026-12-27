@@ -1421,9 +1421,7 @@ final class ResponseRegenerationPresentationTests: XCTestCase {
         let sourceID = MessageID(rawValue: "source")
         let validSource = user(id: sourceID.rawValue, text: "Prompt")
         let richSourceFixtures: [ChatMessage] = [
-            user(id: "source", text: "Prompt", content: [.text("Prompt"), .file(.init(id: "f", filename: "f.txt"))]),
-            user(id: "source", text: "Prompt", manualSkills: ["skill"]),
-            user(id: "source", text: "Prompt", quotes: ["quote"]),
+            user(id: "source", text: "", content: [.file(.init(id: "f", filename: "f.txt"))]),
             user(id: "source", text: ":::artifact{identifier=\"a\" type=\"text/plain\" title=\"A\"}\nBody"),
             user(id: "source", text: "Cited \u{E202}turn0search0"),
             user(id: "source", text: "Prompt", catalog: []),
@@ -1463,6 +1461,60 @@ final class ResponseRegenerationPresentationTests: XCTestCase {
                 "Unexpected assistant eligibility: \(target)"
             )
         }
+    }
+
+    func testQuestionIsRepeatedWithItsFilesSkillsAndQuotes() async throws {
+        let file = UploadedFile(id: "f", filename: "f.txt", filepath: "https://files/first")
+        let source = user(
+            id: "source", text: "Prompt", content: [.text("Prompt"), .file(file)],
+            manualSkills: ["skill"], quotes: ["quote"]
+        )
+        let target = assistant(id: "target", parent: source.id, text: "Existing")
+        let repository = ResponseRegenerationRepositoryDouble(messages: [source, target], behavior: .settled)
+        let model = makeModel(repository: repository)
+        await model.loadIfNeeded()
+        let selection = try XCTUnwrap(model.responseRegenerationSelection(for: target.id))
+
+        // Every load can bring new links for the same files.
+        var renewed = file
+        renewed.filepath = "https://files/second"
+        await repository.replaceMessages(with: [
+            user(
+                id: "source", text: "Prompt", content: [.text("Prompt"), .file(renewed)],
+                manualSkills: ["skill"], quotes: ["quote"]
+            ),
+            target
+        ])
+        await model.reload()
+        _ = try await model.regenerateResponse(selection)
+
+        let request = await repository.sentRequests().first
+        XCTAssertEqual(request?.attachments.map(\.id), ["f"])
+        XCTAssertEqual(request?.manualSkills, ["skill"])
+        XCTAssertEqual(request?.quotes, ["quote"])
+        XCTAssertEqual(model.visibleMessages.last?.id, MessageID(rawValue: "server-regenerated"))
+    }
+
+    func testQuestionWhoseFileIsGoneStaysAndItsTextCanBeUsedAgain() async throws {
+        let source = user(
+            id: "source", text: "Prompt", content: [.text("Prompt"), .file(.init(id: "f", filename: "f.txt"))]
+        )
+        let target = assistant(id: "target", parent: source.id, text: "Existing")
+        let repository = ResponseRegenerationRepositoryDouble(messages: [source, target], behavior: .fileGone)
+        let model = makeModel(repository: repository)
+        await model.loadIfNeeded()
+        model.draft = "Already typed"
+        let selection = try XCTUnwrap(model.responseRegenerationSelection(for: target.id))
+        do {
+            _ = try await model.regenerateResponse(selection)
+            XCTFail("Expected the missing file to be named")
+        } catch {
+            XCTAssertEqual(error as? MissingQuestionPart, .files(["f.txt"]))
+        }
+        XCTAssertEqual(model.visibleMessages, [source, target])
+        XCTAssertNotNil(model.responseRegenerationSelection(for: target.id), "Nothing was sent, so the chat is still current")
+        XCTAssertTrue(model.insertPromptIntoDraft("Prompt"))
+        XCTAssertEqual(model.draft, "Already typed\n\nPrompt")
     }
 
     /// The server answers the question again and does not read the old reply.
@@ -1845,6 +1897,7 @@ private actor ResponseRegenerationRepositoryDouble: ChatFeatureRepository {
         case terminalAmbiguous
         case handoff
         case protocolFailure(LibreChatProtocolError)
+        case fileGone
     }
 
     private var messageValues: [ChatMessage]
@@ -1952,6 +2005,8 @@ private actor ResponseRegenerationRepositoryDouble: ChatFeatureRepository {
             ))
         case let .protocolFailure(error):
             throw error
+        case .fileGone:
+            throw MissingQuestionPart.files(["f.txt"])
         }
     }
     func snapshots(for handle: GenerationHandle) -> AsyncThrowingStream<GenerationSnapshot, Error> {

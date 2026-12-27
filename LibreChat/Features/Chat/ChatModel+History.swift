@@ -200,6 +200,7 @@ extension ChatModel {
         let resolvedParent: MessageTree.BranchParent = siblingSelection.parentMessageID
             .map(MessageTree.BranchParent.message) ?? .root
         guard resolvedParent == parent else { return }
+        keptMessageID = messageID
         branchSelection[parent] = messageID
     }
 
@@ -224,6 +225,7 @@ extension ChatModel {
         preferredBranchFallbackID = nil
         branchSelection = tree.validSelections(from: branchSelection)
         branchSelection.merge(focusedSelections) { _, focused in focused }
+        keptMessageID = request.messageID
         return .focused(request.messageID)
     }
 
@@ -296,6 +298,9 @@ extension ChatModel {
             ?? preferredBranchFallbackID.flatMap(tree.selections(focusing:))
         if let focusSelections {
             branchSelection.merge(focusSelections) { _, focused in focused }
+        }
+        if let kept = keptMessageID.flatMap(tree.selections(focusing:)) {
+            branchSelection.merge(kept) { _, kept in kept }
         }
     }
 }

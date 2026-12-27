@@ -37,7 +37,7 @@ struct AppRootView: View {
 
     private var needsLinkDestination: Bool {
         guard pendingLink != nil, model.phase != .restoring,
-              !model.isAppLocked, scenePhase == .active else { return false }
+              !isLocked, scenePhase == .active else { return false }
         return model.selectedServer.map { !UniversalChatLink.matches($0.baseURL) } ?? true
     }
 
@@ -46,7 +46,9 @@ struct AppRootView: View {
     /// a scene as soon as it resigns, even while a sibling window stays active
     /// and unlocked.
     private var isLocked: Bool {
-        model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active)
+        // Setting up two-factor shows secret codes before the sign-in is done.
+        (model.phase == .signedIn || model.pendingTwoFactorEnrollment != nil)
+            && (model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active))
     }
 
     /// One launch screen covers every step up to the first usable screen.
@@ -75,7 +77,7 @@ struct AppRootView: View {
         SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
     }
 
-    var body: some View {
+    private var screen: some View {
         ZStack {
             AppBackground()
 
@@ -86,14 +88,15 @@ struct AppRootView: View {
                 ServerSetupView(model: model)
             case .signedOut:
                 if model.pendingTwoFactorEnrollment != nil {
+                    // Stays below the lock: codes shown once must not be lost.
                     TwoFactorEnrollmentView(model: model)
+                        .accessibilityHidden(isLocked)
                 } else {
                     LoginView(model: model)
                 }
             case .signedIn:
-                if isLocked {
-                    AppLockView(appModel: model)
-                } else {
+                // The lock itself stands in a window of its own, `LockCover`.
+                if !isLocked {
                     signedInContent
                         .id(
                             "\(model.selectedServer?.id.rawValue ?? "")|"
@@ -112,6 +115,31 @@ struct AppRootView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var topNotices: some View {
+        if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
+            CacheRepairNoticeView(message: repairNotice) {
+                withAnimation(.easeIn(duration: 0.16)) {
+                    isCacheNoticeDismissed = true
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if model.phase == .signedIn, !model.isOffline {
+            ServerBannerInset(appModel: model, isHidden: isLocked)
+        }
+    }
+
+    var body: some View {
+        // The notices stand above the screen and not in its safe area: the
+        // buttons at the top only follow the window and would lie over them.
+        VStack(spacing: 0) {
+            topNotices
+            screen
+        }
+        .background { AppBackground() }
+        .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
         }
@@ -137,21 +165,6 @@ struct AppRootView: View {
         .sheet(item: pendingTermsBinding) { terms in
             TermsAcceptanceView(model: model, terms: terms)
                 .interactiveDismissDisabled()
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed {
-                    CacheRepairNoticeView(message: repairNotice) {
-                        withAnimation(.easeIn(duration: 0.16)) {
-                            isCacheNoticeDismissed = true
-                        }
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if model.phase == .signedIn, !model.isOffline {
-                    ServerBannerInset(appModel: model)
-                }
-            }
         }
         .animation(reduceMotion ? nil : .smooth, value: model.phase)
         .animation(reduceMotion ? nil : .smooth, value: isCacheNoticeDismissed)
@@ -180,7 +193,7 @@ struct AppRootView: View {
 
     private var pendingTermsBinding: Binding<PublicTermsOfService?> {
         Binding(
-            get: { model.pendingTerms },
+            get: { isLocked ? nil : model.pendingTerms },
             set: { _ in }
         )
     }

@@ -6,6 +6,8 @@ import SwiftUI
 /// until its id changes; a persistable banner cannot be dismissed.
 struct ServerBannerInset: View {
     let appModel: AppModel
+    /// Behind the lock. The notice is kept, so it is back at once afterwards.
+    let isHidden: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -13,8 +15,10 @@ struct ServerBannerInset: View {
     @State private var dismissedIDs: Set<String> = []
 
     var body: some View {
-        Group {
-            if let banner, banner.persistable || !dismissedIDs.contains(banner.bannerId) {
+        // Not a `Group`: without a notice it would be empty, and an empty one
+        // never starts the task that loads the notice.
+        VStack(spacing: 0) {
+            if !isHidden, let banner, banner.persistable || !dismissedIDs.contains(banner.bannerId) {
                 ServerBannerView(banner: banner, dismiss: banner.persistable ? nil : { dismiss(banner) })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -76,12 +80,13 @@ private struct ServerBannerView: View {
                 .accessibilityHidden(true)
             // Like the web banner's 40% cap: a long announcement scrolls
             // instead of covering the app, even when it cannot be dismissed.
-            ViewThatFits(in: .vertical) {
-                message
-                ScrollView { message }
-                    .scrollBounceBehavior(.basedOnSize)
+            HeightLimit(maximum: maximumHeight) {
+                ViewThatFits(in: .vertical) {
+                    message
+                    ScrollView { message }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
             }
-            .frame(maxHeight: maximumHeight)
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
@@ -103,6 +108,22 @@ private struct ServerBannerView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Announcement")
         .accessibilityIdentifier("server-banner")
+    }
+}
+
+/// As high as its content, up to a limit and to the room it is offered.
+/// `frame(maxHeight:)` would always take the whole limit.
+private struct HeightLimit: Layout {
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: min(size.height, maximum, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

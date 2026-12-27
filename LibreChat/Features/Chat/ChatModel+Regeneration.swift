@@ -21,32 +21,36 @@ extension ChatModel {
     /// generation handle, and this method never repeats a failed POST.
     @discardableResult
     func regenerateResponse(
-        _ selection: ResponseRegenerationSelection
+        _ requested: ResponseRegenerationSelection
     ) async throws -> ResponseRegenerationAdmissionResult {
         guard responseRegenerationOperation == nil else {
             throw ResponseRegenerationPresentationError.operationInProgress
         }
         guard let current = makeResponseRegenerationSelection(
-            for: selection.targetAssistantMessageID,
+            for: requested.targetAssistantMessageID,
             requiringVisibleBranch: true,
             requiringIdleAdmission: true
         ) else {
             let sourceIsUnchanged = messages.first(where: {
-                $0.id == selection.sourceUserMessageID
-            }) == selection.sourceUserMessage
+                $0.id == requested.sourceUserMessageID
+            }) == requested.sourceUserMessage
             let responseIsUnchanged = messages.first(where: {
-                $0.id == selection.targetAssistantMessageID
-            }) == selection.targetAssistantMessage
+                $0.id == requested.targetAssistantMessageID
+            }) == requested.targetAssistantMessage
             if !sourceIsUnchanged
                 || !responseIsUnchanged
-                || conversation.target != selection.conversationTarget {
+                || conversation.target != requested.conversationTarget {
                 throw ResponseRegenerationPresentationError.stale
             }
             throw ResponseRegenerationPresentationError.unavailable
         }
-        guard current == selection else {
+        // Loading again gives the files of the question new links.
+        guard current.sourceUserMessage.isSameQuestion(as: requested.sourceUserMessage),
+              current.targetAssistantMessage == requested.targetAssistantMessage,
+              current.conversationTarget == requested.conversationTarget else {
             throw ResponseRegenerationPresentationError.stale
         }
+        let selection = current
 
         let tree = messageTree
         guard let sourceSelection = tree.siblings(containing: selection.sourceUserMessageID),
@@ -96,8 +100,9 @@ extension ChatModel {
                 conversation: conversation,
                 parentMessageID: operation.sourceParentMessageID,
                 text: operation.sourceUserMessage.rawPlainText,
-                attachments: [],
+                attachments: operation.sourceUserMessage.files,
                 manualSkills: operation.sourceUserMessage.manualSkills ?? [],
+                quotes: operation.sourceUserMessage.quotes ?? [],
                 expectedPredecessorCreatedAt: expectedPredecessorCreatedAt,
                 clientRequestID: operation.clientRequestID,
                 clientMessageID: operation.clientMessageID,
@@ -160,6 +165,9 @@ extension ChatModel {
             if error == .invalidAdmission || error == .ambiguousAuthoritativeHistory {
                 historyState = .notCurrent
             }
+            throw error
+        } catch let error as MissingQuestionPart {
+            // Found out before anything was sent.
             throw error
         } catch {
             if error.isUnauthorized {
@@ -227,15 +235,12 @@ extension ChatModel {
               !Self.isUnsavedMessageID(source.id),
               source.isUnfinished != true,
               case .user = source.author,
-              source.content.count == 1,
-              case let .text(sourceText) = source.content[0],
+              let sourceText = source.questionText,
               !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               source.rawPlainText == sourceText,
               source.editableTextCatalog.count == 1,
               source.editableTextCatalog[0].location == .primaryText,
               source.editableTextCatalog[0].text == sourceText,
-              source.manualSkills?.isEmpty ?? true,
-              source.quotes?.isEmpty ?? true,
               source.citationAttachments.isEmpty,
               source.artifactCatalog.isEmpty,
               messageTree.siblings(containing: source.id) != nil,
@@ -346,6 +351,7 @@ extension ChatModel {
             createdAt: now()
         ))
         branchSelection[.message(operation.sourceUserMessage.id)] = localAssistantID
+        keptMessageID = nil
         preferredBranchFocusID = localAssistantID
         preferredBranchFallbackID = operation.sourceUserMessage.id
         optimisticUserID = nil
@@ -375,8 +381,8 @@ extension ChatModel {
         let tree = MessageTree(messages: history)
         guard history.allSatisfy({ $0.conversationID == operation.conversationID }),
               tree.isStructurallyValid,
-              history.first(where: { $0.id == operation.sourceUserMessage.id })
-                == operation.sourceUserMessage,
+              history.first(where: { $0.id == operation.sourceUserMessage.id })?
+                .isSameQuestion(as: operation.sourceUserMessage) == true,
               history.first(where: { $0.id == operation.targetAssistantMessage.id })
                 == operation.targetAssistantMessage,
               tree.siblings(containing: operation.sourceUserMessage.id)?.parentMessageID
@@ -405,6 +411,7 @@ extension ChatModel {
             throw ResponseRegenerationPresentationError.ambiguousAuthoritativeHistory
         }
 
+        keptMessageID = nil
         preferredBranchFocusID = accepted.id
         preferredBranchFallbackID = operation.sourceUserMessage.id
         installMessages(history)
@@ -489,8 +496,8 @@ extension ChatModel {
               conversation.id == operation.conversationID,
               history.allSatisfy({ $0.conversationID == operation.conversationID }),
               tree.isStructurallyValid,
-              history.first(where: { $0.id == operation.sourceUserMessage.id })
-                == operation.sourceUserMessage,
+              history.first(where: { $0.id == operation.sourceUserMessage.id })?
+                .isSameQuestion(as: operation.sourceUserMessage) == true,
               history.first(where: { $0.id == operation.targetAssistantMessage.id })
                 == operation.targetAssistantMessage else {
             throw ResponseRegenerationPresentationError.invalidAdmission

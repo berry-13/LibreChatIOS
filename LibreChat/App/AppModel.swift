@@ -45,7 +45,11 @@ final class AppModel {
     var profileSelectionEpoch = 0
     let mobileAuthentication = MobileAuthenticationCoordinator()
     let appLock = AppLockCoordinator()
+    /// Stays on while nobody is signed in, because another saved server can be
+    /// opened from there. Unlocking or signing in ends it.
     var isAppLocked = false
+    /// Why the last try to unlock did not work, shown on the lock screen.
+    var unlockProblem: String?
     var generationRecoveryTask: Task<Void, Never>?
     var generationRecoveryTaskID: UUID?
     var generationRecoverySequence: UInt64 = 0

@@ -531,6 +531,24 @@ public enum ChatRequestAction: Codable, Equatable, Hashable, Sendable {
     case compact(leafMessageID: MessageID)
 }
 
+/// Something a question was sent with is gone, so it cannot be asked again as
+/// it was. Thrown before anything is sent.
+public enum MissingQuestionPart: LocalizedError, Equatable, Sendable {
+    case files([String])
+    case skill(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .files(names) where names.count == 1:
+            "“\(names[0])” is no longer available on the server. Your question was asked with this file, so it was not sent again."
+        case let .files(names):
+            "\(names.count) files of your question are no longer available on the server: \(names.joined(separator: ", ")). It was not sent again."
+        case let .skill(name):
+            "The Skill “\(name)” can no longer be used here. Your question was asked with it, so it was not sent again."
+        }
+    }
+}
+
 public struct ChatRequest: Codable, Equatable, Sendable {
     public var profileID: ServerProfileID
     public var accountID: AccountID
@@ -542,6 +560,8 @@ public struct ChatRequest: Codable, Equatable, Sendable {
     /// revalidates them against fresh role, ACL, active-state, and target
     /// evidence immediately before generation admission.
     public var manualSkills: [String]
+    /// The passages a repeated question was asked about.
+    public var quotes: [String]
     public var expectedPredecessorCreatedAt: Int64?
     /// Exact server-owned parked steer source to recover as a new user turn.
     /// When present, the repository requires a persisted conversation,
@@ -572,6 +592,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         text: String,
         attachments: [UploadedFile] = [],
         manualSkills: [String] = [],
+        quotes: [String] = [],
         expectedPredecessorCreatedAt: Int64? = nil,
         recoverySteerID: String? = nil,
         clientRequestID: UUID = UUID(),
@@ -589,6 +610,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         self.text = text
         self.attachments = attachments
         self.manualSkills = manualSkills
+        self.quotes = quotes
         self.expectedPredecessorCreatedAt = expectedPredecessorCreatedAt
         self.recoverySteerID = recoverySteerID
         self.clientRequestID = clientRequestID
@@ -601,7 +623,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case profileID, accountID, conversation, parentMessageID, text, attachments, manualSkills
+        case profileID, accountID, conversation, parentMessageID, text, attachments, manualSkills, quotes
         case expectedPredecessorCreatedAt, recoverySteerID, clientRequestID, clientMessageID, action
         case reasoningOverride, codeApprovalMode, codeWorkspace, comparison
     }
@@ -615,6 +637,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         text = try container.decode(String.self, forKey: .text)
         attachments = try container.decodeIfPresent([UploadedFile].self, forKey: .attachments) ?? []
         manualSkills = try container.decodeIfPresent([String].self, forKey: .manualSkills) ?? []
+        quotes = try container.decodeIfPresent([String].self, forKey: .quotes) ?? []
         expectedPredecessorCreatedAt = try container.decodeIfPresent(
             Int64.self,
             forKey: .expectedPredecessorCreatedAt
@@ -639,6 +662,7 @@ public struct ChatRequest: Codable, Equatable, Sendable {
         try container.encode(text, forKey: .text)
         try container.encode(attachments, forKey: .attachments)
         try container.encode(manualSkills, forKey: .manualSkills)
+        if !quotes.isEmpty { try container.encode(quotes, forKey: .quotes) }
         try container.encodeIfPresent(expectedPredecessorCreatedAt, forKey: .expectedPredecessorCreatedAt)
         try container.encodeIfPresent(recoverySteerID, forKey: .recoverySteerID)
         try container.encode(clientRequestID, forKey: .clientRequestID)

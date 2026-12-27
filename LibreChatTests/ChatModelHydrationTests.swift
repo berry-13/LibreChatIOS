@@ -949,6 +949,17 @@ final class ChatModelHydrationTests: XCTestCase {
             model.visibleMessages.map(\.id),
             [root.id, matchedResponse.id, matchedTail.id]
         )
+
+        // As when a reply arrives on the other branch.
+        model.preferredBranchFocusID = defaultResponse.id
+        model.reconcileBranchSelection()
+        XCTAssertEqual(model.visibleMessages.map(\.id), [root.id, matchedResponse.id, matchedTail.id])
+
+        // The person's own choice counts from then on, for any arriving reply.
+        model.selectSibling(defaultResponse.id, under: .message(root.id))
+        model.preferredBranchFocusID = matchedResponse.id
+        model.reconcileBranchSelection()
+        XCTAssertEqual(model.visibleMessages.map(\.id), [root.id, defaultResponse.id])
     }
 
     func testSearchHitOpensFromSavedMessagesWithoutTheServer() async {

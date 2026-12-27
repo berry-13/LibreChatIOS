@@ -16,6 +16,23 @@ extension LibreChatRepository {
         return LibreChatFileCatalogMapper.snapshot(from: records)
     }
 
+    /// The server leaves out a file it no longer has without saying so, also in
+    /// the question it saves again. So ask before a question goes out again.
+    func requireFiles(_ files: [UploadedFile]) async throws {
+        guard !files.isEmpty else { return }
+        let listed = Set(try await runtime.restClient.send(LibreChatFilesAPI.catalog()).compactMap(\.fileID))
+        var gone: [String] = []
+        // The list has only the newest files of a large account.
+        for file in files where !listed.contains(file.id) {
+            do {
+                _ = try await filePreview(fileID: file.id)
+            } catch LibreChatProtocolError.httpStatus(403 ... 404, _, _) {
+                gone.append(file.filename)
+            }
+        }
+        guard gone.isEmpty else { throw MissingQuestionPart.files(gone) }
+    }
+
     func filePreview(fileID: String) async throws -> FilePreviewSnapshot {
         let requestedProfileID = profile.id
         let requestedAccountID = try activeAccountID()

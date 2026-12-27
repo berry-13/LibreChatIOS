@@ -7,6 +7,9 @@ extension AppModel {
     func restoreIfNeeded() async {
         guard !didAttemptRestore else { return }
         didAttemptRestore = true
+        // A cold launch never passes through applicationBecameInactive. Locked
+        // before the session is there, so that nothing of it shows first.
+        isAppLocked = appLock.isEnabled
         #if DEBUG
         if let fixture = dependencies.uiTestFixture {
             await installUITestFixture(fixture)
@@ -26,10 +29,6 @@ extension AppModel {
             return
         }
         await select(profile: profile, restoring: true)
-        // A cold launch can reach .signedIn without ever passing through
-        // applicationBecameInactive, so the device lock has to engage here
-        // or the restored session sits unlocked until the next backgrounding.
-        if appLock.isEnabled, phase == .signedIn { isAppLocked = true }
     }
 
     #if DEBUG

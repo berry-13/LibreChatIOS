@@ -1150,7 +1150,13 @@ struct AppLockView: View {
     var body: some View {
         VStack(spacing: 18) {
             Image(systemName: "lock.shield.fill").font(.system(size: 52)).foregroundStyle(.tint)
-            Text("LibreChat is locked").font(.title.bold())
+            Text("LibreChat is locked").font(.title.bold()).multilineTextAlignment(.center)
+            if let problem = appModel.unlockProblem {
+                Text(problem)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
             Button("Unlock") { Task { await appModel.unlockApp() } }
                 .buttonStyle(.main)
         }

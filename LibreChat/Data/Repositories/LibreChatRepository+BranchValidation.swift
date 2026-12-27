@@ -92,21 +92,19 @@ extension LibreChatRepository {
 
     struct ResponseRegenerationSelection: Sendable {
         let parentMessageID: MessageID?
-        let sourceText: String
     }
 
     /// Validates response regeneration against an exact authoritative
-    /// user→assistant edge.  This intentionally supports only a plain-text
-    /// source; the server does not read the target. Persisted manual Skill names
-    /// may be replayed only when the caller supplies the exact same list and
-    /// fresh policy validation has already succeeded above.
+    /// user→assistant edge.  This intentionally supports only a source
+    /// with plain text; the server does not read the target. Its files, Skills
+    /// and quotes are sent again only when the caller supplies the same ones.
     func responseRegenerationSelection(
         sourceUserMessageID: MessageID,
         targetAssistantMessageID: MessageID,
         conversationID: ConversationID,
         history: [ChatMessage],
         target: ConversationTarget?,
-        expectedManualSkills: [String]
+        expected request: ChatRequest
     ) throws -> ResponseRegenerationSelection {
         guard !history.isEmpty,
               history.allSatisfy({ $0.conversationID == conversationID }) else {
@@ -131,8 +129,7 @@ extension LibreChatRepository {
                 "Only a finished reply to one of your messages can be written again."
             )
         }
-        guard source.content.count == 1,
-              case let .text(sourceText) = source.content[0],
+        guard let sourceText = source.questionText,
               !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               source.rawPlainText == sourceText,
               source.editableTextCatalog.count == 1,
@@ -140,11 +137,17 @@ extension LibreChatRepository {
               source.editableTextCatalog[0].text == sourceText,
               source.citationAttachments.isEmpty,
               source.artifactCatalog.isEmpty,
-              (source.manualSkills ?? []) == expectedManualSkills,
-              source.quotes?.isEmpty ?? true,
               !Self.containsReservedPromptMarkup(sourceText, messageID: source.id) else {
             throw LibreChatProtocolError.unsupported(
                 "Only replies to messages with plain text can be written again in the app."
+            )
+        }
+        guard sourceText == request.text,
+              source.files.map(\.id) == request.attachments.map(\.id),
+              (source.manualSkills ?? []) == request.manualSkills,
+              (source.quotes ?? []) == request.quotes else {
+            throw LibreChatProtocolError.unsupported(
+                "This chat has changed. Close and refresh the chat, then try again."
             )
         }
         if let sourceEndpoint = source.endpoint,
@@ -181,8 +184,7 @@ extension LibreChatRepository {
             )
         }
         return ResponseRegenerationSelection(
-            parentMessageID: sourceSelection.parentMessageID,
-            sourceText: sourceText
+            parentMessageID: sourceSelection.parentMessageID
         )
     }
 
@@ -219,6 +221,7 @@ extension LibreChatRepository {
             )
         } catch let error as LibreChatProtocolError {
             if error.isUnauthorized { throw error }
+            if case .httpStatus(404, _, _) = error { throw Self.serverTooOld }
             throw LibreChatProtocolError.unsupported(
                 "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
@@ -227,12 +230,20 @@ extension LibreChatRepository {
                 "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
         }
-        guard status.generationProtocolVersion == Self.generationProtocolVersion,
-              !status.active else {
+        // Right after a start nothing has been sent yet, so this answer is the
+        // first one that tells which protocol the server speaks.
+        guard status.generationProtocolVersion == Self.generationProtocolVersion else {
+            throw Self.serverTooOld
+        }
+        guard !status.active else {
             throw LibreChatProtocolError.unsupported(
                 "Wait until the current reply is finished, or stop it, then try again."
             )
         }
         return status.createdAt
     }
+
+    private static let serverTooOld = LibreChatProtocolError.unsupported(
+        "This server is too old for this. Ask its owner to update LibreChat, or send your question again as a new message."
+    )
 }

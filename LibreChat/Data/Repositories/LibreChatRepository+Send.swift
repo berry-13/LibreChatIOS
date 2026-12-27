@@ -41,19 +41,6 @@ extension LibreChatRepository {
                 "This message could not be prepared. Open another chat, come back, then send it once more."
             )
         }
-        switch request.action {
-        case .editPromptAndResubmit, .regenerateResponse, .compact:
-            guard let generation = profile.capabilities?.generation,
-                  case let .resumable(version) = generation,
-                  version == Self.generationProtocolVersion else {
-                throw LibreChatProtocolError.unsupported(
-                    "This does not work right now. Check your connection; if it stays like this, the server may need an update."
-                )
-            }
-        case .send:
-            break
-        }
-
         var selectedParentMessageID = request.parentMessageID.flatMap { parentMessageID in
             Self.isRootParentSentinel(parentMessageID) ? nil : parentMessageID
         }
@@ -148,8 +135,7 @@ extension LibreChatRepository {
                     "Wait until this chat is saved, then try again."
                 )
             }
-            guard request.attachments.isEmpty,
-                  !Self.isClientLocalMessageID(sourceUserMessageID),
+            guard !Self.isClientLocalMessageID(sourceUserMessageID),
                   !Self.isClientLocalMessageID(targetAssistantMessageID),
                   Self.isSafeGenerationMessageID(sourceUserMessageID),
                   Self.isSafeGenerationMessageID(targetAssistantMessageID) else {
@@ -173,13 +159,8 @@ extension LibreChatRepository {
                 conversationID: fullConversation.id,
                 history: history,
                 target: fullConversation.target,
-                expectedManualSkills: request.manualSkills
+                expected: request
             )
-            guard request.text == selection.sourceText else {
-                throw LibreChatProtocolError.unsupported(
-                    "This chat has changed. Close and refresh the chat, then try again."
-                )
-            }
             selectedParentMessageID = selection.parentMessageID
             let preliminary = Self.preliminaryResponseMessageID(for: targetAssistantMessageID)
             guard Self.isSafeGenerationMessageID(MessageID(rawValue: preliminary)) else {
@@ -246,14 +227,24 @@ extension LibreChatRepository {
                     "A saved instruction cannot be sent together with Skills. Remove the Skills first."
                 )
             }
-            let skillCatalog = try await skillInvocationCatalog(for: target)
+            let skillCatalog: SkillInvocationCatalog
+            do {
+                skillCatalog = try await skillInvocationCatalog(for: target)
+            } catch SkillInvocationError.unavailable where isResponseRegenerate {
+                // Switched off for this account or on the server.
+                throw MissingQuestionPart.skill(request.manualSkills[0])
+            }
             guard skillCatalog.profileID == profile.id,
                   skillCatalog.accountID == request.accountID,
                   skillCatalog.target == target,
                   skillCatalog.isComplete else {
                 throw SkillInvocationError.invalidCatalog
             }
-            validatedManualSkills = try skillCatalog.validatedSelection(request.manualSkills)
+            do {
+                validatedManualSkills = try skillCatalog.validatedSelection(request.manualSkills)
+            } catch SkillInvocationError.selectionUnavailable(let name) where isResponseRegenerate {
+                throw MissingQuestionPart.skill(name)
+            }
         }
 
         if let comparison = request.comparison {
@@ -298,6 +289,7 @@ extension LibreChatRepository {
             for: target, requested: request.conversation, current: fullConversation
         )
         guard request.profileID == profile.id, request.accountID == accountID else { throw CancellationError() }
+        if isResponseRegenerate { try await requireFiles(request.attachments) }
         try Task.checkCancellation()
         let payload = GenerationStartRequest(
             addedConvo: request.comparison.map(AddedConversation.init),
@@ -341,7 +333,7 @@ extension LibreChatRepository {
             manualSkills: isResponseRegenerate
                 ? validatedManualSkills
                 : (validatedManualSkills.isEmpty ? nil : validatedManualSkills),
-            quotes: isResponseRegenerate ? [] : nil,
+            quotes: isResponseRegenerate ? request.quotes : nil,
             reasoningOverride: request.reasoningOverride,
             compact: isCompaction ? true : nil,
             codeApprovalMode: request.codeApprovalMode?.rawValue,

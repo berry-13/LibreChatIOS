@@ -11,7 +11,7 @@ struct ChatTransientToast: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "tray.full")
+            Image(systemName: "info.circle")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.hint)
             Text(message)

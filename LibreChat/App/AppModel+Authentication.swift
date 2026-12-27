@@ -28,7 +28,8 @@ extension AppModel {
                 session: session,
                 runtime: activeRuntime,
                 replacingAccount: false,
-                selectionEpoch: selectionEpoch
+                selectionEpoch: selectionEpoch,
+                isSignIn: true
             )
         case let .requiresTwoFactor(challenge):
             try validateBrowserAuthenticationContext(
@@ -78,7 +79,8 @@ extension AppModel {
             session: session,
             runtime: runtime,
             replacingAccount: false,
-            selectionEpoch: selectionEpoch
+            selectionEpoch: selectionEpoch,
+            isSignIn: true
         )
     }
 
@@ -133,7 +135,8 @@ extension AppModel {
             session: session,
             runtime: runtime,
             replacingAccount: false,
-            selectionEpoch: selectionEpoch
+            selectionEpoch: selectionEpoch,
+            isSignIn: true
         )
     }
 
@@ -173,7 +176,8 @@ extension AppModel {
             session: session,
             runtime: activeRuntime,
             replacingAccount: false,
-            selectionEpoch: selectionEpoch
+            selectionEpoch: selectionEpoch,
+            isSignIn: true
         )
     }
 
@@ -316,7 +320,8 @@ extension AppModel {
             session: session,
             runtime: activeRuntime,
             replacingAccount: false,
-            selectionEpoch: selectionEpoch
+            selectionEpoch: selectionEpoch,
+            isSignIn: true
         )
     }
 

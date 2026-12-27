@@ -327,6 +327,34 @@ final class AppModelSelectionTests: XCTestCase {
         XCTAssertNil(model.generationRecoverySignal)
     }
 
+    func testLeavingTheAppLocksItAlsoForTheNextSavedServer() async throws {
+        SelectionURLProtocol.resetRequests()
+        let model = AppModel(dependencies: try AppDependencies(
+            inMemory: true,
+            profileRuntimeFactory: { profile, cache in Self.makeRuntime(profile: profile, cache: cache) }
+        ))
+        model.appLock.isEnabled = true
+        defer { model.appLock.isEnabled = false }
+
+        XCTAssertEqual(model.phase, .restoring)
+        model.sceneBecameActive()
+        model.sceneResignedActive()
+        model.sceneBecameActive()
+        XCTAssertTrue(model.isAppLocked, "Also when the app is back at once")
+        let profile = Self.profile(id: "profile-relogin", host: "relogin.example")
+        await model.select(profile: profile)
+        XCTAssertEqual(model.phase, .signedIn)
+        XCTAssertTrue(model.isAppLocked)
+
+        // Without a session the sign-in page shows, and another saved server
+        // can be opened from it.
+        await model.signOut()
+        XCTAssertEqual(model.phase, .signedOut)
+        await model.select(profile: profile)
+        XCTAssertEqual(model.phase, .signedIn)
+        XCTAssertTrue(model.isAppLocked)
+    }
+
     func testAuthenticatedPolicyFailureHidesFeaturesUntilExplicitRefreshSucceeds() async throws {
         SelectionURLProtocol.resetRequests()
         SelectionURLProtocol.setPolicyRefreshSucceeds(false)

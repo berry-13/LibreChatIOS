@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import LibreChatDomain
 import LibreChatProtocol
 import OSLog
@@ -45,6 +46,8 @@ extension AppModel {
         // sibling window keeps working; the global lock below engages only
         // when the LAST active scene resigns.
         guard activeSceneCount == 0 else { return }
+        // At once: a return before the task below has run must not skip it.
+        engageAppLock()
         lifecycleGeneration &+= 1
         let generation = lifecycleGeneration
         Task { await applicationBecameInactive(lifecycleGeneration: generation) }
@@ -59,7 +62,7 @@ extension AppModel {
         // iOS can capture the app-switcher snapshot as soon as the scene
         // resigns active, and stream teardown below can await persistence
         // work with conversations still on screen.
-        if appLock.isEnabled, phase == .signedIn { isAppLocked = true }
+        engageAppLock()
         AppLog.generation.info("Application became inactive; checkpointing and detaching generation streams.")
         cancelGenerationRecovery()
         generationRecoverySignal = nil
@@ -118,6 +121,14 @@ extension AppModel {
         )
     }
 
+    /// Whatever is on screen: a session can be restored, or another saved server
+    /// opened, by the time of the return.
+    private func engageAppLock() {
+        guard appLock.isEnabled else { return }
+        isAppLocked = true
+        unlockProblem = nil
+    }
+
     func setAppLockEnabled(_ enabled: Bool) async {
         // Enabling without a usable device-authentication policy would brick
         // the app behind an unlock that can never succeed.
@@ -137,10 +148,22 @@ extension AppModel {
     }
 
     func unlockApp() async {
+        unlockProblem = nil
         do {
             if try await appLock.unlock() { isAppLocked = false }
         } catch {
-            notice = "Device authentication was not completed."
+            unlockProblem = Self.unlockProblem(for: error)
+        }
+    }
+
+    static func unlockProblem(for error: Error) -> String? {
+        switch (error as? LAError)?.code {
+        case .userCancel, .appCancel, .systemCancel:
+            nil
+        case .passcodeNotSet:
+            "This device has no passcode anymore. Set one in the Settings app, then come back and unlock LibreChat."
+        default:
+            "That did not work. Tap Unlock to try again."
         }
     }
 }
