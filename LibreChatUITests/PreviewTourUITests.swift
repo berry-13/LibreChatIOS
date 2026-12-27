@@ -854,7 +854,8 @@ final class PreviewTourUITests: XCTestCase {
         element("attachment-menu").tap()
         app.buttons["attach-photo"].tap()
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20))
-        pause(2)
+        // A swipe while the photos still load does not leave the app.
+        pause(10)
         leaveAndReturn("117-photos")
     }
 
