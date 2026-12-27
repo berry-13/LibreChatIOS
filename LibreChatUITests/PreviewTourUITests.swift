@@ -883,7 +883,7 @@ final class PreviewTourUITests: XCTestCase {
     func test60TryAgainWithAFile() {
         tryAgain("ready")
         XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 60), "Both replies are kept")
-        pause(12)
+        pause(20)
         app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch.swipeDown()
         pause(1)
         shot("120-ready-2-second-reply")
@@ -893,9 +893,11 @@ final class PreviewTourUITests: XCTestCase {
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]
-        XCTAssertTrue(reuse.waitForExistence(timeout: 10))
-        pause(0.6)
+        pause(2)
         shot("120-file-gone-2-why")
+        // Below the visible part in large text.
+        if !reuse.exists { app.swipeUp(); pause(1); shot("120-file-gone-2-why-below") }
+        XCTAssertTrue(reuse.waitForExistence(timeout: 10))
         reuse.tap()
         XCTAssertTrue(reuse.waitForNonExistence(timeout: 5))
         pause(1)

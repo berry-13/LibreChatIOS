@@ -68,7 +68,7 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # What this round touches, and what stands next to it.
           tests=()
-          for test in test50LockedAtTheStart test51LockWhileTyping test52LockOverSettings test53LockOverAQuestion test54LockOverAPicture test55LockOverAMenu test56LockOverRecentPhotos test57LockOverAllPhotos test58LockOverModels test60TryAgainWithAFile test61TryAgainWhenTheFileIsGone test62FoundInTheThinking test31FindByText test36FindInAVeryLongChat test40FoundWithoutTheWords test39TryAgainGoesToTheWords test19TryAgainAfterThinking; do
+          for test in test60TryAgainWithAFile test61TryAgainWhenTheFileIsGone; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light
@@ -86,7 +86,13 @@ jobs:
             mv "$RUNNER_TEMP/DCIM" "$media/DCIM"; mv "$RUNNER_TEMP/PhotoData" "$media/PhotoData"
             xcrun simctl bootstatus "$UDID" -b
           fi
-          if [[ "$TRIAL" == true ]]; then [ ! -f failed ]; exit; fi
+          if [[ "$TRIAL" == true ]]; then
+            if [[ "${{ matrix.device }}" == phone ]]; then
+              xcrun simctl ui "$UDID" content_size accessibility-large
+              tour large-text "${tests[@]}"
+            fi
+            [ ! -f failed ]; exit
+          fi
           xcrun simctl ui "$UDID" appearance dark
           tour dark "${tests[@]}"
           xcrun simctl ui "$UDID" appearance light
