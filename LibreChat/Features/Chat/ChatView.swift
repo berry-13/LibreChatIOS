@@ -407,7 +407,7 @@ struct ChatView: View {
             let before = foundPlace.spot
             if let before {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
-                if found == nil, readFrom == nil {
+                if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
