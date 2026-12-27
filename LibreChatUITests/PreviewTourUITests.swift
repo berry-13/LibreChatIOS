@@ -597,6 +597,43 @@ final class PreviewTourUITests: XCTestCase {
         shot("99-long-paragraph")
     }
 
+    /// Sending after a found chat, again and again: how long each step takes.
+    func test99RepeatSending() {
+        continueAfterFailure = true
+        func log(_ line: String) {
+            guard let file = fopen("/tmp/preview-find.txt", "a") else { return }
+            fputs("\(Date().timeIntervalSince1970) \(line)\n", file)
+            fclose(file)
+        }
+        let end = Date().addingTimeInterval(2400)
+        var pass = 0
+        while Date() < end {
+            pass += 1
+            app.launchArguments = ["-ui-test-fixtures", "-ui-preview"]
+            app.launchEnvironment = ["PREVIEW_STATE": "find", "PREVIEW_STORE": "0"]
+            app.launch()
+            guard app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60) else { continue }
+            log("pass \(pass)")
+            search("week 41 in short")
+            let hit = app.buttons["search-conversation-preview-1"].firstMatch
+            guard hit.waitForExistence(timeout: 20) else { continue }
+            log("hit")
+            hit.tap()
+            log("tapped")
+            _ = element("composer-send").waitForExistence(timeout: 10)
+            log("looked")
+            openBox()
+            log("box")
+            app.typeText(question)
+            log("typed")
+            element("composer-send").tap()
+            log("sent")
+            pause(2)
+            _ = app.staticTexts[question].firstMatch.exists
+            log("end")
+        }
+    }
+
     func test44SendAfterFindingAChat() {
         launch("find")
         search("week 41 in short")
