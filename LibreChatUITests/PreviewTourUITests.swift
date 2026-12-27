@@ -890,6 +890,47 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Practice sheet'")).firstMatch.exists)
     }
 
+    // MARK: - Scrolling up while a reply arrives
+    // Run many times over by the workflow: this froze the app up to build 59.
+
+    /// The workflow reads the file and ends an app that hangs in the swipe, so
+    /// that a freeze costs seconds and not minutes.
+    private func scrollUpWhileItArrives() {
+        XCTAssertTrue(app.buttons["Stop response"].waitForExistence(timeout: 15))
+        pause(Double.random(in: 14...24))
+        let mark = URL(fileURLWithPath: "/tmp/preview-swiping")
+        try? Data().write(to: mark)
+        let start = Date()
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch.swipeDown()
+        let isThere = element("signed-in-root").exists
+        let seconds = Date().timeIntervalSince(start)
+        try? FileManager.default.removeItem(at: mark)
+        print("SWIPE \(isThere && seconds < 25 ? "fine" : "frozen") \(Int(seconds))")
+        XCTAssertTrue(isThere && seconds < 25, "The app froze")
+        app.terminate()
+    }
+
+    func testRepeatScrollUpInANewChat() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send(question)
+        scrollUpWhileItArrives()
+    }
+
+    func testRepeatScrollUpAfterTryAgain() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send(question)
+        let again = app.buttons["regenerate-answer"]
+        XCTAssertTrue(again.waitForExistence(timeout: 90))
+        pause(1)
+        again.tap()
+        let confirm = app.buttons["response-regeneration-submit"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        scrollUpWhileItArrives()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]
