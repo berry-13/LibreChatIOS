@@ -347,6 +347,12 @@ extension ChatView {
             // The message box grew or the keyboard came: the end stays in sight.
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
             scrollToBottom(using: proxy, animated: false)
+            // Coming back to the app with the keyboard up, that jump gets lost.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard scrollFollowController.shouldFollowContent else { return }
+                scrollToBottom(using: proxy, animated: false)
+            }
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
