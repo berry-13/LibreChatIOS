@@ -119,6 +119,15 @@ final class SearchModel {
 
     /// What is already here answers at once; the server adds to it.
     func queryChanged() {
+        #if DEBUG
+        PreviewSearchMeter.shared.typed(query) { [weak self] in
+            var rows = PreviewSearchMeter.Rows()
+            guard let self else { return rows }
+            rows.isDone = state == .loaded
+            rows.usable = chats.count
+            return rows
+        }
+        #endif
         guard isActive else { return clear() }
         // Only a space was added or taken away.
         guard normalizedQuery != searchedQuery else { return }
