@@ -597,6 +597,29 @@ final class PreviewTourUITests: XCTestCase {
         shot("99-long-paragraph")
     }
 
+    /// The same step again and again, each time with a fresh start of the app.
+    func test99RepeatLongParagraph() {
+        continueAfterFailure = true
+        let end = Date().addingTimeInterval(2400)
+        var pass = 0
+        while Date() < end {
+            pass += 1
+            app.launchArguments = ["-ui-test-fixtures", "-ui-preview"]
+            app.launchEnvironment = [
+                "PREVIEW_STATE": "find", "PREVIEW_STORE": "0", "PREVIEW_PASS": "\(pass)",
+                "PREVIEW_FIND": ProcessInfo.processInfo.environment["PREVIEW_FIND"] ?? "a"
+            ]
+            app.launch()
+            guard app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60) else { continue }
+            search("periwinkle")
+            let hit = app.buttons["search-conversation-preview-old-2"]
+            guard hit.waitForExistence(timeout: 20) else { continue }
+            hit.tap()
+            _ = app.buttons["jump-to-latest"].waitForExistence(timeout: 10)
+            pause(0.5)
+        }
+    }
+
     func test44SendAfterFindingAChat() {
         launch("find")
         search("week 41 in short")

@@ -389,6 +389,7 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         let kind = FindTrial.kind
         let first: UnitPoint = kind == "b" || kind == "d" ? .top : .center
+        FindTrial.log("pass \(ProcessInfo.processInfo.environment["PREVIEW_PASS"] ?? "-")")
         FindTrial.log("message \(first.y)")
         withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: first) }
         // The list goes on correcting a long way while it measures the messages

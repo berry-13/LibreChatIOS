@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [a, b, c, d]
+        name: [a1, a2, b1, b2, d1]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,20 +35,26 @@ jobs:
             CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
       - name: Repeat
         env:
-          TEST_RUNNER_PREVIEW_FIND: ${{ matrix.name }}
+          SHARD: ${{ matrix.name }}
         run: |
           mkdir -p preview
+          export TEST_RUNNER_PREVIEW_FIND=${SHARD:0:1}
           # A frozen app is recorded once and then ended, so the next pass can start.
+          # Busy with answering the test is not frozen: the sample tells them apart.
           watch_app() {
-            local busy=0 count=0 pid cpu
+            local busy=0 count=0 pid cpu last=
             while sleep 3; do
               pid=; cpu=0
               read -r pid cpu < <(ps -Ao pid,pcpu,comm | awk '/LibreChat.app\/LibreChat$/ { print $1, int($2); exit }') || true
-              if [ -n "$pid" ] && [ "$cpu" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
-              if [ "$busy" -ge 8 ]; then
-                count=$((count + 1)); busy=0
+              if [ -n "$pid" ] && [ "$pid" = "$last" ] && [ "$cpu" -ge 85 ]; then busy=$((busy + 1)); else busy=0; fi
+              last=$pid
+              if [ "$busy" -ge 7 ]; then
+                busy=0
+                sample "$pid" 2 -file /tmp/sample.txt > /dev/null 2>&1 || true
+                if grep -q "Thread_.*main-thread" /tmp/sample.txt && ! grep -q "GraphHost.flushTransactions" /tmp/sample.txt; then echo "busy" >> /tmp/preview-find.txt; continue; fi
+                count=$((count + 1))
                 echo "freeze $count" >> /tmp/preview-find.txt
-                [ "$count" -gt 3 ] || sample "$pid" 2 -file "preview/sample-$count.txt" > /dev/null 2>&1 || true
+                [ "$count" -gt 3 ] || cp /tmp/sample.txt "preview/sample-$count.txt" || true
                 [ "$count" -gt 3 ] || xcrun simctl io "$UDID" screenshot "preview/freeze-$count.png" > /dev/null 2>&1 || true
                 kill -9 "$pid" || true
               fi
@@ -56,19 +62,15 @@ jobs:
           }
           watch_app &
           watcher=$!
-          end=$((SECONDS + 2400)); passes=0; good=0
-          while [ "$SECONDS" -lt "$end" ]; do
-            passes=$((passes + 1))
-            echo "pass $passes" >> /tmp/preview-find.txt
-            if xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-              -only-testing:LibreChatUITests/PreviewTourUITests/test43WordsInALongParagraph \
-              CODE_SIGNING_ALLOWED=NO > pass.txt 2>&1; then good=$((good + 1)); else grep -E "error:" pass.txt | head -3 >> preview/failures.txt; fi
-          done
+          xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            -only-testing:LibreChatUITests/PreviewTourUITests/test99RepeatLongParagraph \
+            CODE_SIGNING_ALLOWED=NO > pass.txt 2>&1 || true
+          grep -E "error:" pass.txt | head -60 > preview/failures.txt || true
           kill "$watcher" || true
           cp /tmp/preview-find.txt preview/
           xcrun simctl io "$UDID" screenshot preview/last.png || true
-          echo "passes $passes good $good freezes $(grep -c '^freeze' /tmp/preview-find.txt)" | tee preview/result.txt
+          echo "passes $(grep -c ' pass ' /tmp/preview-find.txt) done $(grep -c 'done true' /tmp/preview-find.txt) freezes $(grep -c '^freeze' /tmp/preview-find.txt)" | tee preview/result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
