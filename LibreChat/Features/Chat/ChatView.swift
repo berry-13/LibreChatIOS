@@ -385,7 +385,9 @@ struct ChatView: View {
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
-        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .center) }
+        // To its top: going to the middle of a message much taller than the
+        // screen, before the list has measured it, freezes the app.
+        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .top) }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
@@ -402,7 +404,7 @@ struct ChatView: View {
             } else if round.isMultiple(of: nudge) {
                 // A long jump can leave the list empty until it moves again.
                 withAnimation(.linear(duration: 0.1)) {
-                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? .center : .top)
+                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? .top : .bottom)
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
