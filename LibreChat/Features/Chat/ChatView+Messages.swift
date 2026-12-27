@@ -145,6 +145,12 @@ extension ChatView {
         return last.content.allSatisfy { $0 == .text("") }
     }
 
+    private var shownActivity: GenerationSnapshot? {
+        model.generationSnapshot.flatMap {
+            GenerationActivityView.showsSomething(for: $0, replyShowsProgress: hasEmptyStreamingReply) ? $0 : nil
+        }
+    }
+
     private var messageList: some View {
         let showsAuthor = showsReplyAuthors
         return ScrollView {
@@ -241,11 +247,22 @@ extension ChatView {
                             }
                         }
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
+                        .background(alignment: .bottom) {
+                            if entry.id == model.renderProjection.visibleEntries.last?.id {
+                                Color.clear
+                                    .frame(height: 1)
+                                    .modifier(ChatBottomOffsetPreferenceEmitter())
+                                    .isChatEnd(chatEnd, after: entry.message.id)
+                            }
+                        }
                         .id(entry.message.id)
                     }
                 }
 
-                if let snapshot = model.generationSnapshot {
+                // Never an empty row or one that is only a mark: the list guesses
+                // the height of what it has not drawn from the average message, and
+                // measured such a row for ever when it left the screen.
+                if let snapshot = shownActivity {
                     GenerationActivityView(
                         snapshot: snapshot,
                         replyShowsProgress: hasEmptyStreamingReply,
@@ -258,19 +275,12 @@ extension ChatView {
                         )
                     }
                     .equatable()
-                }
-
-                if !model.messages.isEmpty {
-                    Color.clear
-                        .frame(height: 1)
-                        .id(ChatScrollAnchor.bottom)
-                        .modifier(ChatBottomOffsetPreferenceEmitter())
-                        .isChatEnd(chatEnd)
+                    .id(ChatScrollAnchor.activity)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .padding(.bottom, 12)
+            .padding(.bottom, 37)
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -357,11 +367,17 @@ extension ChatView {
             animatesBottomJump = animated && turnFill.isActive
             scrollBottomJumpToken &+= 1
         } else if animated {
-            withAnimation(.easeOut(duration: 0.2)) {
-                proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
-            }
+            withAnimation(.easeOut(duration: 0.2)) { scrollToLastRow(using: proxy) }
         } else {
-            proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
+            scrollToLastRow(using: proxy)
+        }
+    }
+
+    private func scrollToLastRow(using proxy: ScrollViewProxy) {
+        if shownActivity != nil {
+            proxy.scrollTo(ChatScrollAnchor.activity, anchor: .bottom)
+        } else if let last = model.renderProjection.visibleEntries.last {
+            proxy.scrollTo(last.message.id, anchor: .bottom)
         }
     }
 
@@ -381,7 +397,7 @@ extension ChatView {
             guard !Task.isCancelled, !chatEnd.isInSight else { return }
             // A new list would forget an answer that is only half written.
             guard model.generationSnapshot?.pendingInteraction == nil else {
-                return proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
+                return scrollToLastRow(using: proxy)
             }
             chatEnd = ChatEnd()
             scrollFollowController.requestFollowBottom()
@@ -392,17 +408,20 @@ extension ChatView {
 /// The end of the chat, and the way there. A new one makes a new list.
 @MainActor
 final class ChatEnd {
-    /// False while it is not drawn.
-    var isInSight = false
+    /// The last message, while its end is on the screen.
+    var messageInSight: MessageID?
+    var isInSight: Bool { messageInSight != nil }
     var search: Task<Void, Never>?
 }
 
 private extension View {
-    func isChatEnd(_ end: ChatEnd) -> some View {
-        onGeometryChange(for: Bool.self) { place in
+    /// Once another message is the last one, this one no longer counts.
+    func isChatEnd(_ end: ChatEnd, after message: MessageID) -> some View {
+        func leave() { if end.messageInSight == message { end.messageInSight = nil } }
+        return onGeometryChange(for: Bool.self) { place in
             guard let chat = place.bounds(of: .scrollView) else { return false }
             return chat.minY <= place.size.height && chat.maxY >= 0
-        } action: { end.isInSight = $0 }
-            .onDisappear { end.isInSight = false }
+        } action: { if $0 { end.messageInSight = message } else { leave() } }
+            .onDisappear(perform: leave)
     }
 }

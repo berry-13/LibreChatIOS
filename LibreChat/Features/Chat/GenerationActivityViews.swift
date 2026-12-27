@@ -421,14 +421,22 @@ struct GenerationActivityView: View, @MainActor Equatable {
         .accessibilityElement(children: .contain)
     }
 
+    private var showsThinkingDot: Bool { Self.showsThinkingDot(in: source.state) }
+
     /// Phases where nothing is rendered yet and the dot is the only sign of
     /// life. Streaming hands presence to the response text; approvals hand
     /// it to the interaction card.
-    private var showsThinkingDot: Bool {
-        switch source.state {
+    private static func showsThinkingDot(in state: GenerationState) -> Bool {
+        switch state {
         case .starting, .reconnecting, .reconciling: true
         default: false
         }
+    }
+
+    /// False when it would be an empty row.
+    static func showsSomething(for snapshot: GenerationSnapshot, replyShowsProgress: Bool) -> Bool {
+        if showsThinkingDot(in: snapshot.state) { return !replyShowsProgress }
+        return snapshot.pendingInteraction.map { snapshot.state == .awaitingApproval($0) } ?? false
     }
 
     static func == (lhs: GenerationActivityView, rhs: GenerationActivityView) -> Bool {
