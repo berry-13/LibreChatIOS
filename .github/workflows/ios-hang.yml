@@ -1,0 +1,94 @@
+name: iOS Preview Hang
+
+# Does the app stand still when a saved chat opens on the iPad? Build 59 and
+# this one side by side: many plain starts, then the steps that stalled, first
+# on a free machine and then on a busy one. The call stack is kept every few
+# seconds. Runs only for a head commit with [hang].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  hang:
+    name: Hang (${{ matrix.build }})
+    runs-on: macos-26
+    timeout-minutes: 90
+    if: ${{ contains(github.event.head_commit.message, '[hang]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: before, ref: preview/ios-freeze-59 }
+          - { build: after, ref: '' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPad Pro 11")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl ui "$id" appearance dark
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Look for a standstill
+        run: |
+          mkdir -p preview/stacks
+          app='LibreChat\.app/LibreChat( |$)'
+          # What the app does and how busy the machine is, every ten seconds.
+          watch_app() {
+            while sleep 8; do
+              pid=$(pgrep -f "$app" | head -1); [ -n "$pid" ] || continue
+              now=$(date -u +%H%M%S)
+              echo "$now $(ps -o pcpu=,time= -p "$pid") load $(sysctl -n vm.loadavg)" >> preview/busy.txt
+              sample "$pid" 1 -mayDie -file "preview/stacks/$now.txt" > /dev/null 2>&1 || true
+            done
+          }
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/LibreChat.app
+          # Plain starts, without anything that asks for what is on the screen.
+          for try in $(seq 25); do
+            SIMCTL_CHILD_PREVIEW_STATE=ready SIMCTL_CHILD_PREVIEW_STORE=0 \
+              xcrun simctl launch --terminate-running-process "$UDID" com.berry13.librechat.app -ui-test-fixtures -ui-preview > /dev/null
+            sleep 9
+            pid=$(pgrep -f "$app" | head -1)
+            [ -n "$pid" ] || { echo "start $try gone" | tee -a preview/starts.txt; continue; }
+            seconds() { ps -o time= -p "$pid" | awk -F'[:.]' '{print $1 * 6000 + $2 * 100 + $3}'; }
+            one=$(seconds); sleep 3; two=$(seconds)
+            busy=$(( (two - one) / 3 ))
+            echo "start $try busy $busy%" | tee -a preview/starts.txt
+            if [ "$busy" -gt 70 ]; then
+              sample "$pid" 3 -file "preview/stacks/start-$try.txt" > /dev/null 2>&1 || true
+              xcrun simctl io "$UDID" screenshot "preview/start-$try.png" > /dev/null 2>&1 || true
+            fi
+          done
+          watch_app &
+          watcher=$!
+          suite=LibreChatUITests/PreviewTourUITests
+          for round in free1 free2 busy1 busy2; do
+            burners=()
+            if [[ "$round" == busy* ]]; then for _ in 1 2 3; do yes > /dev/null & burners+=($!); done; fi
+            echo "$round from $(date -u +%H%M%S)" >> preview/tests.txt
+            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+              "-only-testing:$suite/test07LoadingAndSavedChat" "-only-testing:$suite/test47ArrowAfterFindingAChat" \
+              "-only-testing:$suite/test60TryAgainWithAFile" CODE_SIGNING_ALLOWED=NO > "preview/$round.log" 2>&1 || true
+            for burner in "${burners[@]}"; do kill "$burner" || true; done
+            grep -E "^Test Case.*(passed|failed)|Timed out" "preview/$round.log" | cut -c1-220 | tee -a preview/tests.txt
+          done
+          kill "$watcher" || true
+          cat preview/busy.txt | tail -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hang-${{ matrix.build }}
+          path: preview
+          retention-days: 30

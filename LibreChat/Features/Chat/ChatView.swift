@@ -165,6 +165,7 @@ struct ChatView: View {
     @State private var isJumpToLatestVisible = false
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
+    @State private var boxTop: CGFloat = 0
     @State var animatesBottomJump = false
     @State var chatEnd = ChatEnd()
     @State private var isShowingShare = false
@@ -415,11 +416,8 @@ struct ChatView: View {
             }
             try? await Task.sleep(for: .milliseconds(50))
             #if DEBUG
-            if UIPreviewServer.current != nil, let offset = request.offset {
-                let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
-                let earlier = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                let line = "\(Date().timeIntervalSince1970) round \(round) \(messageID.rawValue) offset \(offset) wanted \(isWanted()) before \(String(describing: before)) now \(String(describing: foundPlace.spot))"
-                try? (earlier + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+            if let offset = request.offset {
+                PreviewWay.log("round \(round) \(messageID.rawValue) offset \(offset) wanted \(isWanted()) before \(String(describing: before)) now \(String(describing: foundPlace.spot))")
             }
             #endif
             guard isWanted() else { return nil }
@@ -545,6 +543,14 @@ struct ChatView: View {
                     .padding(.trailing, 16)
                     .padding(.bottom, 12)
                 }
+            }
+            // The message box grew or the keyboard came: the end stays in sight.
+            .onChange(of: boxTop) { old, new in
+                #if DEBUG
+                PreviewWay.log("changed \(old) -> \(new) \(scrollFollowController.state)")
+                #endif
+                guard new < old, scrollFollowController.shouldFollowContent else { return }
+                scrollToBottom(using: proxy, animated: false)
             }
             .onChange(of: model.renderProjection.lastVisiblePlainTextRevision) {
                 guard scrollFollowController.shouldFollowContent else { return }
@@ -795,7 +801,15 @@ struct ChatView: View {
             }
         }
         .bottomBar {
-            if isPlaygroundActive { playgroundBar } else { composer }
+            Group {
+                if isPlaygroundActive { playgroundBar } else { composer }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { old, new in
+                #if DEBUG
+                PreviewWay.log("box \(old) -> \(new) \(scrollFollowController.state)")
+                #endif
+                boxTop = new
+            }
         }
     }
 
@@ -1209,3 +1223,21 @@ private struct TraceAvailabilityKey: Hashable {
     let conversationID: ConversationID
     let isStreaming: Bool
 }
+
+#if DEBUG
+@MainActor
+enum PreviewWay {
+    static func log(_ text: String) {
+        guard UIPreviewServer.current != nil else { return }
+        let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
+        let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 10000)) + text + "\n"
+        if let file = try? FileHandle(forWritingTo: url) {
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data(line.utf8))
+            try? file.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+}
+#endif

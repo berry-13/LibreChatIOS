@@ -887,7 +887,12 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     private func scrollToTheMiddle() {
-        for _ in 0..<3 { chat.swipeDown(); pause(0.4) }
+        // With the keyboard and a photo, the box covers the middle of the chat.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.345)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        )
+        pause(0.5)
+        for _ in 0..<2 { chat.swipeDown(); pause(0.4) }
         pause(1.5)
     }
 
@@ -1002,6 +1007,44 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertEqual(chat.identifier, "chat-view-preview-0")
         isAtTheSamePlace(as: before, "end")
         app.terminate()
+    }
+
+    /// The last buttons of the chat stand above the message box, whatever it holds.
+    func test79EndAboveTheBox() {
+        launchLocked("yes", environment: ["PREVIEW_STORE": "new"]); open()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        endIsAboveTheBox("open")
+        attachRecentPhoto()
+        endIsAboveTheBox("photo")
+        openBox()
+        pause(1)
+        endIsAboveTheBox("keyboard")
+        app.typeText("Which week was the worst, and what did we pay for the hotel, the food and the trams in it?")
+        pause(1)
+        endIsAboveTheBox("words")
+        XCUIDevice.shared.press(.home)
+        pause(4)
+        app.terminate()
+        pause(1)
+        app.launchEnvironment["PREVIEW_STORE"] = "1"
+        app.launch()
+        XCTAssertTrue(chat.waitForExistence(timeout: 60))
+        XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        pause(3)
+        endIsAboveTheBox("back")
+        note("way-end", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+        app.terminate()
+    }
+
+    private func endIsAboveTheBox(_ name: String) {
+        shot("139-end-\(name)")
+        let last = app.buttons.matching(NSPredicate(format: "label == 'Copy answer'")).allElementsBoundByIndex
+            .map(\.frame).max { $0.maxY < $1.maxY } ?? .zero
+        note("end-\(name)", "last \(last)\nbox \(draft.frame)\narrow \(app.buttons["jump-to-latest"].exists)")
+        XCTAssertFalse(app.buttons["jump-to-latest"].exists, name)
+        XCTAssertLessThan(last.maxY, draft.frame.minY, name)
+        XCTAssertGreaterThan(last.maxY, draft.frame.minY - 260, name)
     }
 
     func test74NoPasscode() {
