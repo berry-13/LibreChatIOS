@@ -145,14 +145,14 @@ extension SearchWords {
     func reasonForNoMark(in message: ChatMessage) -> String {
         func isFound(in text: String) -> Bool { score(in: text) > 0 }
         for case let .reasoning(text) in message.content where isFound(in: text) {
-            return "What you searched for is in the thinking of this reply."
+            return "Found in the thoughts of this reply."
         }
         for case let .text(text) in message.content where isFound(in: text) {
             return FoundText.visiblePieces(of: text, in: message).contains(where: isFound)
-                ? "What you searched for is in the address of a link in this message."
-                : "What you searched for is in an artifact of this message."
+                ? "Found in the address of a link in this message."
+                : "Found in an artifact of this message."
         }
-        return "This message has a similar word, not exactly what you searched for."
+        return "Only a similar word was found in this message."
     }
 }
 

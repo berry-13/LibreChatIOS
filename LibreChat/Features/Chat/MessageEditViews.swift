@@ -480,19 +480,22 @@ struct ResponseRegenerationSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Label(
-                        "The existing response and its replies stay unchanged.",
-                        systemImage: "arrow.triangle.branch"
-                    )
-                    Text(
-                        "The new reply comes from the model of this chat: \(selection.targetLabel)."
-                    )
-                        .foregroundStyle(.secondary)
-                } header: {
-                    Text("Create another response")
+                if failureMessage == nil {
+                    Section {
+                        Label(
+                            "The existing response and its replies stay unchanged.",
+                            systemImage: "arrow.triangle.branch"
+                        )
+                        Text(
+                            "The new reply comes from the model of this chat: \(selection.targetLabel)."
+                        )
+                            .foregroundStyle(.secondary)
+                    } header: {
+                        Text("Create another response")
+                    }
                 }
 
+                // Alone, so that the way on is in sight in large text too.
                 if let failureMessage {
                     Section("Response not regenerated") {
                         Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
@@ -508,7 +511,7 @@ struct ResponseRegenerationSheet: View {
                             .accessibilityIdentifier("response-regeneration-refresh")
                         }
                         if isIncomplete, let text = selection.sourceUserMessage.questionText {
-                            Button("Put the text in the message box") {
+                            Button("Put the text in the message box", systemImage: "text.append") {
                                 if writeAgain(text) { dismiss() }
                             }
                             .accessibilityIdentifier("response-regeneration-reuse-text")
