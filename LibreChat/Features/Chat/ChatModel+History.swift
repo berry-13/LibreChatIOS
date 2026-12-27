@@ -15,7 +15,9 @@ extension ChatModel {
             if conversation.isTemporaryConversation {
                 draft = ""
             } else {
-                draft = await repository.draft(conversationID: conversation.id)
+                let id = conversation.id
+                draft = await repository.draft(conversationID: id)
+                draftAsSaved = id
             }
             isDraftLoaded = true
             #if DEBUG

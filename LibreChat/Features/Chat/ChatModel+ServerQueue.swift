@@ -140,6 +140,11 @@ extension ChatModel {
     /// from another device, and follows them until they settle.
     func refreshServerQueuedTurns() async {
         serverQueueSuspended = false
+        await readServerQueuedTurns()
+    }
+
+    /// Without following them when nobody looks, such as below the lock.
+    func readServerQueuedTurns() async {
         guard !serverQueueUnsupported, !conversation.id.isLocalDraft,
               !conversation.isTemporaryConversation else { return }
         let conversationID = conversation.id

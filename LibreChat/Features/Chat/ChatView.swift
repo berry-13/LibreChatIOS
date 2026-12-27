@@ -274,9 +274,9 @@ struct ChatView: View {
     /// The unread reply this chat is showing: set only when the transcript
     /// has loaded and contains the reply the sidebar row names.
     /// Offline reads nil, so reconnecting changes the value and the reply
-    /// read meanwhile is acknowledged then.
+    /// read meanwhile is acknowledged then. Below the lock nobody reads.
     private var displayedUnseenReply: Date? {
-        guard !isOffline(), model.state == .loaded,
+        guard !isOffline(), scenePhase == .active, model.state == .loaded,
               let row = conversationListModel.conversation(withID: model.conversation.id),
               row.isUnseen else { return nil }
         if let replyID = row.lastResponseMessageID,

@@ -317,7 +317,12 @@ final class ChatModel {
     var codeApprovalSave: Task<Void, Never>?
     /// The target `thinkingSetting` was resolved for.
     var thinkingSettingTarget: ConversationTarget?
-    var draft = ""
+    var draft = "" {
+        didSet { if draft != oldValue { draftAsSaved = nil } }
+    }
+    /// The chat whose saved draft is shown as it was read. Another window may
+    /// have written more since, so it is not saved again until it is edited.
+    @ObservationIgnored var draftAsSaved: ConversationID?
     var errorMessage: String?
     /// Transient, auto-dismissing notice (toast). Used for rejections that
     /// must never persist as an inline error strip, file-size rejections,

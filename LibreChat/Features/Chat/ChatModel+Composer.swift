@@ -190,7 +190,8 @@ extension ChatModel {
     func checkpointDraft() async {
         draftTask?.cancel()
         draftTask = nil
-        guard !conversation.isTemporaryConversation else { return }
+        // Before it is read, the draft is empty here and not in the store.
+        guard !conversation.isTemporaryConversation, isDraftLoaded, draftAsSaved != conversation.id else { return }
         await repository.saveDraft(draft, conversationID: conversation.id, accountID: accountID)
     }
 }

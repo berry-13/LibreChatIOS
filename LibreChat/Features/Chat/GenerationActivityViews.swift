@@ -360,6 +360,7 @@ struct GenerationActivityView: View, @MainActor Equatable {
     let replyShowsProgress: Bool
     let isResponding: Bool
     let respond: ([ToolApprovalResolution]?, String?, [String: String]?) -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @State private var lastAnnouncedInteraction: PendingInteractionIdentity?
     @AccessibilityFocusState private var isPendingInteractionFocused: Bool
 
@@ -405,8 +406,9 @@ struct GenerationActivityView: View, @MainActor Equatable {
                     interaction: interaction
                 ))
                 .accessibilityFocused($isPendingInteractionFocused)
-                .task(id: accessibility.identity) {
-                    guard lastAnnouncedInteraction != accessibility.identity else { return }
+                // Said on the return when it came below the lock.
+                .task(id: scenePhase == .active ? accessibility.identity : nil) {
+                    guard scenePhase == .active, lastAnnouncedInteraction != accessibility.identity else { return }
                     lastAnnouncedInteraction = accessibility.identity
                     await Task.yield()
                     guard !Task.isCancelled else { return }
