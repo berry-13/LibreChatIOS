@@ -152,8 +152,17 @@ extension ChatView {
         }
     }
 
+    /// Belongs to the last row, whichever that is.
+    private func endMark(of row: some Hashable) -> some View {
+        Color.clear
+            .frame(height: 1)
+            .modifier(ChatBottomOffsetPreferenceEmitter())
+            .isChatEnd(chatEnd, of: row)
+    }
+
     private var messageList: some View {
         let showsAuthor = showsReplyAuthors
+        let activity = shownActivity
         return ScrollView {
             LazyVStack(spacing: 24) {
                 if model.isShowingCache {
@@ -265,11 +274,8 @@ extension ChatView {
                         .remembersReading(of: entry.message.id, in: readingSpot)
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
                         .background(alignment: .bottom) {
-                            if entry.id == model.renderProjection.visibleEntries.last?.id {
-                                Color.clear
-                                    .frame(height: 1)
-                                    .modifier(ChatBottomOffsetPreferenceEmitter())
-                                    .isChatEnd(chatEnd, after: entry.message.id)
+                            if activity == nil, entry.id == model.renderProjection.visibleEntries.last?.id {
+                                endMark(of: entry.message.id)
                             }
                         }
                         .id(entry.message.id)
@@ -279,7 +285,7 @@ extension ChatView {
                 // Never an empty row or one that is only a mark: the list guesses
                 // the height of what it has not drawn from the average message, and
                 // measured such a row for ever when it left the screen.
-                if let snapshot = shownActivity {
+                if let snapshot = activity {
                     GenerationActivityView(
                         snapshot: snapshot,
                         replyShowsProgress: hasEmptyStreamingReply,
@@ -292,6 +298,7 @@ extension ChatView {
                         )
                     }
                     .equatable()
+                    .background(alignment: .bottom) { endMark(of: ChatScrollAnchor.activity) }
                     .id(ChatScrollAnchor.activity)
                 }
             }
@@ -402,6 +409,9 @@ extension ChatView {
     /// not drawn, so a long jump can end far below the last one, where there is
     /// nothing. A new list starts at the real end, as when a chat opens.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        // Seen before the jump is not seen after it: a row the list has put aside
+        // no longer says where it is.
+        if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
         chatEnd.search?.cancel()
         chatEnd.search = Task {
@@ -425,20 +435,23 @@ extension ChatView {
 /// The end of the chat, and the way there. A new one makes a new list.
 @MainActor
 final class ChatEnd {
-    /// The last message, while its end is on the screen.
-    var messageInSight: MessageID?
-    var isInSight: Bool { messageInSight != nil }
+    /// The last row, while its end is on the screen.
+    var rowInSight: AnyHashable?
+    var isInSight: Bool { rowInSight != nil }
     var search: Task<Void, Never>?
 }
 
 private extension View {
-    /// Once another message is the last one, this one no longer counts.
-    func isChatEnd(_ end: ChatEnd, after message: MessageID) -> some View {
-        func leave() { if end.messageInSight == message { end.messageInSight = nil } }
-        return onGeometryChange(for: Bool.self) { place in
-            guard let chat = place.bounds(of: .scrollView) else { return false }
-            return chat.minY <= place.size.height && chat.maxY >= 0
-        } action: { if $0 { end.messageInSight = message } else { leave() } }
+    /// Once another row is the last one, this one no longer counts.
+    func isChatEnd(_ end: ChatEnd, of row: some Hashable) -> some View {
+        func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
+        // The position and not only yes or no, so that it answers again after
+        // every move.
+        return onGeometryChange(for: CGFloat?.self) { place in
+            guard let chat = place.bounds(of: .scrollView),
+                  chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
+            return chat.maxY.rounded()
+        } action: { if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
             .onDisappear(perform: leave)
     }
 }
