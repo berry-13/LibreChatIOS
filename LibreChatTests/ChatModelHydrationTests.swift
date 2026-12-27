@@ -485,6 +485,34 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertNil(requests.first?.parentMessageID, "Only an empty/new history may use the wire root sentinel")
     }
 
+    func testLeavingDoesNotOverwriteWordsThatWereNotReadOrWereWrittenInAnotherWindow() async {
+        let accountID = AccountID(rawValue: "account")
+        let id = ConversationID(localDraftID: UUID())
+        let repository = HydrationRepositoryDouble(authoritativeConversations: [:], messages: [])
+        await repository.saveDraft("Saved", conversationID: id, accountID: accountID)
+        let model = makeModel(
+            conversation: Conversation(id: id, title: "New chat", target: ConversationTarget(endpoint: "agents", agentID: "agent-1")),
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: accountID,
+            repository: repository
+        )
+
+        await model.checkpointDraft()
+        let beforeReading = await repository.draft(conversationID: id)
+        XCTAssertEqual(beforeReading, "Saved")
+
+        await model.loadIfNeeded()
+        await repository.saveDraft("From the other window", conversationID: id, accountID: accountID)
+        await model.checkpointDraft()
+        let untouched = await repository.draft(conversationID: id)
+        XCTAssertEqual(untouched, "From the other window")
+
+        model.draft = ""
+        await model.checkpointDraft()
+        let emptied = await repository.draft(conversationID: id)
+        XCTAssertEqual(emptied, "")
+    }
+
     func testForeignProfileGenerationReceiptCannotPromoteOrReplaceLocalConversation() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

@@ -29,6 +29,7 @@ extension ChatView {
                     .buttonStyle(.main)
             }
             .onAppear {
+                guard scenePhase == .active else { return }
                 Haptics.error()
                 UIAccessibility.post(notification: .announcement, argument: "Couldn’t load messages. \(message)")
             }

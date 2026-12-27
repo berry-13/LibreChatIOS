@@ -85,12 +85,13 @@ struct SignedInRootView: View {
             if isReady { onReady() }
         }
         .task {
-            // A new chat needs the models but not the list.
-            if placeToReturnTo?.conversation.isLocalDraft == true {
-                await model.loadTargets(waitsForPinned: false)
+            // A new chat was only on this device, so nothing has to be loaded.
+            if let place = placeToReturnTo, place.conversation.isLocalDraft {
+                model.restoreUnsentCanvases(profileID: place.server, accountID: place.account)
                 returnIfListed()
                 hasReturned = true
                 reconcileNavigation()
+                await model.loadTargets(waitsForPinned: false)
             }
             if isPhone { await openLandingCanvasIfPossible() }
         }
@@ -411,14 +412,20 @@ struct SignedInRootView: View {
     /// The list only has the newest chats.
     private func returnToOlderChat() async {
         returnIfListed()
-        if let place = placeToReturnTo, !place.conversation.isLocalDraft, !appModel.isOffline,
-           let conversation = try? await appModel.repository?.conversation(id: place.conversation),
+        if let place = placeToReturnTo, !place.conversation.isLocalDraft,
+           let conversation = await olderConversation(place.conversation),
            placeToReturnTo == place {
             model.includeConversation(conversation)
             returnIfListed()
         }
         // A new chat is looked for by the task that loads the models.
         if placeToReturnTo?.conversation.isLocalDraft != true { hasReturned = true }
+    }
+
+    private func olderConversation(_ id: ConversationID) async -> LibreChatDomain.Conversation? {
+        guard let repository = appModel.repository else { return nil }
+        guard appModel.isOffline else { return try? await repository.conversation(id: id) }
+        return try? await repository.cachedConversations(limit: 1_000)?.conversations.first { $0.id == id }
     }
 
     private func rememberPlace() {

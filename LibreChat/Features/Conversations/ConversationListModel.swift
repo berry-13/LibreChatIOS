@@ -1082,10 +1082,12 @@ final class ConversationListModel {
         return unsentCanvases[id]
     }
 
+    @ObservationIgnored private var restoredScope: (profileID: ServerProfileID, accountID: AccountID)?
+
     /// The catalog identity scopes the durable manifest namespace; canvases
     /// created before the catalog is known stay session-only.
     private var unsentManifestScope: (profileID: ServerProfileID, accountID: AccountID)? {
-        guard let catalog = targetCatalog else { return nil }
+        guard let catalog = targetCatalog else { return restoredScope }
         return (catalog.profileID, catalog.accountID)
     }
 
@@ -1118,9 +1120,15 @@ final class ConversationListModel {
     /// profile's scope.
     private func restoreUnsentCanvasManifests() {
         guard let scope = unsentManifestScope else { return }
+        restoreUnsentCanvases(profileID: scope.profileID, accountID: scope.accountID)
+    }
+
+    /// Also before the models are loaded, or without a connection.
+    func restoreUnsentCanvases(profileID: ServerProfileID, accountID: AccountID) {
+        restoredScope = (profileID, accountID)
         for canvas in UnsentCanvasManifestStore.restoreAll(
-            profileID: scope.profileID.rawValue,
-            accountID: scope.accountID.rawValue
+            profileID: profileID.rawValue,
+            accountID: accountID.rawValue
         ) where unsentCanvases[canvas.id] == nil {
             unsentCanvases[canvas.id] = canvas
         }
