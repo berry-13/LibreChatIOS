@@ -71,7 +71,7 @@ jobs:
               "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" \
               CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 || true
             seconds=$(sed -n 's/^SWIPE [a-z]* //p' try.txt | head -1)
-            if [ -f /tmp/preview-frozen ] || grep -qE '^SWIPE frozen|main thread busy' try.txt; then frozen=$((frozen + 1)); how=frozen
+            if [ -f /tmp/preview-frozen ] || grep -qE '^SWIPE frozen|main thread busy|Timed out while evaluating' try.txt; then frozen=$((frozen + 1)); how=frozen
             elif grep -q '^SWIPE fine' try.txt; then fine=$((fine + 1)); how=fine
             else unclear=$((unclear + 1)); how=unclear; cp try.txt "preview/unclear-$try.txt"; fi
             echo "$try $how ${seconds:-}" | tee -a preview/tries.txt

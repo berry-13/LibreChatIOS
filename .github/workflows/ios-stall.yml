@@ -2,7 +2,7 @@ name: iOS Preview Stall
 
 # Does the app stop answering while a reply arrives, without any scrolling? The
 # same walks again and again on build 59, build 60 and this one. When the app
-# is busy for ten seconds without a pause its call stack is kept, after 45 it is
+# is busy for twenty seconds without a pause its call stack is kept, after 45 it is
 # counted and ended. And the speed of a long chat in more rounds, with the two
 # builds taking turns in going first. Runs only for a head commit with [stall].
 on:
@@ -22,11 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { build: 60, part: 1, ref: round10-tour-try }
+          - { build: 60, part: 2, ref: round10-tour-try }
           - { build: 61, part: 1, ref: '' }
-          - { build: fixed, part: 2, ref: round10-tour-try }
-          - { build: 60, part: 1, ref: preview/ios-freeze }
-          - { build: fixed, part: 1, ref: round10-tour-try }
-          - { build: 59, part: 1, ref: preview/ios-freeze-59 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -60,7 +58,7 @@ jobs:
               now=$(spent "$pid"); [ -n "$now" ] || continue
               if [ $(( now - ${before:-0} )) -ge 160 ]; then busy=$((busy + 2)); else busy=0; fi
               before=$now
-              if [ "$busy" = 10 ] || [ "$busy" = 20 ] || [ "$busy" = 40 ]; then
+              if [ "$busy" = 20 ]; then
                 echo "$(date -u +%H%M%S) busy $busy load $(sysctl -n vm.loadavg)" >> preview/busy.txt
                 sample "$pid" 2 -mayDie -file "preview/stacks/$(date -u +%H%M%S)-$busy.txt" > /dev/null 2>&1 || true
                 xcrun simctl io "$UDID" screenshot "preview/stacks/$(date -u +%H%M%S)-$busy.png" > /dev/null 2>&1 || true
@@ -83,7 +81,7 @@ jobs:
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
               "-only-testing:$suite/$test" CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 && how=passed || how=failed
-            if [ -f /tmp/stalled ] || grep -q 'main thread busy' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
+            if [ -f /tmp/stalled ] || grep -qE 'main thread busy|Timed out while evaluating' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
             [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
             cp /tmp/preview-way.txt "preview/way-$try.txt" || true
             echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
@@ -117,7 +115,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           git worktree add ../59 origin/preview/ios-freeze-59
-          git worktree add ../60 origin/preview/ios-freeze
+          git worktree add ../60 origin/round10-tour-try
           for build in 59 60; do
             (cd "../$build" && xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
               -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast CODE_SIGNING_ALLOWED=NO \
