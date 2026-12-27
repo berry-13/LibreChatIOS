@@ -388,15 +388,19 @@ extension ChatView {
         }
     }
 
-    /// Also from far away. The list only guesses the length of messages it has
-    /// not drawn, so a long jump can end far below the last one, where there is
-    /// nothing. A new list starts at the real end, as when a chat opens.
+    /// The list only guesses the length of messages it has not drawn, so a jump
+    /// can end far below the last one, where there is nothing. From far away it
+    /// is not even tried: a new list starts at the real end, as when a chat opens.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        chatEnd.search?.cancel()
+        // A new list would forget an answer that is only half written.
+        if scrollFollowController.state.isFarFromBottom, model.generationSnapshot?.pendingInteraction == nil {
+            return startAtTheEnd()
+        }
         // Seen before the jump is not seen after it: a row the list has put aside
         // no longer says where it is.
         if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
-        chatEnd.search?.cancel()
         chatEnd.search = Task {
             try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
             // It can take a moment until the end is drawn.
@@ -405,13 +409,18 @@ extension ChatView {
                 try? await Task.sleep(for: .milliseconds(60))
             }
             guard !Task.isCancelled, !chatEnd.isInSight else { return }
-            // A new list would forget an answer that is only half written.
             guard model.generationSnapshot?.pendingInteraction == nil else {
                 return scrollToLastRow(using: proxy)
             }
-            chatEnd = ChatEnd()
-            scrollFollowController.requestFollowBottom()
+            startAtTheEnd()
         }
+    }
+
+    private func startAtTheEnd() {
+        chatEnd = ChatEnd()
+        // Not what the list before has measured.
+        scrollFollowController.updateDistanceFromBottom(0)
+        scrollFollowController.requestFollowBottom()
     }
 }
 
