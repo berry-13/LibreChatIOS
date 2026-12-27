@@ -71,9 +71,14 @@ struct SettingsView: View {
                 // Privacy and device controls before rarely-used plumbing.
                 Section("Privacy & device") {
                     Toggle("Require device authentication", isOn: appLockBinding)
-                    Text(appLockProblem ?? "Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
-                        .font(.caption)
-                        .foregroundStyle(appLockProblem == nil ? .secondary : .primary)
+                    if let appLockProblem {
+                        ProblemLabel(appLockProblem)
+                            .font(.footnote)
+                    } else {
+                        Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Toggle("Haptic feedback", isOn: $hapticsEnabled)
                         .accessibilityHint("Vibrates when you send or stop, and when a reply is done.")
                         .accessibilityIdentifier("settings-haptics")
