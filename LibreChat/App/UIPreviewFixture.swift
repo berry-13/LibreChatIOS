@@ -54,6 +54,12 @@ final class UIPreviewServer: @unchecked Sendable {
             "preview-old-1": Self.history(conversationID: "preview-old-1", turns: Self.trainTurns, day: "2026-11-05"),
             "preview-old-2": Self.springHistory
         ]
+        if ProcessInfo.processInfo.environment["PREVIEW_WINDOWS"] == "2" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(6))
+                UIApplication.shared.activateSceneSession(for: UISceneSessionActivationRequest(role: .windowApplication))
+            }
+        }
         if let path = ProcessInfo.processInfo.environment["PREVIEW_METER"] {
             Task { @MainActor in PreviewFrameMeter.shared.start(path: path) }
         }
@@ -81,6 +87,16 @@ final class UIPreviewServer: @unchecked Sendable {
             case "/api/models":
                 if state == "no-models" { return (200, [String: String]()) }
                 return (200, ["openAI": ["gpt-5.2", "gpt-5-mini"], "anthropic": ["claude-sonnet-4-5"]])
+            case "/api/auth/logout":
+                return (200, [String: String]())
+            case "/api/auth/login" where state == "two-factor":
+                return (200, ["code": "TWO_FACTOR_ENROLLMENT_REQUIRED", "twoFASetupRequired": true, "tempToken": "sample"] as [String: Any])
+            case "/api/auth/2fa/setup":
+                return (200, ["otpauthUrl": "otpauth://totp/LibreChat:sample?secret=JBSWY3DPEHPK3PXP&issuer=LibreChat",
+                              "backupCodes": [String]()] as [String: Any])
+            case "/api/auth/2fa/setup/confirm":
+                return (200, ["backupCodes": ["7k2m94qx", "p3vd81hc", "w9rt56zb", "n4jf27ly", "c8sg03ue", "x1ab75mo"],
+                              "acknowledgementToken": "sample"] as [String: Any])
             case "/api/banner":
                 guard ProcessInfo.processInfo.environment["PREVIEW_BANNER"] == "1" else { return nil }
                 return (200, ["bannerId": "b1", "persistable": true,

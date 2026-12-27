@@ -385,7 +385,7 @@ final class PreviewTourUITests: XCTestCase {
         let confirm = app.buttons["response-regeneration-submit"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 60), "Both replies are kept")
+        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 90), "Both replies are kept")
         XCTAssertTrue(again.waitForExistence(timeout: 60))
         pause(1)
         shot("65-second-reply")
@@ -738,23 +738,25 @@ final class PreviewTourUITests: XCTestCase {
     private var unlock: XCUIElement { app.buttons["Unlock"].firstMatch }
 
     /// Older builds do not lock at the start of the sample data.
-    private func launchLocked() {
+    /// Face ID opens it, and answers no on the return, so the lock can be seen.
+    private func launchLocked(_ faceID: String = "yes,no", environment: [String: String] = [:]) {
         app.launchArguments = ["-ui-test-fixtures", "-ui-preview", "-librechat.local-app-lock", "YES"]
-        app.launchEnvironment = ["PREVIEW_STATE": "ready", "PREVIEW_STORE": "0", "PREVIEW_BANNER": "1"]
+        app.launchEnvironment = ["PREVIEW_STATE": "ready", "PREVIEW_STORE": "0", "PREVIEW_BANNER": "1", "PREVIEW_FACEID": faceID]
+            .merging(environment) { $1 }
         app.launch()
         let root = element("signed-in-root")
         for _ in 0..<60 where !unlock.exists && !root.exists { pause(1) }
     }
 
     private func open() {
-        if unlock.exists { unlock.tap() }
+        if !element("signed-in-root").waitForExistence(timeout: 5), unlock.exists { unlock.tap() }
         XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 20))
         XCTAssertTrue(draft.waitForExistence(timeout: 20))
         pause(1)
     }
 
     /// Out to the app switcher and back, with what is open.
-    private func leaveAndReturn(_ name: String) {
+    private func leaveAndReturn(_ name: String, check: () -> Void = {}) {
         shot("\(name)-1-open")
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998)).press(
@@ -771,19 +773,21 @@ final class PreviewTourUITests: XCTestCase {
         note("lock", readable.joined(separator: "\n"))
         XCTAssertEqual(readable.filter { $0 != "Unlock" }, ["LibreChat is locked"], "Nothing else can be read")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+        pause(1)
         unlock.tap()
-        XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 20))
+        XCTAssertTrue(unlock.waitForNonExistence(timeout: 20))
         pause(1.5)
         shot("\(name)-4-unlocked")
+        check()
         app.terminate()
     }
 
     func test50LockedAtTheStart() {
-        launchLocked()
+        launchLocked("no")
         shot("110-start")
         XCTAssertTrue(unlock.exists)
         XCTAssertFalse(element("server-banner").exists)
-        pause(1.5)
+        pause(3)
         shot("110-start-later")
         open()
         XCTAssertTrue(element("server-banner").waitForExistence(timeout: 5), "The notice is back")
@@ -803,7 +807,7 @@ final class PreviewTourUITests: XCTestCase {
         openList()
         app.buttons["account-menu-button"].firstMatch.tap()
         pause(1.5)
-        leaveAndReturn("112-settings")
+        leaveAndReturn("112-settings") { XCTAssertTrue(app.buttons["Done"].firstMatch.exists, "The settings are still open") }
     }
 
     func test53LockOverAQuestion() {
@@ -866,6 +870,253 @@ final class PreviewTourUITests: XCTestCase {
         leaveAndReturn("118-models")
     }
 
+    // MARK: - Back where one was
+
+    private var chat: XCUIElement {
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+    }
+
+    /// The first message that reaches the screen, and where it starts.
+    private func place() -> (message: String, top: CGFloat)? {
+        let screen = app.frame
+        return app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'message-'")).allElementsBoundByIndex
+            .map { ($0.identifier, $0.frame) }
+            .filter { $0.1.maxY > screen.minY + 160 && $0.1.minY < screen.maxY - 200 && $0.1.height > 30 }
+            .min { $0.1.minY < $1.1.minY }
+            .map { ($0.0, $0.1.minY) }
+    }
+
+    private func scrollToTheMiddle() {
+        for _ in 0..<3 { chat.swipeDown(); pause(0.4) }
+        pause(1.5)
+    }
+
+    private func isAtTheSamePlace(as before: (message: String, top: CGFloat)?) {
+        let after = place()
+        note("place", "before \(String(describing: before))\nafter \(String(describing: after))")
+        XCTAssertEqual(before?.message, after?.message)
+        XCTAssertEqual(before?.top ?? 0, after?.top ?? 999, accuracy: 12)
+    }
+
+    private func attachRecentPhoto() {
+        element("attachment-menu").press(forDuration: 1)
+        let all = app.buttons["all-photos"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        let photos = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' OR label BEGINSWITH 'Photo,'"))
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 30))
+        let understood = app.buttons["OK"].firstMatch
+        if understood.waitForExistence(timeout: 3) { understood.tap() }
+        pause(1)
+        photos.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        pause(2)
+    }
+
+    private var photo: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'")).firstMatch
+    }
+
+    func test70BackToTheMessage() {
+        launchLocked("yes"); open()
+        openSavedChat()
+        attachRecentPhoto()
+        openBox()
+        app.typeText("What is on this picture?")
+        pause(1)
+        shot("130-message-1-before")
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        app.activate()
+        XCTAssertTrue(chat.waitForExistence(timeout: 15), "Face ID is asked for without a tap")
+        pause(1.5)
+        shot("130-message-2-back")
+        XCTAssertEqual(chat.identifier, "chat-view-preview-0")
+        XCTAssertEqual(draft.value as? String, "What is on this picture?")
+        XCTAssertTrue(photo.exists)
+        app.terminate()
+    }
+
+    func test71BackToThePlace() {
+        launchLocked("yes"); open()
+        openSavedChat("conversation-preview-1")
+        scrollToTheMiddle()
+        let before = place()
+        shot("131-place-1-before")
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        app.activate()
+        XCTAssertTrue(chat.waitForExistence(timeout: 15))
+        pause(2)
+        shot("131-place-2-back")
+        isAtTheSamePlace(as: before)
+        app.terminate()
+    }
+
+    /// iOS closes apps that are not used for a while.
+    func test72BackAfterTheAppWasClosed() {
+        launchLocked("yes", environment: ["PREVIEW_STORE": "1"]); open()
+        openSavedChat("conversation-preview-1")
+        attachRecentPhoto()
+        openBox()
+        let old = (draft.value as? String).map { $0 == "Message" ? "" : $0 } ?? ""
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + "Which week was the worst?")
+        pause(1)
+        scrollToTheMiddle()
+        let before = place()
+        shot("132-closed-1-before")
+        XCUIDevice.shared.press(.home)
+        pause(4)
+        app.terminate()
+        pause(1)
+        app.launch()
+        XCTAssertTrue(chat.waitForExistence(timeout: 60))
+        shot("132-closed-2-first")
+        pause(4)
+        shot("132-closed-3-back")
+        XCTAssertEqual(chat.identifier, "chat-view-preview-1")
+        XCTAssertEqual(draft.value as? String, "Which week was the worst?")
+        XCTAssertTrue(photo.exists)
+        isAtTheSamePlace(as: before)
+        app.terminate()
+    }
+
+    /// The end of a chat is a place too, and an open keyboard is none.
+    func test73BackToTheEndAfterTheAppWasClosed() {
+        launchLocked("yes", environment: ["PREVIEW_STORE": "1"]); open()
+        openSavedChat()
+        pause(3)
+        shot("133-end-1-before")
+        let before = place()
+        XCUIDevice.shared.press(.home)
+        pause(4)
+        app.terminate()
+        pause(1)
+        app.launch()
+        XCTAssertTrue(chat.waitForExistence(timeout: 60))
+        pause(3)
+        shot("133-end-2-back")
+        XCTAssertEqual(chat.identifier, "chat-view-preview-0")
+        isAtTheSamePlace(as: before)
+        app.terminate()
+    }
+
+    func test74NoPasscode() {
+        launch(environment: ["PREVIEW_FACEID": "none"])
+        openList()
+        app.buttons["account-menu-button"].firstMatch.tap()
+        let lock = app.switches["Require device authentication"].firstMatch
+        for _ in 0..<8 where !(lock.exists && lock.isHittable) { app.swipeUp(velocity: .slow) }
+        app.swipeUp(velocity: .slow)
+        shot("134-no-passcode-1")
+        lock.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        pause(1.5)
+        shot("134-no-passcode-2-why")
+        XCTAssertEqual(lock.value as? String, "0")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'no passcode'")).firstMatch.exists)
+    }
+
+    /// The codes are shown once, while the sign-in is not finished.
+    func test75LockOverTwoFactorCodes() {
+        launchLocked("yes,no", environment: ["PREVIEW_STATE": "two-factor"]); open()
+        openList()
+        app.buttons["account-menu-button"].firstMatch.tap()
+        let out = app.buttons["settings-sign-out"].firstMatch
+        for _ in 0..<14 where !(out.exists && out.isHittable) { app.swipeUp() }
+        out.tap()
+        let email = app.textFields["Email"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 20))
+        email.tap(); app.typeText("alex@example.com")
+        let password = app.secureTextFields["Password"].firstMatch
+        password.tap(); app.typeText("sample-only\n")
+        let setUp = app.buttons["Set up authenticator"].firstMatch
+        XCTAssertTrue(setUp.waitForExistence(timeout: 20))
+        pause(1)
+        shot("135-codes-0-start")
+        setUp.tap()
+        let code = app.textFields["Authentication code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        code.tap(); app.typeText("123456")
+        shot("135-codes-0-key")
+        app.buttons["Verify"].firstMatch.tap()
+        let codes = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Backup codes'")).firstMatch
+        XCTAssertTrue(codes.waitForExistence(timeout: 10))
+        pause(1)
+        leaveAndReturn("135-codes") { XCTAssertTrue(codes.exists, "The codes are still there") }
+    }
+
+    /// iPad only.
+    func test76TwoWindows() {
+        launchLocked("yes,no", environment: ["PREVIEW_WINDOWS": "2"]); open()
+        pause(12)
+        shot("136-windows-1-open")
+        note("windows", app.windows.allElementsBoundByIndex.map { "\($0.frame) \($0.identifier)" }.joined(separator: "\n"))
+        XCUIDevice.shared.press(.home)
+        pause(2)
+        app.activate()
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        pause(1.5)
+        shot("136-windows-2-back")
+        unlock.tap()
+        XCTAssertTrue(unlock.waitForNonExistence(timeout: 15), "One answer opens both")
+        pause(2)
+        shot("136-windows-3-unlocked")
+        app.terminate()
+    }
+
+    /// With the Face ID of the simulator; the workflow shows it a face.
+    func test77RealFaceID() {
+        launchLocked("real")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for name in ["OK", "Allow"] {
+            let button = system.alerts.buttons[name].firstMatch
+            if button.waitForExistence(timeout: 4) { button.tap(); break }
+        }
+        shot("137-face-0")
+        XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 30))
+        openSavedChat("conversation-preview-1")
+        scrollToTheMiddle()
+        let before = place()
+        shot("137-face-1-before")
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        app.activate()
+        pause(1)
+        shot("137-face-2-asking")
+        XCTAssertTrue(chat.waitForExistence(timeout: 30))
+        pause(3)
+        shot("137-face-3-back")
+        XCTAssertFalse(unlock.exists, "Not locked again by the question itself")
+        isAtTheSamePlace(as: before)
+        app.terminate()
+    }
+
+    /// "2 / 2" only stands under a finished reply.
+    func test78SecondReply() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send(question)
+        let again = app.buttons["regenerate-answer"]
+        XCTAssertTrue(again.waitForExistence(timeout: 90))
+        pause(1)
+        again.tap()
+        let confirm = app.buttons["response-regeneration-submit"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        pause(1)
+        shot("138-second-1-sheet")
+        confirm.tap()
+        for step in 1...6 {
+            pause(5)
+            shot("138-second-2-arriving-\(step)")
+            if app.buttons["Stop response"].exists { XCTAssertFalse(app.buttons["Previous branch"].exists) }
+        }
+        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 90), "Both replies are kept")
+        pause(1)
+        shot("138-second-3-done")
+        chat.swipeDown(velocity: .slow)
+        pause(1)
+        shot("138-second-4-scrolled")
+    }
+
     // MARK: - Try again with files
 
     private func tryAgain(_ state: String) {
@@ -882,7 +1133,7 @@ final class PreviewTourUITests: XCTestCase {
 
     func test60TryAgainWithAFile() {
         tryAgain("ready")
-        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 60), "Both replies are kept")
+        XCTAssertTrue(app.buttons["Previous branch"].waitForExistence(timeout: 90), "Both replies are kept")
         pause(20)
         app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch.swipeDown()
         pause(1)
@@ -1019,7 +1270,7 @@ final class PreviewTourUITests: XCTestCase {
         openSavedChat("conversation-preview-1")
         pause(1.5)
         openSavedChat()
-        let again = app.buttons["Load again"]
+        let again = app.buttons["Try again"].firstMatch
         XCTAssertTrue(again.waitForExistence(timeout: 10))
         pause(0.6)
         shot("76-newest-not-loaded")

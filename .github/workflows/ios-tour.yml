@@ -69,23 +69,20 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # What this round touches, and what stands next to it.
           tests=()
-          for test in test50LockedAtTheStart test51LockWhileTyping test57LockOverAllPhotos test60TryAgainWithAFile test61TryAgainWhenTheFileIsGone test62FoundInTheThinking test40FoundWithoutTheWords; do
+          for test in test50LockedAtTheStart test51LockWhileTyping test52LockOverSettings test70BackToTheMessage test71BackToThePlace test72BackAfterTheAppWasClosed test73BackToTheEndAfterTheAppWasClosed test74NoPasscode test75LockOverTwoFactorCodes test78SecondReply test61TryAgainWhenTheFileIsGone test30LoadAgain; do
             tests+=("-only-testing:$suite/$test")
           done
           xcrun simctl ui "$UDID" appearance light
           tour light "${tests[@]}"
-          if [[ "${{ matrix.device }}" == phone ]]; then
-            # The same phone without a single photo.
-            media="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
-            xcrun simctl shutdown "$UDID"
-            mv "$media/DCIM" "$RUNNER_TEMP/DCIM"; mv "$media/PhotoData" "$RUNNER_TEMP/PhotoData"
-            xcrun simctl bootstatus "$UDID" -b
-            tour no-photos "-only-testing:$suite/test48NoPhotosOnThePhone"
-            ls -R "$media" | head -40 > preview/no-photos/media.txt || true
-            xcrun simctl shutdown "$UDID"
-            rm -rf "$media/DCIM" "$media/PhotoData"
-            mv "$RUNNER_TEMP/DCIM" "$media/DCIM"; mv "$RUNNER_TEMP/PhotoData" "$media/PhotoData"
-            xcrun simctl bootstatus "$UDID" -b
+          if [[ "${{ matrix.device }}" == pad ]]; then
+            tour windows "-only-testing:$suite/test76TwoWindows"
+          else
+            # The simulator's own Face ID, which sees the right face again and again.
+            xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 -p com.apple.BiometricKit.enrollmentChanged
+            (while true; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || true; sleep 3; done) &
+            face=$!
+            tour face "-only-testing:$suite/test77RealFaceID"
+            kill "$face" || true
           fi
           if [[ "$TRIAL" == true ]]; then
             xcrun simctl ui "$UDID" appearance dark
@@ -123,7 +120,7 @@ jobs:
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
     env:
-      BEFORE: origin/preview/ios-private-before
+      BEFORE: origin/preview/ios-freeze-59
     steps:
       - uses: actions/checkout@v5
         with:
