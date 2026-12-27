@@ -11,108 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  tour:
-    name: Tour (${{ matrix.device }})
-    runs-on: macos-26
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [phone, pad]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - name: Prepare the simulator
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          device="iPhone 17 Pro"
-          if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
-          id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-          echo "UDID=$id" >> "$GITHUB_ENV"
-      - name: Build
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
-            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-      - name: Record the tour
-        env:
-          TRIAL: ${{ contains(github.event.head_commit.message, '[trial]') }}
-        run: |
-          mkdir -p preview
-          tour() { # name, tests...
-            local name=$1; shift
-            xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$name.mp4" &
-            local recorder=$!
-            sleep 2
-            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build \
-              -parallel-testing-enabled NO "$@" -resultBundlePath "$name.xcresult" \
-              CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
-            local status=${PIPESTATUS[0]}
-            kill -INT "$recorder"; wait "$recorder" || true
-            [ "$status" = 0 ] || { echo "::error::Tour '$name' had failing steps"; echo "$name" >> failed; }
-            mkdir -p "raw-$name" "preview/$name"
-            xcrun xcresulttool export attachments --path "$name.xcresult" --output-path "raw-$name"
-            jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
-            while IFS=$'\t' read -r file shot; do
-              if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
-              if [[ "$shot" =~ ^note-([a-z]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
-            done
-          }
-          suite=LibreChatUITests/PreviewTourUITests
-          # What this round touches, and what stands next to it.
-          tests=()
-          for test in test50LockedAtTheStart test51LockWhileTyping test57LockOverAllPhotos test60TryAgainWithAFile test61TryAgainWhenTheFileIsGone test62FoundInTheThinking test40FoundWithoutTheWords; do
-            tests+=("-only-testing:$suite/$test")
-          done
-          xcrun simctl ui "$UDID" appearance light
-          tour light "${tests[@]}"
-          if [[ "${{ matrix.device }}" == phone ]]; then
-            # The same phone without a single photo.
-            media="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media"
-            xcrun simctl shutdown "$UDID"
-            mv "$media/DCIM" "$RUNNER_TEMP/DCIM"; mv "$media/PhotoData" "$RUNNER_TEMP/PhotoData"
-            xcrun simctl bootstatus "$UDID" -b
-            tour no-photos "-only-testing:$suite/test48NoPhotosOnThePhone"
-            ls -R "$media" | head -40 > preview/no-photos/media.txt || true
-            xcrun simctl shutdown "$UDID"
-            rm -rf "$media/DCIM" "$media/PhotoData"
-            mv "$RUNNER_TEMP/DCIM" "$media/DCIM"; mv "$RUNNER_TEMP/PhotoData" "$media/PhotoData"
-            xcrun simctl bootstatus "$UDID" -b
-          fi
-          if [[ "$TRIAL" == true ]]; then
-            xcrun simctl ui "$UDID" appearance dark
-            tour dark "${tests[@]}"
-            xcrun simctl ui "$UDID" appearance light
-            if [[ "${{ matrix.device }}" == phone ]]; then
-              xcrun simctl ui "$UDID" content_size accessibility-large
-              tour large-text "${tests[@]}"
-            fi
-            [ ! -f failed ]; exit
-          fi
-          xcrun simctl ui "$UDID" appearance dark
-          tour dark "${tests[@]}"
-          xcrun simctl ui "$UDID" appearance light
-          if [[ "${{ matrix.device }}" == phone ]]; then
-            xcrun simctl ui "$UDID" content_size accessibility-large
-            tour large-text "${tests[@]}"
-            xcrun simctl ui "$UDID" content_size large
-          fi
-          [ ! -f failed ]
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tour-${{ matrix.device }}
-          path: preview
-          if-no-files-found: error
-          retention-days: 30
-
   # The build before and this one, in turn on the same machine and optimized:
   # how smoothly a long chat scrolls, and films of a found place that opens and
   # of the menu behind plus.
@@ -120,7 +18,10 @@ jobs:
     name: Speed
     runs-on: macos-26
     timeout-minutes: 100
-    if: ${{ !contains(github.event.head_commit.message, '[trial]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
     env:
       BEFORE: origin/preview/ios-private-before
     steps:
@@ -139,9 +40,10 @@ jobs:
           mkdir -p preview
           films=$PWD/preview
           status=0
-          for round in 1 2 3; do
-            for test in testScrollLongChat test36FindInAVeryLongChat test41TapAndSlowTapOpenTheMenu; do
-              for build in ../before .; do
+          for round in 1 2 3 4 5; do
+            for test in test36FindInAVeryLongChat; do
+              builds=(../before .); if (( round % 2 == 0 )); then builds=(. ../before); fi
+              for build in "${builds[@]}"; do
                 name=$( [ "$build" = . ] && echo after || echo before )
                 echo "== round $round $name" >> /tmp/preview-scroll.txt
                 if [ "$test" != testScrollLongChat ]; then
@@ -162,6 +64,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-speed
+          name: speed-${{ matrix.machine }}
           path: preview
           retention-days: 30
