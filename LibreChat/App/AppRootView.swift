@@ -38,6 +38,12 @@ struct AppRootView: View {
 
     @State private var pendingLink: UniversalChatLink?
     @Environment(\.openURL) private var openURL
+    #if DEBUG
+    @State private var previewWindow = String(UUID().uuidString.prefix(4))
+    private var previewState: String {
+        "\(scenePhase) \(isLocked ? "locked" : "open") all-locked \(model.isAppLocked) in-front \(model.activeSceneCount)"
+    }
+    #endif
 
     private var needsLinkDestination: Bool {
         guard pendingLink != nil, model.phase != .restoring,
@@ -159,6 +165,14 @@ struct AppRootView: View {
         }
         .background { AppBackground() }
         .background { LockCover(model: model, isShown: isLocked) }
+        #if DEBUG
+        .onChange(of: previewState, initial: true) { _, state in
+            guard ProcessInfo.processInfo.environment["PREVIEW_WINDOWS"] != nil else { return }
+            let url = URL(fileURLWithPath: "/tmp/preview-windows.txt")
+            let earlier = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try? (earlier + "\(previewWindow) \(state)\n").write(to: url, atomically: true, encoding: .utf8)
+        }
+        #endif
         .task {
             await model.restoreIfNeeded()
         }

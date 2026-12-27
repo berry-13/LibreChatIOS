@@ -251,7 +251,14 @@ final class AppDependencies {
     /// it has no Keychain, persistent cache, or network dependency.
     static func uiTestFixtures() -> AppDependencies {
         // Previews can keep the store, to check an update over saved drafts.
-        let keepsStore = ProcessInfo.processInfo.environment["PREVIEW_STORE"] == "1"
+        let store = ProcessInfo.processInfo.environment["PREVIEW_STORE"]
+        // "new" is kept too, but starts without what earlier tests left.
+        let keepsStore = store == "1" || store == "new"
+        if store == "new" {
+            for end in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: defaultCacheStoreURL.path + end)
+            }
+        }
         // The last viewed branch lives in the defaults, outside the store.
         if !keepsStore { ViewedBranchMemory.forgetAll(in: .standard) }
         do {

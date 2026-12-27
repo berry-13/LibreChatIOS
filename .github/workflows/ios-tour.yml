@@ -63,7 +63,7 @@ jobs:
             jq -r '.[] | .attachments[] | [.exportedFileName,.suggestedHumanReadableName] | @tsv' "raw-$name/manifest.json" |
             while IFS=$'\t' read -r file shot; do
               if [[ "$shot" =~ ^tour-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/${BASH_REMATCH[1]}.png"; fi
-              if [[ "$shot" =~ ^note-([a-z]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
+              if [[ "$shot" =~ ^note-([a-z0-9-]+) ]]; then cp "raw-$name/$file" "preview/$name/note-${BASH_REMATCH[1]}.txt"; fi
             done
           }
           suite=LibreChatUITests/PreviewTourUITests
@@ -74,9 +74,7 @@ jobs:
           done
           xcrun simctl ui "$UDID" appearance light
           tour light "${tests[@]}"
-          if [[ "${{ matrix.device }}" == pad ]]; then
-            tour windows "-only-testing:$suite/test76TwoWindows"
-          else
+          if [[ "${{ matrix.device }}" == phone ]]; then
             # The simulator's own Face ID, which sees the right face again and again.
             xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1 -p com.apple.BiometricKit.enrollmentChanged
             (while true; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match || true; sleep 3; done) &
@@ -92,6 +90,7 @@ jobs:
               xcrun simctl ui "$UDID" content_size accessibility-large
               tour large-text "${tests[@]}"
             fi
+            if [[ "${{ matrix.device }}" == pad ]]; then tour windows "-only-testing:$suite/test76TwoWindows"; fi
             [ ! -f failed ]; exit
           fi
           xcrun simctl ui "$UDID" appearance dark
@@ -102,6 +101,7 @@ jobs:
             tour large-text "${tests[@]}"
             xcrun simctl ui "$UDID" content_size large
           fi
+          if [[ "${{ matrix.device }}" == pad ]]; then tour windows "-only-testing:$suite/test76TwoWindows"; fi
           [ ! -f failed ]
       - uses: actions/upload-artifact@v4
         if: always()
