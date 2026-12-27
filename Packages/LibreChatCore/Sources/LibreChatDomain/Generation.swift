@@ -540,9 +540,9 @@ public enum MissingQuestionPart: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .files(names) where names.count == 1:
-            "“\(names[0])” is no longer on the server. Your question was asked with this file, so it was not sent again."
+            "“\(names[0])” is no longer available on the server. Your question was asked with this file, so it was not sent again."
         case let .files(names):
-            "\(names.count) files of your question are no longer on the server: \(names.joined(separator: ", ")). It was not sent again."
+            "\(names.count) files of your question are no longer available on the server: \(names.joined(separator: ", ")). It was not sent again."
         case let .skill(name):
             "The Skill “\(name)” can no longer be used here. Your question was asked with it, so it was not sent again."
         }

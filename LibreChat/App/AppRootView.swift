@@ -37,7 +37,7 @@ struct AppRootView: View {
 
     private var needsLinkDestination: Bool {
         guard pendingLink != nil, model.phase != .restoring,
-              !model.isAppLocked, scenePhase == .active else { return false }
+              !isLocked, scenePhase == .active else { return false }
         return model.selectedServer.map { !UniversalChatLink.matches($0.baseURL) } ?? true
     }
 
@@ -46,7 +46,8 @@ struct AppRootView: View {
     /// a scene as soon as it resigns, even while a sibling window stays active
     /// and unlocked.
     private var isLocked: Bool {
-        model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active)
+        model.phase == .signedIn
+            && (model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active))
     }
 
     /// One launch screen covers every step up to the first usable screen.
@@ -78,7 +79,7 @@ struct AppRootView: View {
         SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
     }
 
-    var body: some View {
+    private var screen: some View {
         ZStack {
             AppBackground()
 
@@ -114,7 +115,31 @@ struct AppRootView: View {
                 }
             }
         }
-        .background { LockCover(model: model, isShown: model.phase == .signedIn && isLocked) }
+    }
+
+    @ViewBuilder private var topNotices: some View {
+        if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
+            CacheRepairNoticeView(message: repairNotice) {
+                withAnimation(.easeIn(duration: 0.16)) {
+                    isCacheNoticeDismissed = true
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if model.phase == .signedIn, !model.isOffline {
+            ServerBannerInset(appModel: model, isHidden: isLocked)
+        }
+    }
+
+    var body: some View {
+        // The notices stand above the screen and not in its safe area: the
+        // buttons at the top only follow the window and would lie over them.
+        VStack(spacing: 0) {
+            topNotices
+            screen
+        }
+        .background { AppBackground() }
+        .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
         }
@@ -140,21 +165,6 @@ struct AppRootView: View {
         .sheet(item: pendingTermsBinding) { terms in
             TermsAcceptanceView(model: model, terms: terms)
                 .interactiveDismissDisabled()
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
-                    CacheRepairNoticeView(message: repairNotice) {
-                        withAnimation(.easeIn(duration: 0.16)) {
-                            isCacheNoticeDismissed = true
-                        }
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if model.phase == .signedIn, !model.isOffline {
-                    ServerBannerInset(appModel: model, isHidden: isLocked)
-                }
-            }
         }
         .animation(reduceMotion ? nil : .smooth, value: model.phase)
         .animation(reduceMotion ? nil : .smooth, value: isCacheNoticeDismissed)

@@ -26,13 +26,7 @@ final class AppModel {
         false
         #endif
     }
-    var phase: Phase = .restoring {
-        didSet {
-            // Without a session there is nothing to lock, and whoever signs in
-            // next has just shown who they are.
-            if phase == .signedOut || phase == .needsServer { isAppLocked = false }
-        }
-    }
+    var phase: Phase = .restoring
     var profiles: [ServerProfile] = []
     var selectedServer: ServerProfile?
     var authenticationState: AuthenticationState = .restoring
@@ -51,6 +45,8 @@ final class AppModel {
     var profileSelectionEpoch = 0
     let mobileAuthentication = MobileAuthenticationCoordinator()
     let appLock = AppLockCoordinator()
+    /// Stays on while nobody is signed in, because another saved server can be
+    /// opened from there. Unlocking or signing in ends it.
     var isAppLocked = false
     var generationRecoveryTask: Task<Void, Never>?
     var generationRecoveryTaskID: UUID?

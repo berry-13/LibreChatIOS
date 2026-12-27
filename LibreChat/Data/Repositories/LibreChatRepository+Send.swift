@@ -41,19 +41,6 @@ extension LibreChatRepository {
                 "This message could not be prepared. Open another chat, come back, then send it once more."
             )
         }
-        switch request.action {
-        case .editPromptAndResubmit, .regenerateResponse, .compact:
-            guard let generation = profile.capabilities?.generation,
-                  case let .resumable(version) = generation,
-                  version == Self.generationProtocolVersion else {
-                throw LibreChatProtocolError.unsupported(
-                    "This does not work right now. Check your connection; if it stays like this, the server may need an update."
-                )
-            }
-        case .send:
-            break
-        }
-
         var selectedParentMessageID = request.parentMessageID.flatMap { parentMessageID in
             Self.isRootParentSentinel(parentMessageID) ? nil : parentMessageID
         }
@@ -174,7 +161,6 @@ extension LibreChatRepository {
                 target: fullConversation.target,
                 expected: request
             )
-            try await requireFiles(request.attachments)
             selectedParentMessageID = selection.parentMessageID
             let preliminary = Self.preliminaryResponseMessageID(for: targetAssistantMessageID)
             guard Self.isSafeGenerationMessageID(MessageID(rawValue: preliminary)) else {
@@ -297,6 +283,7 @@ extension LibreChatRepository {
             for: target, requested: request.conversation, current: fullConversation
         )
         guard request.profileID == profile.id, request.accountID == accountID else { throw CancellationError() }
+        if isResponseRegenerate { try await requireFiles(request.attachments) }
         try Task.checkCancellation()
         let payload = GenerationStartRequest(
             addedConvo: request.comparison.map(AddedConversation.init),

@@ -117,8 +117,9 @@ public struct SearchWords: Hashable, Sendable {
 
     /// Nothing between them but a space, with a comma or the like.
     private static func areNeighbours(_ first: Range<String.Index>, _ second: Range<String.Index>, in text: String) -> Bool {
-        let between = text[first.upperBound..<second.lowerBound].prefix(4)
-        return between.count < 4 && !between.contains { $0.isLetter || $0.isNumber || $0.isNewline }
+        let between = text[first.upperBound..<second.lowerBound]
+        return !between.contains { $0.isLetter || $0.isNumber || $0.isNewline }
+            && between.filter { !$0.isWhitespace }.count < 3
     }
 
     private static func beginsWord(_ range: Range<String.Index>, in text: String) -> Bool {

@@ -229,8 +229,14 @@ extension LibreChatRepository {
                 "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
         }
-        guard status.generationProtocolVersion == Self.generationProtocolVersion,
-              !status.active else {
+        // Right after a start nothing has been sent yet, so this answer is the
+        // first one that tells which protocol the server speaks.
+        guard status.generationProtocolVersion == Self.generationProtocolVersion else {
+            throw LibreChatProtocolError.unsupported(
+                "This server is too old for this. Ask its owner to update LibreChat, or send your question again as a new message."
+            )
+        }
+        guard !status.active else {
             throw LibreChatProtocolError.unsupported(
                 "Wait until the current reply is finished, or stop it, then try again."
             )

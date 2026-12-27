@@ -955,7 +955,9 @@ final class ChatModelHydrationTests: XCTestCase {
         model.reconcileBranchSelection()
         XCTAssertEqual(model.visibleMessages.map(\.id), [root.id, matchedResponse.id, matchedTail.id])
 
+        // The person's own choice counts from then on, for any arriving reply.
         model.selectSibling(defaultResponse.id, under: .message(root.id))
+        model.preferredBranchFocusID = matchedResponse.id
         model.reconcileBranchSelection()
         XCTAssertEqual(model.visibleMessages.map(\.id), [root.id, defaultResponse.id])
     }

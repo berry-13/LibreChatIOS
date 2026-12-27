@@ -30,7 +30,7 @@ extension ChatModel {
                 throw MessageEditPresentationError.invalidAuthoritativeHistory
             }
             comparison = nil
-            searchedMessageID = nil
+            keptMessageID = nil
             preferredBranchFocusID = id
             preferredBranchFallbackID = message.id
             installMessages(history)

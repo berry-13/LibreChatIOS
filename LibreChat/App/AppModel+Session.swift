@@ -116,7 +116,8 @@ extension AppModel {
         session: AuthenticatedSession,
         runtime: ProfileRuntime,
         replacingAccount: Bool,
-        selectionEpoch: Int? = nil
+        selectionEpoch: Int? = nil,
+        isSignIn: Bool = false
     ) async throws {
         try ensureCurrent(runtime: runtime, selectionEpoch: selectionEpoch)
         guard var profile = selectedServer else { throw LibreChatProtocolError.invalidResponse }
@@ -202,6 +203,8 @@ extension AppModel {
         try ensureCurrent(runtime: runtime, selectionEpoch: selectionEpoch)
         replaceProfile(profile)
         authenticationState = .authenticated(resolvedUser)
+        // Whoever has just signed in has shown who they are.
+        if isSignIn { isAppLocked = false }
         phase = .signedIn
         AppLog.authentication.notice("Authenticated session committed to app state.")
         startGenerationRecovery(
