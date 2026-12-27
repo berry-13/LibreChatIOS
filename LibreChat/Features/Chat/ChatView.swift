@@ -441,20 +441,25 @@ struct ChatView: View {
             }
             guard isLast else { return }
             scrollFollowController.releaseFocus()
-            guard request.offset == nil else {
-                foundMessageID = nil
-                readFrom = nil
-                return
-            }
+            guard request.offset == nil else { return forgetReadingPlace() }
             UIAccessibility.post(notification: .announcement, argument: "Search result")
-        case .notLoaded where !isLast, nil: break
+        case nil:
+            // Scrolled away before it was there: the rest of the way is gone.
+            if request.offset != nil, scrollFollowController.hasLeftFocus(request.sequence) { forgetReadingPlace() }
+        case .notLoaded where !isLast: break
         case let outcome?:
             hasMissedFound = outcome == .notLoaded
             goToBottom(using: proxy, animated: false)
             uncover()
-            guard request.offset == nil else { return }
+            guard request.offset == nil else { return forgetReadingPlace() }
             UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
         }
+    }
+
+    private func forgetReadingPlace() {
+        foundMessageID = nil
+        readFrom = nil
+        readingSpot?.isOnTheWay = false
     }
 
     private struct MessageFocusAttempt: Equatable {
@@ -643,6 +648,7 @@ struct ChatView: View {
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
             readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
+            if messageFocusRequest?.offset == nil { readingSpot?.isOnTheWay = false }
         }
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)

@@ -85,9 +85,13 @@ struct SignedInRootView: View {
             if isReady { onReady() }
         }
         .task {
-            // A new chat was only on this device, so nothing has to be loaded.
+            // New chats with unsent words are only on this device, so nothing has
+            // to be loaded for them.
+            if let server = appModel.selectedServer?.id, let account = appModel.user?.id {
+                model.restoreUnsentCanvases(profileID: server, accountID: account)
+                Task { await model.refreshDraftCanvases() }
+            }
             if let place = placeToReturnTo, place.conversation.isLocalDraft {
-                model.restoreUnsentCanvases(profileID: place.server, accountID: place.account)
                 returnIfListed()
                 hasReturned = true
                 reconcileNavigation()
@@ -401,6 +405,7 @@ struct SignedInRootView: View {
         hasReturned = true
         guard navigation.selectedConversationID == nil else { return }
         if let message = place.message {
+            readingSpot.isOnTheWay = true
             navigation.replaceCurrentChat(
                 withMessage: message, in: place.conversation, offset: place.offset, isPhone: isPhone
             )
@@ -437,6 +442,9 @@ struct SignedInRootView: View {
             savedPlace = nil
             return
         }
+        // Left again before the chat was where it had been.
+        if readingSpot.isOnTheWay, let savedPlace,
+           (try? JSONDecoder().decode(ReadingPlace.self, from: savedPlace))?.conversation == conversation.id { return }
         var place = ReadingPlace(server: server, account: account, conversation: conversation.id)
         if !readingSpot.isAtTheEnd {
             place.message = readingSpot.message

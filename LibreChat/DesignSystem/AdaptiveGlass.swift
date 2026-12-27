@@ -125,13 +125,21 @@ extension View {
     }
 
     /// A bar below something that scrolls. What scrolls below it fades out, so
-    /// no line and no button looks out half cut from behind it.
-    @ViewBuilder
+    /// no line and no button looks out half cut from behind it. Not the bar of
+    /// iOS 26: the screen no longer learns there that someone writes.
     func bottomBar(@ViewBuilder content: () -> some View) -> some View {
-        if #available(iOS 26.0, *) {
-            safeAreaBar(edge: .bottom, spacing: 0, content: content)
-        } else {
-            safeAreaInset(edge: .bottom, spacing: 0, content: content)
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            content().background {
+                let color = Color(uiColor: .systemBackground)
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 28)
+                    color
+                }
+                .padding(.top, -20)
+                .ignoresSafeArea(.container, edges: .bottom)
+                .allowsHitTesting(false)
+            }
         }
     }
 
