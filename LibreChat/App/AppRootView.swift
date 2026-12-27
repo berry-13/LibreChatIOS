@@ -46,7 +46,8 @@ struct AppRootView: View {
     /// a scene as soon as it resigns, even while a sibling window stays active
     /// and unlocked.
     private var isLocked: Bool {
-        model.phase == .signedIn
+        // Setting up two-factor shows secret codes before the sign-in is done.
+        (model.phase == .signedIn || model.pendingTwoFactorEnrollment != nil)
             && (model.isAppLocked || (model.isAppLockEnabled && scenePhase != .active))
     }
 
@@ -87,7 +88,9 @@ struct AppRootView: View {
                 ServerSetupView(model: model)
             case .signedOut:
                 if model.pendingTwoFactorEnrollment != nil {
+                    // Stays below the lock: codes shown once must not be lost.
                     TwoFactorEnrollmentView(model: model)
+                        .accessibilityHidden(isLocked)
                 } else {
                     LoginView(model: model)
                 }

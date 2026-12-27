@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import LibreChatDomain
 import LibreChatProtocol
 import OSLog
@@ -123,7 +124,9 @@ extension AppModel {
     /// Whatever is on screen: a session can be restored, or another saved server
     /// opened, by the time of the return.
     private func engageAppLock() {
-        if appLock.isEnabled { isAppLocked = true }
+        guard appLock.isEnabled else { return }
+        isAppLocked = true
+        unlockProblem = nil
     }
 
     func setAppLockEnabled(_ enabled: Bool) async {
@@ -145,10 +148,22 @@ extension AppModel {
     }
 
     func unlockApp() async {
+        unlockProblem = nil
         do {
             if try await appLock.unlock() { isAppLocked = false }
         } catch {
-            notice = "Device authentication was not completed."
+            unlockProblem = Self.unlockProblem(for: error)
+        }
+    }
+
+    static func unlockProblem(for error: Error) -> String? {
+        switch (error as? LAError)?.code {
+        case .userCancel, .appCancel, .systemCancel:
+            nil
+        case .passcodeNotSet:
+            "This device has no passcode anymore. Set one in the Settings app, then come back and unlock LibreChat."
+        default:
+            "That did not work. Tap Unlock to try again."
         }
     }
 }

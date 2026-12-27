@@ -227,7 +227,13 @@ extension LibreChatRepository {
                     "A saved instruction cannot be sent together with Skills. Remove the Skills first."
                 )
             }
-            let skillCatalog = try await skillInvocationCatalog(for: target)
+            let skillCatalog: SkillInvocationCatalog
+            do {
+                skillCatalog = try await skillInvocationCatalog(for: target)
+            } catch SkillInvocationError.unavailable where isResponseRegenerate {
+                // Switched off for this account or on the server.
+                throw MissingQuestionPart.skill(request.manualSkills[0])
+            }
             guard skillCatalog.profileID == profile.id,
                   skillCatalog.accountID == request.accountID,
                   skillCatalog.target == target,

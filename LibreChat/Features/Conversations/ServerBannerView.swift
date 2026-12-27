@@ -111,15 +111,15 @@ private struct ServerBannerView: View {
     }
 }
 
-/// As high as its content, up to a limit. `frame(maxHeight:)` would always take
-/// the whole limit.
+/// As high as its content, up to a limit and to the room it is offered.
+/// `frame(maxHeight:)` would always take the whole limit.
 private struct HeightLimit: Layout {
     let maximum: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         guard let content = subviews.first else { return .zero }
         let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: size.width, height: min(size.height, maximum))
+        return CGSize(width: size.width, height: min(size.height, maximum, proposal.height ?? .infinity))
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
