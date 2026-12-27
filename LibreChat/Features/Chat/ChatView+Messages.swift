@@ -409,6 +409,9 @@ extension ChatView {
     /// not drawn, so a long jump can end far below the last one, where there is
     /// nothing. A new list starts at the real end, as when a chat opens.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        // Seen before the jump is not seen after it: a row the list has put aside
+        // no longer says where it is.
+        if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
         chatEnd.search?.cancel()
         chatEnd.search = Task {
@@ -442,10 +445,13 @@ private extension View {
     /// Once another row is the last one, this one no longer counts.
     func isChatEnd(_ end: ChatEnd, of row: some Hashable) -> some View {
         func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
-        return onGeometryChange(for: Bool.self) { place in
-            guard let chat = place.bounds(of: .scrollView) else { return false }
-            return chat.minY <= place.size.height && chat.maxY >= 0
-        } action: { if $0 { end.rowInSight = AnyHashable(row) } else { leave() } }
+        // The position and not only yes or no, so that it answers again after
+        // every move.
+        return onGeometryChange(for: CGFloat?.self) { place in
+            guard let chat = place.bounds(of: .scrollView),
+                  chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
+            return chat.maxY.rounded()
+        } action: { if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
             .onDisappear(perform: leave)
     }
 }
