@@ -82,8 +82,7 @@ struct PresetCreationView: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("preset-create-error")
                         if isOutcomeUnknown {

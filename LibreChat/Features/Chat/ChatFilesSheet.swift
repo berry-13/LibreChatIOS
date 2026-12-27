@@ -33,17 +33,13 @@ struct ChatFilesSheet: View {
             List {
                 if loadFailed {
                     Section {
-                        Label(
-                            "Could not check which files are left out, so they cannot be changed yet.",
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
-                        .foregroundStyle(.red)
-                        Button("Retry") { Task { await load() } }
+                        ProblemLabel("Could not check which files are left out, so they cannot be changed yet.")
+                        Button("Try again") { Task { await load() } }
                     }
                 }
                 if let changeError {
                     Section {
-                        Label(changeError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                        ProblemLabel(changeError)
                     }
                 }
                 Section {

@@ -54,7 +54,7 @@ struct PlaygroundInsertSheet: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                     }
                 }
             }

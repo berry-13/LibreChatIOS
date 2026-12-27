@@ -606,9 +606,8 @@ struct InlineDictationBar: View {
                     .lineLimit(1)
             }
         case let .failed(message, _, _):
-            Text(message)
+            ProblemLabel(message)
                 .font(.subheadline)
-                .foregroundStyle(.red)
                 .lineLimit(2)
                 .accessibilityIdentifier("voice-dictation-error")
         }

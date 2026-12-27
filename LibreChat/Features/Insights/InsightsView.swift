@@ -130,7 +130,7 @@ struct InsightsView: View {
                 Text("These figures could not be refreshed, so they may be out of date.")
                     .font(.footnote)
                 Spacer()
-                Button("Retry") { Task { await model.loadReport() } }
+                Button("Try again") { Task { await model.loadReport() } }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
@@ -256,7 +256,7 @@ private struct InsightsConversationsView: View {
                     HStack {
                         Text(error).font(.footnote)
                         Spacer()
-                        Button("Retry") { Task { await load() } }.buttonStyle(.bordered).controlSize(.small)
+                        Button("Try again") { Task { await load() } }.buttonStyle(.bordered).controlSize(.small)
                     }
                 }
             }

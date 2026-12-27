@@ -23,8 +23,7 @@ struct FileTrashView: View {
     var body: some View {
         List {
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                ProblemLabel(errorMessage)
             }
             if let files {
                 if files.isEmpty {

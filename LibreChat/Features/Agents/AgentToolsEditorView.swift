@@ -153,7 +153,7 @@ struct AgentToolsEditorView: View {
                 } description: {
                     Text(loadError)
                 } actions: {
-                    Button("Retry") { Task { await load() } }
+                    Button("Try again") { Task { await load() } }
                 }
             } else {
                 ProgressView("Loading tools…")
@@ -162,14 +162,12 @@ struct AgentToolsEditorView: View {
             List {
                 if let favoriteError {
                     Section {
-                        Label(favoriteError, systemImage: "star.slash")
-                            .foregroundStyle(.red)
+                        ProblemLabel(favoriteError)
                     }
                 }
                 if let saveError {
                     Section {
-                        Label(saveError, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                        ProblemLabel(saveError)
                     }
                 }
                 Section {
@@ -270,7 +268,7 @@ struct AgentToolsEditorView: View {
                 Text("Tool choices apply when you save \(agentName)’s tools. Favorites and setup changes apply immediately.")
             }
             if let favoriteError {
-                Label(favoriteError, systemImage: "star.slash").foregroundStyle(.red)
+                ProblemLabel(favoriteError)
             }
             marketplaceEntries
             if (kind == .all || kind == .mcp) && appModel.canBrowseMCPConnections {
@@ -735,8 +733,7 @@ private struct AgentToolCredentialsView: View {
                 }
                 if let error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                        ProblemLabel(error)
                     }
                 }
             }

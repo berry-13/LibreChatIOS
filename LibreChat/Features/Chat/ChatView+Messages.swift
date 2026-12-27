@@ -234,7 +234,9 @@ extension ChatView {
                             .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
                             .environment(\.foundPlace, foundPlace)
 
-                            if entry.siblings.count > 1 {
+                            // With the buttons under the reply: before its end
+                            // there is nothing to compare yet.
+                            if entry.siblings.count > 1, !isArriving(entry.message) {
                                 BranchSiblingControl(entry: entry) { messageID in
                                     scrollFollowController.releaseFocus()
                                     model.selectSibling(messageID, under: entry.parent)

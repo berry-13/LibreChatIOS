@@ -37,13 +37,13 @@ struct PullRequestAccountSection: View {
                             .disabled(isDisconnecting)
                             .accessibilityLabel("Disconnect \(name)")
                     } else if statusFailed {
-                        Button("Retry") { Task { await load() } }
+                        Button("Try again") { Task { await load() } }
                     } else if serverURL != nil, status?.configured == true {
                         Button("Connect") { isExplainingConnect = true }
                             .accessibilityLabel("Connect \(name)")
                     }
                     if disconnectFailed {
-                        Text("Couldn't disconnect. Try again.").font(.footnote).foregroundStyle(.red)
+                        ProblemLabel("Couldn't disconnect. Try again.").font(.footnote)
                     }
                 } header: {
                     Text("Connected accounts")
@@ -80,7 +80,7 @@ struct PullRequestAccountSection: View {
         if isChecking, status == nil {
             Text("Checking connection")
         } else if statusFailed, status?.connected != true {
-            Text("Couldn't check the connection").foregroundStyle(.red)
+            ProblemLabel("Couldn't check the connection")
         } else if status?.isUnused == true {
             Text("Not in use")
         } else if status?.connected == true {

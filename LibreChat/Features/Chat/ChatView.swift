@@ -773,7 +773,7 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .bottomBar {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
     }

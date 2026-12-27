@@ -114,9 +114,8 @@ struct LoginView: View {
                     }
 
                     if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                        ProblemLabel(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if let notice = model.notice {
                         Label(notice, systemImage: "info.circle.fill")
@@ -662,9 +661,8 @@ private struct AccountRegistrationView: View {
 
                         if !trimmedEmail.isEmpty,
                            !AccountInputValidation.isPlausibleEmail(trimmedEmail) {
-                            Text("Enter a valid email address.")
+                            ProblemLabel("Enter a valid email address.")
                                 .font(.caption)
-                                .foregroundStyle(.red)
                         }
 
                         TextField("Username (optional)", text: $username)
@@ -700,9 +698,8 @@ private struct AccountRegistrationView: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         if let errorMessage {
-                            Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                            ProblemLabel(errorMessage)
                                 .font(.footnote)
-                                .foregroundStyle(.red)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityElement(children: .combine)
                         }
@@ -878,15 +875,13 @@ private struct PasswordResetRequestView: View {
 
                         if !trimmedEmail.isEmpty,
                            !AccountInputValidation.isPlausibleEmail(trimmedEmail) {
-                            Text("Enter a valid email address.")
+                            ProblemLabel("Enter a valid email address.")
                                 .font(.caption)
-                                .foregroundStyle(.red)
                         }
 
                         if let errorMessage {
-                            Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                            ProblemLabel(errorMessage)
                                 .font(.footnote)
-                                .foregroundStyle(.red)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityElement(children: .combine)
                         }

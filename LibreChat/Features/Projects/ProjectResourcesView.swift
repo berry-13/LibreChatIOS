@@ -47,12 +47,12 @@ struct ProjectInstructionsView: View {
             }
             if let loadError {
                 Section {
-                    Text(loadError).foregroundStyle(.red)
+                    ProblemLabel(loadError)
                     Button("Try again") { Task { await loadInstructions() } }
                 }
             }
             if let error {
-                Text(error).foregroundStyle(.red)
+                ProblemLabel(error)
             }
         }
         .navigationTitle("Instructions")
@@ -192,9 +192,8 @@ struct ProjectFilesView: View {
                 }
             }
             if let actionError {
-                Label(actionError, systemImage: "exclamationmark.triangle.fill")
+                ProblemLabel(actionError)
                     .font(.caption)
-                    .foregroundStyle(.red)
             }
         }
         .navigationTitle("Files")
@@ -376,7 +375,7 @@ private struct ProjectUploadRow: View {
                 Text(item.filename).lineLimit(1)
                 Text(item.failure ?? "Processing")
                     .font(.caption)
-                    .foregroundStyle(item.failure == nil ? Color.secondary : Color.red)
+                    .foregroundStyle(.secondary)
             }
             if item.failure != nil {
                 Spacer(minLength: 0)
@@ -470,7 +469,7 @@ private struct ProjectAvailableFilesSheet: View {
                         .listRowSeparator(.hidden)
                 }
                 if let error {
-                    Text(error).foregroundStyle(.red)
+                    ProblemLabel(error)
                 }
             }
             .navigationTitle("Add files")

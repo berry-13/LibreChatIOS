@@ -334,8 +334,7 @@ struct PromptManagementDetailView: View {
 
                     if let errorMessage {
                         Section {
-                            Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                            ProblemLabel(errorMessage)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -610,7 +609,7 @@ struct PromptAddVersionView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let errorMessage {
-                    Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                    Section { ProblemLabel(errorMessage) }
                 }
             }
             .navigationTitle("New version")
@@ -777,8 +776,7 @@ private struct PromptEditorForm: View {
 
             if let errorMessage {
                 Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

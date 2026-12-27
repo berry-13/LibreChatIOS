@@ -605,7 +605,7 @@ struct ReadAloudVoiceSheet: View {
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
-                        Button("Try Again") {
+                        Button("Try again") {
                             Task {
                                 await model.loadVoiceChoices(force: true)
                                 synchronizeDraft()
@@ -786,7 +786,7 @@ struct ReadAloudBar: View {
                     .accessibilityLabel(toggleLabel)
                     .accessibilityIdentifier("read-aloud-toggle")
                 } else if canRetry {
-                    Button("Retry") { Task { await model.retry() } }
+                    Button("Try again") { Task { await model.retry() } }
                         .accessibilityHint("Asks for the audio again.")
                         .accessibilityIdentifier("read-aloud-retry")
                 }

@@ -505,7 +505,7 @@ private struct SecuritySettingsPage: View {
                 )
             }
             if let errorMessage {
-                Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Section { ProblemLabel(errorMessage) }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -775,8 +775,7 @@ private struct AccountProfileView: View {
 
             if let errorMessage {
                 Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("account-profile-error")
                 }
@@ -1066,8 +1065,7 @@ private struct AccountDeletionView: View {
                     }
                 } else if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -1158,9 +1156,15 @@ struct AppLockView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Unlock") { Task { await appModel.unlockApp() } }
-                .buttonStyle(.main)
+            Button {
+                Task { await appModel.unlockApp() }
+            } label: {
+                Text("Unlock").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.main)
+            .controlSize(.large)
         }
+        .frame(maxWidth: 320)
         .padding(32)
         .adaptiveSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding()

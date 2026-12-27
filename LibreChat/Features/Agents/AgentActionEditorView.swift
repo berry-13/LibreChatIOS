@@ -75,8 +75,7 @@ struct AgentActionEditorView: View {
                     Text("Schema")
                 } footer: {
                     if let validationError {
-                        Text(validationError)
-                            .foregroundStyle(.red)
+                        ProblemLabel(validationError)
                     }
                 }
                 if let functions {
@@ -121,8 +120,7 @@ struct AgentActionEditorView: View {
                 }
                 if let error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                        ProblemLabel(error)
                     }
                 }
                 if action != nil {

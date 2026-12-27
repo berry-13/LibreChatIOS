@@ -124,6 +124,17 @@ extension View {
         }
     }
 
+    /// A bar below something that scrolls. What scrolls below it fades out, so
+    /// no line and no button looks out half cut from behind it.
+    @ViewBuilder
+    func bottomBar(@ViewBuilder content: () -> some View) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0, content: content)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0, content: content)
+        }
+    }
+
     func adaptiveSurface<S: Shape>(in shape: S) -> some View {
         modifier(AdaptiveSurfaceModifier(shape: shape))
     }

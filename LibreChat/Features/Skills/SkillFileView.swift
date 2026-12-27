@@ -38,8 +38,7 @@ struct SkillFileView: View {
             } else {
                 VStack(spacing: 0) {
                     if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .padding()
                     }
                     if isStale {

@@ -51,7 +51,7 @@ struct PasskeysView: View {
                 }
             }
             if let errorMessage {
-                Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Section { ProblemLabel(errorMessage) }
             }
         }
         .navigationTitle("Passkeys")
