@@ -1330,6 +1330,34 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    /// The box grows and shrinks while the chat stands somewhere in the middle.
+    /// Stood still for good in a film of build 61.
+    func testRepeatGrowingBoxInTheMiddle() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        openBox()
+        for spot in 1...6 {
+            for _ in 0..<Int.random(in: 1...2) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).press(
+                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: Double.random(in: 0.35...0.5)))
+                )
+            }
+            pause(0.5)
+            openBox()
+            for _ in 0..<3 {
+                app.typeText("\n\n\n\n")
+                pause(0.3)
+                app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+                pause(0.3)
+            }
+            XCTAssertTrue(element("signed-in-root").exists)
+            print("SWIPE fine \(spot)")
+        }
+        shot("141-box-in-the-middle")
+        app.terminate()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]
