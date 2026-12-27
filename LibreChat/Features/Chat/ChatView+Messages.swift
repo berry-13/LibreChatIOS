@@ -427,13 +427,16 @@ extension ChatView {
                 } else {
                     restsFor = 0
                     lostFor += 1
-                    #if DEBUG
                     PreviewWay.log("lost \(lostFor), \(scrollFollowController.state)")
-                    #endif
-                    // First to its top: going further down in a message the list has
-                    // not measured can freeze the app.
-                    withAnimation(lostFor.isMultiple(of: 3) ? .linear(duration: 0.1) : nil) {
-                        scrollToLastRow(using: proxy, anchor: lostFor % 6 < 2 ? .top : .bottom)
+                    // The end itself, and if that is not there, the top of the last
+                    // message, which draws it. Never its bottom by name: in a message
+                    // the list has not measured, that can freeze the app.
+                    if lostFor.isMultiple(of: 2) {
+                        withAnimation(lostFor.isMultiple(of: 4) ? .linear(duration: 0.1) : nil) {
+                            scrollToLastRow(using: proxy, anchor: .top)
+                        }
+                    } else {
+                        scrollToBottom(using: proxy, animated: false)
                     }
                 }
                 try? await Task.sleep(for: .milliseconds(50))
