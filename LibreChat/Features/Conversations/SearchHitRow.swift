@@ -112,12 +112,9 @@ struct FoundText: Equatable {
     init?(_ words: SearchWords, in message: ChatMessage) {
         var best: (score: Int, text: String) = (0, "")
         for case let .text(content) in message.content {
-            let document = ArtifactParser.parse(
-                messageID: message.id, text: content, startingDocumentOrderIndex: 0
-            )
-            for case let .text(piece) in document.segments {
-                let score = Self.withoutLinkTargets(piece).split(whereSeparator: \.isNewline).map { words.score(in: String($0)) }.max() ?? 0
-                if score > best.score { best = (score, piece) }
+            for piece in Self.visiblePieces(of: content, in: message) {
+                let score = piece.split(whereSeparator: \.isNewline).map { words.score(in: String($0)) }.max() ?? 0
+                if score > best.score, words.score(in: Self.drawn(piece)) > 0 { best = (score, piece) }
             }
         }
         guard best.score > 0 else { return nil }
@@ -126,9 +123,19 @@ struct FoundText: Equatable {
         text = best.text
     }
 
+    /// What stands in the chat itself, without the artifacts.
+    static func visiblePieces(of content: String, in message: ChatMessage) -> [String] {
+        ArtifactParser.parse(messageID: message.id, text: content, startingDocumentOrderIndex: 0)
+            .segments.compactMap { if case let .text(piece) = $0 { piece } else { nil } }
+    }
+
     /// The address behind a link is not on the screen, so it cannot be marked.
-    static func withoutLinkTargets(_ text: String) -> String {
-        text.replacing(#/\]\([^)\n]*\)/#, with: "]")
+    /// One written inside code is.
+    private static func drawn(_ piece: String) -> String {
+        guard piece.contains("]("), let text = try? AttributedString(
+            markdown: piece, options: .init(interpretedSyntax: .full)
+        ) else { return piece }
+        return text.runs[\.presentationIntent].map { String(text[$0.1].characters) }.joined(separator: "\n")
     }
 }
 
@@ -141,9 +148,9 @@ extension SearchWords {
             return "What you searched for is in the thinking of this reply."
         }
         for case let .text(text) in message.content where isFound(in: text) {
-            return isFound(in: FoundText.withoutLinkTargets(text))
-                ? "What you searched for is in an artifact of this message."
-                : "What you searched for is in the address of a link in this message."
+            return FoundText.visiblePieces(of: text, in: message).contains(where: isFound)
+                ? "What you searched for is in the address of a link in this message."
+                : "What you searched for is in an artifact of this message."
         }
         return "This message has a similar word, not exactly what you searched for."
     }

@@ -403,31 +403,50 @@ extension ArchitectureTests {
         }
     }
 
-    func testPromptEditRequiresVerifiedResumableV2BeforeAnyNetwork() async throws {
-        RepositoryURLProtocolStub.handler = { request in
-            XCTFail("Unknown generation capability must not negotiate through a prompt edit")
-            return (Self.response(for: request, status: 500), Data())
-        }
-        let (repository, _) = try await makeRepository(
-            capabilities: ServerCapabilities(generation: .unknown)
-        )
+    /// Right after a start the protocol is not known yet. The server is asked,
+    /// and nothing is sent unless it answers with version 2.
+    func testPromptEditIsNotSentToAServerWithoutResumableV2() async throws {
+        for (statusCode, status) in [
+            (200, #"{"active":false,"status":"complete"}"#),
+            (200, #"{"active":false,"status":"complete","generationProtocolVersion":1}"#),
+            (404, #"{"message":"Endpoint not found"}"#)
+        ] {
+            RepositoryURLProtocolStub.handler = { request in
+                switch request.url?.path {
+                case "/api/convos/conversation":
+                    return (
+                        Self.response(for: request, status: 200),
+                        Data(#"{"conversationId":"conversation","title":"Test","endpoint":"agents","agent_id":"agent-1"}"#.utf8)
+                    )
+                case "/api/agents/chat/status/conversation":
+                    return (Self.response(for: request, status: statusCode), Data(status.utf8))
+                default:
+                    XCTFail("An unproven protocol must stop before anything is sent")
+                    return (Self.response(for: request, status: 500), Data())
+                }
+            }
+            let (repository, _) = try await makeRepository(
+                capabilities: ServerCapabilities(generation: .unknown)
+            )
 
-        do {
-            _ = try await repository.send(ChatRequest(
-                profileID: ServerProfileID(rawValue: "profile"),
-                accountID: AccountID(rawValue: "account"),
-                conversation: Conversation(
-                    id: ConversationID(rawValue: "conversation"),
-                    title: "Test",
-                    target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
-                ),
-                text: "Revised",
-                action: .editPromptAndResubmit(sourceUserMessageID: MessageID(rawValue: "source-user"))
-            ))
-            XCTFail("Unknown capability must fail closed")
-        } catch let error as LibreChatProtocolError {
-            guard case .unsupported = error else {
-                return XCTFail("Expected unsupported capability error, got \(error)")
+            do {
+                _ = try await repository.send(ChatRequest(
+                    profileID: ServerProfileID(rawValue: "profile"),
+                    accountID: AccountID(rawValue: "account"),
+                    conversation: Conversation(
+                        id: ConversationID(rawValue: "conversation"),
+                        title: "Test",
+                        target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+                    ),
+                    text: "Revised",
+                    action: .editPromptAndResubmit(sourceUserMessageID: MessageID(rawValue: "source-user"))
+                ))
+                XCTFail("Unknown capability must fail closed")
+            } catch let error as LibreChatProtocolError {
+                guard case let .unsupported(reason) = error else {
+                    return XCTFail("Expected unsupported capability error, got \(error)")
+                }
+                XCTAssertTrue(reason.contains("too old"), reason)
             }
         }
     }
