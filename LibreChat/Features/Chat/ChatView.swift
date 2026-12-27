@@ -387,6 +387,8 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
+        // Already there from the saved copy: the fresh messages only move it.
+        let isBesideLine = readFrom != nil && foundMessageID == messageID && foundPlace.spot != nil
         foundMessageID = messageID
         readFrom = request.offset
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
@@ -394,10 +396,13 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         // To its top: going to the middle of a message much taller than the
         // screen, before the list has measured it, freezes the app.
-        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .top) }
+        if !isBesideLine {
+            withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .top) }
+        }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
+        var restsAtLine = 0
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
@@ -424,8 +429,9 @@ struct ChatView: View {
             if let before, let now = foundPlace.spot {
                 let rests = abs(now.position - before.position) < 0.01
                 // Somewhere in sight is not yet where someone was reading.
-                isThere = readFrom == nil ? now.isInSight && rests
-                    : rests && (abs(now.position - now.anchor) < 0.01 || round >= 30)
+                // The mark goes once this is over, so the last jump must be drawn.
+                restsAtLine = rests && abs(now.position - now.anchor) < 0.01 ? restsAtLine + 1 : 0
+                isThere = readFrom == nil ? now.isInSight && rests : restsAtLine >= 3 || rests && round >= 30
             }
         }
         return outcome
