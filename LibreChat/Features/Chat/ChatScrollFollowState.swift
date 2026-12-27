@@ -17,11 +17,6 @@ struct ChatScrollFollowState: Equatable {
         isFollowingBottom && !isUserInteracting
     }
 
-    /// So far that messages on the way there may never have been drawn.
-    var isFarFromBottom: Bool {
-        viewportHeight > 0 && distanceFromBottom > viewportHeight * 3
-    }
-
     mutating func updateViewportHeight(_ height: CGFloat) {
         viewportHeight = height
         reconcileGeometry()

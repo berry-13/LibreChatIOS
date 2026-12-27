@@ -11,7 +11,7 @@ extension ChatView {
     }
 
     @ViewBuilder
-    var chatStateContent: some View {
+    func chatStateContent(using proxy: ScrollViewProxy) -> some View {
         switch model.state {
         // A new chat has nothing to load, so it is there from the first moment.
         case .idle where model.conversation.id.isLocalDraft,
@@ -35,8 +35,7 @@ extension ChatView {
             }
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
-            messageList
-                .id(ObjectIdentifier(chatEnd))
+            messageList(using: proxy)
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -153,14 +152,19 @@ extension ChatView {
     }
 
     /// Belongs to the last row, whichever that is.
-    private func endMark(of row: some Hashable) -> some View {
+    private func endMark(of row: some Hashable, using proxy: ScrollViewProxy) -> some View {
         Color.clear
             .frame(height: 1)
             .modifier(ChatBottomOffsetPreferenceEmitter())
-            .isChatEnd(chatEnd, of: row)
+            .isChatEnd(chatEnd, of: row) {
+                // Put away by the list itself, when a chat opens or fresh messages
+                // change its guess.
+                guard scrollFollowController.shouldFollowContent, !chatEnd.isSearching else { return }
+                findTheEnd(using: proxy, after: .milliseconds(150))
+            }
     }
 
-    private var messageList: some View {
+    private func messageList(using proxy: ScrollViewProxy) -> some View {
         let showsAuthor = showsReplyAuthors
         let activity = shownActivity
         return ScrollView {
@@ -257,7 +261,7 @@ extension ChatView {
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
                         .background(alignment: .bottom) {
                             if activity == nil, entry.id == model.renderProjection.visibleEntries.last?.id {
-                                endMark(of: entry.message.id)
+                                endMark(of: entry.message.id, using: proxy)
                             }
                         }
                         .background {
@@ -285,7 +289,7 @@ extension ChatView {
                         )
                     }
                     .equatable()
-                    .background(alignment: .bottom) { endMark(of: ChatScrollAnchor.activity) }
+                    .background(alignment: .bottom) { endMark(of: ChatScrollAnchor.activity, using: proxy) }
                     .id(ChatScrollAnchor.activity)
                 }
             }
@@ -295,6 +299,8 @@ extension ChatView {
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
+        .onAppear { chatEnd.isListShown = true }
+        .onDisappear { chatEnd.isListShown = false }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
@@ -313,7 +319,7 @@ extension ChatView {
         )
         .modifier(ChatScrollInteractionModifier(
             began: {
-                chatEnd.search?.cancel()
+                chatEnd.stopSearch()
                 scrollFollowController.beginUserInteraction()
             },
             ended: { scrollFollowController.endUserInteraction() }
@@ -384,62 +390,81 @@ extension ChatView {
         }
     }
 
-    private func scrollToLastRow(using proxy: ScrollViewProxy) {
+    private func scrollToLastRow(using proxy: ScrollViewProxy, anchor: UnitPoint = .bottom) {
         if shownActivity != nil {
-            proxy.scrollTo(ChatScrollAnchor.activity, anchor: .bottom)
+            proxy.scrollTo(ChatScrollAnchor.activity, anchor: anchor)
         } else if let last = model.renderProjection.visibleEntries.last {
-            proxy.scrollTo(last.message.id, anchor: .bottom)
+            proxy.scrollTo(last.message.id, anchor: anchor)
         }
     }
 
     /// The list only guesses the length of messages it has not drawn, so a jump
-    /// can end far below the last one, where there is nothing. From far away it
-    /// is not even tried: a new list starts at the real end, as when a chat opens.
+    /// can end far below the last one, where there is nothing.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
-        chatEnd.search?.cancel()
-        // A new list would forget an answer that is only half written.
-        if scrollFollowController.state.isFarFromBottom, model.generationSnapshot?.pendingInteraction == nil {
-            return startAtTheEnd()
-        }
         // Seen before the jump is not seen after it: a row the list has put aside
         // no longer says where it is.
         if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
-        chatEnd.search = Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
-            // It can take a moment until the end is drawn.
-            for _ in 1...3 {
-                if Task.isCancelled || chatEnd.isInSight || model.messages.isEmpty { return }
-                try? await Task.sleep(for: .milliseconds(60))
-            }
-            guard !Task.isCancelled, !chatEnd.isInSight else { return }
-            guard model.generationSnapshot?.pendingInteraction == nil else {
-                return scrollToLastRow(using: proxy)
-            }
-            startAtTheEnd()
-        }
+        findTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
     }
 
-    private func startAtTheEnd() {
-        chatEnd = ChatEnd()
-        // Not what the list before has measured.
-        scrollFollowController.updateDistanceFromBottom(0)
-        scrollFollowController.requestFollowBottom()
+    /// With nothing drawn, the list does not correct itself. As on the way to a
+    /// found message, it is asked for the last one until that is there.
+    private func findTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
+        chatEnd.startSearch {
+            try? await Task.sleep(for: wait)
+            var lostFor = 0
+            var restsFor = 0
+            for _ in 1 ... 60 where restsFor < 3 {
+                guard !Task.isCancelled, chatEnd.isListShown, !model.messages.isEmpty else { return }
+                if chatEnd.isInSight {
+                    restsFor += 1
+                    // The last message is not all there is: some room below it, too.
+                    if lostFor > 0 { scrollToBottom(using: proxy, animated: false) }
+                    lostFor = 0
+                } else {
+                    restsFor = 0
+                    lostFor += 1
+                    // First to its top: going further down in a message the list has
+                    // not measured can freeze the app.
+                    withAnimation(lostFor.isMultiple(of: 3) ? .linear(duration: 0.1) : nil) {
+                        scrollToLastRow(using: proxy, anchor: lostFor % 6 < 2 ? .top : .bottom)
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 }
 
-/// The end of the chat, and the way there. A new one makes a new list.
+/// The end of the chat, and the way there.
 @MainActor
 final class ChatEnd {
     /// The last row, while its end is on the screen.
     var rowInSight: AnyHashable?
     var isInSight: Bool { rowInSight != nil }
-    var search: Task<Void, Never>?
+    /// False while another screen covers the chat.
+    var isListShown = false
+    private var search: Task<Void, Never>?
+    var isSearching: Bool { search != nil }
+
+    func startSearch(_ look: @escaping @MainActor () async -> Void) {
+        search?.cancel()
+        search = Task {
+            await look()
+            if !Task.isCancelled { search = nil }
+        }
+    }
+
+    func stopSearch() {
+        search?.cancel()
+        search = nil
+    }
 }
 
 private extension View {
     /// Once another row is the last one, this one no longer counts.
-    func isChatEnd(_ end: ChatEnd, of row: some Hashable) -> some View {
+    func isChatEnd(_ end: ChatEnd, of row: some Hashable, putAway: @escaping () -> Void) -> some View {
         func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
         // The position and not only yes or no, so that it answers again after
         // every move.
@@ -448,6 +473,10 @@ private extension View {
                   chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
             return chat.maxY.rounded()
         } action: { if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
-            .onDisappear(perform: leave)
+            .onDisappear {
+                guard end.rowInSight == nil || end.rowInSight == AnyHashable(row) else { return }
+                end.rowInSight = nil
+                putAway()
+            }
     }
 }
