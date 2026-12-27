@@ -1,0 +1,74 @@
+name: iOS Preview Repeat
+
+# Scrolls up while a reply arrives, many times over. This froze the app up to
+# build 59, so it runs with every full preview. A head commit with [repeat] runs
+# only this, one with [trial] leaves it out.
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: Repeat (${{ matrix.size }}, ${{ matrix.test }}, ${{ matrix.part }})
+    runs-on: macos-26
+    timeout-minutes: 120
+    if: ${{ !contains(github.event.head_commit.message, '[trial]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [large, extra-extra-extra-large, accessibility-medium]
+        test: [InANewChat, AfterTryAgain]
+        part: [1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl ui "$id" content_size "${{ matrix.size }}"
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Repeat
+        run: |
+          mkdir -p preview
+          # An app that hangs in the swipe for 25 seconds is recorded and ended.
+          end_frozen_app() {
+            local count=0 mark=/tmp/preview-swiping
+            while sleep 3; do
+              [ -f "$mark" ] && [ $(( $(date +%s) - $(stat -f %m "$mark") )) -ge 25 ] || continue
+              rm -f "$mark"
+              pid=$(pgrep -f 'LibreChat.app/LibreChat$' | head -1) || continue
+              count=$((count + 1))
+              sample "$pid" 2 -file "preview/sample-$count.txt" > /dev/null 2>&1 || true
+              xcrun simctl io "$UDID" screenshot "preview/freeze-$count.png" > /dev/null 2>&1 || true
+              kill -9 "$pid" || true
+            done
+          }
+          end_frozen_app &
+          watcher=$!
+          xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+            "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatScrollUp${{ matrix.test }}" -test-iterations 20 \
+            CODE_SIGNING_ALLOWED=NO > preview/log.txt 2>&1 || true
+          kill "$watcher" || true
+          grep -h '^SWIPE' preview/log.txt | sort | uniq -c | tee preview/result.txt
+          fine=$(grep -c '^SWIPE fine' preview/log.txt || true)
+          frozen=$(grep -c '^SWIPE frozen' preview/log.txt || true)
+          echo "fine $fine, frozen $frozen" | tee -a preview/result.txt
+          [ "$frozen" = 0 ] && [ "$fine" -ge 18 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repeat-${{ matrix.size }}-${{ matrix.test }}-${{ matrix.part }}
+          path: preview
+          retention-days: 30
