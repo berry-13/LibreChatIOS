@@ -414,6 +414,14 @@ struct ChatView: View {
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
+            #if DEBUG
+            if UIPreviewServer.current != nil, let offset = request.offset {
+                let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
+                let earlier = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                let line = "\(Date().timeIntervalSince1970) round \(round) \(messageID.rawValue) offset \(offset) wanted \(isWanted()) before \(String(describing: before)) now \(String(describing: foundPlace.spot))"
+                try? (earlier + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+            }
+            #endif
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
                 let rests = abs(now.position - before.position) < 0.01

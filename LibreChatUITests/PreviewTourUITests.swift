@@ -895,7 +895,8 @@ final class PreviewTourUITests: XCTestCase {
         var after = place()
         // A slow machine still draws, or is still on the way there.
         for _ in 0..<15 where after == nil || after?.message != before?.message { pause(2); after = place() }
-        note("place-\(name)", "before \(String(describing: before))\nafter \(String(describing: after))")
+        let way = (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? ""
+        note("place-\(name)", "before \(String(describing: before))\nafter \(String(describing: after))\n\(way)")
         XCTAssertEqual(before?.message, after?.message)
         XCTAssertEqual(before?.top ?? 0, after?.top ?? 999, accuracy: 12)
     }

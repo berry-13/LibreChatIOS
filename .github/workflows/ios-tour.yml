@@ -44,6 +44,7 @@ jobs:
       - name: Record the tour
         env:
           TRIAL: ${{ contains(github.event.head_commit.message, '[trial]') }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           mkdir -p preview
           tour() { # name, tests...
@@ -72,6 +73,17 @@ jobs:
           for test in test50LockedAtTheStart test51LockWhileTyping test52LockOverSettings test58LockOverModels test70BackToTheMessage test71BackToThePlace test72BackAfterTheAppWasClosed test73BackToTheEndAfterTheAppWasClosed test74NoPasscode test75LockOverTwoFactorCodes test78SecondReply test61TryAgainWhenTheFileIsGone test30LoadAgain; do
             tests+=("-only-testing:$suite/$test")
           done
+          # "[only test72 test71]" films just these, three times in each look.
+          only=$(grep -oE '\[only [^]]+' <<< "$MESSAGE" | cut -c7- || true)
+          if [ -n "$only" ]; then
+            tests=()
+            for test in $only; do tests+=("-only-testing:$suite/$test"); done
+            for look in light large-text; do
+              xcrun simctl ui "$UDID" content_size "$([ "$look" = light ] && echo large || echo accessibility-large)"
+              for part in 1 2 3; do rm -f /tmp/preview-way.txt; tour "$look-$part" "${tests[@]}"; done
+            done
+            [ ! -f failed ]; exit
+          fi
           xcrun simctl ui "$UDID" appearance light
           tour light "${tests[@]}"
           if [[ "${{ matrix.device }}" == phone ]]; then
