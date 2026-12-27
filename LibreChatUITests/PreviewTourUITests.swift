@@ -913,7 +913,7 @@ final class PreviewTourUITests: XCTestCase {
         app.buttons["search-conversation-preview-old-2"].tap()
         XCTAssertTrue(element("chat-transient-toast").waitForExistence(timeout: 10), "It says why nothing is marked")
         shot("121-in-the-thinking")
-        XCTAssertTrue(element("chat-transient-toast").label.contains("in the thinking"))
+        XCTAssertTrue(element("chat-transient-toast").label.contains("in the thoughts"))
     }
 
     func test35ListAfterAnOldChat() {
