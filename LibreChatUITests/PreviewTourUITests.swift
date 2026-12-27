@@ -654,6 +654,22 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    /// A long chat opens at its end, never in the empty space below it.
+    func test49OpenedAgainAndAgain() {
+        for round in 1...5 {
+            try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+            launch("find")
+            openSavedChat("conversation-preview-1")
+            pause(2.5)
+            shot("99-opened-\(round)")
+            let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
+            XCTAssertTrue(isFilled, "The chat is not empty, round \(round)")
+            XCTAssertFalse(element("jump-to-latest").exists, "It is at the end, round \(round)")
+            note("opened-\(round)", "\(isFilled)\n" + ((try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? ""))
+            app.terminate()
+        }
+    }
+
     /// Opened from search, and then from the list before the server answered.
     func test45OpenedAgainWhileLoading() {
         launch("find", environment: ["PREVIEW_DELAY": "3"])

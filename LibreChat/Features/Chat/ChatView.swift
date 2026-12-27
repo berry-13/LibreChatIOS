@@ -495,7 +495,7 @@ struct ChatView: View {
     // metadata can be resolved independently, with state still owned here.
     private var chatSurface: some View {
         ScrollViewReader { proxy in
-            chatStateContent
+            chatStateContent(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
@@ -598,7 +598,7 @@ struct ChatView: View {
                     listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
                 }
                 let glides = !isGoingToFound && !reduceMotion
-                chatEnd.search?.cancel()
+                chatEnd.stopSearch()
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }
@@ -1134,7 +1134,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
-            chatEnd.search?.cancel()
+            chatEnd.stopSearch()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {

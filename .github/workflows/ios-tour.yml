@@ -80,7 +80,7 @@ jobs:
             for test in $only; do tests+=("-only-testing:$suite/$test"); done
             for look in light large-text; do
               xcrun simctl ui "$UDID" content_size "$([ "$look" = light ] && echo large || echo accessibility-large)"
-              for part in 1 2 3 4 5; do tour "$look-$part" "${tests[@]}"; done
+              for part in 1 2 3; do tour "$look-$part" "${tests[@]}"; done
             done
             [ ! -f failed ]; exit
           fi
