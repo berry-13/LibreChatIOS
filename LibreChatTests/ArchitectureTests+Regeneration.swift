@@ -128,12 +128,7 @@ extension ArchitectureTests {
                     let object = try XCTUnwrap(
                         JSONSerialization.jsonObject(with: Self.bodyData(for: request)) as? [String: Any]
                     )
-                    recorder.record(
-                        clientRequestID: object["clientRequestId"] as? String,
-                        messageID: object["messageId"] as? String,
-                        overrideParentMessageID: nil,
-                        responseMessageID: nil
-                    )
+                    recorder.record(clientRequestID: object["clientRequestId"] as? String)
                     let files = object["files"] as? [[String: Any]]
                     XCTAssertEqual(files?.compactMap { $0["file_id"] as? String }, ["new", "old"])
                     XCTAssertEqual(object["quotes"] as? [String], ["A passage"])
