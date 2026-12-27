@@ -1305,6 +1305,27 @@ final class PreviewTourUITests: XCTestCase {
         scrollUpWhileItArrives()
     }
 
+    /// The first reply ends in a long chat while a second message waits. Stood
+    /// still for good in a film of build 61.
+    func testRepeatQueuedInALongChat() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        send(question)
+        pause(8)
+        openBox()
+        app.typeText("What should I pack?")
+        pause(0.5)
+        queueDraft()
+        pause(0.8)
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        pause(45)
+        XCTAssertTrue(element("signed-in-root").exists)
+        shot("140-long-chat-after-the-reply")
+        app.terminate()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]

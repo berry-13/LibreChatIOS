@@ -1,7 +1,7 @@
 name: iOS Preview Stall
 
 # Does the app stop answering while a reply arrives, without any scrolling? The
-# same two walks again and again on build 59, build 60 and this one. When the app
+# same walks again and again on build 59, build 60 and this one. When the app
 # is busy for ten seconds without a pause its call stack is kept, after 45 it is
 # counted and ended. And the speed of a long chat in more rounds, with the two
 # builds taking turns in going first. Runs only for a head commit with [stall].
@@ -31,10 +31,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ matrix.ref }}
       - name: Build
         run: |
           set -euo pipefail
+          # The same steps on every build.
+          git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
           sudo xcode-select -s /Applications/Xcode_26.6.app
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
@@ -72,11 +75,9 @@ jobs:
           end=$(( $(date +%s) + 78 * 60 )); try=0; stalled=0
           while [ "$(date +%s)" -lt "$end" ]; do
             try=$((try + 1)); rm -f /tmp/stalled
-            if [ $((try % 2)) = 1 ]; then
-              test=test01FirstMessageToFinishedReply; size=large; look=dark
-            else
-              test=testRepeatScrollUpAfterTryAgain; size=extra-extra-extra-large; look=light
-            fi
+            test=testRepeatQueuedInALongChat; size=large; look=dark
+            [ $((try % 3)) = 1 ] || { size=extra-extra-extra-large; look=light; }
+            [ $((try % 6)) != 0 ] || test=testRepeatScrollUpAfterTryAgain
             xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
             from=$(date -u +%H%M%S)
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
@@ -84,7 +85,7 @@ jobs:
               "-only-testing:$suite/$test" CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 && how=passed || how=failed
             if [ -f /tmp/stalled ] || grep -q 'main thread busy' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
             [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
-            echo "$try $test $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
+            echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
           done
           kill "$watcher" || true
           echo "tries $try, stalled $stalled" | tee preview/result.txt
