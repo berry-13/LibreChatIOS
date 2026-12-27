@@ -974,6 +974,7 @@ final class PreviewTourUITests: XCTestCase {
         openBox()
         app.typeText("What is on this picture?")
         pause(1)
+        let before = place()
         shot("130-message-1-before")
         XCUIDevice.shared.press(.home)
         pause(3)
@@ -984,6 +985,7 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertEqual(chat.identifier, "chat-view-preview-0")
         XCTAssertEqual(draft.value as? String, "What is on this picture?")
         XCTAssertTrue(photo.exists)
+        isAtTheSamePlace(as: before, "message")
         app.terminate()
     }
 
@@ -1321,7 +1323,9 @@ final class PreviewTourUITests: XCTestCase {
         app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         pause(45)
+        // Stops here with "main thread busy" when the app stands still.
         XCTAssertTrue(element("signed-in-root").exists)
+        print("SWIPE fine 0")
         shot("140-long-chat-after-the-reply")
         app.terminate()
     }

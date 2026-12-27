@@ -1,7 +1,7 @@
 name: iOS Preview Repeat
 
-# Scrolls up while a reply arrives, many times over. This froze the app up to
-# build 59, so it runs with every full preview. A head commit with [repeat] runs
+# Scrolls up while a reply arrives, and sends and queues in a long chat, many
+# times over. Both have frozen the app, so it runs with every full preview. A head commit with [repeat] runs
 # only this, one with [trial] leaves it out.
 on:
   push:
@@ -20,12 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { size: accessibility-large, test: AfterTryAgain, part: 1, times: 15 }
-          - { size: accessibility-large, test: AfterTryAgain, part: 2, times: 15 }
-          - { size: accessibility-large, test: InANewChat, part: 1, times: 20 }
-          - { size: accessibility-large, test: InANewChat, part: 2, times: 20 }
-          - { size: accessibility-medium, test: InANewChat, part: 1, times: 20 }
-          - { size: extra-extra-extra-large, test: AfterTryAgain, part: 1, times: 20 }
+          - { size: accessibility-large, test: testRepeatScrollUpAfterTryAgain, part: 1, times: 15 }
+          - { size: accessibility-large, test: testRepeatScrollUpAfterTryAgain, part: 2, times: 15 }
+          - { size: accessibility-large, test: testRepeatScrollUpInANewChat, part: 1, times: 20 }
+          - { size: accessibility-large, test: testRepeatScrollUpInANewChat, part: 2, times: 20 }
+          - { size: accessibility-medium, test: testRepeatScrollUpInANewChat, part: 1, times: 20 }
+          - { size: extra-extra-extra-large, test: testRepeatScrollUpAfterTryAgain, part: 1, times: 20 }
+          - { size: large, test: testRepeatQueuedInALongChat, part: 1, times: 20 }
+          - { size: extra-extra-extra-large, test: testRepeatQueuedInALongChat, part: 1, times: 20 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -66,10 +68,10 @@ jobs:
             rm -f "$mark" /tmp/preview-frozen
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-              "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatScrollUp${{ matrix.test }}" \
+              "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" \
               CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 || true
             seconds=$(sed -n 's/^SWIPE [a-z]* //p' try.txt | head -1)
-            if [ -f /tmp/preview-frozen ] || grep -q '^SWIPE frozen' try.txt; then frozen=$((frozen + 1)); how=frozen
+            if [ -f /tmp/preview-frozen ] || grep -qE '^SWIPE frozen|main thread busy' try.txt; then frozen=$((frozen + 1)); how=frozen
             elif grep -q '^SWIPE fine' try.txt; then fine=$((fine + 1)); how=fine
             else unclear=$((unclear + 1)); how=unclear; cp try.txt "preview/unclear-$try.txt"; fi
             echo "$try $how ${seconds:-}" | tee -a preview/tries.txt
