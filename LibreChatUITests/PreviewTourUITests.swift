@@ -899,7 +899,12 @@ final class PreviewTourUITests: XCTestCase {
     private func isAtTheSamePlace(as before: (message: String, top: CGFloat)?, _ name: String) {
         var after = place()
         // A slow machine still draws, or is still on the way there.
-        for _ in 0..<15 where after == nil || after?.message != before?.message { pause(2); after = place() }
+        for _ in 0..<15 {
+            let earlier = after
+            pause(2)
+            after = place()
+            if let after, after.message == earlier?.message, after.top == earlier?.top { break }
+        }
         let way = (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? ""
         note("place-\(name)", "before \(String(describing: before))\nafter \(String(describing: after))\n\(way)")
         XCTAssertEqual(before?.message, after?.message)
@@ -1100,7 +1105,8 @@ final class PreviewTourUITests: XCTestCase {
     /// iPad only, and last: the second window is there again at every start.
     func test76TwoWindows() {
         try? FileManager.default.removeItem(atPath: "/tmp/preview-windows.txt")
-        launchLocked("yes,no,no,no", environment: ["PREVIEW_WINDOWS": "2"]); open()
+        // The second window comes to the front, locked.
+        launchLocked("yes,no,no,no", environment: ["PREVIEW_WINDOWS": "2"])
         pause(12)
         shot("136-windows-1-open")
         noteWindows("open")
