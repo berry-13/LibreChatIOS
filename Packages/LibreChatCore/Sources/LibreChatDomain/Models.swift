@@ -767,6 +767,26 @@ public struct ChatMessage: Codable, Equatable, Hashable, Identifiable, Sendable 
         content.compactMap(\.textualValue).joined()
     }
 
+    /// What a person wrote, if the message is nothing but text and files.
+    public var questionText: String? {
+        let texts = content.filter { if case .file = $0 { false } else { true } }
+        guard texts.count == 1, case let .text(text) = texts[0] else { return nil }
+        return text
+    }
+
+    public var files: [UploadedFile] {
+        content.compactMap { if case let .file(file) = $0 { file } else { nil } }
+    }
+
+    /// The server saves a question anew when it is asked again. Links and
+    /// details of its files can be others then.
+    public func isSameQuestion(as other: ChatMessage) -> Bool {
+        id == other.id && author == other.author && parentMessageID == other.parentMessageID
+            && questionText != nil && questionText == other.questionText
+            && files.map(\.id) == other.files.map(\.id)
+            && (manualSkills ?? []) == (other.manualSkills ?? []) && (quotes ?? []) == (other.quotes ?? [])
+    }
+
     public var cleanedPlainText: String {
         CitationMarkerResolver.resolve(
             rawPlainText,

@@ -59,7 +59,8 @@ extension AppModel {
         // iOS can capture the app-switcher snapshot as soon as the scene
         // resigns active, and stream teardown below can await persistence
         // work with conversations still on screen.
-        if appLock.isEnabled, phase == .signedIn { isAppLocked = true }
+        // Also while a session is being restored: it is there on the return.
+        if appLock.isEnabled, phase == .signedIn || phase == .restoring { isAppLocked = true }
         AppLog.generation.info("Application became inactive; checkpointing and detaching generation streams.")
         cancelGenerationRecovery()
         generationRecoverySignal = nil

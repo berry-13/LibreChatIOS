@@ -148,8 +148,7 @@ extension LibreChatRepository {
                     "Wait until this chat is saved, then try again."
                 )
             }
-            guard request.attachments.isEmpty,
-                  !Self.isClientLocalMessageID(sourceUserMessageID),
+            guard !Self.isClientLocalMessageID(sourceUserMessageID),
                   !Self.isClientLocalMessageID(targetAssistantMessageID),
                   Self.isSafeGenerationMessageID(sourceUserMessageID),
                   Self.isSafeGenerationMessageID(targetAssistantMessageID) else {
@@ -173,13 +172,9 @@ extension LibreChatRepository {
                 conversationID: fullConversation.id,
                 history: history,
                 target: fullConversation.target,
-                expectedManualSkills: request.manualSkills
+                expected: request
             )
-            guard request.text == selection.sourceText else {
-                throw LibreChatProtocolError.unsupported(
-                    "This chat has changed. Close and refresh the chat, then try again."
-                )
-            }
+            try await requireFiles(request.attachments)
             selectedParentMessageID = selection.parentMessageID
             let preliminary = Self.preliminaryResponseMessageID(for: targetAssistantMessageID)
             guard Self.isSafeGenerationMessageID(MessageID(rawValue: preliminary)) else {
@@ -253,7 +248,11 @@ extension LibreChatRepository {
                   skillCatalog.isComplete else {
                 throw SkillInvocationError.invalidCatalog
             }
-            validatedManualSkills = try skillCatalog.validatedSelection(request.manualSkills)
+            do {
+                validatedManualSkills = try skillCatalog.validatedSelection(request.manualSkills)
+            } catch SkillInvocationError.selectionUnavailable(let name) where isResponseRegenerate {
+                throw MissingQuestionPart.skill(name)
+            }
         }
 
         if let comparison = request.comparison {
@@ -341,7 +340,7 @@ extension LibreChatRepository {
             manualSkills: isResponseRegenerate
                 ? validatedManualSkills
                 : (validatedManualSkills.isEmpty ? nil : validatedManualSkills),
-            quotes: isResponseRegenerate ? [] : nil,
+            quotes: isResponseRegenerate ? request.quotes : nil,
             reasoningOverride: request.reasoningOverride,
             compact: isCompaction ? true : nil,
             codeApprovalMode: request.codeApprovalMode?.rawValue,

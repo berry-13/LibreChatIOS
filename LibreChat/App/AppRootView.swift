@@ -91,9 +91,8 @@ struct AppRootView: View {
                     LoginView(model: model)
                 }
             case .signedIn:
-                if isLocked {
-                    AppLockView(appModel: model)
-                } else {
+                // The lock itself stands in a window of its own, `LockCover`.
+                if !isLocked {
                     signedInContent
                         .id(
                             "\(model.selectedServer?.id.rawValue ?? "")|"
@@ -112,6 +111,7 @@ struct AppRootView: View {
                 }
             }
         }
+        .background { LockCover(model: model, isShown: model.phase == .signedIn && isLocked) }
         .task {
             await model.restoreIfNeeded()
         }
@@ -140,7 +140,7 @@ struct AppRootView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed {
+                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
                     CacheRepairNoticeView(message: repairNotice) {
                         withAnimation(.easeIn(duration: 0.16)) {
                             isCacheNoticeDismissed = true
@@ -149,7 +149,7 @@ struct AppRootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 if model.phase == .signedIn, !model.isOffline {
-                    ServerBannerInset(appModel: model)
+                    ServerBannerInset(appModel: model, isHidden: isLocked)
                 }
             }
         }
@@ -180,7 +180,7 @@ struct AppRootView: View {
 
     private var pendingTermsBinding: Binding<PublicTermsOfService?> {
         Binding(
-            get: { model.pendingTerms },
+            get: { isLocked ? nil : model.pendingTerms },
             set: { _ in }
         )
     }

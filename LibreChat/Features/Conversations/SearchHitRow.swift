@@ -127,6 +127,21 @@ struct FoundText: Equatable {
     }
 }
 
+extension SearchWords {
+    /// Why nothing is marked in a message that search has found. The server also
+    /// looks through what is folded away, and finds words with a typing mistake.
+    func reasonForNoMark(in message: ChatMessage) -> String {
+        func isFound(in text: String) -> Bool { score(in: text) > 0 }
+        for case let .reasoning(text) in message.content where isFound(in: text) {
+            return "What you searched for is in the thinking of this reply."
+        }
+        for case let .text(text) in message.content where isFound(in: text) {
+            return "What you searched for is in an artifact of this message."
+        }
+        return "This message has a similar word, not exactly what you searched for."
+    }
+}
+
 /// Where the place that search found stands. Only a place that is drawn can be
 /// scrolled to.
 @MainActor

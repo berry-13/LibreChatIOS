@@ -461,10 +461,14 @@ struct ResponseRegenerationSheet: View {
         ResponseRegenerationSelection
     ) async throws -> ResponseRegenerationAdmissionResult
     let refresh: @MainActor () async -> Void
+    /// Puts the question into the message box.
+    let writeAgain: @MainActor (String) -> Bool
 
     @State private var isSubmitting = false
     @State private var failureMessage: String?
     @State private var requiresReview = false
+    /// A file or Skill of the question is gone. Nothing was sent.
+    @State private var isIncomplete = false
 
     private var confirmationState: ResponseRegenerationConfirmationState {
         ResponseRegenerationConfirmationState(
@@ -503,6 +507,12 @@ struct ResponseRegenerationSheet: View {
                             }
                             .accessibilityIdentifier("response-regeneration-refresh")
                         }
+                        if isIncomplete, let text = selection.sourceUserMessage.questionText {
+                            Button("Put the text in the message box") {
+                                if writeAgain(text) { dismiss() }
+                            }
+                            .accessibilityIdentifier("response-regeneration-reuse-text")
+                        }
                     }
                 }
             }
@@ -515,7 +525,7 @@ struct ResponseRegenerationSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Regenerate") { performSubmit() }
-                        .disabled(!confirmationState.canSubmit)
+                        .disabled(!confirmationState.canSubmit || isIncomplete)
                         .accessibilityHint(
                             "Keeps this reply and adds a new one from the model of this chat."
                         )
@@ -551,6 +561,9 @@ struct ResponseRegenerationSheet: View {
             } catch is CancellationError {
                 requiresReview = true
                 failureMessage = "Cancelled. Close and refresh the chat before trying again."
+            } catch let error as MissingQuestionPart {
+                isIncomplete = true
+                failureMessage = error.userFacingMessage
             } catch {
                 // Admission can be ambiguous. This surface never repeats the
                 // generation POST; refresh and explicitly reopen the action.

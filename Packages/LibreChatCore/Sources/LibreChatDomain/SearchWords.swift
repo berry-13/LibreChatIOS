@@ -33,11 +33,12 @@ public struct SearchWords: Hashable, Sendable {
         return found * (words.count + 1) + beginnings
     }
 
-    /// Where the words stand, in reading order and without overlaps.
+    /// Where the words stand, in reading order and without overlaps. Words next
+    /// to each other are one place.
     public func ranges(in text: String) -> [Range<String.Index>] {
         var merged: [Range<String.Index>] = []
         for (range, _) in places(in: text) {
-            if let last = merged.last, range.lowerBound < last.upperBound {
+            if let last = merged.last, range.lowerBound < last.upperBound || Self.areNeighbours(last, range, in: text) {
                 merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
             } else {
                 merged.append(range)
@@ -112,6 +113,12 @@ public struct SearchWords: Hashable, Sendable {
             result += (starts.isEmpty ? inside : starts).map { ($0, number) }
         }
         return result.sorted { ($0.range.lowerBound, $0.range.upperBound) < ($1.range.lowerBound, $1.range.upperBound) }
+    }
+
+    /// Nothing between them but a space, with a comma or the like.
+    private static func areNeighbours(_ first: Range<String.Index>, _ second: Range<String.Index>, in text: String) -> Bool {
+        let between = text[first.upperBound..<second.lowerBound].prefix(4)
+        return between.count < 4 && !between.contains { $0.isLetter || $0.isNumber || $0.isNewline }
     }
 
     private static func beginsWord(_ range: Range<String.Index>, in text: String) -> Bool {

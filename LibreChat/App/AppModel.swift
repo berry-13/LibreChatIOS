@@ -26,7 +26,13 @@ final class AppModel {
         false
         #endif
     }
-    var phase: Phase = .restoring
+    var phase: Phase = .restoring {
+        didSet {
+            // Without a session there is nothing to lock, and whoever signs in
+            // next has just shown who they are.
+            if phase == .signedOut || phase == .needsServer { isAppLocked = false }
+        }
+    }
     var profiles: [ServerProfile] = []
     var selectedServer: ServerProfile?
     var authenticationState: AuthenticationState = .restoring

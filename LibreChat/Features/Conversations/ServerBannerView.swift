@@ -6,6 +6,8 @@ import SwiftUI
 /// until its id changes; a persistable banner cannot be dismissed.
 struct ServerBannerInset: View {
     let appModel: AppModel
+    /// Behind the lock. The notice is kept, so it is back at once afterwards.
+    let isHidden: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -14,7 +16,7 @@ struct ServerBannerInset: View {
 
     var body: some View {
         Group {
-            if let banner, banner.persistable || !dismissedIDs.contains(banner.bannerId) {
+            if !isHidden, let banner, banner.persistable || !dismissedIDs.contains(banner.bannerId) {
                 ServerBannerView(banner: banner, dismiss: banner.persistable ? nil : { dismiss(banner) })
                     .transition(.move(edge: .top).combined(with: .opacity))
             }

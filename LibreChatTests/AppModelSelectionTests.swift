@@ -327,6 +327,25 @@ final class AppModelSelectionTests: XCTestCase {
         XCTAssertNil(model.generationRecoverySignal)
     }
 
+    func testLeavingTheAppWhileAServerIsOpeningLocksItUntilTheSessionEnds() async throws {
+        SelectionURLProtocol.resetRequests()
+        let model = AppModel(dependencies: try AppDependencies(
+            inMemory: true,
+            profileRuntimeFactory: { profile, cache in Self.makeRuntime(profile: profile, cache: cache) }
+        ))
+        model.appLock.isEnabled = true
+        defer { model.appLock.isEnabled = false }
+
+        XCTAssertEqual(model.phase, .restoring)
+        await model.applicationBecameInactive()
+        await model.select(profile: Self.profile(id: "profile-relogin", host: "relogin.example"))
+        XCTAssertEqual(model.phase, .signedIn)
+        XCTAssertTrue(model.isAppLocked)
+
+        await model.signOut()
+        XCTAssertFalse(model.isAppLocked, "Whoever signs in next is not asked to unlock")
+    }
+
     func testAuthenticatedPolicyFailureHidesFeaturesUntilExplicitRefreshSucceeds() async throws {
         SelectionURLProtocol.resetRequests()
         SelectionURLProtocol.setPolicyRefreshSucceeds(false)

@@ -234,6 +234,8 @@ struct ChatView: View {
     /// The place was not among the messages that could be loaded.
     @State private var hasMissedFound = false
     @State private var retriesFound = false
+    /// The search whose missing marks have been explained.
+    @State private var explainedSearch: UInt64?
     @State private var focusAttempt = 0
     @State private var showsNextMessage = false
     let serverBaseURL: URL
@@ -425,6 +427,11 @@ struct ChatView: View {
         switch await show(request, using: proxy, glides: glides) {
         case .focused:
             uncover()
+            if found == nil, !request.words.isEmpty, explainedSearch != request.sequence,
+               let message = model.visibleMessages.first(where: { $0.id == request.messageID }) {
+                explainedSearch = request.sequence
+                model.transientNotice = request.words.reasonForNoMark(in: message)
+            }
             guard isLast else { return }
             scrollFollowController.releaseFocus()
             UIAccessibility.post(notification: .announcement, argument: "Search result")
@@ -982,7 +989,8 @@ struct ChatView: View {
                 submit: { selection in
                     try await model.regenerateResponse(selection)
                 },
-                refresh: { await model.reload() }
+                refresh: { await model.reload() },
+                writeAgain: { model.insertPromptIntoDraft($0) }
             )
         }
         .sheet(item: $generationSteerSelection) { selection in

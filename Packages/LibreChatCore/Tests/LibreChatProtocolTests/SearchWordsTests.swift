@@ -43,4 +43,10 @@ struct SearchWordsTests {
         let overlap = "sunflower"
         #expect(SearchWords("sun sunflower").ranges(in: overlap).map { String(overlap[$0]) } == ["sunflower"])
     }
+
+    @Test func neighbouringWordsAreMarkedAsOne() {
+        let text = "Week 41, in short: a week\n41 days in all"
+        #expect(SearchWords("week 41 in short").ranges(in: text).map { String(text[$0]) }
+            == ["Week 41, in short", "week", "41", "in"])
+    }
 }

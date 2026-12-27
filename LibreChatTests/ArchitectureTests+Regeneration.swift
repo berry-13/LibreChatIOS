@@ -97,6 +97,82 @@ extension ArchitectureTests {
         XCTAssertEqual(recorder.uniqueResponseMessageIDs.count, 1)
     }
 
+    /// The server drops a file it no longer has without a word, also from the
+    /// question it saves again.
+    func testQuestionWithFilesIsOnlyRepeatedWhileTheyAreThere() async throws {
+        for isGone in [false, true] {
+            let recorder = RepositoryRequestRecorder()
+            RepositoryURLProtocolStub.handler = { request in
+                switch request.url?.path {
+                case "/api/convos/conversation":
+                    return (
+                        Self.response(for: request, status: 200),
+                        Data(#"{"conversationId":"conversation","title":"Test","endpoint":"agents","agent_id":"agent-1"}"#.utf8)
+                    )
+                case "/api/messages/conversation":
+                    let history = #"[{"messageId":"source-user","conversationId":"conversation","text":"Original","files":[{"file_id":"new","filename":"New.pdf"},{"file_id":"old","filename":"Old.pdf"}],"quotes":["A passage"],"isCreatedByUser":true},{"messageId":"target-assistant","conversationId":"conversation","parentMessageId":"source-user","text":"Answer","isCreatedByUser":false}]"#
+                    return (Self.response(for: request, status: 200), Data(history.utf8))
+                case "/api/agents/chat/status/conversation":
+                    return (
+                        Self.response(for: request, status: 200),
+                        Data(#"{"active":false,"status":"complete","generationProtocolVersion":2}"#.utf8)
+                    )
+                case "/api/files":
+                    // Only the newest files of a large account.
+                    return (Self.response(for: request, status: 200), Data(#"[{"file_id":"new","filename":"New.pdf"}]"#.utf8))
+                case "/api/files/old/preview":
+                    return isGone
+                        ? (Self.response(for: request, status: 404), Data(#"{"message":"File not found"}"#.utf8))
+                        : (Self.response(for: request, status: 200), Data(#"{"file_id":"old","status":"ready"}"#.utf8))
+                case "/api/agents/chat/agents":
+                    let object = try XCTUnwrap(
+                        JSONSerialization.jsonObject(with: Self.bodyData(for: request)) as? [String: Any]
+                    )
+                    recorder.record(
+                        clientRequestID: object["clientRequestId"] as? String,
+                        messageID: object["messageId"] as? String,
+                        overrideParentMessageID: nil,
+                        responseMessageID: nil
+                    )
+                    let files = object["files"] as? [[String: Any]]
+                    XCTAssertEqual(files?.compactMap { $0["file_id"] as? String }, ["new", "old"])
+                    XCTAssertEqual(object["quotes"] as? [String], ["A passage"])
+                    return (
+                        Self.response(for: request, status: 200),
+                        Data(#"{"conversationId":"conversation","status":"settled","generationProtocolVersion":2}"#.utf8)
+                    )
+                default:
+                    XCTFail("Unexpected request: \(request.url?.absoluteString ?? "nil")")
+                    return (Self.response(for: request, status: 404), Data())
+                }
+            }
+            let (repository, _) = try await makeRepository()
+            let request = ChatRequest(
+                profileID: ServerProfileID(rawValue: "profile"),
+                accountID: AccountID(rawValue: "account"),
+                conversation: Conversation(
+                    id: ConversationID(rawValue: "conversation"),
+                    title: "Test",
+                    target: ConversationTarget(endpoint: "agents", agentID: "agent-1")
+                ),
+                text: "Original",
+                attachments: [.init(id: "new", filename: "New.pdf"), .init(id: "old", filename: "Old.pdf")],
+                quotes: ["A passage"],
+                action: .regenerateResponse(
+                    sourceUserMessageID: MessageID(rawValue: "source-user"),
+                    targetAssistantMessageID: MessageID(rawValue: "target-assistant")
+                )
+            )
+            do {
+                _ = try await repository.send(request)
+                XCTAssertFalse(isGone, "A question whose file is gone must not be sent")
+            } catch {
+                XCTAssertEqual(error as? MissingQuestionPart, .files(["Old.pdf"]))
+            }
+            XCTAssertEqual(recorder.count, isGone ? 0 : 1)
+        }
+    }
+
     func testResponseRegenerateRejectsAuthoritativeActiveGenerationBeforeHistoryOrPost() async throws {
         RepositoryURLProtocolStub.handler = { request in
             switch request.url?.path {

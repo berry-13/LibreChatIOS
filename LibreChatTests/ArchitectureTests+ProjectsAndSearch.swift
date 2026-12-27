@@ -180,6 +180,21 @@ extension ArchitectureTests {
         XCTAssertNil(FoundText(SearchWords("zeppelin"), in: message))
     }
 
+    func testAHitWithoutMarksSaysWhereItsWordsAre() {
+        let message = ChatMessage(
+            id: .init(rawValue: "m"), conversationID: .init(rawValue: "c"),
+            content: [
+                .reasoning("Maybe a zeppelin?"),
+                .text("Take the train.\n:::artifact{identifier=\"a\" type=\"text/plain\" title=\"Plan\"}\nBring a parachute\n:::")
+            ],
+            author: .assistant(name: "Helper")
+        )
+        func reason(_ words: String) -> String { SearchWords(words).reasonForNoMark(in: message) }
+        XCTAssertTrue(reason("zeppelin").contains("in the thinking"))
+        XCTAssertTrue(reason("parachute").contains("in an artifact"))
+        XCTAssertTrue(reason("trian").contains("similar word"))
+    }
+
     func testLostConnectionStillFindsWhatIsSaved() async throws {
         let saved = Conversation(id: .init(rawValue: "saved"), title: "Saved gamma")
         let model = SearchModel(
