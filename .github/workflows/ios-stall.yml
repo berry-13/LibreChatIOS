@@ -23,9 +23,9 @@ jobs:
       matrix:
         include:
           - { build: 61, part: 1, ref: '' }
-          - { build: 61, part: 2, ref: '' }
+          - { build: fixed, part: 2, ref: round10-tour-try }
           - { build: 60, part: 1, ref: preview/ios-freeze }
-          - { build: 60, part: 2, ref: preview/ios-freeze }
+          - { build: fixed, part: 1, ref: round10-tour-try }
           - { build: 59, part: 1, ref: preview/ios-freeze-59 }
     steps:
       - uses: actions/checkout@v5
