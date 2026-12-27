@@ -13,9 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: following, build: new, list: following, test: test72ScrollUpAfterTryAgain }
-          - { name: opening, build: new, list: opening, test: test72ScrollUpAfterTryAgain }
-          - { name: natural, build: new, list: natural, test: test72ScrollUpAfterTryAgain }
+          - { name: old-1, build: old, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
+          - { name: new-1, build: new, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
+          - { name: old-2, build: old, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
+          - { name: new-2, build: new, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -57,7 +58,7 @@ jobs:
           export TEST_RUNNER_PREVIEW_LIST="${{ matrix.list }}"
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-            "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" -test-iterations 20 \
+            "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" -test-iterations 12 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee preview/log.txt | xcbeautify --renderer github-actions || true
           kill "$watcher" || true
           echo "passed $(grep -c 'Test Case.*passed' preview/log.txt)"

@@ -925,6 +925,20 @@ final class PreviewTourUITests: XCTestCase {
         scrollUpWhileItArrives()
     }
 
+    /// Works the same in the build before, which cannot try again right after a start.
+    func test73ScrollUpAfterTryAgainInANewChat() {
+        launch()
+        send(question)
+        let again = app.buttons["regenerate-answer"]
+        XCTAssertTrue(again.waitForExistence(timeout: 90))
+        pause(1)
+        again.tap()
+        let confirm = app.buttons["response-regeneration-submit"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        scrollUpWhileItArrives()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]
