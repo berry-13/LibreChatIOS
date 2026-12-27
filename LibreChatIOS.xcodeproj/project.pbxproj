@@ -15,6 +15,7 @@
 		A10001000000000000000001 /* LibreChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000001 /* LibreChatApp.swift */; };
 		A10001000000000000000002 /* AppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000002 /* AppRootView.swift */; };
 		A100010000000000000F0016 /* LockCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0016 /* LockCover.swift */; };
+		A100010000000000000F0017 /* ReadingPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0017 /* ReadingPlace.swift */; };
 		A10001000000000000000003 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20001000000000000000003 /* AppModel.swift */; };
 		CFA0BBC3A9BC56FCB7FEFBE8 /* ConnectivityRecoveryGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 960FD3A075D5EE5F5A254871 /* ConnectivityRecoveryGate.swift */; };
 		3827E9A69F281ECBB7E426E7 /* GenerationRecoverySignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5772AFE4F5CA03E12B42D08E /* GenerationRecoverySignal.swift */; };
@@ -428,6 +429,7 @@
 		B20001000000000000000001 /* LibreChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibreChatApp.swift; sourceTree = "<group>"; };
 		B20001000000000000000002 /* AppRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRootView.swift; sourceTree = "<group>"; };
 		B200010000000000000F0016 /* LockCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockCover.swift; sourceTree = "<group>"; };
+		B200010000000000000F0017 /* ReadingPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingPlace.swift; sourceTree = "<group>"; };
 		B20001000000000000000003 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		960FD3A075D5EE5F5A254871 /* ConnectivityRecoveryGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectivityRecoveryGate.swift"; sourceTree = "<group>"; };
 		5772AFE4F5CA03E12B42D08E /* GenerationRecoverySignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GenerationRecoverySignal.swift"; sourceTree = "<group>"; };
@@ -996,6 +998,7 @@
 				B913F41C5EF81BE7B6CDE729 /* ConversationOrganizerCommands.swift */,
 				62083422C1F990DF8DAD23D1 /* ConversationMenuDirectories.swift */,
 				7E46C5A3B0AAB4C6983BE9E0 /* SearchHitRow.swift */,
+				B200010000000000000F0017 /* ReadingPlace.swift */,
 				C31B5ACB3D1BB0057D0FD3DE /* ConversationRow.swift */,
 				F70416E3A97C2E60B3777E40 /* ConversationPullRequestMarks.swift */,
 				9FEE06AE15B5A09B54935263 /* ArchivedConversationsView.swift */,
@@ -1658,6 +1661,7 @@
 				ACDC00000000000000000004,
 				A10001000000000000000002 /* AppRootView.swift in Sources */,
 				A100010000000000000F0016 /* LockCover.swift in Sources */,
+				A100010000000000000F0017 /* ReadingPlace.swift in Sources */,
 				A10001000000000000000003 /* AppModel.swift in Sources */,
 				CFA0BBC3A9BC56FCB7FEFBE8 /* ConnectivityRecoveryGate.swift in Sources */,
 				3827E9A69F281ECBB7E426E7 /* GenerationRecoverySignal.swift in Sources */,

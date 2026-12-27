@@ -242,10 +242,20 @@ extension ChatView {
                             }
                         }
                         .background {
-                            if found == nil, foundMessageID == entry.message.id {
+                            if found == nil, readFrom == nil, foundMessageID == entry.message.id {
                                 Color.clear.isFoundPlace(foundPlace, share: 0)
                             }
                         }
+                        .background(alignment: .top) {
+                            if let readFrom, foundMessageID == entry.message.id {
+                                Color.clear
+                                    .frame(height: 1)
+                                    .isFoundPlace(foundPlace, share: 0, isLine: true)
+                                    .id(ChatScrollAnchor.found)
+                                    .padding(.top, readFrom)
+                            }
+                        }
+                        .remembersReading(of: entry.message.id, in: readingSpot)
                         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
                         .background(alignment: .bottom) {
                             if entry.id == model.renderProjection.visibleEntries.last?.id {

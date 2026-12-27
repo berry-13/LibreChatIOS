@@ -48,6 +48,9 @@ final class AppModel {
     /// Stays on while nobody is signed in, because another saved server can be
     /// opened from there. Unlocking or signing in ends it.
     var isAppLocked = false
+    /// Asked for by itself as soon as the app is in front.
+    var asksToUnlock = true
+    var isUnlocking = false
     /// Why the last try to unlock did not work, shown on the lock screen.
     var unlockProblem: String?
     var generationRecoveryTask: Task<Void, Never>?

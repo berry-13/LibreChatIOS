@@ -25,6 +25,7 @@ struct SettingsView: View {
     }
 
     @AppStorage(Haptics.isEnabledKey) private var hapticsEnabled = true
+    @State private var appLockProblem: String?
     @State private var setup: EventContext?
     @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
@@ -70,9 +71,9 @@ struct SettingsView: View {
                 // Privacy and device controls before rarely-used plumbing.
                 Section("Privacy & device") {
                     Toggle("Require device authentication", isOn: appLockBinding)
-                    Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
+                    Text(appLockProblem ?? "Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(appLockProblem == nil ? .secondary : .primary)
                     Toggle("Haptic feedback", isOn: $hapticsEnabled)
                         .accessibilityHint("Vibrates when you send or stop, and when a reply is done.")
                         .accessibilityIdentifier("settings-haptics")
@@ -464,7 +465,7 @@ struct SettingsView: View {
     private var appLockBinding: Binding<Bool> {
         Binding(
             get: { appModel.isAppLockEnabled },
-            set: { newValue in Task { await appModel.setAppLockEnabled(newValue) } }
+            set: { newValue in Task { appLockProblem = await appModel.setAppLockEnabled(newValue) } }
         )
     }
 }
