@@ -151,5 +151,16 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(recorded, [false, true])
         XCTAssertTrue(controller.shouldFollowContent)
     }
-}
 
+    @MainActor
+    func testTheAlwaysDrawnEndStartsAtTheSameMessageWhileTheChatGrows() {
+        let tail = ChatTail()
+        XCTAssertEqual(tail.start(of: 160, canMove: true), 156)
+        XCTAssertEqual(tail.start(of: 164, canMove: true), 156)
+        XCTAssertEqual(tail.start(of: 190, canMove: false), 156, "Nothing moves while someone reads further up")
+        XCTAssertEqual(tail.start(of: 190, canMove: true), 186)
+        XCTAssertEqual(tail.start(of: 187, canMove: false), 183, "Another version of the chat can be shorter")
+        XCTAssertEqual(tail.start(of: 2, canMove: true), 0)
+        XCTAssertEqual(tail.start(of: 12, canMove: true), 0)
+    }
+}

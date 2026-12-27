@@ -11,7 +11,7 @@ extension ChatView {
     }
 
     @ViewBuilder
-    func chatStateContent(using proxy: ScrollViewProxy) -> some View {
+    var chatStateContent: some View {
         switch model.state {
         // A new chat has nothing to load, so it is there from the first moment.
         case .idle where model.conversation.id.isLocalDraft,
@@ -34,7 +34,7 @@ extension ChatView {
             }
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
-            messageList(using: proxy)
+            messageList
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -150,27 +150,92 @@ extension ChatView {
         }
     }
 
-    /// Belongs to the last row, whichever that is.
-    private func endMark(of row: some Hashable, using proxy: ScrollViewProxy) -> some View {
-        Color.clear
-            .frame(height: 1)
-            .modifier(ChatBottomOffsetPreferenceEmitter())
-            .isChatEnd(chatEnd, of: row) {
-                // Put away by the list itself, when a chat opens or fresh messages
-                // change its guess.
-                #if DEBUG
-                PreviewWay.log("put away, searching \(chatEnd.isSearching), \(scrollFollowController.state)")
-                #endif
-                guard scrollFollowController.shouldFollowContent, !chatEnd.isSearching else { return }
-                findTheEnd(using: proxy, after: .milliseconds(150))
+    private func messageRow(for entry: MessageTree.BranchEntry, showsAuthor: Bool) -> some View {
+        VStack(spacing: 6) {
+            MessageRow(
+                message: entry.message,
+                isStreaming: isArriving(entry.message),
+                showsAuthor: showsAuthor,
+                thinkingTimes: model.thinkingTimes,
+                onCitationSelected: { citationSelection = $0 },
+                onArtifactSelected: { artifactSelection = $0 },
+                onGeneratedFileSelected: { generatedFileSelection = $0 },
+                onBranch: branchAction(for: entry.message),
+                isBranching: model.branchingMessageID == entry.message.id,
+                messageEditSelections: model.editableMessageTextSelections(
+                    for: entry.message.id
+                ),
+                onMessageEditSelected: { messageEditSelection = $0 },
+                promptResubmitSelection: model.promptResubmitSelection(
+                    for: entry.message.id
+                ),
+                onPromptResubmitSelected: { promptResubmitSelection = $0 },
+                responseRegenerationSelection: model.responseRegenerationSelection(
+                    for: entry.message.id
+                ),
+                onResponseRegenerationSelected: {
+                    responseRegenerationSelection = $0
+                },
+                conversationForkSelection: model.conversationForkSelection(
+                    for: entry.message.id
+                ),
+                onConversationForkSelected: {
+                    conversationForkSelection = $0
+                },
+                positiveFeedbackSelection: model.messageFeedbackSelection(
+                    for: entry.message.id,
+                    suggestedRating: .thumbsUp
+                ),
+                negativeFeedbackSelection: model.messageFeedbackSelection(
+                    for: entry.message.id,
+                    suggestedRating: .thumbsDown
+                ),
+                onMessageFeedbackSelected: {
+                    messageFeedbackSelection = $0
+                },
+                readAloudAction: readAloudAction(for: entry.message),
+                onReadAloud: {
+                    guard let selection = readAloudSelection(
+                        for: entry.message
+                    ) else { return }
+                    Task { await readAloudModel.perform(selection) }
+                },
+                onChooseReadAloudVoice: {
+                    readAloudVoicePresentation = ReadAloudVoicePickerPresentation()
+                },
+                allowsArtifactEditing: model.canEditArtifacts(
+                    in: entry.message.id
+                ),
+                onPlaygroundInsert: playgroundInsertAction(for: entry.message)
+            )
+            .equatable()
+            .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
+            .environment(\.foundPlace, foundPlace)
+
+            if entry.siblings.count > 1 {
+                BranchSiblingControl(entry: entry) { messageID in
+                    scrollFollowController.releaseFocus()
+                    model.selectSibling(messageID, under: entry.parent)
+                }
             }
+        }
+        .background {
+            if found == nil, foundMessageID == entry.message.id {
+                Color.clear.isFoundPlace(foundPlace, share: 0)
+            }
+        }
+        .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
+        .id(entry.message.id)
     }
 
-    private func messageList(using proxy: ScrollViewProxy) -> some View {
+    private var messageList: some View {
         let showsAuthor = showsReplyAuthors
-        let activity = shownActivity
+        let entries = model.renderProjection.visibleEntries
+        let tail = chatTail.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent)
         return ScrollView {
-            LazyVStack(spacing: 24) {
+            // The lazy list only guesses the height of what it has not drawn. At the
+            // end of the chat that guess could change with each measuring, for ever.
+            VStack(spacing: 24) {
                 if model.isShowingCache {
                     Label("Showing saved messages", systemImage: "internaldrive")
                         .font(.caption)
@@ -188,94 +253,15 @@ extension ChatView {
                     }
                     .padding(.top, 60)
                 } else {
-                    ForEach(model.renderProjection.visibleEntries) { entry in
-                        VStack(spacing: 6) {
-                            MessageRow(
-                                message: entry.message,
-                                isStreaming: isArriving(entry.message),
-                                showsAuthor: showsAuthor,
-                                thinkingTimes: model.thinkingTimes,
-                                onCitationSelected: { citationSelection = $0 },
-                                onArtifactSelected: { artifactSelection = $0 },
-                                onGeneratedFileSelected: { generatedFileSelection = $0 },
-                                onBranch: branchAction(for: entry.message),
-                                isBranching: model.branchingMessageID == entry.message.id,
-                                messageEditSelections: model.editableMessageTextSelections(
-                                    for: entry.message.id
-                                ),
-                                onMessageEditSelected: { messageEditSelection = $0 },
-                                promptResubmitSelection: model.promptResubmitSelection(
-                                    for: entry.message.id
-                                ),
-                                onPromptResubmitSelected: { promptResubmitSelection = $0 },
-                                responseRegenerationSelection: model.responseRegenerationSelection(
-                                    for: entry.message.id
-                                ),
-                                onResponseRegenerationSelected: {
-                                    responseRegenerationSelection = $0
-                                },
-                                conversationForkSelection: model.conversationForkSelection(
-                                    for: entry.message.id
-                                ),
-                                onConversationForkSelected: {
-                                    conversationForkSelection = $0
-                                },
-                                positiveFeedbackSelection: model.messageFeedbackSelection(
-                                    for: entry.message.id,
-                                    suggestedRating: .thumbsUp
-                                ),
-                                negativeFeedbackSelection: model.messageFeedbackSelection(
-                                    for: entry.message.id,
-                                    suggestedRating: .thumbsDown
-                                ),
-                                onMessageFeedbackSelected: {
-                                    messageFeedbackSelection = $0
-                                },
-                                readAloudAction: readAloudAction(for: entry.message),
-                                onReadAloud: {
-                                    guard let selection = readAloudSelection(
-                                        for: entry.message
-                                    ) else { return }
-                                    Task { await readAloudModel.perform(selection) }
-                                },
-                                onChooseReadAloudVoice: {
-                                    readAloudVoicePresentation = ReadAloudVoicePickerPresentation()
-                                },
-                                allowsArtifactEditing: model.canEditArtifacts(
-                                    in: entry.message.id
-                                ),
-                                onPlaygroundInsert: playgroundInsertAction(for: entry.message)
-                            )
-                            .equatable()
-                            .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
-                            .environment(\.foundPlace, foundPlace)
-
-                            if entry.siblings.count > 1 {
-                                BranchSiblingControl(entry: entry) { messageID in
-                                    scrollFollowController.releaseFocus()
-                                    model.selectSibling(messageID, under: entry.parent)
-                                }
-                            }
+                    if tail > 0 {
+                        LazyVStack(spacing: 24) {
+                            ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                         }
-                        .background {
-                            if found == nil, foundMessageID == entry.message.id {
-                                Color.clear.isFoundPlace(foundPlace, share: 0)
-                            }
-                        }
-                        .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
-                        .background(alignment: .bottom) {
-                            if activity == nil, entry.id == model.renderProjection.visibleEntries.last?.id {
-                                endMark(of: entry.message.id, using: proxy)
-                            }
-                        }
-                        .id(entry.message.id)
                     }
+                    ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                 }
 
-                // Never an empty row or one that is only a mark: the list guesses
-                // the height of what it has not drawn from the average message, and
-                // measured such a row for ever when it left the screen.
-                if let snapshot = activity {
+                if let snapshot = shownActivity {
                     GenerationActivityView(
                         snapshot: snapshot,
                         replyShowsProgress: hasEmptyStreamingReply,
@@ -288,9 +274,11 @@ extension ChatView {
                         )
                     }
                     .equatable()
-                    .background(alignment: .bottom) { endMark(of: ChatScrollAnchor.activity, using: proxy) }
                     .id(ChatScrollAnchor.activity)
                 }
+            }
+            .background(alignment: .bottom) {
+                Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
@@ -298,8 +286,6 @@ extension ChatView {
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
-        .onAppear { chatEnd.isListShown = true }
-        .onDisappear { chatEnd.isListShown = false }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
@@ -317,10 +303,7 @@ extension ChatView {
             }
         )
         .modifier(ChatScrollInteractionModifier(
-            began: {
-                chatEnd.stopSearch()
-                scrollFollowController.beginUserInteraction()
-            },
+            began: { scrollFollowController.beginUserInteraction() },
             ended: { scrollFollowController.endUserInteraction() }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
@@ -392,100 +375,38 @@ extension ChatView {
         }
     }
 
-    private func scrollToLastRow(using proxy: ScrollViewProxy, anchor: UnitPoint = .bottom) {
+    private func scrollToLastRow(using proxy: ScrollViewProxy) {
         if shownActivity != nil {
-            proxy.scrollTo(ChatScrollAnchor.activity, anchor: anchor)
+            proxy.scrollTo(ChatScrollAnchor.activity, anchor: .bottom)
         } else if let last = model.renderProjection.visibleEntries.last {
-            proxy.scrollTo(last.message.id, anchor: anchor)
+            proxy.scrollTo(last.message.id, anchor: .bottom)
         }
     }
 
-    /// The list only guesses the length of messages it has not drawn, so a jump
-    /// can end far below the last one, where there is nothing.
+    /// Once more when the messages around the end are drawn: until then the way
+    /// there is a guess.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
-        // Seen before the jump is not seen after it: a row the list has put aside
-        // no longer says where it is.
-        if !scrollFollowController.state.isFollowingBottom { chatEnd.rowInSight = nil }
         scrollToBottom(using: proxy, animated: animated)
-        findTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
-    }
-
-    /// With nothing drawn, the list does not correct itself. As on the way to a
-    /// found message, it is asked for the last one until that is there.
-    private func findTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
-        chatEnd.startSearch {
-            try? await Task.sleep(for: wait)
-            var lostFor = 0
-            var restsFor = 0
-            for _ in 1 ... 60 where restsFor < 3 {
-                guard !Task.isCancelled, chatEnd.isListShown, !model.messages.isEmpty else { return }
-                if chatEnd.isInSight {
-                    restsFor += 1
-                    // The last message is not all there is: some room below it, too.
-                    if lostFor > 0 { scrollToBottom(using: proxy, animated: false) }
-                    lostFor = 0
-                } else {
-                    restsFor = 0
-                    lostFor += 1
-                    PreviewWay.log("lost \(lostFor), \(scrollFollowController.state)")
-                    // The end itself, and if that is not there, the top of the last
-                    // message, which draws it. Never its bottom by name: in a message
-                    // the list has not measured, that can freeze the app.
-                    if lostFor.isMultiple(of: 2) {
-                        withAnimation(lostFor.isMultiple(of: 4) ? .linear(duration: 0.1) : nil) {
-                            scrollToLastRow(using: proxy, anchor: .top)
-                        }
-                    } else {
-                        scrollToBottom(using: proxy, animated: false)
-                    }
-                }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+        Task {
+            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
+            guard scrollFollowController.shouldFollowContent, !model.messages.isEmpty else { return }
+            scrollToBottom(using: proxy, animated: false)
         }
     }
 }
 
-/// The end of the chat, and the way there.
+/// The messages at the end that are always drawn. Their first one stays the
+/// same while the chat grows, so that nothing above the reader moves.
 @MainActor
-final class ChatEnd {
-    /// The last row, while its end is on the screen.
-    var rowInSight: AnyHashable?
-    var isInSight: Bool { rowInSight != nil }
-    /// False while another screen covers the chat.
-    var isListShown = false
-    private var search: Task<Void, Never>?
-    var isSearching: Bool { search != nil }
+final class ChatTail {
+    private static let least = 4
+    private static let most = 30
+    private var start: Int?
 
-    func startSearch(_ look: @escaping @MainActor () async -> Void) {
-        search?.cancel()
-        search = Task {
-            await look()
-            if !Task.isCancelled { search = nil }
-        }
-    }
-
-    func stopSearch() {
-        search?.cancel()
-        search = nil
-    }
-}
-
-private extension View {
-    /// Once another row is the last one, this one no longer counts.
-    func isChatEnd(_ end: ChatEnd, of row: some Hashable, putAway: @escaping () -> Void) -> some View {
-        let row = AnyHashable(row)
-        func leave() { if end.rowInSight == AnyHashable(row) { end.rowInSight = nil } }
-        // The position and not only yes or no, so that it answers again after
-        // every move.
-        return onGeometryChange(for: CGFloat?.self) { place in
-            guard let chat = place.bounds(of: .scrollView),
-                  chat.minY <= place.size.height, chat.maxY >= 0 else { return nil }
-            return chat.maxY.rounded()
-        } action: { PreviewWay.log("end \(row) \(String(describing: $0))"); if $0 != nil { end.rowInSight = AnyHashable(row) } else { leave() } }
-            .onDisappear {
-                guard end.rowInSight == nil || end.rowInSight == AnyHashable(row) else { return }
-                end.rowInSight = nil
-                putAway()
-            }
+    func start(of count: Int, canMove: Bool) -> Int {
+        if let start, count - start >= min(Self.least, count), count - start <= Self.most || !canMove { return start }
+        let new = max(0, count - Self.least)
+        start = new
+        return new
     }
 }
