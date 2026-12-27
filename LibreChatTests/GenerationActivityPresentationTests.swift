@@ -240,6 +240,19 @@ final class GenerationActivityProjectionTests: XCTestCase {
         )
     }
 
+    /// An empty row at the end of the chat made the list measure for ever.
+    func testNoRowIsShownWhileTheReplyItselfShowsTheProgress() {
+        func shows(_ state: GenerationState, replyShowsProgress: Bool = false) -> Bool {
+            GenerationActivityView.showsSomething(
+                for: GenerationSnapshot(handle: handle, state: state), replyShowsProgress: replyShowsProgress
+            )
+        }
+        XCTAssertFalse(shows(.streaming))
+        XCTAssertFalse(shows(.completed))
+        XCTAssertFalse(shows(.starting, replyShowsProgress: true))
+        XCTAssertTrue(shows(.starting))
+    }
+
     func testSubagentWorkUsesDedicatedSemanticGroupWithoutIdentifiersOrPayloads() throws {
         let snapshot = GenerationSnapshot(
             handle: handle,

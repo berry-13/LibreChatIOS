@@ -12,8 +12,8 @@ final class ChatTurnFill {
     var viewportHeight: CGFloat = 0
     var promptHeight: CGFloat = 0
 
-    /// Row spacing, list padding and the end marker below the reply.
-    private static let surroundings: CGFloat = 97
+    /// Row spacing and list padding.
+    private static let surroundings: CGFloat = 73
 
     var replyHeight: CGFloat? {
         guard isActive, viewportHeight > 0 else { return nil }
