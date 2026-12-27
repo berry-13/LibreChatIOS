@@ -74,7 +74,7 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           end=$(( $(date +%s) + 78 * 60 )); try=0; stalled=0
           while [ "$(date +%s)" -lt "$end" ]; do
-            try=$((try + 1)); rm -f /tmp/stalled
+            try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
             test=testRepeatQueuedInALongChat; size=large; look=dark
             [ $((try % 3)) = 1 ] || { size=extra-extra-extra-large; look=light; }
             [ $((try % 6)) != 0 ] || test=testRepeatScrollUpAfterTryAgain
@@ -85,6 +85,7 @@ jobs:
               "-only-testing:$suite/$test" CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 && how=passed || how=failed
             if [ -f /tmp/stalled ] || grep -q 'main thread busy' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
             [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
+            cp /tmp/preview-way.txt "preview/way-$try.txt" || true
             echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
           done
           kill "$watcher" || true
