@@ -190,7 +190,7 @@ extension ArchitectureTests {
             author: .assistant(name: "Helper")
         )
         func reason(_ words: String) -> String { SearchWords(words).reasonForNoMark(in: message) }
-        XCTAssertTrue(reason("zeppelin").contains("in the thinking"))
+        XCTAssertTrue(reason("zeppelin").contains("in the thoughts"))
         XCTAssertTrue(reason("parachute").contains("in an artifact"))
         XCTAssertTrue(reason("trian").contains("similar word"))
         XCTAssertNil(FoundText(SearchWords("ballast"), in: message), "The address of a link is not on the screen")
