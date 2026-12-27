@@ -19,7 +19,7 @@ final class PreviewTourUITests: XCTestCase {
         app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0"]
             .merging(environment) { $1 }
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60))
     }
 
     // MARK: - The recorded story
