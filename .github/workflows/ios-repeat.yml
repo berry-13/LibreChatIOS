@@ -19,9 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [large, extra-extra-extra-large, accessibility-medium]
-        test: [InANewChat, AfterTryAgain]
-        part: [1]
+        include:
+          - { size: accessibility-large, test: AfterTryAgain, part: 1, times: 15 }
+          - { size: accessibility-large, test: AfterTryAgain, part: 2, times: 15 }
+          - { size: accessibility-large, test: InANewChat, part: 1, times: 20 }
+          - { size: accessibility-large, test: InANewChat, part: 2, times: 20 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -58,14 +60,14 @@ jobs:
           watcher=$!
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-            "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatScrollUp${{ matrix.test }}" -test-iterations 20 \
+            "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatScrollUp${{ matrix.test }}" -test-iterations ${{ matrix.times }} \
             CODE_SIGNING_ALLOWED=NO > preview/log.txt 2>&1 || true
           kill "$watcher" || true
           grep -h '^SWIPE' preview/log.txt | sort | uniq -c | tee preview/result.txt
           fine=$(grep -c '^SWIPE fine' preview/log.txt || true)
           frozen=$(grep -c '^SWIPE frozen' preview/log.txt || true)
           echo "fine $fine, frozen $frozen" | tee -a preview/result.txt
-          [ "$frozen" = 0 ] && [ "$fine" -ge 18 ]
+          [ "$frozen" = 0 ] && [ "$fine" = "${{ matrix.times }}" ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:
