@@ -625,7 +625,7 @@ private struct MCPVariablesSheet: View {
                     }
                 }
                 if let error {
-                    Text(error).foregroundStyle(.red)
+                    ProblemLabel(error)
                 }
             }
             .navigationTitle("Variables")

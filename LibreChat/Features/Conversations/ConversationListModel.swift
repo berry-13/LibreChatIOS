@@ -307,7 +307,8 @@ final class ConversationListModel {
         }
     }
 
-    func loadIfNeeded() async {
+    /// `onSaved` runs once the saved chats are there, before the server's.
+    func loadIfNeeded(onSaved: @MainActor () -> Void = {}) async {
         guard state == .idle else { return }
         restoreUnsentCanvasManifests()
         // Cache and network read concurrently: the cached page renders as
@@ -315,6 +316,7 @@ final class ConversationListModel {
         liveRefreshArrived = false
         async let networkRefresh: Void = reload()
         await loadCache()
+        onSaved()
         await networkRefresh
     }
 

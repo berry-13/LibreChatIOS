@@ -45,7 +45,7 @@ struct CodeEnvironmentsView: View {
                 }
             }
             if let errorMessage {
-                Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Section { ProblemLabel(errorMessage) }
             }
         }
         .navigationTitle("Code environments")
@@ -76,7 +76,7 @@ struct CodeEnvironmentsView: View {
         if list == nil, !loadFailed {
             ProgressView("Loading").frame(maxWidth: .infinity)
         } else if loadFailed {
-            Text("Code environments could not be loaded. Try again shortly.").foregroundStyle(.red)
+            ProblemLabel("Code environments could not be loaded. Try again shortly.")
         } else if let planes = list?.controlPlanes, !planes.isEmpty {
             TextField("My development VM", text: $name)
                 .textInputAutocapitalization(.never)

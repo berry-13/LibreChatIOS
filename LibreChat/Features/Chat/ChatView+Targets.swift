@@ -386,7 +386,7 @@ struct ChatParameterSheet: View {
                     }
                 } footer: {
                     if !valid(field) {
-                        Text("Check this value before applying.").foregroundStyle(.red)
+                        ProblemLabel("Check this value before applying.")
                     }
                 }
             }

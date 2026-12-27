@@ -106,7 +106,7 @@ private struct MCPAppFrameView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                        Button("Retry") { restart() }
+                        Button("Try again") { restart() }
                             .buttonStyle(.bordered)
                     }
                     .padding()

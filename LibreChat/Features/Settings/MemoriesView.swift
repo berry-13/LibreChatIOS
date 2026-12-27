@@ -206,8 +206,7 @@ struct MemoriesView: View {
 
         if let operationError = model.operationError {
             Section {
-                Label(operationError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                ProblemLabel(operationError)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -320,8 +319,7 @@ private struct MemoryEditorView: View {
                 }
                 if let failureMessage {
                     Section {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(failureMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

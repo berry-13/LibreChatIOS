@@ -252,7 +252,7 @@ struct TraceViewer: View {
                             Label("Couldn't load the trace", systemImage: "exclamationmark.triangle")
                                 .font(.headline)
                             Text(error).font(.footnote).foregroundStyle(.secondary)
-                            Button("Retry") { Task { await model.load() } }.buttonStyle(.bordered)
+                            Button("Try again") { Task { await model.load() } }.buttonStyle(.bordered)
                         }
                     }
                 }

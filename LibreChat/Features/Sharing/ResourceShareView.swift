@@ -70,11 +70,10 @@ struct ResourceShareView: View {
                         }
                     }
                     if hasChanges && !hasOwner {
-                        Label("At least one owner is required", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel("At least one owner is required")
                     }
                     if let saveError {
-                        Text(saveError).foregroundStyle(.red)
+                        ProblemLabel(saveError)
                     }
                 }
             }
@@ -245,7 +244,7 @@ private struct PrincipalSearchSheet: View {
                     }
                 }
                 if let error {
-                    Text(error).foregroundStyle(.red)
+                    ProblemLabel(error)
                 }
             }
             .navigationTitle("Add people or groups")

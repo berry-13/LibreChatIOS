@@ -264,8 +264,7 @@ private struct PromptInsertionSheet: View {
 
                 if let failureMessage {
                     Section {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(failureMessage)
                         if text == nil {
                             Button("Try again") { resetPreview() }
                         }

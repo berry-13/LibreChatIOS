@@ -354,9 +354,8 @@ private struct ProjectDetailView: View {
                     .foregroundStyle(.secondary)
             }
             if let manageError {
-                Label(manageError, systemImage: "exclamationmark.triangle.fill")
+                ProblemLabel(manageError)
                     .font(.caption)
-                    .foregroundStyle(.red)
             }
         }
         .navigationTitle(model.project.name)
@@ -490,9 +489,8 @@ private struct ProjectEditorSheet: View {
                 TextField("Description", text: $description, axis: .vertical)
                     .lineLimit(3...8)
                 if let error = model.operationError {
-                    Text(error)
+                    ProblemLabel(error)
                         .font(.footnote)
-                        .foregroundStyle(.red)
                 }
             }
             .navigationTitle(project == nil ? "New project" : "Edit project")
@@ -622,9 +620,8 @@ struct ProjectAssignmentSheet: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
                 if let error = model.operationError {
-                    Text(error)
+                    ProblemLabel(error)
                         .font(.footnote)
-                        .foregroundStyle(.red)
                 }
             }
             .navigationTitle("Move to project")

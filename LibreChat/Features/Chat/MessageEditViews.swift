@@ -118,8 +118,7 @@ struct MessageTextEditSheet: View {
 
                 if let failureMessage {
                     Section("Not saved") {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(failureMessage)
 
                         if requiresReview {
                             Button("Close and refresh chat") {
@@ -313,8 +312,7 @@ struct PromptResubmitSheet: View {
 
                 if let failureMessage {
                     Section("Prompt not sent") {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(failureMessage)
 
                         if requiresReview {
                             Button("Close and refresh chat") {
@@ -483,23 +481,20 @@ struct ResponseRegenerationSheet: View {
                 if failureMessage == nil {
                     Section {
                         Label(
-                            "The existing response and its replies stay unchanged.",
+                            "The reply you have now and everything after it stay.",
                             systemImage: "arrow.triangle.branch"
                         )
                         Text(
                             "The new reply comes from the model of this chat: \(selection.targetLabel)."
                         )
                             .foregroundStyle(.secondary)
-                    } header: {
-                        Text("Create another response")
                     }
                 }
 
                 // Alone, so that the way on is in sight in large text too.
                 if let failureMessage {
-                    Section("Response not regenerated") {
-                        Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                    Section("No new reply") {
+                        ProblemLabel(failureMessage)
 
                         if requiresReview {
                             Button("Close and refresh chat") {
@@ -519,7 +514,7 @@ struct ResponseRegenerationSheet: View {
                     }
                 }
             }
-            .navigationTitle("New response")
+            .navigationTitle("Try again")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -527,7 +522,7 @@ struct ResponseRegenerationSheet: View {
                         .disabled(isSubmitting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Regenerate") { performSubmit() }
+                    Button("Send") { performSubmit() }
                         .disabled(!confirmationState.canSubmit || isIncomplete)
                         .accessibilityHint(
                             "Keeps this reply and adds a new one from the model of this chat."
@@ -537,7 +532,7 @@ struct ResponseRegenerationSheet: View {
             }
             .overlay {
                 if isSubmitting {
-                    ProgressView("Starting regeneration…")
+                    ProgressView("Asking again…")
                         .padding()
                         .adaptiveSurface(in: RoundedRectangle(cornerRadius: 12))
                         .accessibilityIdentifier("response-regeneration-progress")

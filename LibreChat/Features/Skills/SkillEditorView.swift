@@ -29,8 +29,7 @@ struct SkillEditorView: View {
         Form {
             if let errorMessage {
                 Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                 }
             }
             if skill?.isExternallyManaged == true {

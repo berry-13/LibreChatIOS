@@ -20,11 +20,7 @@ struct SessionActivitySheet: View {
         NavigationStack {
             List {
                 if loadFailed {
-                    Label(
-                        "Could not load all tasks. The list may be incomplete. Try again.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(.red)
+                    ProblemLabel("Could not load all tasks. The list may be incomplete. Try again.")
                 }
                 if let subagents, !subagents.isEmpty {
                     Section("Subagents") {
@@ -104,7 +100,7 @@ struct SessionActivitySheet: View {
             Text("Background tasks")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                if stopFailed { Text("Could not stop some tasks. Try again.").foregroundStyle(.red) }
+                if stopFailed { ProblemLabel("Could not stop some tasks. Try again.") }
                 if !index.cancellable, index.tasks.contains(where: \.isRunning) {
                     Text("Stopping background tools is not enabled on this server")
                 }
@@ -205,7 +201,7 @@ private struct SubagentThreadView: View {
                     .frame(maxWidth: .infinity)
                 }
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                 }
                 if let messages {
                     if messages.isEmpty {

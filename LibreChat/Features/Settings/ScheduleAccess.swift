@@ -62,8 +62,8 @@ struct ScheduleAccess: View {
     var body: some View {
         Form {
             if failed {
-                Text("Couldn’t verify access. Reload to try again.")
-                Button("Reload") { Task { await load() } }
+                Text("Couldn’t verify access.")
+                Button("Try again") { Task { await load() } }
             } else if let grant {
                 Section("Access") {
                     Text(grant.state.capitalized)

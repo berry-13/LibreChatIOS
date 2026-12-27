@@ -25,8 +25,7 @@ struct SkillsView: View {
     var body: some View {
         List {
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                ProblemLabel(errorMessage)
             }
             ForEach(skills, id: \.id) { skill in
                 if let id = skill.id {
@@ -219,7 +218,7 @@ private struct GitHubSkillSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                    Section { ProblemLabel(errorMessage) }
                 }
             }
             .navigationTitle("Install from GitHub")

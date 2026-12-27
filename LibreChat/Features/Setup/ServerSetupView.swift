@@ -52,8 +52,7 @@ struct ServerSetupView: View {
                         .accessibilityIdentifier(switching ? "server-change-address" : "server-address")
 
                     if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 } header: {

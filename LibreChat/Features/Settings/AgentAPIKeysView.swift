@@ -55,7 +55,7 @@ struct AgentAPIKeysView: View {
 
             if let errorMessage {
                 Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                 }
             }
         }
@@ -208,7 +208,7 @@ private struct CreateAgentAPIKeySheet: View {
                     Text("The key can continue a chat from the last answer it received and see what came before that answer. Your other chats stay out of its reach. You can't change this after you create the key.")
                 }
                 if let errorMessage {
-                    Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                    Section { ProblemLabel(errorMessage) }
                 }
             }
             .navigationTitle("New API key")

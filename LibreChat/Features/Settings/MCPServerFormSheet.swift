@@ -120,8 +120,7 @@ struct MCPServerFormSheet: View {
                     .lineLimit(1...4)
             } footer: {
                 if !draft.title.isEmpty, !draft.isTitleValid {
-                    Text("Title must start with a letter or number and can include spaces, hyphens, and apostrophes")
-                        .foregroundStyle(.red)
+                    ProblemLabel("Title must start with a letter or number and can include spaces, hyphens, and apostrophes")
                 }
             }
 
@@ -153,7 +152,7 @@ struct MCPServerFormSheet: View {
                 Text("MCP Server URL")
             } footer: {
                 if !draft.url.isEmpty, !draft.isURLValid {
-                    Text("Please enter a valid URL").foregroundStyle(.red)
+                    ProblemLabel("Please enter a valid URL")
                 }
             }
 
@@ -170,7 +169,7 @@ struct MCPServerFormSheet: View {
 
             if let error {
                 Section {
-                    Text(error).foregroundStyle(.red)
+                    ProblemLabel(error)
                 }
             }
 

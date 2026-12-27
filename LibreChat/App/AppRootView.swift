@@ -32,6 +32,10 @@ struct AppRootView: View {
     /// The signed-in screen has something to use, so the launch screen can go.
     @State private var isFirstScreenReady = false
 
+    /// The account whose screen has been unlocked. It stays below the lock, so
+    /// that everything is where it was afterwards.
+    @State private var unlockedContent: String?
+
     @State private var pendingLink: UniversalChatLink?
     @Environment(\.openURL) private var openURL
 
@@ -58,6 +62,17 @@ struct AppRootView: View {
         case .signedIn: !isLocked && !isFirstScreenReady
         case .needsServer, .signedOut: false
         }
+    }
+
+    private struct Shown: Equatable {
+        let content: String?
+        let isLocked: Bool
+    }
+
+    private var contentID: String {
+        "\(model.selectedServer?.id.rawValue ?? "")|"
+            + "\(model.selectedServer?.accountIdentifier?.rawValue ?? "")|"
+            + model.cacheEpoch.uuidString
     }
 
     @ViewBuilder private var signedInContent: some View {
@@ -99,13 +114,13 @@ struct AppRootView: View {
                 }
             case .signedIn:
                 // The lock itself stands in a window of its own, `LockCover`.
-                if !isLocked {
+                if !isLocked || unlockedContent == contentID {
                     signedInContent
-                        .id(
-                            "\(model.selectedServer?.id.rawValue ?? "")|"
-                                + "\(model.selectedServer?.accountIdentifier?.rawValue ?? "")|"
-                                + model.cacheEpoch.uuidString
-                        )
+                        .id(contentID)
+                        // Below the lock nobody looks: nothing is marked as
+                        // read, read aloud or asked for again and again.
+                        .environment(\.scenePhase, isLocked ? .inactive : scenePhase)
+                        .accessibilityHidden(isLocked)
                         // Entity images (agent avatars, spec icons) sit behind
                         // the server's secure image links and must ride the
                         // session's authenticated transport.
@@ -145,6 +160,9 @@ struct AppRootView: View {
         .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
+        }
+        .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
+            if isAtTheLock { Task { await model.askToUnlock() } }
         }
         .onOpenURL { url in
             if let link = UniversalChatLink(url) { pendingLink = link }
@@ -189,8 +207,12 @@ struct AppRootView: View {
             .allowsHitTesting(false)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isOpening)
-        .onChange(of: model.phase != .signedIn || isLocked) { _, isAway in
-            if isAway { isFirstScreenReady = false }
+        .onChange(of: Shown(content: model.phase == .signedIn ? contentID : nil, isLocked: isLocked), initial: true) { old, new in
+            if old.content != new.content {
+                isFirstScreenReady = false
+                unlockedContent = nil
+            }
+            if !new.isLocked { unlockedContent = new.content }
         }
     }
 
@@ -268,9 +290,8 @@ private struct TermsAcceptanceView: View {
                         }
 
                         if let errorMessage {
-                            Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                            ProblemLabel(errorMessage)
                                 .font(.footnote)
-                                .foregroundStyle(.red)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }

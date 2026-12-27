@@ -41,6 +41,8 @@ final class LockCoverAnchor: UIView {
     }
 
     private func update() {
+        // VoiceOver could still reach what stays below, also an open sheet.
+        window?.accessibilityElementsHidden = isShown
         guard isShown else {
             guard let cover else { return }
             self.cover = nil

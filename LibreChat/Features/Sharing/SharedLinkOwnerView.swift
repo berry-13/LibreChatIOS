@@ -183,8 +183,7 @@ struct SharedLinkOwnerView: View {
 
             if let error = model.operationError {
                 Section {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(error)
                         .accessibilityLabel("Sharing error: \(error)")
                 }
             }

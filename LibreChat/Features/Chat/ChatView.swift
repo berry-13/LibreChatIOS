@@ -227,6 +227,9 @@ struct ChatView: View {
     /// The message search has opened. It is the place itself where the words
     /// are not in its visible text.
     @State var foundMessageID: MessageID?
+    /// Where somebody was reading, from the top of that message.
+    @State var readFrom: CGFloat?
+    @Environment(\.readingSpot) var readingSpot
     /// The chat stays covered until the place it opens at is there.
     @State var isGoingToFound = false
     /// Measuring a long chat holds up everything that moves.
@@ -384,6 +387,7 @@ struct ChatView: View {
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
         foundMessageID = messageID
+        readFrom = request.offset
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
@@ -398,7 +402,7 @@ struct ChatView: View {
             let before = foundPlace.spot
             if let before {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
-                if found == nil {
+                if found == nil, readFrom == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
@@ -434,12 +438,14 @@ struct ChatView: View {
             }
             guard isLast else { return }
             scrollFollowController.releaseFocus()
+            guard request.offset == nil else { return }
             UIAccessibility.post(notification: .announcement, argument: "Search result")
         case .notLoaded where !isLast, nil: break
         case let outcome?:
             hasMissedFound = outcome == .notLoaded
             goToBottom(using: proxy, animated: false)
             uncover()
+            guard request.offset == nil else { return }
             UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
         }
     }
@@ -558,12 +564,14 @@ struct ChatView: View {
                     if model.generationSnapshot?.state == .completed {
                         Haptics.impact(.soft)
                     }
+                    // Nothing is read out below the app lock.
+                    guard scenePhase == .active else { return }
                     UIAccessibility.post(notification: .announcement, argument: "LibreChat response complete")
                 }
             }
             .onChange(of: model.errorMessage) { _, message in
                 if message != nil { Haptics.error() }
-                if let announcement = errorAnnouncementState.announcement(for: message) {
+                if let announcement = errorAnnouncementState.announcement(for: message), scenePhase == .active {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }
             }
@@ -621,11 +629,13 @@ struct ChatView: View {
             // The jump-to-latest button re-acts only when following flips;
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
+                readingSpot?.isAtTheEnd = following
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
+            readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
         }
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
@@ -763,7 +773,7 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .bottomBar {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
     }

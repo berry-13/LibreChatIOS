@@ -174,9 +174,10 @@ final class FoundPlace {
     /// Nil while not drawn.
     var spot: Spot?
 
-    nonisolated static func spot(of place: GeometryProxy, share: CGFloat) -> Spot? {
+    /// A line stands where it is told to, however small it is.
+    nonisolated static func spot(of place: GeometryProxy, share: CGFloat, isLine: Bool) -> Spot? {
         guard let chat = place.bounds(of: .scrollView), chat.height > 0 else { return nil }
-        let anchor = place.size.height > chat.height / 2 ? share : 0.5
+        let anchor = isLine || place.size.height > chat.height / 2 ? share : 0.5
         return Spot(anchor: anchor, position: (place.size.height * anchor - chat.minY) / chat.height)
     }
 }
@@ -190,8 +191,10 @@ extension SearchWords {
 }
 
 extension View {
-    func isFoundPlace(_ place: FoundPlace?, share: Double) -> some View {
-        onGeometryChange(for: FoundPlace.Spot?.self) { FoundPlace.spot(of: $0, share: share) } action: { place?.spot = $0 }
+    func isFoundPlace(_ place: FoundPlace?, share: Double, isLine: Bool = false) -> some View {
+        onGeometryChange(for: FoundPlace.Spot?.self) {
+            FoundPlace.spot(of: $0, share: share, isLine: isLine)
+        } action: { place?.spot = $0 }
             .onDisappear { place?.spot = nil }
     }
 }
