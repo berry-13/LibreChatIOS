@@ -50,6 +50,11 @@ final class ChatScrollFollowController {
         heldFocus == sequence && state.isHoldingFocus
     }
 
+    /// The chat has already opened there, or the person went somewhere else.
+    func hasLeftFocus(_ sequence: UInt64) -> Bool {
+        heldFocus == sequence && !state.isHoldingFocus
+    }
+
     func releaseFocus() {
         mutate { $0.releaseFocus() }
     }

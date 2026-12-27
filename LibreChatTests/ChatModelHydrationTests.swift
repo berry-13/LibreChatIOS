@@ -977,6 +977,37 @@ final class ChatModelHydrationTests: XCTestCase {
         XCTAssertEqual(focus("newer"), .notLoaded)
     }
 
+    func testLoadsCutOffWhileTheyOverlapNeverLeaveTheChatLoading() async {
+        let repository = ChatFeatureRepositoryDouble(sendError: .transport("unused"))
+        await repository.holdMessages(true)
+        let conversation = Conversation(
+            id: ConversationID(rawValue: "conversation"),
+            title: "Slow",
+            target: ConversationTarget(endpoint: "openAI", model: "model")
+        )
+        let model = makeModel(
+            conversation: conversation,
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository
+        )
+        let first = Task { await model.reload() }
+        while !model.isReloading { await Task.yield() }
+        let second = Task { await model.reload() }
+        for _ in 0..<20 { await Task.yield() }
+        first.cancel()
+        await first.value
+        second.cancel()
+        await second.value
+
+        XCTAssertEqual(model.state, .idle)
+        XCTAssertFalse(model.isReloading)
+
+        await repository.holdMessages(false)
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.state, .loaded)
+    }
+
     func testMissingOrForeignMessageSearchFocusNeverGuessesAnotherBranch() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")
@@ -1031,7 +1062,7 @@ final class ChatModelHydrationTests: XCTestCase {
         conversation: Conversation,
         profileID: ServerProfileID,
         accountID: AccountID,
-        repository: HydrationRepositoryDouble,
+        repository: any ChatFeatureRepository,
         uploadManager: UploadManager? = nil,
         canUseSkills: Bool = false,
         onConversationIdentityChanged: @escaping @MainActor (ConversationID, Conversation) -> Void = { _, _ in }

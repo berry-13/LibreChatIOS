@@ -311,6 +311,13 @@ final class ConversationNavigationUITests: XCTestCase {
         )
         let attachmentMenu = app.buttons["attachment-menu"]
         XCTAssertTrue(attachmentMenu.exists)
+        // Holding shows the recent photos, and a tap still opens the menu.
+        attachmentMenu.press(forDuration: 1)
+        let allPhotos = app.buttons["all-photos"]
+        XCTAssertTrue(allPhotos.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["attach-photo"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(allPhotos.waitForNonExistence(timeout: 5))
         attachmentMenu.tap()
         XCTAssertTrue(app.buttons["attach-photo"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["attach-camera"].exists)

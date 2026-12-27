@@ -99,6 +99,7 @@
 		CB5641DFB7B56AE8A76868DA /* ChatTransientToast.swift in Sources */ = {isa = PBXBuildFile; fileRef = C900E64377E39113C6B194C9 /* ChatTransientToast.swift */; };
 		30BB6124F611319634A0612A /* UploadChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */; };
 		A100010000000000000F0014 /* PictureViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0014 /* PictureViewer.swift */; };
+		A100010000000000000F0015 /* RecentPhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0015 /* RecentPhotos.swift */; };
 		A100010000000000000F0013 /* MessagePicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B200010000000000000F0013 /* MessagePicture.swift */; };
 		2C758A0BDDF6C2BB0C5ACCE0 /* PhotoAssetFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */; };
 		7E3B8340CDB48B9F2FE254DA /* PhotoImportTooLarge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */; };
@@ -510,6 +511,7 @@
 		C900E64377E39113C6B194C9 /* ChatTransientToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChatTransientToast.swift"; sourceTree = "<group>"; };
 		A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UploadChip.swift"; sourceTree = "<group>"; };
 		B200010000000000000F0014 /* PictureViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureViewer.swift; sourceTree = "<group>"; };
+		B200010000000000000F0015 /* RecentPhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhotos.swift; sourceTree = "<group>"; };
 		B200010000000000000F0013 /* MessagePicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePicture.swift; sourceTree = "<group>"; };
 		14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoAssetFile.swift"; sourceTree = "<group>"; };
 		F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoImportTooLarge.swift"; sourceTree = "<group>"; };
@@ -1054,6 +1056,7 @@
 				C900E64377E39113C6B194C9 /* ChatTransientToast.swift */,
 				A95711DA0CBCCCB7D2E23D2C /* UploadChip.swift */,
 				B200010000000000000F0014 /* PictureViewer.swift */,
+				B200010000000000000F0015 /* RecentPhotos.swift */,
 				B200010000000000000F0013 /* MessagePicture.swift */,
 				14F6D015050A4B44743A74B2 /* PhotoAssetFile.swift */,
 				F37831B9F96B685426395593 /* PhotoImportTooLarge.swift */,
@@ -1739,6 +1742,7 @@
 				CB5641DFB7B56AE8A76868DA /* ChatTransientToast.swift in Sources */,
 				30BB6124F611319634A0612A /* UploadChip.swift in Sources */,
 				A100010000000000000F0014 /* PictureViewer.swift in Sources */,
+				A100010000000000000F0015 /* RecentPhotos.swift in Sources */,
 				A100010000000000000F0013 /* MessagePicture.swift in Sources */,
 				2C758A0BDDF6C2BB0C5ACCE0 /* PhotoAssetFile.swift in Sources */,
 				7E3B8340CDB48B9F2FE254DA /* PhotoImportTooLarge.swift in Sources */,
