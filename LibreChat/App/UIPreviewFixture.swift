@@ -276,7 +276,7 @@ final class UIPreviewServer: @unchecked Sendable {
     }
 
     private func status(for id: String) -> (Int, Any) {
-        guard let turn = turns[id] else { return (200, ["active": false, "status": "complete"] as [String: Any]) }
+        guard let turn = turns[id] else { return (200, ["active": false, "status": "complete", "generationProtocolVersion": 2] as [String: Any]) }
         return (200, ["active": turn.isActive, "streamId": id, "createdAt": turn.createdAt, "generationProtocolVersion": 2,
                       "status": turn.isActive ? "running" : (turn.isStopped ? "aborted" : "complete")] as [String: Any])
     }
