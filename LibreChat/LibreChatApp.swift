@@ -26,17 +26,19 @@ struct LibreChatApp: App {
                 .environment(\.fetchServerImage, ServerImageFetchAction { url in
                     try? await model.imageData(at: url)
                 })
-                .onChange(of: scenePhase) { oldPhase, newPhase in
-                    // One transition emits .inactive then .background; only
-                    // the active→inactive edge may count, or a single scene
-                    // decrements the aggregate twice.
-                    if newPhase == .active, oldPhase != .active {
-                        model.sceneBecameActive()
-                    }
-                    if oldPhase == .active, newPhase != .active {
-                        model.sceneResignedActive()
-                    }
-                }
+        }
+        // Read here, the phase is one value for all windows, so it is watched
+        // once and not in each window: a closed window would never be counted
+        // off again, and leaving the app would no longer lock it.
+        .onChange(of: scenePhase) { oldPhase, newPhase in
+            // One transition emits .inactive then .background; only the
+            // active→inactive edge counts.
+            if newPhase == .active, oldPhase != .active {
+                model.sceneBecameActive()
+            }
+            if oldPhase == .active, newPhase != .active {
+                model.sceneResignedActive()
+            }
         }
     }
 }

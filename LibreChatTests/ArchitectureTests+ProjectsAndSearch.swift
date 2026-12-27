@@ -185,7 +185,7 @@ extension ArchitectureTests {
             id: .init(rawValue: "m"), conversationID: .init(rawValue: "c"),
             content: [
                 .reasoning("Maybe a zeppelin?"),
-                .text("Take the train.\n:::artifact{identifier=\"a\" type=\"text/plain\" title=\"Plan\"}\nBring a parachute\n:::")
+                .text("Take the train, [read more](https://example.com/ballast).\n:::artifact{identifier=\"a\" type=\"text/plain\" title=\"Plan\"}\nBring a parachute\n:::")
             ],
             author: .assistant(name: "Helper")
         )
@@ -193,6 +193,8 @@ extension ArchitectureTests {
         XCTAssertTrue(reason("zeppelin").contains("in the thinking"))
         XCTAssertTrue(reason("parachute").contains("in an artifact"))
         XCTAssertTrue(reason("trian").contains("similar word"))
+        XCTAssertNil(FoundText(SearchWords("ballast"), in: message), "The address of a link is not on the screen")
+        XCTAssertTrue(reason("ballast").contains("address of a link"))
     }
 
     func testLostConnectionStillFindsWhatIsSaved() async throws {

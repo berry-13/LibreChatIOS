@@ -221,6 +221,7 @@ extension LibreChatRepository {
             )
         } catch let error as LibreChatProtocolError {
             if error.isUnauthorized { throw error }
+            if case .httpStatus(404, _, _) = error { throw Self.serverTooOld }
             throw LibreChatProtocolError.unsupported(
                 "Could not check whether a reply is still running in this chat. Try again in a moment."
             )
@@ -232,9 +233,7 @@ extension LibreChatRepository {
         // Right after a start nothing has been sent yet, so this answer is the
         // first one that tells which protocol the server speaks.
         guard status.generationProtocolVersion == Self.generationProtocolVersion else {
-            throw LibreChatProtocolError.unsupported(
-                "This server is too old for this. Ask its owner to update LibreChat, or send your question again as a new message."
-            )
+            throw Self.serverTooOld
         }
         guard !status.active else {
             throw LibreChatProtocolError.unsupported(
@@ -243,4 +242,8 @@ extension LibreChatRepository {
         }
         return status.createdAt
     }
+
+    private static let serverTooOld = LibreChatProtocolError.unsupported(
+        "This server is too old for this. Ask its owner to update LibreChat, or send your question again as a new message."
+    )
 }

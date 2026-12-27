@@ -183,7 +183,12 @@ extension ChatModel {
     ) {
         preferredBranchFocusID = nil
         preferredBranchFallbackID = nil
-        branchSelection = messageTree.validSelections(from: preserved)
+        let tree = messageTree
+        branchSelection = tree.validSelections(from: preserved)
+        // What the person chose since then stays.
+        if let kept = keptMessageID.flatMap(tree.selections(focusing:)) {
+            branchSelection.merge(kept) { _, kept in kept }
+        }
     }
 
     private static func messageEditTitle(
