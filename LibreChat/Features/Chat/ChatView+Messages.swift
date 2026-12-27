@@ -1,5 +1,6 @@
 import DesignKit
 import LibreChatDomain
+import os
 import SwiftUI
 
 extension ChatView {
@@ -298,6 +299,7 @@ extension ChatView {
             ended: { scrollFollowController.endUserInteraction() }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
+            Trial.log("distance \(distanceFromBottom)")
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
@@ -315,6 +317,7 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
+            Trial.log("viewport \(height)")
             turnFill.viewportHeight = height
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
@@ -402,12 +405,14 @@ private extension View {
         onGeometryChange(for: Bool.self) { place in
             guard let chat = place.bounds(of: .scrollView) else { return false }
             return chat.minY <= place.size.height && chat.maxY >= 0
-        } action: { end.isInSight = $0 }
-            .onDisappear { end.isInSight = false }
+        } action: { Trial.log("end in sight \($0)"); end.isInSight = $0 }
+            .onDisappear { Trial.log("end gone"); end.isInSight = false }
     }
 }
 
 enum Trial {
+    static let logger = Logger(subsystem: "trial", category: "list")
+    static func log(_ text: String) { logger.notice("\(text, privacy: .public)") }
     static let list = ProcessInfo.processInfo.environment["PREVIEW_LIST"] ?? ""
 }
 

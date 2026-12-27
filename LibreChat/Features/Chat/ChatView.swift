@@ -621,6 +621,7 @@ struct ChatView: View {
             // The jump-to-latest button re-acts only when following flips;
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
+                Trial.log("following \(following)")
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }

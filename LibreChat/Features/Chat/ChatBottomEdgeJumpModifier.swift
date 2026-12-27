@@ -18,6 +18,7 @@ struct ChatBottomEdgeJumpModifier: ViewModifier {
         content
             .scrollPosition($position)
             .onChange(of: token) {
+                Trial.log("jump to the end")
                 withAnimation(animates ? .smooth(duration: 0.35) : nil) {
                     position.scrollTo(edge: .bottom)
                 }

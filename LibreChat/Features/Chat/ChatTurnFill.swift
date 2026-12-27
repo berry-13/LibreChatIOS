@@ -38,14 +38,18 @@ struct ChatTurnRow: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = Trial.log("row \(role) drawn")
         content
             .frame(minHeight: role == .reply ? fill.replyHeight : nil, alignment: .top)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { height in
+                Trial.log("row \(role) height \(height)")
                 if role != .reply { measured.height = height }
                 if role == .prompt { fill.promptHeight = height }
             }
+            .onAppear { Trial.log("row \(role) comes") }
+            .onDisappear { Trial.log("row \(role) goes") }
             .onChange(of: role) { _, role in
                 // A queued message arrives before its reply, so it was already
                 // measured when it becomes the prompt.

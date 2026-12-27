@@ -13,10 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-1, build: old, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
-          - { name: new-1, build: new, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
-          - { name: old-2, build: old, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
-          - { name: new-2, build: new, list: '', test: test73ScrollUpAfterTryAgainInANewChat }
+          - { name: log-again, build: new, list: '', test: test72ScrollUpAfterTryAgain }
+          - { name: log-natural, build: new, list: natural, test: test72ScrollUpAfterTryAgain }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,6 +46,7 @@ jobs:
                 count=$((count + 1)); busy=0
                 date >> preview/freezes.txt
                 sample "$pid" 2 -file "preview/sample-$count.txt" > /dev/null 2>&1 || true
+                xcrun simctl spawn "$UDID" log show --last 60s --style compact --predicate 'subsystem == "trial"' > "preview/log-$count.txt" 2>&1 || true
                 xcrun simctl io "$UDID" screenshot "preview/freeze-$count.png" > /dev/null 2>&1 || true
                 kill -9 "$pid" || true
               fi
@@ -58,7 +57,7 @@ jobs:
           export TEST_RUNNER_PREVIEW_LIST="${{ matrix.list }}"
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
-            "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" -test-iterations 12 \
+            "-only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }}" -test-iterations 10 \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee preview/log.txt | xcbeautify --renderer github-actions || true
           kill "$watcher" || true
           echo "passed $(grep -c 'Test Case.*passed' preview/log.txt)"
