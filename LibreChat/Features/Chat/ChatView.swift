@@ -520,12 +520,23 @@ struct ChatView: View {
         }
     }
 
+    /// The message box grew or the keyboard came: the end stays in sight.
+    private func chatAboveTheBox(using proxy: ScrollViewProxy) -> some View {
+        chatStateContent.onChange(of: boxTop) { old, new in
+            #if DEBUG
+            PreviewWay.log("changed \(old) -> \(new) \(scrollFollowController.state)")
+            #endif
+            guard new < old, scrollFollowController.shouldFollowContent else { return }
+            scrollToBottom(using: proxy, animated: false)
+        }
+    }
+
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.
     private var chatSurface: some View {
         ScrollViewReader { proxy in
-            chatStateContent
+            chatAboveTheBox(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
@@ -549,14 +560,6 @@ struct ChatView: View {
                     .padding(.trailing, 16)
                     .padding(.bottom, 12)
                 }
-            }
-            // The message box grew or the keyboard came: the end stays in sight.
-            .onChange(of: boxTop) { old, new in
-                #if DEBUG
-                PreviewWay.log("changed \(old) -> \(new) \(scrollFollowController.state)")
-                #endif
-                guard new < old, scrollFollowController.shouldFollowContent else { return }
-                scrollToBottom(using: proxy, animated: false)
             }
             .onChange(of: model.renderProjection.lastVisiblePlainTextRevision) {
                 guard scrollFollowController.shouldFollowContent else { return }
@@ -807,15 +810,19 @@ struct ChatView: View {
             }
         }
         .bottomBar {
-            Group {
-                if isPlaygroundActive { playgroundBar } else { composer }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { old, new in
-                #if DEBUG
-                PreviewWay.log("box \(old) -> \(new) \(scrollFollowController.state)")
-                #endif
-                boxTop = new
-            }
+            bottomBox
+        }
+    }
+
+    private var bottomBox: some View {
+        Group {
+            if isPlaygroundActive { playgroundBar } else { composer }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+            #if DEBUG
+            PreviewWay.log("box \(boxTop) -> \(top) \(scrollFollowController.state)")
+            #endif
+            boxTop = top
         }
     }
 
