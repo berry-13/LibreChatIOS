@@ -190,92 +190,74 @@ extension ChatView {
                     .padding(.top, 60)
                 } else {
                     ForEach(model.renderProjection.visibleEntries) { entry in
-                        ZStack(alignment: .top) {
-                            VStack(spacing: 6) {
-                                MessageRow(
-                                    message: entry.message,
-                                    isStreaming: isArriving(entry.message),
-                                    showsAuthor: showsAuthor,
-                                    thinkingTimes: model.thinkingTimes,
-                                    onCitationSelected: { citationSelection = $0 },
-                                    onArtifactSelected: { artifactSelection = $0 },
-                                    onGeneratedFileSelected: { generatedFileSelection = $0 },
-                                    onBranch: branchAction(for: entry.message),
-                                    isBranching: model.branchingMessageID == entry.message.id,
-                                    messageEditSelections: model.editableMessageTextSelections(
-                                        for: entry.message.id
-                                    ),
-                                    onMessageEditSelected: { messageEditSelection = $0 },
-                                    promptResubmitSelection: model.promptResubmitSelection(
-                                        for: entry.message.id
-                                    ),
-                                    onPromptResubmitSelected: { promptResubmitSelection = $0 },
-                                    responseRegenerationSelection: model.responseRegenerationSelection(
-                                        for: entry.message.id
-                                    ),
-                                    onResponseRegenerationSelected: {
-                                        responseRegenerationSelection = $0
-                                    },
-                                    conversationForkSelection: model.conversationForkSelection(
-                                        for: entry.message.id
-                                    ),
-                                    onConversationForkSelected: {
-                                        conversationForkSelection = $0
-                                    },
-                                    positiveFeedbackSelection: model.messageFeedbackSelection(
-                                        for: entry.message.id,
-                                        suggestedRating: .thumbsUp
-                                    ),
-                                    negativeFeedbackSelection: model.messageFeedbackSelection(
-                                        for: entry.message.id,
-                                        suggestedRating: .thumbsDown
-                                    ),
-                                    onMessageFeedbackSelected: {
-                                        messageFeedbackSelection = $0
-                                    },
-                                    readAloudAction: readAloudAction(for: entry.message),
-                                    onReadAloud: {
-                                        guard let selection = readAloudSelection(
-                                            for: entry.message
-                                        ) else { return }
-                                        Task { await readAloudModel.perform(selection) }
-                                    },
-                                    onChooseReadAloudVoice: {
-                                        readAloudVoicePresentation = ReadAloudVoicePickerPresentation()
-                                    },
-                                    allowsArtifactEditing: model.canEditArtifacts(
-                                        in: entry.message.id
-                                    ),
-                                    onPlaygroundInsert: playgroundInsertAction(for: entry.message)
-                                )
-                                .equatable()
-                                .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
-                                .environment(\.foundPlace, foundPlace)
+                        VStack(spacing: 6) {
+                            MessageRow(
+                                message: entry.message,
+                                isStreaming: isArriving(entry.message),
+                                showsAuthor: showsAuthor,
+                                thinkingTimes: model.thinkingTimes,
+                                onCitationSelected: { citationSelection = $0 },
+                                onArtifactSelected: { artifactSelection = $0 },
+                                onGeneratedFileSelected: { generatedFileSelection = $0 },
+                                onBranch: branchAction(for: entry.message),
+                                isBranching: model.branchingMessageID == entry.message.id,
+                                messageEditSelections: model.editableMessageTextSelections(
+                                    for: entry.message.id
+                                ),
+                                onMessageEditSelected: { messageEditSelection = $0 },
+                                promptResubmitSelection: model.promptResubmitSelection(
+                                    for: entry.message.id
+                                ),
+                                onPromptResubmitSelected: { promptResubmitSelection = $0 },
+                                responseRegenerationSelection: model.responseRegenerationSelection(
+                                    for: entry.message.id
+                                ),
+                                onResponseRegenerationSelected: {
+                                    responseRegenerationSelection = $0
+                                },
+                                conversationForkSelection: model.conversationForkSelection(
+                                    for: entry.message.id
+                                ),
+                                onConversationForkSelected: {
+                                    conversationForkSelection = $0
+                                },
+                                positiveFeedbackSelection: model.messageFeedbackSelection(
+                                    for: entry.message.id,
+                                    suggestedRating: .thumbsUp
+                                ),
+                                negativeFeedbackSelection: model.messageFeedbackSelection(
+                                    for: entry.message.id,
+                                    suggestedRating: .thumbsDown
+                                ),
+                                onMessageFeedbackSelected: {
+                                    messageFeedbackSelection = $0
+                                },
+                                readAloudAction: readAloudAction(for: entry.message),
+                                onReadAloud: {
+                                    guard let selection = readAloudSelection(
+                                        for: entry.message
+                                    ) else { return }
+                                    Task { await readAloudModel.perform(selection) }
+                                },
+                                onChooseReadAloudVoice: {
+                                    readAloudVoicePresentation = ReadAloudVoicePickerPresentation()
+                                },
+                                allowsArtifactEditing: model.canEditArtifacts(
+                                    in: entry.message.id
+                                ),
+                                onPlaygroundInsert: playgroundInsertAction(for: entry.message)
+                            )
+                            .equatable()
+                            .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
+                            .environment(\.foundPlace, foundPlace)
 
-                                // With the buttons under the reply: before its end
-                                // there is nothing to compare yet.
-                                if entry.siblings.count > 1, !isArriving(entry.message) {
-                                    BranchSiblingControl(entry: entry) { messageID in
-                                        scrollFollowController.releaseFocus()
-                                        model.selectSibling(messageID, under: entry.parent)
-                                    }
+                            // With the buttons under the reply: before its end
+                            // there is nothing to compare yet.
+                            if entry.siblings.count > 1, !isArriving(entry.message) {
+                                BranchSiblingControl(entry: entry) { messageID in
+                                    scrollFollowController.releaseFocus()
+                                    model.selectSibling(messageID, under: entry.parent)
                                 }
-                            }
-
-                            // Part of the row, not behind it: the list only finds
-                            // the way to what it lays out itself.
-                            if let readFrom, foundMessageID == entry.message.id {
-                                Color.clear
-                                    .frame(height: 1)
-                                    .isFoundPlace(foundPlace, share: 0, isLine: true)
-                                    .id(ChatScrollAnchor.found)
-                                    .padding(.top, readFrom)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .background {
-                            if found == nil, readFrom == nil, foundMessageID == entry.message.id {
-                                Color.clear.isFoundPlace(foundPlace, share: 0)
                             }
                         }
                         .remembersReading(of: entry.message.id, in: readingSpot)
@@ -283,6 +265,11 @@ extension ChatView {
                         .background(alignment: .bottom) {
                             if activity == nil, entry.id == model.renderProjection.visibleEntries.last?.id {
                                 endMark(of: entry.message.id, using: proxy)
+                            }
+                        }
+                        .background {
+                            if found == nil, foundMessageID == entry.message.id {
+                                Color.clear.isFoundPlace(foundPlace, share: 0, offset: readFrom)
                             }
                         }
                         .id(entry.message.id)
@@ -358,7 +345,11 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
+            let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
+            // The message box grew or the keyboard came: the end stays in sight.
+            guard isShorter, scrollFollowController.shouldFollowContent else { return }
+            scrollToBottom(using: proxy, animated: false)
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {

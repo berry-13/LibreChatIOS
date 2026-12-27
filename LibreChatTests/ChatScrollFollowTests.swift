@@ -57,6 +57,14 @@ final class ChatScrollFollowTests: XCTestCase {
         XCTAssertTrue(state.shouldFollowContent)
     }
 
+    func testTheLineSomeoneWasReadingComesBackToTheTop() {
+        for (height, offset) in [(1_200.0, 300.0), (1_200, 1_100), (100, 40)] as [(CGFloat, CGFloat)] {
+            let point = FoundPlace.meetingPoint(height: height, chat: 400, offset: offset)
+            // Where the top of the message is once both points meet.
+            XCTAssertEqual(point * 400 - point * height, -offset, accuracy: 0.001)
+        }
+    }
+
     func testScrollGeometryDistanceSuspendsFollowingAwayFromBottom() {
         var state = stateAtBottom()
 
