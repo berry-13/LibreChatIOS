@@ -1055,6 +1055,9 @@ final class PreviewTourUITests: XCTestCase {
     /// The last buttons of the chat stand above the message box, whatever it holds.
     func test79EndAboveTheBox() {
         launchLocked("yes", environment: ["PREVIEW_STORE": "new"]); open()
+        // The test before can have left this chat open further up.
+        openSavedChat("conversation-preview-2")
+        pause(1)
         openSavedChat("conversation-preview-1")
         pause(2)
         endIsAboveTheBox("open")
