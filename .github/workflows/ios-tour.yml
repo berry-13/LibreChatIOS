@@ -70,7 +70,7 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           # What this round touches, and what stands next to it.
           tests=()
-          for test in test50LockedAtTheStart test51LockWhileTyping test52LockOverSettings test58LockOverModels test70BackToTheMessage test71BackToThePlace test72BackAfterTheAppWasClosed test73BackToTheEndAfterTheAppWasClosed test74NoPasscode test75LockOverTwoFactorCodes test78SecondReply test61TryAgainWhenTheFileIsGone test30LoadAgain; do
+          for test in test50LockedAtTheStart test51LockWhileTyping test52LockOverSettings test58LockOverModels test70BackToTheMessage test71BackToThePlace test72BackAfterTheAppWasClosed test73BackToTheEndAfterTheAppWasClosed test74NoPasscode test75LockOverTwoFactorCodes test78SecondReply test61TryAgainWhenTheFileIsGone test30LoadAgain test79EndAboveTheBox test48ArrowAgainAndAgain test01FirstMessageToFinishedReply; do
             tests+=("-only-testing:$suite/$test")
           done
           # "[only test72 test71]" films just these, three times in each look.

@@ -1015,7 +1015,8 @@ final class PreviewTourUITests: XCTestCase {
         let before = place()
         shot("132-closed-1-before")
         XCUIDevice.shared.press(.home)
-        pause(4)
+        // iOS writes down the place of the window by itself.
+        pause(10)
         app.terminate()
         pause(1)
         app.launchEnvironment["PREVIEW_STORE"] = "1"
@@ -1039,7 +1040,8 @@ final class PreviewTourUITests: XCTestCase {
         shot("133-end-1-before")
         let before = place()
         XCUIDevice.shared.press(.home)
-        pause(4)
+        // iOS writes down the place of the window by itself.
+        pause(10)
         app.terminate()
         pause(1)
         app.launchEnvironment["PREVIEW_STORE"] = "1"
@@ -1070,7 +1072,8 @@ final class PreviewTourUITests: XCTestCase {
         pause(1)
         endIsAboveTheBox("words")
         XCUIDevice.shared.press(.home)
-        pause(4)
+        // iOS writes down the place of the window by itself.
+        pause(10)
         app.terminate()
         pause(1)
         app.launchEnvironment["PREVIEW_STORE"] = "1"
