@@ -76,7 +76,7 @@ struct AppRootView: View {
         SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
     }
 
-    var body: some View {
+    private var screen: some View {
         ZStack {
             AppBackground()
 
@@ -112,6 +112,30 @@ struct AppRootView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var topNotices: some View {
+        if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
+            CacheRepairNoticeView(message: repairNotice) {
+                withAnimation(.easeIn(duration: 0.16)) {
+                    isCacheNoticeDismissed = true
+                }
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+        if model.phase == .signedIn, !model.isOffline {
+            ServerBannerInset(appModel: model, isHidden: isLocked)
+        }
+    }
+
+    var body: some View {
+        // The notices stand above the screen and not in its safe area: the
+        // buttons at the top only follow the window and would lie over them.
+        VStack(spacing: 0) {
+            topNotices
+            screen
+        }
+        .background { AppBackground() }
         .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
@@ -138,21 +162,6 @@ struct AppRootView: View {
         .sheet(item: pendingTermsBinding) { terms in
             TermsAcceptanceView(model: model, terms: terms)
                 .interactiveDismissDisabled()
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
-                    CacheRepairNoticeView(message: repairNotice) {
-                        withAnimation(.easeIn(duration: 0.16)) {
-                            isCacheNoticeDismissed = true
-                        }
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if model.phase == .signedIn, !model.isOffline {
-                    ServerBannerInset(appModel: model, isHidden: isLocked)
-                }
-            }
         }
         .animation(reduceMotion ? nil : .smooth, value: model.phase)
         .animation(reduceMotion ? nil : .smooth, value: isCacheNoticeDismissed)

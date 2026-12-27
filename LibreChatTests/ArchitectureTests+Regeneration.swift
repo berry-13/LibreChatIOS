@@ -141,7 +141,9 @@ extension ArchitectureTests {
                     return (Self.response(for: request, status: 404), Data())
                 }
             }
-            let (repository, _) = try await makeRepository()
+            // Right after a start the app has not sent anything yet, so it does
+            // not know the server's protocol before it asks.
+            let (repository, _) = try await makeRepository(capabilities: ServerCapabilities())
             let request = ChatRequest(
                 profileID: ServerProfileID(rawValue: "profile"),
                 accountID: AccountID(rawValue: "account"),

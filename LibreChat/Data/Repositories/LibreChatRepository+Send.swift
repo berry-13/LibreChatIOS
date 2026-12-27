@@ -41,19 +41,6 @@ extension LibreChatRepository {
                 "This message could not be prepared. Open another chat, come back, then send it once more."
             )
         }
-        switch request.action {
-        case .editPromptAndResubmit, .regenerateResponse, .compact:
-            guard let generation = profile.capabilities?.generation,
-                  case let .resumable(version) = generation,
-                  version == Self.generationProtocolVersion else {
-                throw LibreChatProtocolError.unsupported(
-                    "This does not work right now. Check your connection; if it stays like this, the server may need an update."
-                )
-            }
-        case .send:
-            break
-        }
-
         var selectedParentMessageID = request.parentMessageID.flatMap { parentMessageID in
             Self.isRootParentSentinel(parentMessageID) ? nil : parentMessageID
         }
