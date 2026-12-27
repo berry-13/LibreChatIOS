@@ -890,6 +890,40 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Practice sheet'")).firstMatch.exists)
     }
 
+    // MARK: - Scrolling up while a reply arrives
+
+    private func scrollUpWhileItArrives() {
+        XCTAssertTrue(app.buttons["Stop response"].waitForExistence(timeout: 15))
+        pause(Double.random(in: 14...24))
+        app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch.swipeDown()
+        pause(4)
+        XCTAssertTrue(element("signed-in-root").exists)
+        app.terminate()
+    }
+
+    func test70ScrollUpInANewChat() {
+        launch()
+        if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        send(question)
+        scrollUpWhileItArrives()
+    }
+
+    func test71ScrollUpAfterTryAgainWithAFile() {
+        tryAgain("ready")
+        scrollUpWhileItArrives()
+    }
+
+    func test72ScrollUpAfterTryAgain() {
+        launch()
+        openSavedChat()
+        guard let again = lastButton("regenerate-answer") else { return XCTFail("No button") }
+        again.tap()
+        let confirm = app.buttons["response-regeneration-submit"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        scrollUpWhileItArrives()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]
