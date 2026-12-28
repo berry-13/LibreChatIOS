@@ -1,8 +1,8 @@
 name: iOS Preview Speed
 
 # Is scrolling in a long chat as fast as in the build before? Every version is
-# built once. Four machines then measure all of them, each in another order, and
-# at the end keep the call stacks of one. Only for a head commit with [speed].
+# built once. Four machines then measure both, taking turns in going first, and
+# keep when each late frame came. Only for a head commit with [speed].
 on:
   push:
     branches: ['preview/**']
@@ -20,9 +20,7 @@ jobs:
       matrix:
         include:
           - { version: before, ref: preview/ios-freeze-59 }
-          - { version: once, ref: '' }
-          - { version: nested, ref: '' }
-          - { version: two, ref: '' }
+          - { version: now, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,11 +31,6 @@ jobs:
           set -euo pipefail
           git fetch -q --depth 1 origin ${{ github.sha }}
           git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
-          least=4; [ "${{ matrix.version }}" != nested ] || least=0; [ "${{ matrix.version }}" != two ] || least=2
-          if [ "${{ matrix.version }}" != before ]; then
-            f=LibreChat/Features/Chat/ChatView+Messages.swift
-            sed -i '' "s/static let least = 4/static let least = $least/" "$f"; grep -q "static let least = $least" "$f"
-          fi
           sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath out ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
@@ -70,7 +63,7 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
-          for v in before once nested two; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
+          for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
           mkdir -p preview; status=0
           walk() {
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
@@ -78,23 +71,16 @@ jobs:
           }
           # The first walk only warms the machine up.
           echo "== round 0 build before" >> /tmp/preview-scroll.txt
-          walk before preview/first.txt || { tail -40 preview/first.txt; exit 1; }
-          names=(before once nested two)
-          for round in 1 2 3; do
-            for i in 0 1 2 3; do
-              # Every version is first, second, third and last equally often.
-              v=${names[$(( (i * (1 + 2 * (${{ matrix.machine }} % 2)) + round + ${{ matrix.machine }}) % 4 ))]}
+          walk before preview/first.txt || walk before preview/first.txt || { tail -40 preview/first.txt; exit 1; }
+          names=(before now)
+          for round in 1 2 3 4 5 6; do
+            for i in 0 1; do
+              v=${names[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}
               echo "== round $round build $v" >> /tmp/preview-scroll.txt
               walk "$v" "preview/try-$round-$v.txt" || status=1
             done
           done
           cp /tmp/preview-scroll.txt preview/
-          v=${names[${{ matrix.machine }}]}
-          walk "$v" preview/stacks.txt & walking=$!
-          for _ in $(seq 60); do pid=$(pgrep -f 'LibreChat\.app/LibreChat( |$)' | head -1 || true); [ -z "$pid" ] || break; sleep 1; done
-          sleep 8
-          sample "$pid" 45 10 -mayDie -file "preview/$v.sample" > /dev/null 2>&1 || true
-          wait $walking || true
           mkdir -p preview/frames; cp /tmp/preview-frames-*.txt preview/frames/ || true
           cat preview/preview-scroll.txt
           exit $status
