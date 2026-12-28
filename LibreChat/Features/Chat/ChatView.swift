@@ -167,6 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
+    @State var isOnScreen = false
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -531,6 +532,15 @@ struct ChatView: View {
                 // Streaming updates can arrive faster than a short animation can
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
+            }
+            .task {
+                switch ProcessInfo.processInfo.environment["PREVIEW_WAIT"] ?? "yield" {
+                case "none": break
+                case "yield": await Task.yield()
+                case "20": try? await Task.sleep(for: .milliseconds(20))
+                default: try? await Task.sleep(for: .milliseconds(60))
+                }
+                isOnScreen = true
             }
             .onChange(of: model.messages.isEmpty, initial: true) { _, isEmpty in
                 if !isEmpty { settleAtTheEnd(using: proxy, after: .milliseconds(100)) }

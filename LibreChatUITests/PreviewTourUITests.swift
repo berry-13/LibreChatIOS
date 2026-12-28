@@ -672,10 +672,10 @@ final class PreviewTourUITests: XCTestCase {
 
     /// A long chat opens at its end with its messages drawn, thirty times.
     func testOpenWays() {
-        for round in 1...10 {
-            for way in ["first", "second", "third"] {
+        for round in 1...8 {
+            for way in ["none", "yield", "20", "60"] {
                 try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
-                launch("find", environment: [:])
+                launch("find", environment: ["PREVIEW_WAIT": way])
                 openSavedChat("conversation-preview-1")
                 pause(1.5)
                 let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }

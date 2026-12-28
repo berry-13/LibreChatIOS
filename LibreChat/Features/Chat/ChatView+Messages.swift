@@ -19,6 +19,8 @@ extension ChatView {
             newChat
         case .idle, .loading:
             Color.clear
+        case _ where !isOnScreen && !model.messages.isEmpty:
+            Color.clear
         case let .failed(message) where model.messages.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
@@ -413,6 +415,7 @@ extension ChatView {
                 guard misses == 2 else { continue }
                 misses = 0
                 // A new list would forget an answer that is only half written.
+                PreviewWay.log("empty, new list \(newLists)")
                 if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
                     newLists += 1
                     chatTail = ChatTail(settling: chatTail.settling)
