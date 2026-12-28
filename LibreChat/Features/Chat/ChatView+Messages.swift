@@ -280,6 +280,9 @@ extension ChatView {
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
             }
+            // Asks each part for its height once. Otherwise the lazy list is measured
+            // for the least and the most as well, and guesses anew each time.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, 37)
