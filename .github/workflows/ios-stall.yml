@@ -21,8 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { build: 60, part: 1, ref: round10-tour-try }
-          - { build: 60, part: 2, ref: round10-tour-try }
+          - { build: 60, part: 1, ref: round10-tour-try, walk: mixed }
+          - { build: 60, part: 2, ref: round10-tour-try, walk: mixed }
+          - { build: 60, part: 3, ref: round10-tour-try, walk: place }
+          - { build: 59, part: 3, ref: preview/ios-freeze-59, walk: place }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,13 +70,14 @@ jobs:
           watch_app &
           watcher=$!
           suite=LibreChatUITests/PreviewTourUITests
-          end=$(( $(date +%s) + 78 * 60 )); try=0; stalled=0
+          end=$(( $(date +%s) + ${{ matrix.walk == 'place' && 40 || 70 }} * 60 )); try=0; stalled=0
           while [ "$(date +%s)" -lt "$end" ]; do
             try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
             test=testRepeatQueuedInALongChat; size=large; look=dark
             [ $((try % 3)) = 1 ] || { size=extra-extra-extra-large; look=light; }
-            [ $((try % 6)) != 0 ] || test=testRepeatScrollUpAfterTryAgain
-            [ $((try % 2)) != 0 ] || [ $((try % 6)) = 0 ] || test=testRepeatShortMessagesAtTheEnd
+            [ "${{ matrix.walk }}" != place ] || test=testRepeatStaysInPlace
+            [ "${{ matrix.walk }}" = place ] || [ $((try % 2)) != 0 ] || [ $((try % 6)) = 0 ] || test=testRepeatShortMessagesAtTheEnd
+            [ "${{ matrix.walk }}" = place ] || [ $((try % 6)) != 0 ] || test=testRepeatScrollUpAfterTryAgain
             xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
             from=$(date -u +%H%M%S)
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
@@ -83,6 +86,7 @@ jobs:
             if [ -f /tmp/stalled ] || grep -qE 'main thread busy|Timed out while evaluating' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
             [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
             cp /tmp/preview-way.txt "preview/way-$try.txt" || true
+            grep '^PLACE' try.txt >> preview/places.txt || true
             echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
           done
           kill "$watcher" || true

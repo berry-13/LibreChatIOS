@@ -1217,6 +1217,9 @@ final class PreviewTourUITests: XCTestCase {
     func test78SecondReply() {
         launch()
         if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
+        // The iPhone comes back to the chat of the walk before.
+        let pencil = app.buttons["chat-new-chat-button"]
+        if UIDevice.current.userInterfaceIdiom == .phone, pencil.waitForExistence(timeout: 5) { pencil.tap(); pause(1) }
         send(question)
         let again = app.buttons["regenerate-answer"]
         XCTAssertTrue(again.waitForExistence(timeout: 90))
@@ -1287,14 +1290,14 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     func testRepeatScrollUpInANewChat() {
-        launch()
+        launch(environment: ["PREVIEW_METER": "/tmp/preview-frames-now.txt"])
         if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
         send(question)
         scrollUpWhileItArrives()
     }
 
     func testRepeatScrollUpAfterTryAgain() {
-        launch()
+        launch(environment: ["PREVIEW_METER": "/tmp/preview-frames-now.txt"])
         if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
         send(question)
         let again = app.buttons["regenerate-answer"]
@@ -1356,6 +1359,43 @@ final class PreviewTourUITests: XCTestCase {
         }
         shot("141-box-in-the-middle")
         app.terminate()
+    }
+
+    /// Reading inside the last messages: leaving the app and a growing box must
+    /// not push the page away.
+    func testRepeatStaysInPlace() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        for spot in 1...4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.35)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: Double.random(in: 0.5...0.75)))
+            )
+            pause(1.5)
+            compare("home \(spot)") {
+                XCUIDevice.shared.press(.home)
+                pause(3)
+                app.activate()
+                XCTAssertTrue(chat.waitForExistence(timeout: 20))
+            }
+        }
+        compare("box") {
+            openBox()
+            app.typeText("\n\n\n\n")
+            pause(1)
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        }
+        app.terminate()
+    }
+
+    private func compare(_ name: String, after doing: () -> Void) {
+        let before = place()
+        doing()
+        pause(2)
+        let after = place()
+        let isSame = before?.message == after?.message && abs((before?.top ?? 0) - (after?.top ?? 999)) <= 12
+        print("PLACE \(name) \(isSame ? "same" : "moved") \(before.map { "\($0.message) \(Int($0.top))" } ?? "-") \(after.map { "\($0.message) \(Int($0.top))" } ?? "-")")
     }
 
     /// The last messages together are shorter than the screen, so guessed ones

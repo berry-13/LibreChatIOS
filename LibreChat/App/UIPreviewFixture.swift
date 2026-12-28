@@ -946,6 +946,7 @@ private final class PreviewFrameMeter: NSObject {
     private var file: FileHandle?
     private var lastUpdate = CACurrentMediaTime()
     private var lines = ""
+    private var lastWork = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
 
     func start(path: String) {
         guard FileManager.default.createFile(atPath: path, contents: nil) else { return }
@@ -957,6 +958,15 @@ private final class PreviewFrameMeter: NSObject {
     @objc private func update() {
         let now = CACurrentMediaTime()
         lines += "\(Date().timeIntervalSince1970) \(now - lastUpdate)\n"
+        let work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        // Busy or only waiting? The main thread's own time tells.
+        if now - lastUpdate > 1 {
+            PreviewWay.append(
+                String(format: "stood %.1f s, worked %.1f s\n", now - lastUpdate, Double(work - lastWork) / 1_000_000_000),
+                to: "/tmp/preview-stood.txt"
+            )
+        }
+        lastWork = work
         lastUpdate = now
         guard lines.utf8.count > 2_000 else { return }
         try? file?.write(contentsOf: Data(lines.utf8))
@@ -972,8 +982,14 @@ enum PreviewWay {
 
     static func log(_ text: @autoclosure () -> String) {
         guard isOn else { return }
-        let url = URL(fileURLWithPath: "/tmp/preview-way.txt")
-        let line = String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 10_000)) + text() + "\n"
+        append(
+            String(format: "%.3f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 10_000)) + text() + "\n",
+            to: "/tmp/preview-way.txt"
+        )
+    }
+
+    static func append(_ line: String, to path: String) {
+        let url = URL(fileURLWithPath: path)
         if let file = try? FileHandle(forWritingTo: url) {
             _ = try? file.seekToEnd()
             try? file.write(contentsOf: Data(line.utf8))
