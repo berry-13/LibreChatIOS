@@ -167,7 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
-    @State var knownHeight = KnownHeight()
+    @State private var barRoom = HeldBarRoom()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -549,6 +549,7 @@ struct ChatView: View {
                     .accessibilityIdentifier("jump-to-latest")
                     .padding(.trailing, 16)
                     .padding(.bottom, 12)
+                    .staysAboveBar(barRoom)
                 }
             }
             .onChange(of: model.renderProjection.lastVisiblePlainTextRevision) {
@@ -790,6 +791,7 @@ struct ChatView: View {
                 ChatTransientToast(message: toastMessage) {
                     model.transientNotice = nil
                 }
+                .staysAboveBar(barRoom)
                 .task {
                     try? await Task.sleep(for: .seconds(3.6))
                     guard !Task.isCancelled else { return }
@@ -798,7 +800,7 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .bottomBar {
+        .bottomBar(holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom) {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
     }
