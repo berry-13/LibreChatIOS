@@ -396,6 +396,7 @@ extension ChatView {
     /// afterwards, or before the screen knows its margins, can end up empty.
     func showWholeChat() {
         guard !chatTail.isWholeChat else { return }
+        PreviewWay.log("the whole chat, from \(chatTail.start ?? -1), end in sight \(chatTail.isInSight)")
         if chatTail.start ?? 0 > 0 {
             chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
         } else {
@@ -424,6 +425,7 @@ extension ChatView {
                 misses = chatTail.isInSight ? 0 : misses + 1
                 guard misses == 2 else { continue }
                 misses = 0
+                PreviewWay.log("empty, new list \(newLists)")
                 // A new list would forget an answer that is only half written.
                 if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
                     newLists += 1
