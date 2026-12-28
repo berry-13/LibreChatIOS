@@ -168,6 +168,7 @@ struct ChatView: View {
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
     @State private var barRoom = HeldBarRoom()
+    @State var knownHeight = KnownHeight()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
