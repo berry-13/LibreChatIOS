@@ -670,14 +670,14 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
-    /// Which way wakes a list that opens at its end and draws nothing?
+    /// A long chat opens at its end with its messages drawn, thirty times.
     func testOpenWays() {
-        for round in 1...8 {
-            for way in ["none", "edge", "marker", "new"] {
+        for round in 1...10 {
+            for way in ["first", "second", "third"] {
                 try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
-                launch("find", environment: ["PREVIEW_WAKE": way])
+                launch("find", environment: [:])
                 openSavedChat("conversation-preview-1")
-                pause(2)
+                pause(1.5)
                 let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
                 let isAtEnd = !element("jump-to-latest").exists
                 print("WAY \(way) \(round) \(isFilled ? "filled" : "empty") \(isAtEnd ? "end" : "elsewhere")")
