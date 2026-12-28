@@ -20,12 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { size: accessibility-large, test: AfterTryAgain, part: 1, times: 15 }
-          - { size: accessibility-large, test: AfterTryAgain, part: 2, times: 15 }
-          - { size: accessibility-large, test: InANewChat, part: 1, times: 20 }
-          - { size: accessibility-large, test: InANewChat, part: 2, times: 20 }
+          - { size: accessibility-large, test: InANewChat, part: 1, times: 20, fresh: true }
+          - { size: accessibility-large, test: AfterTryAgain, part: 1, times: 20 }
           - { size: accessibility-medium, test: InANewChat, part: 1, times: 20 }
-          - { size: extra-extra-extra-large, test: AfterTryAgain, part: 1, times: 20 }
+          - { size: accessibility-large, test: InANewChat, part: 2, times: 24 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,34 +46,47 @@ jobs:
           mkdir -p preview
           mark=/tmp/preview-swiping
           app='LibreChat\.app/LibreChat( |$)'
-          # An app that hangs in the swipe for 30 seconds is recorded and ended.
+          # What an app does that does not answer for 20 seconds is recorded. One
+          # that is busy is frozen and ended, one that waits has two minutes.
           end_frozen_app() {
+            local seen="" busy pid age
             while sleep 3; do
-              [ -f "$mark" ] && [ $(( $(date +%s) - $(stat -f %m "$mark") )) -ge 30 ] || continue
-              rm -f "$mark"
-              touch /tmp/preview-frozen
-              ps -Ao pid,pcpu,time,command | grep -E "$app" | cut -c1-160 >> preview/frozen.txt || true
-              xcrun simctl io "$UDID" screenshot "preview/freeze-$(date +%H%M%S).png" > /dev/null 2>&1 || true
-              pkill -9 -f "$app" || true
+              [ -f "$mark" ] || { seen=; continue; }
+              age=$(( $(date +%s) - $(stat -f %m "$mark") ))
+              [ $age -ge 20 ] || continue
+              pid=$(pgrep -f "$app" | head -1)
+              if [ -z "${seen:-}" ]; then
+                seen=1; busy=$(ps -o pcpu= -p "$pid" | cut -d. -f1 | tr -d ' ')
+                echo "$(date -u +%H%M%S) busy ${busy:-0}% time $(ps -o time= -p "$pid") load $(sysctl -n vm.loadavg)" >> preview/frozen.txt
+                sample "$pid" 2 -mayDie -file "preview/still-$(date +%H%M%S).txt" > /dev/null 2>&1 || true
+                xcrun simctl io "$UDID" screenshot "preview/still-$(date +%H%M%S).png" > /dev/null 2>&1 || true
+                [ "${busy:-0}" -lt 50 ] && touch /tmp/preview-waited || touch /tmp/preview-frozen
+              fi
+              if [ -f /tmp/preview-waited ]; then waited=$((waited + 1)); how=waited; cp try.txt "preview/waited-$try.txt"
+            elif [ -f /tmp/preview-frozen ] || [ $age -ge 120 ]; then rm -f "$mark"; pkill -9 -f "$app" || true; fi
             done
           }
           end_frozen_app &
           watcher=$!
-          fine=0; frozen=0; unclear=0
+          fine=0; frozen=0; unclear=0; waited=0
           for try in $(seq ${{ matrix.times }}); do
-            rm -f "$mark" /tmp/preview-frozen
+            rm -f "$mark" /tmp/preview-frozen /tmp/preview-waited /tmp/preview-stood.txt
+            if [ "${{ matrix.fresh }}" = true ]; then
+              xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
+            fi
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
               "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatScrollUp${{ matrix.test }}" \
               CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 || true
             seconds=$(sed -n 's/^SWIPE [a-z]* //p' try.txt | head -1)
-            if [ -f /tmp/preview-frozen ] || grep -q '^SWIPE frozen' try.txt; then frozen=$((frozen + 1)); how=frozen
+            if [ -f /tmp/preview-waited ]; then waited=$((waited + 1)); how=waited; cp try.txt "preview/waited-$try.txt"
+            elif [ -f /tmp/preview-frozen ] || grep -q '^SWIPE frozen' try.txt; then frozen=$((frozen + 1)); how=frozen
             elif grep -q '^SWIPE fine' try.txt; then fine=$((fine + 1)); how=fine
             else unclear=$((unclear + 1)); how=unclear; cp try.txt "preview/unclear-$try.txt"; fi
-            echo "$try $how ${seconds:-}" | tee -a preview/tries.txt
+            echo "$try $how ${seconds:-} $(tr '\n' ';' < /tmp/preview-stood.txt 2> /dev/null)" | tee -a preview/tries.txt
           done
           kill "$watcher" || true
-          echo "fine $fine, frozen $frozen, unclear $unclear" | tee preview/result.txt
+          echo "fine $fine, frozen $frozen, waited $waited, unclear $unclear" | tee preview/result.txt
           [ "$frozen" = 0 ] && [ "$fine" = "${{ matrix.times }}" ]
       - uses: actions/upload-artifact@v4
         if: always()

@@ -949,14 +949,14 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     func testRepeatScrollUpInANewChat() {
-        launch()
+        launch(environment: ["PREVIEW_METER": "/tmp/preview-frames-now.txt"])
         if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
         send(question)
         scrollUpWhileItArrives()
     }
 
     func testRepeatScrollUpAfterTryAgain() {
-        launch()
+        launch(environment: ["PREVIEW_METER": "/tmp/preview-frames-now.txt"])
         if UIDevice.current.userInterfaceIdiom == .pad { element("new-chat-button").tap() }
         send(question)
         let again = app.buttons["regenerate-answer"]
