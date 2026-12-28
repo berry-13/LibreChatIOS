@@ -155,12 +155,21 @@ final class ChatScrollFollowControllerTests: XCTestCase {
     @MainActor
     func testTheAlwaysDrawnEndStartsAtTheSameMessageWhileTheChatGrows() {
         let tail = ChatTail()
-        XCTAssertEqual(tail.start(of: 160, canMove: true), 156)
-        XCTAssertEqual(tail.start(of: 164, canMove: true), 156)
-        XCTAssertEqual(tail.start(of: 190, canMove: false), 156, "Nothing moves while someone reads further up")
-        XCTAssertEqual(tail.start(of: 190, canMove: true), 186)
-        XCTAssertEqual(tail.start(of: 187, canMove: false), 183, "Another version of the chat can be shorter")
-        XCTAssertEqual(tail.start(of: 2, canMove: true), 0)
-        XCTAssertEqual(tail.start(of: 12, canMove: true), 0)
+        let long: (Int) -> Int = { $0.isMultiple(of: 2) ? 40 : 1_200 }
+        XCTAssertEqual(tail.start(of: 160, canMove: true, length: long), 158)
+        XCTAssertEqual(tail.start(of: 164, canMove: true, length: long), 158)
+        XCTAssertEqual(tail.start(of: 180, canMove: false, length: long), 158, "Nothing moves while someone reads further up")
+        XCTAssertEqual(tail.start(of: 180, canMove: true, length: long), 178)
+        XCTAssertEqual(tail.start(of: 240, canMove: false, length: long), 238, "A whole chat is never drawn at once")
+        XCTAssertEqual(tail.start(of: 239, canMove: false, length: long), 237, "Another version of the chat can be shorter")
+        XCTAssertEqual(tail.start(of: 2, canMove: true, length: long), 0)
+        XCTAssertEqual(tail.start(of: 8, canMove: true, length: long), 0)
+    }
+
+    @MainActor
+    func testShortMessagesAtTheEndFillTheScreenTogether() {
+        XCTAssertEqual(ChatTail().start(of: 160, canMove: true) { $0 >= 154 ? 20 : 900 }, 153)
+        XCTAssertEqual(ChatTail().start(of: 160, canMove: true) { _ in 5 }, 148)
+        XCTAssertEqual(ChatTail().start(of: 3, canMove: true) { _ in 5 }, 0)
     }
 }

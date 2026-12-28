@@ -231,7 +231,9 @@ extension ChatView {
     private var messageList: some View {
         let showsAuthor = showsReplyAuthors
         let entries = model.renderProjection.visibleEntries
-        let tail = chatTail.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent)
+        let tail = chatTail.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent) {
+            entries[$0].message.plainText.count
+        }
         return ScrollView {
             // The lazy list only guesses the height of what it has not drawn. At the
             // end of the chat that guess could change with each measuring, for ever.
@@ -398,18 +400,26 @@ extension ChatView {
     }
 }
 
-/// The messages at the end that are always drawn. Their first one stays the
-/// same while the chat grows, so that nothing above the reader moves.
+/// The messages at the end that are always drawn: about a screen of text, because
+/// each one costs time while scrolling. Their first one stays the same while the
+/// chat grows, so that nothing above the reader moves.
 @MainActor
 final class ChatTail {
-    private static let least = 4
-    private static let most = 30
+    private static let least = 2
+    private static let screen = 1_000
     private var start: Int?
+    private var size = 0
 
-    func start(of count: Int, canMove: Bool) -> Int {
-        if let start, count - start >= min(Self.least, count), count - start <= Self.most || !canMove { return start }
-        let new = max(0, count - Self.least)
+    func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {
+        if let start, count - start >= min(Self.least, count), count - start <= size + (canMove ? 6 : 30) { return start }
+        var new = count
+        var text = 0
+        while new > 0, count - new < Self.least || text < Self.screen && count - new < 12 {
+            new -= 1
+            text += length(new)
+        }
         start = new
+        size = count - new
         return new
     }
 }
