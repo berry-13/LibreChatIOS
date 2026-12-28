@@ -168,7 +168,6 @@ struct ChatView: View {
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
     @State private var barRoom = HeldBarRoom()
-    @State var knownHeight = KnownHeight()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -564,8 +563,7 @@ struct ChatView: View {
                 // Until the last messages are seen and the chat list has slid away.
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
-                showWholeChat()
-                settleAtTheEnd(using: proxy, after: .milliseconds(100))
+                completeChat(using: proxy)
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }

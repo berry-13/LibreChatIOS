@@ -217,6 +217,17 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(height(after: bar(120, holds: false)), 120)
         XCTAssertEqual(height(after: bar(60, holds: true)), 120)
     }
+
+    @MainActor
+    func testTheEndIsAtItsPlaceOnlyRightAboveTheBox() {
+        let tail = ChatTail()
+        XCTAssertFalse(tail.isAtItsPlace, "Nothing is drawn")
+        for (height, bottom, isRight) in [(900.0, 937.0, true), (900, 500, false), (900, 1_370, false), (200, 400, true)] {
+            tail.sight = ChatTail.Sight(of: height, in: CGRect(x: 0, y: bottom - 600, width: 390, height: 600))
+            XCTAssertEqual(tail.isAtItsPlace, isRight, "\(height) ending at \(bottom)")
+        }
+        XCTAssertNil(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 1_000, width: 390, height: 600)))
+    }
 }
 
 private extension HeldBar {
