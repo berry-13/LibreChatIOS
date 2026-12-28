@@ -281,13 +281,6 @@ extension ChatView {
                         .equatable()
                     }
                 }
-                .background(alignment: .top) {
-                    if let top = end.keptTop {
-                        Color.clear.frame(height: 1)
-                            .id(ChatScrollAnchor.kept)
-                            .alignmentGuide(.top) { _ in -top }
-                    }
-                }
                 .onGeometryChange(for: ChatTail.Sight?.self) { place in
                     place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
                 } action: { end.sight = $0 }
@@ -439,16 +432,18 @@ extension ChatView {
             var rests = 0
             var misses = 0
             for _ in 1...40 where rests < 3 {
-                if let top = chatTail.keptTop, let sight = chatTail.sight, abs(sight.top - top) <= 1 {
-                    rests += 1
+                if let sight = chatTail.sight {
+                    misses = 0
+                    let top = chatTail.keptTop ?? sight.top
+                    rests = abs(sight.top - top) <= 1 ? rests + 1 : 0
+                    if rests == 0 { proxy.scrollTo(ChatScrollAnchor.end, anchor: sight.anchor(forTop: top)) }
                 } else {
                     rests = 0
-                    misses = chatTail.sight == nil ? misses + 1 : 0
-                    if misses >= 8, model.generationSnapshot?.pendingInteraction == nil {
+                    misses += 1
+                    if misses == 8, model.generationSnapshot?.pendingInteraction == nil {
                         misses = 0
                         chatTail = ChatTail(isWholeChat: true, keptTop: chatTail.keptTop, settling: chatTail.settling)
                     }
-                    proxy.scrollTo(ChatScrollAnchor.kept, anchor: .top)
                 }
                 try? await Task.sleep(for: .milliseconds(rests == 0 ? 16 : 50))
                 guard !Task.isCancelled else { return }
@@ -512,6 +507,12 @@ final class ChatTail {
             top = chat.minY.rounded()
             below = (chat.maxY - height).rounded()
             isTallerThanChat = height > chat.height
+        }
+
+        /// Going there with this anchor leaves `top` of them above the screen.
+        func anchor(forTop top: CGFloat) -> UnitPoint {
+            let most = self.top - below
+            return most > 40 ? UnitPoint(x: 0.5, y: top / most) : .top
         }
     }
 
