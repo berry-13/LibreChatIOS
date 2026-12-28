@@ -501,7 +501,7 @@ struct ChatView: View {
     // metadata can be resolved independently, with state still owned here.
     private var chatSurface: some View {
         ScrollViewReader { proxy in
-            chatStateContent
+            chatStateContent(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
@@ -537,8 +537,7 @@ struct ChatView: View {
                 // Until the last messages are seen and the chat list has slid away.
                 try? await Task.sleep(for: .milliseconds(Int(ProcessInfo.processInfo.environment["PREVIEW_OLDER"] ?? "") ?? 400))
                 guard !Task.isCancelled else { return }
-                showWholeChat()
-                settleAtTheEnd(using: proxy, after: .milliseconds(100))
+                completeChat(using: proxy)
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }

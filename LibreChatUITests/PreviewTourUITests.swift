@@ -673,8 +673,11 @@ final class PreviewTourUITests: XCTestCase {
     /// Someone scrolls right after opening. The older messages come six seconds
     /// later here, in the middle of it: the page stays under the finger.
     func testEarlySwipe() {
-        let line = app.staticTexts["Keep track of it"].firstMatch
-        func height() -> Int { line.exists ? Int(line.frame.minY) : -9_999 }
+        // Every week has the same text: only its question tells them apart.
+        func question(_ week: Int) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Question \(week): what changed")).firstMatch
+        }
+        func height() -> Int { question(80).exists ? Int(question(80).frame.minY) : -9_999 }
         func drag(_ distance: CGFloat, hold: TimeInterval) {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
             from.press(
@@ -682,16 +685,16 @@ final class PreviewTourUITests: XCTestCase {
                 withVelocity: .slow, thenHoldForDuration: hold
             )
         }
-        for round in 1...6 {
-            for way in ["rest", "hold", "tap"] {
+        for round in 1...5 {
+            for way in ["rest", "hold", "tap", "fling"] {
                 try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
                 launch("find", environment: ["PREVIEW_OLDER": way == "hold" ? "7000" : "12000"])
                 openSavedChat("conversation-preview-1")
                 let start = height()
-                if way == "tap" {
-                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-                } else {
-                    drag(140, hold: way == "hold" ? 8 : 0.1)
+                switch way {
+                case "tap": app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                case "fling": app.swipeDown(velocity: .fast)
+                default: drag(140, hold: way == "hold" ? 8 : 0.1)
                 }
                 let before = height()
                 if round <= 2 { shot("99-\(way)-\(round)-1") }
@@ -700,27 +703,28 @@ final class PreviewTourUITests: XCTestCase {
                 if round <= 2 { shot("99-\(way)-\(round)-2") }
                 app.swipeDown()
                 pause(1.5)
-                let further = height()
+                let older = question(79).exists || question(78).exists || question(77).exists
                 if round <= 2 { shot("99-\(way)-\(round)-3") }
-                print("WAY \(way) \(round) \(abs(before - after) <= 12 ? "same" : "moved") start \(start) before \(before) after \(after) further \(further)")
+                print("WAY \(way) \(round) \(abs(before - after) <= 12 ? "same" : "moved") start \(start) before \(before) after \(after) older \(older)")
                 note("\(way)-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
                 app.terminate()
             }
         }
     }
-
-    /// A long chat opens at its end with its messages drawn, thirty times.
     func testOpenWays() {
-        for round in 1...7 {
-            for way in ["one", "two", "three"] {
+        for round in 1...6 {
+            for way in ["L", "AccessibilityL", "AccessibilityXXXL"] {
                 try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
-                launch("find", environment: [:])
+                launch("find", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(way)"])
                 pause(1)
                 openSavedChat("conversation-preview-1")
-                pause(2.5)
+                pause(3)
                 let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
                 let isAtEnd = !element("jump-to-latest").exists
-                print("WAY \(way) \(round) \(isFilled ? "filled" : "empty") \(isAtEnd ? "end" : "elsewhere")")
+                let last = app.buttons.matching(NSPredicate(format: "label == 'Copy answer'")).allElementsBoundByIndex
+                    .map(\.frame.maxY).max() ?? 0
+                let box = draft.frame.minY
+                print("WAY \(way) \(round) \(isFilled ? "filled" : "empty") \(isAtEnd ? "end" : "elsewhere") last \(Int(last)) box \(Int(box))")
                 if round <= 2 { shot("99-\(way)-\(round)") }
                 note("\(way)-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
                 app.terminate()
