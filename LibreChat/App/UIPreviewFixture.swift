@@ -48,7 +48,9 @@ final class UIPreviewServer: @unchecked Sendable {
         }
         messages = [
             "preview-0": Self.history(conversationID: "preview-0", turns: Self.savedTurns),
-            "preview-1": Self.history(conversationID: "preview-1", turns: Self.longChatTurns),
+            "preview-1": Self.history(
+                conversationID: "preview-1", turns: Self.longChatTurns + (state == "short-end" ? Self.shortTurns : [])
+            ),
             "preview-2": Self.practiceHistory,
             "preview-4": Self.pictureHistory,
             "preview-old-1": Self.history(conversationID: "preview-old-1", turns: Self.trainTurns, day: "2026-11-05"),
@@ -458,6 +460,12 @@ final class UIPreviewServer: @unchecked Sendable {
     private static let longChatTurns = (1...80).map { number in
         ("Question \(number): what changed in week \(number)?", "Week \(number) in short.\n\n" + richAnswer)
     }
+
+    /// Together less than a screen.
+    private static let shortTurns = [
+        ("Thank you!", "You are welcome."), ("One more thing", "Sure, what is it?"), ("Is it far?", "No, ten minutes."),
+        ("Good", "Have fun!")
+    ]
 
     private static let trainTurns = (1...24).map { number in
         number == 13
