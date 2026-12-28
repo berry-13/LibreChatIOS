@@ -180,4 +180,19 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(ChatTail().start(of: 160, canMove: true) { _ in 5 }, 148)
         XCTAssertEqual(ChatTail().start(of: 3, canMove: true) { _ in 5 }, 0)
     }
+
+    func testAListThatIsMuchShorterForAMomentKeepsItsHeight() {
+        let known = KnownHeight()
+        XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 1), 150_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 2), 120_000, "At the end it follows")
+
+        known.setReading(true)
+        XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 3), 150_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 4), 150_000)
+        XCTAssertEqual(known.height(for: 149_000, width: 360, rows: 160, at: 4.05), 149_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 5), 149_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 5.3), 120_000, "Still that short later")
+        XCTAssertEqual(known.height(for: 90_000, width: 700, rows: 160, at: 6), 90_000, "Another width")
+        XCTAssertEqual(known.height(for: 20_000, width: 700, rows: 12, at: 6), 20_000, "Another version of the chat")
+    }
 }
