@@ -20,9 +20,9 @@ jobs:
       matrix:
         include:
           - { version: before, ref: preview/ios-freeze-59 }
-          - { version: guessing, ref: feb053d797e4a299ee1cbd055037921253f06930 }
           - { version: once, ref: '' }
-          - { version: grouped, ref: '' }
+          - { version: nested, ref: '' }
+          - { version: two, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -31,10 +31,12 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
-          if [ "${{ matrix.version }}" = grouped ]; then
+          git fetch -q --depth 1 origin ${{ github.sha }}
+          git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
+          least=4; [ "${{ matrix.version }}" != nested ] || least=0; [ "${{ matrix.version }}" != two ] || least=2
+          if [ "${{ matrix.version }}" != before ]; then
             f=LibreChat/Features/Chat/ChatView+Messages.swift
-            sed -i '' 's/ForEach(entries\[tail...\]) { messageRow(for: $0, showsAuthor: showsAuthor) }/ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor).geometryGroup() }/' "$f"
-            grep -q 'geometryGroup()' "$f"
+            sed -i '' "s/static let least = 4/static let least = $least/" "$f"; grep -q "static let least = $least" "$f"
           fi
           sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
@@ -68,7 +70,7 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
-          for v in before guessing once grouped; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
+          for v in before once nested two; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
           mkdir -p preview; status=0
           walk() {
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
@@ -77,8 +79,8 @@ jobs:
           # The first walk only warms the machine up.
           echo "== round 0 build before" >> /tmp/preview-scroll.txt
           walk before preview/first.txt || { tail -40 preview/first.txt; exit 1; }
-          names=(before guessing once grouped)
-          for round in 1 2 3 4; do
+          names=(before once nested two)
+          for round in 1 2 3; do
             for i in 0 1 2 3; do
               # Every version is first, second, third and last equally often.
               v=${names[$(( (i * (1 + 2 * (${{ matrix.machine }} % 2)) + round + ${{ matrix.machine }}) % 4 ))]}
@@ -89,11 +91,11 @@ jobs:
           cp /tmp/preview-scroll.txt preview/
           v=${names[${{ matrix.machine }}]}
           walk "$v" preview/stacks.txt & walking=$!
-          while kill -0 $walking 2> /dev/null; do
-            pid=$(pgrep -f 'LibreChat\.app/LibreChat( |$)' | head -1 || true)
-            [ -z "$pid" ] || sample "$pid" 5 5 -mayDie -file "preview/$v-$(date -u +%H%M%S).sample" > /dev/null 2>&1 || true
-            sleep 1
-          done
+          for _ in $(seq 60); do pid=$(pgrep -f 'LibreChat\.app/LibreChat( |$)' | head -1 || true); [ -z "$pid" ] || break; sleep 1; done
+          sleep 8
+          sample "$pid" 45 10 -mayDie -file "preview/$v.sample" > /dev/null 2>&1 || true
+          wait $walking || true
+          mkdir -p preview/frames; cp /tmp/preview-frames-*.txt preview/frames/ || true
           cat preview/preview-scroll.txt
           exit $status
       - uses: actions/upload-artifact@v4

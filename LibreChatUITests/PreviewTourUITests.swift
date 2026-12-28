@@ -1220,8 +1220,9 @@ final class PreviewTourUITests: XCTestCase {
             let late = gaps.filter { $0 > 0.025 }
             let lost = late.reduce(0) { $0 + $1 - 1.0 / 60 }
             report += String(
-                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f\n",
-                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000
+                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f from=%.2f to=%.2f %@\n",
+                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000,
+                start.timeIntervalSince1970, end.timeIntervalSince1970, (path as NSString).lastPathComponent
             )
         }
         let results = URL(fileURLWithPath: "/tmp/preview-scroll.txt")
