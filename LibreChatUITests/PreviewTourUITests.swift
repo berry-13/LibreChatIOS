@@ -1358,6 +1358,36 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    /// The last messages together are shorter than the screen, so guessed ones
+    /// are in sight at the end of the chat.
+    func testRepeatShortMessagesAtTheEnd() {
+        launch("short-end")
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        openBox()
+        for _ in 0..<3 {
+            app.typeText("\n\n\n\n")
+            pause(0.3)
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+            pause(0.3)
+        }
+        chat.swipeDown()
+        pause(1)
+        chat.swipeUp()
+        pause(1)
+        send(question)
+        pause(Double.random(in: 6...16))
+        chat.swipeDown()
+        pause(2)
+        chat.swipeUp()
+        pause(25)
+        XCTAssertTrue(element("signed-in-root").exists)
+        print("SWIPE fine 0")
+        shot("142-short-messages-at-the-end")
+        app.terminate()
+    }
+
     func test61TryAgainWhenTheFileIsGone() {
         tryAgain("file-gone")
         let reuse = app.buttons["response-regeneration-reuse-text"]

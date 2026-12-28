@@ -1,7 +1,7 @@
 name: iOS Preview Stall Box
 
 # Does the app stop answering when the message box grows in the middle of a chat? The
-# same walks again and again on build 59, build 60 and this one. When the app
+# same walks again and again. When the app
 # is busy for twenty seconds without a pause its call stack is kept, after 45 it is
 # counted and ended. Runs only for a head commit with [box].
 on:
@@ -22,7 +22,6 @@ jobs:
       matrix:
         include:
           - { build: 60, part: 1, ref: round10-tour-try }
-          - { build: 61, part: 1, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:

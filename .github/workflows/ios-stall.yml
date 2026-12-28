@@ -22,6 +22,7 @@ jobs:
       matrix:
         include:
           - { build: 60, part: 1, ref: round10-tour-try }
+          - { build: 60, part: 2, ref: round10-tour-try }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,6 +74,7 @@ jobs:
             test=testRepeatQueuedInALongChat; size=large; look=dark
             [ $((try % 3)) = 1 ] || { size=extra-extra-extra-large; look=light; }
             [ $((try % 6)) != 0 ] || test=testRepeatScrollUpAfterTryAgain
+            [ $((try % 2)) != 0 ] || [ $((try % 6)) = 0 ] || test=testRepeatShortMessagesAtTheEnd
             xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
             from=$(date -u +%H%M%S)
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
