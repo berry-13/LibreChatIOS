@@ -696,6 +696,8 @@ final class PreviewTourUITests: XCTestCase {
                 case "fling": app.swipeDown(velocity: .fast)
                 default: drag(140, hold: way == "hold" ? 8 : 0.1)
                 }
+                // Pulled too far, the page springs back first.
+                pause(1)
                 let before = height()
                 if round <= 2 { shot("99-\(way)-\(round)-1") }
                 pause(way == "hold" ? 2 : 13)
