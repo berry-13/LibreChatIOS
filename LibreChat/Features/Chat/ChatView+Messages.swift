@@ -35,6 +35,7 @@ extension ChatView {
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
             messageList
+                .id(ObjectIdentifier(chatTail))
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -231,7 +232,8 @@ extension ChatView {
     private var messageList: some View {
         let showsAuthor = showsReplyAuthors
         let entries = model.renderProjection.visibleEntries
-        let tail = chatTail.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent) {
+        let end = chatTail
+        let tail = end.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent) {
             entries[$0].message.plainText.count
         }
         return ScrollView {
@@ -279,6 +281,11 @@ extension ChatView {
                         .equatable()
                     }
                 }
+                .onGeometryChange(for: Bool.self) { place in
+                    guard let chat = place.bounds(of: .scrollView) else { return false }
+                    return chat.minY <= place.size.height && chat.maxY >= 0
+                } action: { end.isInSight = $0 }
+                .onDisappear { end.isInSight = false }
                 .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
@@ -379,26 +386,60 @@ extension ChatView {
         }
     }
 
-    /// Once more when the messages around the end are drawn: until then the way
-    /// there is a guess.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
         scrollToBottom(using: proxy, animated: animated)
-        Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
-            guard scrollFollowController.shouldFollowContent, !model.messages.isEmpty else { return }
+        settleAtTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
+    }
+
+    private var staysAtTheEnd: Bool {
+        scrollFollowController.shouldFollowContent && !model.messages.isEmpty
+    }
+
+    /// Once more when the messages around the end are drawn: until then the way
+    /// there is a guess. The list can also correct its length last and then draw
+    /// nothing at its end. Jumping there again does not wake it, a new one does.
+    func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
+        chatTail.settling?.cancel()
+        chatTail.settling = Task {
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled, staysAtTheEnd else { return }
             scrollToBottom(using: proxy, animated: false)
+            var misses = 0
+            var newLists = 0
+            for _ in 1...20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, staysAtTheEnd else { return }
+                misses = chatTail.isInSight ? 0 : misses + 1
+                guard misses == 2 else { continue }
+                misses = 0
+                // A new list would forget an answer that is only half written.
+                if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
+                    newLists += 1
+                    chatTail = ChatTail(settling: chatTail.settling)
+                } else {
+                    proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom)
+                }
+            }
         }
     }
 }
 
 /// The messages that make up the end of the chat, about a screen of text. Their
-/// first one stays the same while the chat grows, so that nothing moves.
+/// first one stays the same while the chat grows, so that nothing moves. A new
+/// one makes a new list.
 @MainActor
 final class ChatTail {
     private static let least = 2
     private static let screen = 1_000
+    /// False while the list has not drawn them.
+    var isInSight = false
+    var settling: Task<Void, Never>?
     private(set) var start: Int?
     private var size = 0
+
+    init(settling: Task<Void, Never>? = nil) {
+        self.settling = settling
+    }
 
     func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {
         if let start, count - start >= min(Self.least, count), count - start <= size + (canMove ? 6 : 30) { return start }

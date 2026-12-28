@@ -532,6 +532,9 @@ struct ChatView: View {
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
             }
+            .onChange(of: model.messages.isEmpty, initial: true) { _, isEmpty in
+                if !isEmpty { settleAtTheEnd(using: proxy, after: .milliseconds(100)) }
+            }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }
                 if new > old { showsNextMessage = false }
@@ -1139,6 +1142,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
+            chatTail.settling?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {
