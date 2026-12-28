@@ -62,8 +62,7 @@ jobs:
                 xcrun simctl io "$UDID" screenshot "preview/still-$(date +%H%M%S).png" > /dev/null 2>&1 || true
                 [ "${busy:-0}" -lt 50 ] && touch /tmp/preview-waited || touch /tmp/preview-frozen
               fi
-              if [ -f /tmp/preview-waited ]; then waited=$((waited + 1)); how=waited; cp try.txt "preview/waited-$try.txt"
-            elif [ -f /tmp/preview-frozen ] || [ $age -ge 120 ]; then rm -f "$mark"; pkill -9 -f "$app" || true; fi
+              if [ -f /tmp/preview-frozen ] || [ $age -ge 120 ]; then rm -f "$mark"; pkill -9 -f "$app" || true; fi
             done
           }
           end_frozen_app &
