@@ -239,53 +239,51 @@ extension ChatView {
             entries[$0].message.plainText.count
         }
         return ScrollView {
-            SteadyHeight(known: knownHeight, rows: entries.count) {
-                LazyVStack(spacing: 24) {
-                    if model.isShowingCache {
-                        Label("Showing saved messages", systemImage: "internaldrive")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if model.renderProjection.isStructurallyValid {
-                        ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
-                    } else {
-                        ContentUnavailableView {
-                            Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
-                        } description: {
-                            Text("Some messages are missing or out of order.")
-                        } actions: {
-                            Button("Try again") { model.loadAgain() }
-                                .buttonStyle(.main)
-                        }
-                        .padding(.top, 60)
-                    }
-
-                    // One row, about as tall as the screen. The list only guesses the
-                    // height of rows it has not drawn. With small rows at the end, drawing
-                    // one changed the guess and the new guess put it away again, for ever.
-                    VStack(spacing: 24) {
-                        if model.renderProjection.isStructurallyValid {
-                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
-                        }
-
-                        if let snapshot = shownActivity {
-                            GenerationActivityView(
-                                snapshot: snapshot,
-                                replyShowsProgress: hasEmptyStreamingReply,
-                                isResponding: model.isRespondingToInteraction
-                            ) { toolResolutions, answer, batchAnswers in
-                                model.respondToInteraction(
-                                    toolResolutions: toolResolutions,
-                                    answer: answer,
-                                    batchAnswers: batchAnswers
-                                )
-                            }
-                            .equatable()
-                        }
-                    }
-                    .id(ChatScrollAnchor.end)
+            LazyVStack(spacing: 24) {
+                if model.isShowingCache {
+                    Label("Showing saved messages", systemImage: "internaldrive")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+
+                if model.renderProjection.isStructurallyValid {
+                    ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                } else {
+                    ContentUnavailableView {
+                        Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text("Some messages are missing or out of order.")
+                    } actions: {
+                        Button("Try again") { model.loadAgain() }
+                            .buttonStyle(.main)
+                    }
+                    .padding(.top, 60)
+                }
+
+                // One row, about as tall as the screen. The list only guesses the
+                // height of rows it has not drawn. With small rows at the end, drawing
+                // one changed the guess and the new guess put it away again, for ever.
+                VStack(spacing: 24) {
+                    if model.renderProjection.isStructurallyValid {
+                        ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                    }
+
+                    if let snapshot = shownActivity {
+                        GenerationActivityView(
+                            snapshot: snapshot,
+                            replyShowsProgress: hasEmptyStreamingReply,
+                            isResponding: model.isRespondingToInteraction
+                        ) { toolResolutions, answer, batchAnswers in
+                            model.respondToInteraction(
+                                toolResolutions: toolResolutions,
+                                answer: answer,
+                                batchAnswers: batchAnswers
+                            )
+                        }
+                        .equatable()
+                    }
+                }
+                .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
@@ -318,7 +316,6 @@ extension ChatView {
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
-            knownHeight.setReading(distanceFromBottom > 96)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
         .background {
