@@ -227,6 +227,7 @@ final class ChatScrollFollowControllerTests: XCTestCase {
             XCTAssertEqual(tail.isAtItsPlace, isRight, "\(height) ending at \(bottom)")
         }
         XCTAssertNil(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 1_000, width: 390, height: 600)))
+        XCTAssertEqual(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 337, width: 390, height: 600))?.anchor(forTop: 150).y, 0.5)
     }
 }
 
