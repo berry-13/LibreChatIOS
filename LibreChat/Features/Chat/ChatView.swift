@@ -532,8 +532,12 @@ struct ChatView: View {
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
             }
-            .onChange(of: model.messages.isEmpty, initial: true) { _, isEmpty in
-                if !isEmpty { settleAtTheEnd(using: proxy, after: .milliseconds(100)) }
+            .task(id: model.messages.isEmpty) {
+                guard !model.messages.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+                showWholeChat()
+                settleAtTheEnd(using: proxy, after: .milliseconds(100))
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }
@@ -589,6 +593,7 @@ struct ChatView: View {
                     await load()
                     return
                 }
+                showWholeChat()
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
                 let hasLeft = scrollFollowController.hasLeftFocus(request.sequence)
