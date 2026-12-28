@@ -239,16 +239,16 @@ extension ChatView {
             entries[$0].message.plainText.count
         }
         return ScrollView {
-            // The lazy list only guesses the height of what it has not drawn. At the
-            // end of the chat that guess could change with each measuring, for ever.
-            VStack(spacing: 24) {
+            LazyVStack(spacing: 24) {
                 if model.isShowingCache {
                     Label("Showing saved messages", systemImage: "internaldrive")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                if !model.renderProjection.isStructurallyValid {
+                if model.renderProjection.isStructurallyValid {
+                    ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                } else {
                     ContentUnavailableView {
                         Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
                     } description: {
@@ -258,37 +258,36 @@ extension ChatView {
                             .buttonStyle(.main)
                     }
                     .padding(.top, 60)
-                } else {
-                    if tail > 0 {
-                        LazyVStack(spacing: 24) {
-                            ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
-                        }
-                    }
-                    ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                 }
 
-                if let snapshot = shownActivity {
-                    GenerationActivityView(
-                        snapshot: snapshot,
-                        replyShowsProgress: hasEmptyStreamingReply,
-                        isResponding: model.isRespondingToInteraction
-                    ) { toolResolutions, answer, batchAnswers in
-                        model.respondToInteraction(
-                            toolResolutions: toolResolutions,
-                            answer: answer,
-                            batchAnswers: batchAnswers
-                        )
+                // One row, about as tall as the screen. The list only guesses the
+                // height of rows it has not drawn. With small rows at the end, drawing
+                // one changed the guess and the new guess put it away again, for ever.
+                VStack(spacing: 24) {
+                    if model.renderProjection.isStructurallyValid {
+                        ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                     }
-                    .equatable()
-                    .id(ChatScrollAnchor.activity)
+
+                    if let snapshot = shownActivity {
+                        GenerationActivityView(
+                            snapshot: snapshot,
+                            replyShowsProgress: hasEmptyStreamingReply,
+                            isResponding: model.isRespondingToInteraction
+                        ) { toolResolutions, answer, batchAnswers in
+                            model.respondToInteraction(
+                                toolResolutions: toolResolutions,
+                                answer: answer,
+                                batchAnswers: batchAnswers
+                            )
+                        }
+                        .equatable()
+                    }
                 }
+                .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
             }
-            // Asks each part for its height once. Otherwise the lazy list is measured
-            // for the least and the most as well, and guesses anew each time.
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, 37)
@@ -384,17 +383,9 @@ extension ChatView {
             animatesBottomJump = animated && turnFill.isActive
             scrollBottomJumpToken &+= 1
         } else if animated {
-            withAnimation(.easeOut(duration: 0.2)) { scrollToLastRow(using: proxy) }
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom) }
         } else {
-            scrollToLastRow(using: proxy)
-        }
-    }
-
-    private func scrollToLastRow(using proxy: ScrollViewProxy) {
-        if shownActivity != nil {
-            proxy.scrollTo(ChatScrollAnchor.activity, anchor: .bottom)
-        } else if let last = model.renderProjection.visibleEntries.last {
-            proxy.scrollTo(last.message.id, anchor: .bottom)
+            proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom)
         }
     }
 
@@ -414,14 +405,13 @@ extension ChatView {
     }
 }
 
-/// The messages at the end that are always drawn: about a screen of text, because
-/// each one costs time while scrolling. Their first one stays the same while the
-/// chat grows, so that nothing above the reader moves.
+/// The messages that make up the end of the chat, about a screen of text. Their
+/// first one stays the same while the chat grows, so that nothing moves.
 @MainActor
 final class ChatTail {
     private static let least = 2
     private static let screen = 1_000
-    private var start: Int?
+    private(set) var start: Int?
     private var size = 0
 
     func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {
