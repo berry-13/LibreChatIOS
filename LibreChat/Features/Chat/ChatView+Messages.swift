@@ -250,7 +250,7 @@ extension ChatView {
                     }
 
                     if model.renderProjection.isStructurallyValid {
-                        ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                     } else {
                         ContentUnavailableView {
                             Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
@@ -404,6 +404,18 @@ extension ChatView {
         settleAtTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
     }
 
+    /// A long chat opens with its last messages alone, which are drawn at once.
+    /// The older ones come a moment later with a new list: a list that gets them
+    /// afterwards, or before the screen knows its margins, can end up empty.
+    func showWholeChat() {
+        guard !chatTail.isWholeChat else { return }
+        if chatTail.start ?? 0 > 0 {
+            chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
+        } else {
+            chatTail.isWholeChat = true
+        }
+    }
+
     private var staysAtTheEnd: Bool {
         scrollFollowController.shouldFollowContent && !model.messages.isEmpty
     }
@@ -428,7 +440,7 @@ extension ChatView {
                 // A new list would forget an answer that is only half written.
                 if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
                     newLists += 1
-                    chatTail = ChatTail(settling: chatTail.settling)
+                    chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom)
                 }
@@ -444,13 +456,16 @@ extension ChatView {
 final class ChatTail {
     private static let least = 2
     private static let screen = 1_000
+    /// False while a chat opens and shows nothing else.
+    var isWholeChat: Bool
     /// False while the list has not drawn them.
     var isInSight = false
     var settling: Task<Void, Never>?
     private(set) var start: Int?
     private var size = 0
 
-    init(settling: Task<Void, Never>? = nil) {
+    init(isWholeChat: Bool = false, settling: Task<Void, Never>? = nil) {
+        self.isWholeChat = isWholeChat
         self.settling = settling
     }
 
