@@ -20,7 +20,6 @@ jobs:
       matrix:
         include:
           - { version: now, ref: '', device: 'iPhone 17 Pro' }
-          - { version: '59', ref: preview/ios-freeze-59, device: 'iPhone 17 Pro' }
           - { version: pad, ref: '', device: 'iPad Pro 11' }
     steps:
       - uses: actions/checkout@v5
@@ -48,7 +47,7 @@ jobs:
           sleep 3
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$id" -derivedDataPath build -parallel-testing-enabled NO \
-            -only-testing:LibreChatUITests/PreviewTourUITests/testOpenWays -resultBundlePath open.xcresult \
+            -only-testing:LibreChatUITests/PreviewTourUITests/testEarlySwipe -only-testing:LibreChatUITests/PreviewTourUITests/testOpenWays -resultBundlePath open.xcresult \
             CODE_SIGNING_ALLOWED=NO > preview/try.txt 2>&1 || true
           kill -INT "$film"; wait "$film" || true
           grep '^WAY' preview/try.txt | tee preview/ways.txt

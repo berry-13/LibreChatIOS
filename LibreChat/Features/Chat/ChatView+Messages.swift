@@ -35,7 +35,7 @@ extension ChatView {
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
             messageList
-                .id(ObjectIdentifier(chatTail))
+                .id(chatTail.list)
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -314,7 +314,10 @@ extension ChatView {
             }
         )
         .modifier(ChatScrollInteractionModifier(
-            began: { scrollFollowController.beginUserInteraction() },
+            began: {
+                chatTail.isTouched = true
+                scrollFollowController.beginUserInteraction()
+            },
             ended: { scrollFollowController.endUserInteraction() }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
@@ -393,14 +396,17 @@ extension ChatView {
 
     /// A long chat opens with its last messages alone, which are drawn at once.
     /// The older ones come a moment later with a new list: a list that gets them
-    /// afterwards, or before the screen knows its margins, can end up empty.
+    /// afterwards, or before the screen knows its margins, can end up empty until
+    /// it moves. Under a finger the list has to stay, and it moves anyway.
     func showWholeChat() {
         guard !chatTail.isWholeChat else { return }
-        PreviewWay.log("the whole chat, from \(chatTail.start ?? -1), end in sight \(chatTail.isInSight)")
-        if chatTail.start ?? 0 > 0 {
-            chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
-        } else {
+        PreviewWay.log("the whole chat, from \(chatTail.start ?? -1), end in sight \(chatTail.isInSight), touched \(chatTail.isTouched)")
+        if chatTail.start ?? 0 == 0 {
             chatTail.isWholeChat = true
+        } else if chatTail.isTouched {
+            chatTail = ChatTail(completing: chatTail)
+        } else {
+            chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
         }
     }
 
@@ -439,14 +445,17 @@ extension ChatView {
 }
 
 /// The messages that make up the end of the chat, about a screen of text. Their
-/// first one stays the same while the chat grows, so that nothing moves. A new
-/// one makes a new list.
+/// first one stays the same while the chat grows, so that nothing moves.
 @MainActor
 final class ChatTail {
     private static let least = 2
     private static let screen = 1_000
+    /// Another one makes a new list.
+    let list: UUID
     /// False while a chat opens and shows nothing else.
     var isWholeChat: Bool
+    /// Someone has scrolled or put a finger on the list.
+    var isTouched = false
     /// False while the list has not drawn them.
     var isInSight = false
     var settling: Task<Void, Never>?
@@ -454,8 +463,20 @@ final class ChatTail {
     private var size = 0
 
     init(isWholeChat: Bool = false, settling: Task<Void, Never>? = nil) {
+        list = UUID()
         self.isWholeChat = isWholeChat
         self.settling = settling
+    }
+
+    /// The same list with the older messages.
+    init(completing tail: ChatTail) {
+        list = tail.list
+        isWholeChat = true
+        isTouched = tail.isTouched
+        isInSight = tail.isInSight
+        settling = tail.settling
+        start = tail.start
+        size = tail.size
     }
 
     func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {

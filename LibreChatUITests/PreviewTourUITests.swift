@@ -670,6 +670,45 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    /// Someone scrolls right after opening. The older messages come six seconds
+    /// later here, in the middle of it: the page stays under the finger.
+    func testEarlySwipe() {
+        let line = app.staticTexts["Keep track of it"].firstMatch
+        func height() -> Int { line.exists ? Int(line.frame.minY) : -9_999 }
+        func drag(_ distance: CGFloat, hold: TimeInterval) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
+            from.press(
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: distance)),
+                withVelocity: .slow, thenHoldForDuration: hold
+            )
+        }
+        for round in 1...6 {
+            for way in ["rest", "hold", "tap"] {
+                try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+                launch("find", environment: ["PREVIEW_OLDER": way == "hold" ? "7000" : "12000"])
+                openSavedChat("conversation-preview-1")
+                let start = height()
+                if way == "tap" {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                } else {
+                    drag(140, hold: way == "hold" ? 8 : 0.1)
+                }
+                let before = height()
+                if round <= 2 { shot("99-\(way)-\(round)-1") }
+                pause(way == "hold" ? 2 : 13)
+                let after = height()
+                if round <= 2 { shot("99-\(way)-\(round)-2") }
+                app.swipeDown()
+                pause(1.5)
+                let further = height()
+                if round <= 2 { shot("99-\(way)-\(round)-3") }
+                print("WAY \(way) \(round) \(abs(before - after) <= 12 ? "same" : "moved") start \(start) before \(before) after \(after) further \(further)")
+                note("\(way)-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+                app.terminate()
+            }
+        }
+    }
+
     /// A long chat opens at its end with its messages drawn, thirty times.
     func testOpenWays() {
         for round in 1...7 {
