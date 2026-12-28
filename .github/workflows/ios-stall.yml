@@ -1,10 +1,9 @@
 name: iOS Preview Stall
 
 # Does the app stop answering while a reply arrives, without any scrolling? The
-# same walks again and again on build 59, build 60 and this one. When the app
-# is busy for twenty seconds without a pause its call stack is kept, after 45 it is
-# counted and ended. And the speed of a long chat in more rounds, with the two
-# builds taking turns in going first. Runs only for a head commit with [stall].
+# same walks again and again. When the app is busy for twenty seconds without a
+# pause its call stack is kept, after 45 it is counted and ended. Runs only for a
+# head commit with [stall].
 on:
   push:
     branches: ['preview/**']
@@ -23,8 +22,6 @@ jobs:
       matrix:
         include:
           - { build: 60, part: 1, ref: round10-tour-try }
-          - { build: 60, part: 2, ref: round10-tour-try }
-          - { build: 61, part: 1, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,51 +91,5 @@ jobs:
         if: always()
         with:
           name: stall-${{ matrix.build }}-${{ matrix.part }}
-          path: preview
-          retention-days: 30
-
-  speed:
-    name: Speed in turns
-    runs-on: macos-26
-    timeout-minutes: 110
-    if: ${{ contains(github.event.head_commit.message, '[stall]') }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Measure
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
-          xcrun simctl bootstatus "$id" -b
-          git worktree add ../59 origin/preview/ios-freeze-59
-          git worktree add ../60 origin/round10-tour-try
-          for build in 59 60; do
-            (cd "../$build" && xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
-              -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast CODE_SIGNING_ALLOWED=NO \
-              SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions)
-          done
-          mkdir -p preview; status=0
-          for round in $(seq 0 12); do
-            order="59 60"; [ $((round % 2)) = 0 ] || order="60 59"
-            for build in $order; do
-              # Round 0 only warms the machine up.
-              echo "== round $round build $build" >> /tmp/preview-scroll.txt
-              (cd "../$build" && xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
-                -destination "platform=iOS Simulator,id=$id" -derivedDataPath build-fast -parallel-testing-enabled NO \
-                "-only-testing:LibreChatUITests/PreviewTourUITests/testScrollLongChat" CODE_SIGNING_ALLOWED=NO \
-                > try.txt 2>&1) || status=1
-            done
-          done
-          cp /tmp/preview-scroll.txt preview/
-          cat preview/preview-scroll.txt
-          exit $status
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: speed-in-turns
           path: preview
           retention-days: 30
