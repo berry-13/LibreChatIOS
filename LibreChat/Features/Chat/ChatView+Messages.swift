@@ -19,8 +19,6 @@ extension ChatView {
             newChat
         case .idle, .loading:
             Color.clear
-        case _ where !isOnScreen && !model.messages.isEmpty:
-            Color.clear
         case let .failed(message) where model.messages.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
@@ -247,7 +245,7 @@ extension ChatView {
                 }
 
                 if model.renderProjection.isStructurallyValid {
-                    ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                    ForEach(isOnScreen ? entries[..<tail] : entries[..<0]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                 } else {
                     ContentUnavailableView {
                         Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
@@ -403,13 +401,14 @@ extension ChatView {
     func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
         chatTail.settling?.cancel()
         chatTail.settling = Task {
-            try? await Task.sleep(for: wait)
+            let isQuick = ProcessInfo.processInfo.environment["PREVIEW_WAIT"] == "quick"
+            try? await Task.sleep(for: isQuick ? .zero : wait)
             guard !Task.isCancelled, staysAtTheEnd else { return }
             scrollToBottom(using: proxy, animated: false)
             var misses = 0
             var newLists = 0
-            for _ in 1...20 {
-                try? await Task.sleep(for: .milliseconds(50))
+            for _ in 1...(isQuick ? 60 : 20) {
+                try? await Task.sleep(for: .milliseconds(isQuick ? 16 : 50))
                 guard !Task.isCancelled, staysAtTheEnd else { return }
                 misses = chatTail.isInSight ? 0 : misses + 1
                 guard misses == 2 else { continue }
