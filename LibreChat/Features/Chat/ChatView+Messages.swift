@@ -245,7 +245,7 @@ extension ChatView {
                 }
 
                 if model.renderProjection.isStructurallyValid {
-                    ForEach(isOnScreen ? entries[..<tail] : entries[..<0]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                    ForEach(entries[..<tail]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                 } else {
                     ContentUnavailableView {
                         Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
@@ -401,20 +401,18 @@ extension ChatView {
     func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
         chatTail.settling?.cancel()
         chatTail.settling = Task {
-            let isQuick = ProcessInfo.processInfo.environment["PREVIEW_WAIT"] == "quick"
-            try? await Task.sleep(for: isQuick ? .zero : wait)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled, staysAtTheEnd else { return }
             scrollToBottom(using: proxy, animated: false)
             var misses = 0
             var newLists = 0
-            for _ in 1...(isQuick ? 60 : 20) {
-                try? await Task.sleep(for: .milliseconds(isQuick ? 16 : 50))
+            for _ in 1...20 {
+                try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, staysAtTheEnd else { return }
                 misses = chatTail.isInSight ? 0 : misses + 1
                 guard misses == 2 else { continue }
                 misses = 0
                 // A new list would forget an answer that is only half written.
-                PreviewWay.log("empty, new list \(newLists)")
                 if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
                     newLists += 1
                     chatTail = ChatTail(settling: chatTail.settling)

@@ -21,6 +21,7 @@ jobs:
         include:
           - { version: now, ref: '', device: 'iPhone 17 Pro' }
           - { version: '59', ref: preview/ios-freeze-59, device: 'iPhone 17 Pro' }
+          - { version: pad, ref: '', device: 'iPad Pro 11' }
     steps:
       - uses: actions/checkout@v5
         with:
