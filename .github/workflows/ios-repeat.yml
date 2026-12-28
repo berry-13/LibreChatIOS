@@ -15,7 +15,7 @@ jobs:
     name: Repeat (${{ matrix.size }}, ${{ matrix.test }}, ${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 120
-    if: ${{ !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[films]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[speed]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[films]') }}
     strategy:
       fail-fast: false
       matrix:
