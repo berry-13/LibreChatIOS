@@ -534,7 +534,8 @@ struct ChatView: View {
             }
             .task(id: model.messages.isEmpty) {
                 guard !model.messages.isEmpty else { return }
-                try? await Task.sleep(for: .milliseconds(100))
+                // Until the last messages are seen and the chat list has slid away.
+                try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 showWholeChat()
                 settleAtTheEnd(using: proxy, after: .milliseconds(100))
