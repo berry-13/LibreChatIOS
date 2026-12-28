@@ -11,7 +11,7 @@ extension ChatView {
     }
 
     @ViewBuilder
-    var chatStateContent: some View {
+    func chatStateContent(using proxy: ScrollViewProxy) -> some View {
         switch model.state {
         // A new chat has nothing to load, so it is there from the first moment.
         case .idle where model.conversation.id.isLocalDraft,
@@ -34,8 +34,8 @@ extension ChatView {
             }
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
-            messageList
-                .id(chatTail.list)
+            messageList(using: proxy)
+                .id(ObjectIdentifier(chatTail))
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -229,7 +229,7 @@ extension ChatView {
         .id(entry.message.id)
     }
 
-    private var messageList: some View {
+    private func messageList(using proxy: ScrollViewProxy) -> some View {
         let showsAuthor = showsReplyAuthors
         let entries = model.renderProjection.visibleEntries
         let end = chatTail
@@ -281,11 +281,17 @@ extension ChatView {
                         .equatable()
                     }
                 }
-                .onGeometryChange(for: Bool.self) { place in
-                    guard let chat = place.bounds(of: .scrollView) else { return false }
-                    return chat.minY <= place.size.height && chat.maxY >= 0
-                } action: { end.isInSight = $0 }
-                .onDisappear { end.isInSight = false }
+                .background(alignment: .top) {
+                    if let top = end.keptTop {
+                        Color.clear.frame(height: 1)
+                            .id(ChatScrollAnchor.kept)
+                            .alignmentGuide(.top) { _ in -top }
+                    }
+                }
+                .onGeometryChange(for: ChatTail.Sight?.self) { place in
+                    place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
+                } action: { end.sight = $0 }
+                .onDisappear { end.sight = nil }
                 .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
@@ -293,7 +299,7 @@ extension ChatView {
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .padding(.bottom, 37)
+            .padding(.bottom, ChatTail.spaceBelow)
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -315,10 +321,13 @@ extension ChatView {
         )
         .modifier(ChatScrollInteractionModifier(
             began: {
-                chatTail.isTouched = true
+                chatTail.settling?.cancel()
                 scrollFollowController.beginUserInteraction()
             },
-            ended: { scrollFollowController.endUserInteraction() }
+            ended: {
+                scrollFollowController.endUserInteraction()
+                if chatTail.isWaitingForRest { completeChat(using: proxy) }
+            }
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
@@ -393,16 +402,54 @@ extension ChatView {
 
     /// A long chat opens with its last messages alone, which are drawn at once.
     /// The older ones come a moment later with a new list: a list that gets them
-    /// afterwards, or before the screen knows its margins, can end up empty until
-    /// it moves. Under a finger the list has to stay, and it moves anyway.
-    func showWholeChat() {
+    /// afterwards, or before the screen knows its margins, can end up empty or at
+    /// its first message.
+    func showWholeChat(keepingTop top: CGFloat? = nil) {
         guard !chatTail.isWholeChat else { return }
-        if chatTail.start ?? 0 == 0 {
-            chatTail.isWholeChat = true
-        } else if chatTail.isTouched {
-            chatTail = ChatTail(completing: chatTail)
+        if chatTail.start ?? 0 > 0 {
+            chatTail = ChatTail(isWholeChat: true, keptTop: top, settling: chatTail.settling)
         } else {
-            chatTail = ChatTail(isWholeChat: true, settling: chatTail.settling)
+            chatTail.isWholeChat = true
+        }
+    }
+
+    /// A new list would stop the finger that moves this one, so the older messages
+    /// wait until it rests. Then the page stays where it was moved to.
+    func completeChat(using proxy: ScrollViewProxy) {
+        let tail = chatTail
+        tail.isWaitingForRest = !tail.isWholeChat && scrollFollowController.state.isUserInteracting
+        guard !tail.isWaitingForRest else { return }
+        showWholeChat(keepingTop: scrollFollowController.shouldFollowContent ? nil : tail.sight?.top)
+        if chatTail !== tail, chatTail.keptTop != nil {
+            keepTheTop(using: proxy)
+        } else {
+            settleAtTheEnd(using: proxy, after: .milliseconds(100))
+        }
+    }
+
+    private func keepTheTop(using proxy: ScrollViewProxy) {
+        // Passing its end on the way there must not count as going there.
+        scrollFollowController.beginUserInteraction()
+        chatTail.settling?.cancel()
+        chatTail.settling = Task {
+            var rests = 0
+            var misses = 0
+            for _ in 1...40 where rests < 3 {
+                if let top = chatTail.keptTop, let sight = chatTail.sight, abs(sight.top - top) <= 1 {
+                    rests += 1
+                } else {
+                    rests = 0
+                    misses = chatTail.sight == nil ? misses + 1 : 0
+                    if misses >= 8, model.generationSnapshot?.pendingInteraction == nil {
+                        misses = 0
+                        chatTail = ChatTail(isWholeChat: true, keptTop: chatTail.keptTop, settling: chatTail.settling)
+                    }
+                    proxy.scrollTo(ChatScrollAnchor.kept, anchor: .top)
+                }
+                try? await Task.sleep(for: .milliseconds(rests == 0 ? 16 : 50))
+                guard !Task.isCancelled else { return }
+            }
+            scrollFollowController.endUserInteraction()
         }
     }
 
@@ -412,7 +459,8 @@ extension ChatView {
 
     /// Once more when the messages around the end are drawn: until then the way
     /// there is a guess. The list can also correct its length last and then draw
-    /// nothing at its end. Jumping there again does not wake it, a new one does.
+    /// nothing at its end, or draw it too high or too low. Jumping there again
+    /// does not wake it, a new one does.
     func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
         chatTail.settling?.cancel()
         chatTail.settling = Task {
@@ -424,8 +472,9 @@ extension ChatView {
             for _ in 1...20 {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, staysAtTheEnd else { return }
-                misses = chatTail.isInSight ? 0 : misses + 1
-                guard misses == 2 else { continue }
+                misses = chatTail.isAtItsPlace ? 0 : misses + 1
+                // What is drawn may still be moving there.
+                guard misses >= (chatTail.sight == nil ? 2 : 5) else { continue }
                 misses = 0
                 // A new list would forget an answer that is only half written.
                 if newLists < 2, model.generationSnapshot?.pendingInteraction == nil {
@@ -440,38 +489,52 @@ extension ChatView {
 }
 
 /// The messages that make up the end of the chat, about a screen of text. Their
-/// first one stays the same while the chat grows, so that nothing moves.
+/// first one stays the same while the chat grows, so that nothing moves. A new
+/// one makes a new list.
 @MainActor
 final class ChatTail {
+    /// Where they are in the part of the screen between the bars.
+    struct Sight: Equatable {
+        /// How much of them is above it.
+        let top: CGFloat
+        /// How far above its lower edge they end.
+        let below: CGFloat
+        let isTallerThanChat: Bool
+
+        init?(of height: CGFloat, in chat: CGRect) {
+            guard chat.minY <= height, chat.maxY >= 0 else { return nil }
+            top = chat.minY.rounded()
+            below = (chat.maxY - height).rounded()
+            isTallerThanChat = height > chat.height
+        }
+    }
+
+    static let spaceBelow: CGFloat = 37
     private static let least = 2
     private static let screen = 1_000
-    /// Another one makes a new list.
-    let list: UUID
     /// False while a chat opens and shows nothing else.
     var isWholeChat: Bool
-    /// Someone has scrolled or put a finger on the list.
-    var isTouched = false
-    /// False while the list has not drawn them.
-    var isInSight = false
+    /// The older messages come when the page rests.
+    var isWaitingForRest = false
+    /// Where the page was moved to while they were alone.
+    let keptTop: CGFloat?
+    /// Nil while the list has not drawn them.
+    var sight: Sight?
     var settling: Task<Void, Never>?
     private(set) var start: Int?
     private var size = 0
 
-    init(isWholeChat: Bool = false, settling: Task<Void, Never>? = nil) {
-        list = UUID()
+    init(isWholeChat: Bool = false, keptTop: CGFloat? = nil, settling: Task<Void, Never>? = nil) {
         self.isWholeChat = isWholeChat
+        self.keptTop = keptTop
         self.settling = settling
     }
 
-    /// The same list with the older messages.
-    init(completing tail: ChatTail) {
-        list = tail.list
-        isWholeChat = true
-        isTouched = tail.isTouched
-        isInSight = tail.isInSight
-        settling = tail.settling
-        start = tail.start
-        size = tail.size
+    /// For a chat that rests at its end.
+    var isAtItsPlace: Bool {
+        guard let sight else { return false }
+        let off = sight.below - Self.spaceBelow
+        return off > -12 && (off < 12 || !sight.isTallerThanChat)
     }
 
     func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {
