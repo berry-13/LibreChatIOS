@@ -21,10 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { build: 60, part: 1, ref: round10-tour-try, walk: mixed }
-          - { build: 60, part: 2, ref: round10-tour-try, walk: mixed }
-          - { build: 60, part: 3, ref: round10-tour-try, walk: place }
-          - { build: 59, part: 3, ref: preview/ios-freeze-59, walk: place }
+          - { build: 61, part: 1, ref: '', walk: place }
+          - { build: 61, part: 2, ref: '', walk: mixed }
     steps:
       - uses: actions/checkout@v5
         with:

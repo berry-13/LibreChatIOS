@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { build: 60, part: 1, ref: round10-tour-try }
+          - { build: 61, part: 1, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,6 +71,7 @@ jobs:
           while [ "$(date +%s)" -lt "$end" ]; do
             try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
             test=testRepeatGrowingBoxInTheMiddle; size=large; look=light
+            [ $((try % 2)) = 0 ] || test=testRepeatStaysInPlace
             xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
             from=$(date -u +%H%M%S)
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
@@ -79,6 +80,7 @@ jobs:
             if [ -f /tmp/stalled ] || grep -qE 'main thread busy|Timed out while evaluating' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
             [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
             cp /tmp/preview-way.txt "preview/way-$try.txt" || true
+            grep '^PLACE' try.txt >> preview/places.txt || true
             echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
           done
           kill "$watcher" || true

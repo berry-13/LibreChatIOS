@@ -1380,11 +1380,18 @@ final class PreviewTourUITests: XCTestCase {
                 XCTAssertTrue(chat.waitForExistence(timeout: 20))
             }
         }
-        compare("box") {
-            openBox()
-            app.typeText("\n\n\n\n")
-            pause(1)
-            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        compare("keyboard") { openBox() }
+        for _ in 1...4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.25)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: Double.random(in: 0.3...0.42)))
+            )
+            pause(1.5)
+            compare("box") {
+                openBox()
+                app.typeText("\n\n\n\n")
+                pause(1)
+                app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+            }
         }
         app.terminate()
     }
