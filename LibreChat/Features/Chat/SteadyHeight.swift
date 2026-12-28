@@ -1,0 +1,58 @@
+import os
+import SwiftUI
+
+/// When the keyboard comes, the lazy list measures itself anew and for a
+/// moment takes itself for much shorter. The chat would then jump to another
+/// message, so while someone reads further up that moment does not count.
+struct SteadyHeight: Layout {
+    let known: KnownHeight
+    let rows: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let list = subviews.first else { return .zero }
+        let size = list.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let height = known.height(
+            for: size.height, width: proposal.width, rows: rows, at: ProcessInfo.processInfo.systemUptime
+        )
+        return CGSize(width: size.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+/// SwiftUI may measure on any thread.
+final class KnownHeight: Sendable {
+    private struct State {
+        var height: CGFloat = 0
+        var width: CGFloat?
+        var rows = 0
+        var isReading = false
+        var doubtedAt: TimeInterval?
+    }
+
+    /// More than anything a person folds away.
+    private static let far: CGFloat = 3_000
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func setReading(_ isReading: Bool) {
+        state.withLock { $0.isReading = isReading }
+    }
+
+    /// A list that is still that short a quarter of a second later really is.
+    func height(for new: CGFloat, width: CGFloat?, rows: Int, at time: TimeInterval) -> CGFloat {
+        state.withLock { state in
+            if state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
+               time - (state.doubtedAt ?? time) < 0.25 {
+                state.doubtedAt = state.doubtedAt ?? time
+                return state.height
+            }
+            state.height = new
+            state.width = width
+            state.rows = rows
+            state.doubtedAt = nil
+            return new
+        }
+    }
+}

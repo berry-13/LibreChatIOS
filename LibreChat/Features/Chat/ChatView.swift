@@ -168,6 +168,7 @@ struct ChatView: View {
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
     @State private var barRoom = HeldBarRoom()
+    @State var knownHeight = KnownHeight()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -557,6 +558,9 @@ struct ChatView: View {
                 // Streaming updates can arrive faster than a short animation can
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
+            }
+            .onChange(of: model.messages.isEmpty, initial: true) { _, isEmpty in
+                if !isEmpty { settleAtTheEnd(using: proxy, after: .milliseconds(100)) }
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }
@@ -1171,6 +1175,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
+            chatTail.settling?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {
