@@ -35,6 +35,7 @@ extension ChatView {
         default:
             // Laid out behind the loading sign: only then is there a place to go to.
             messageList
+                .id(ObjectIdentifier(chatTail))
                 .opacity(isGoingToFound ? 0 : 1)
                 .allowsHitTesting(!isGoingToFound)
                 .accessibilityHidden(isGoingToFound)
@@ -279,6 +280,11 @@ extension ChatView {
                         .equatable()
                     }
                 }
+                .onGeometryChange(for: Bool.self) { place in
+                    guard let chat = place.bounds(of: .scrollView) else { return false }
+                    return chat.minY <= place.size.height && chat.maxY >= 0
+                } action: { chatTail.isInSight = $0 }
+                .onDisappear { chatTail.isInSight = false }
                 .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
@@ -383,10 +389,26 @@ extension ChatView {
     /// there is a guess.
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
         scrollToBottom(using: proxy, animated: animated)
-        Task {
-            try? await Task.sleep(for: .milliseconds(animated ? 400 : 100))
-            guard scrollFollowController.shouldFollowContent, !model.messages.isEmpty else { return }
-            scrollToBottom(using: proxy, animated: false)
+        settleAtTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
+    }
+
+    func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
+        let way = ProcessInfo.processInfo.environment["PREVIEW_WAKE"] ?? "marker"
+        chatTail.settling?.cancel()
+        chatTail.settling = Task {
+            try? await Task.sleep(for: wait)
+            for round in 1...10 {
+                guard !Task.isCancelled, scrollFollowController.shouldFollowContent, !model.messages.isEmpty else { return }
+                PreviewWay.log("end in sight \(chatTail.isInSight), round \(round), \(way)")
+                if round > 1, chatTail.isInSight { return }
+                switch way {
+                case "none": break
+                case "edge": scrollToBottom(using: proxy, animated: false)
+                case "new": if !chatTail.isInSight { chatTail = ChatTail(); return }
+                default: if !chatTail.isInSight { proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom) }
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
     }
 }
@@ -397,6 +419,9 @@ extension ChatView {
 final class ChatTail {
     private static let least = 2
     private static let screen = 1_000
+    /// False while the list has not drawn them.
+    var isInSight = false
+    var settling: Task<Void, Never>?
     private(set) var start: Int?
     private var size = 0
 

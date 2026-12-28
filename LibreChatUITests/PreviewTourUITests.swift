@@ -670,6 +670,24 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    /// Which way wakes a list that opens at its end and draws nothing?
+    func testOpenWays() {
+        for round in 1...8 {
+            for way in ["none", "edge", "marker", "new"] {
+                try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+                launch("find", environment: ["PREVIEW_WAKE": way])
+                openSavedChat("conversation-preview-1")
+                pause(2)
+                let isFilled = app.staticTexts.allElementsBoundByIndex.contains { $0.isHittable && $0.frame.minY > 150 }
+                let isAtEnd = !element("jump-to-latest").exists
+                print("WAY \(way) \(round) \(isFilled ? "filled" : "empty") \(isAtEnd ? "end" : "elsewhere")")
+                if round <= 2 { shot("99-\(way)-\(round)") }
+                note("\(way)-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+                app.terminate()
+            }
+        }
+    }
+
     /// Opened from search, and then from the list before the server answered.
     func test45OpenedAgainWhileLoading() {
         launch("find", environment: ["PREVIEW_DELAY": "3"])

@@ -1,0 +1,53 @@
+name: iOS Preview Open
+
+# Does a long chat open at its end with its messages drawn? Runs only for a head
+# commit with [open].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  open:
+    name: Open (${{ matrix.version }}, ${{ matrix.device }})
+    runs-on: macos-26
+    timeout-minutes: 60
+    if: ${{ contains(github.event.head_commit.message, '[open]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: now, ref: '', device: 'iPhone 17 Pro' }
+          - { version: '59', ref: preview/ios-freeze-59, device: 'iPhone 17 Pro' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ matrix.ref }}
+      - name: Open again and again
+        run: |
+          set -euo pipefail
+          git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("${{ matrix.device }}")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+          mkdir -p preview
+          xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build -parallel-testing-enabled NO \
+            -only-testing:LibreChatUITests/PreviewTourUITests/testOpenWays -resultBundlePath open.xcresult \
+            CODE_SIGNING_ALLOWED=NO > preview/try.txt 2>&1 || true
+          grep '^WAY' preview/try.txt | tee preview/ways.txt
+          xcrun xcresulttool export attachments --path open.xcresult --output-path preview/files || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: open-${{ matrix.version }}
+          path: preview
+          retention-days: 30
