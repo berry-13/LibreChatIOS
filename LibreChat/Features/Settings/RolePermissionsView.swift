@@ -69,8 +69,8 @@ private struct RolePermissionEditor: View {
             if original == nil {
                 Section {
                     if loadFailed {
-                        Label("This role couldn't be loaded.", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                        Button("Retry") { Task { await load() } }
+                        ProblemLabel("This role couldn't be loaded.")
+                        Button("Try again") { Task { await load() } }
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }

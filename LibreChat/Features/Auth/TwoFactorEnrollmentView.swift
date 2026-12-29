@@ -56,9 +56,8 @@ struct TwoFactorEnrollmentView: View {
                 }
 
                 if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                    ProblemLabel(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 

@@ -102,7 +102,7 @@ struct AgentAdvancedEditorView: View {
                 } description: {
                     Text(loadError)
                 } actions: {
-                    Button("Retry") { Task { await load() } }
+                    Button("Try again") { Task { await load() } }
                 }
             } else {
                 ProgressView("Loading…")
@@ -111,7 +111,7 @@ struct AgentAdvancedEditorView: View {
             Form {
                 if let saveError {
                     Section {
-                        Label(saveError, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        ProblemLabel(saveError)
                     }
                 }
                 if agentsState == .failed {
@@ -120,7 +120,7 @@ struct AgentAdvancedEditorView: View {
                             Label("Couldn't load your agents.", systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button("Retry") { Task { await loadAgents() } }
+                            Button("Try again") { Task { await loadAgents() } }
                         }
                     } footer: {
                         Text("Saved agents can't be added as subagents or handoffs until they load.")
@@ -219,7 +219,7 @@ struct AgentAdvancedEditorView: View {
                 HStack {
                     Text("Could not load model preset handoffs.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Retry") { Task { await loadTargets() } }
+                    Button("Try again") { Task { await loadTargets() } }
                 }
             }
             ForEach($edited.handoffs) { $handoff in

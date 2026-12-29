@@ -29,6 +29,7 @@ extension ChatView {
                     .buttonStyle(.main)
             }
             .onAppear {
+                guard scenePhase == .active else { return }
                 Haptics.error()
                 UIAccessibility.post(notification: .announcement, argument: "Couldn’t load messages. \(message)")
             }
@@ -213,19 +214,22 @@ extension ChatView {
             .environment(\.foundText, found?.messageID == entry.message.id ? found : nil)
             .environment(\.foundPlace, foundPlace)
 
-            if entry.siblings.count > 1 {
+            // With the buttons under the reply: before its end
+            // there is nothing to compare yet.
+            if entry.siblings.count > 1, !isArriving(entry.message) {
                 BranchSiblingControl(entry: entry) { messageID in
                     scrollFollowController.releaseFocus()
                     model.selectSibling(messageID, under: entry.parent)
                 }
             }
         }
+        .remembersReading(of: entry.message.id, in: readingSpot)
+        .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
         .background {
             if found == nil, foundMessageID == entry.message.id {
-                Color.clear.isFoundPlace(foundPlace, share: 0)
+                Color.clear.isFoundPlace(foundPlace, share: 0, offset: readFrom)
             }
         }
-        .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
         .id(entry.message.id)
     }
 
@@ -240,61 +244,63 @@ extension ChatView {
             isGoingToFound ? entries.firstIndex { $0.id == messageFocusRequest?.messageID } : nil
         }
         return ScrollView {
-            LazyVStack(spacing: 24) {
-                if model.isShowingCache {
-                    Label("Showing saved messages", systemImage: "internaldrive")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if model.renderProjection.isStructurallyValid {
-                    ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor) }
-                } else {
-                    ContentUnavailableView {
-                        Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text("Some messages are missing or out of order.")
-                    } actions: {
-                        Button("Try again") { model.loadAgain() }
-                            .buttonStyle(.main)
+            SteadyHeight(known: end.height, rows: entries.count) {
+                LazyVStack(spacing: 24) {
+                    if model.isShowingCache {
+                        Label("Showing saved messages", systemImage: "internaldrive")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 60)
-                }
 
-                // One row, about as tall as the screen. The list only guesses the
-                // height of rows it has not drawn. With small rows at the end, drawing
-                // one changed the guess and the new guess put it away again, for ever.
-                VStack(spacing: 24) {
                     if model.renderProjection.isStructurallyValid {
-                        ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                    } else {
+                        ContentUnavailableView {
+                            Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
+                        } description: {
+                            Text("Some messages are missing or out of order.")
+                        } actions: {
+                            Button("Try again") { model.loadAgain() }
+                                .buttonStyle(.main)
+                        }
+                        .padding(.top, 60)
                     }
 
-                    if let snapshot = shownActivity {
-                        GenerationActivityView(
-                            snapshot: snapshot,
-                            replyShowsProgress: hasEmptyStreamingReply,
-                            isResponding: model.isRespondingToInteraction
-                        ) { toolResolutions, answer, batchAnswers in
-                            model.respondToInteraction(
-                                toolResolutions: toolResolutions,
-                                answer: answer,
-                                batchAnswers: batchAnswers
-                            )
+                    // One row, about as tall as the screen. The list only guesses the
+                    // height of rows it has not drawn. With small rows at the end, drawing
+                    // one changed the guess and the new guess put it away again, for ever.
+                    VStack(spacing: 24) {
+                        if model.renderProjection.isStructurallyValid {
+                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                         }
-                        .equatable()
-                        // The new list with the older messages would forget an answer.
-                        .allowsHitTesting(end.isWholeChat || tail == 0)
+
+                        if let snapshot = shownActivity {
+                            GenerationActivityView(
+                                snapshot: snapshot,
+                                replyShowsProgress: hasEmptyStreamingReply,
+                                isResponding: model.isRespondingToInteraction
+                            ) { toolResolutions, answer, batchAnswers in
+                                model.respondToInteraction(
+                                    toolResolutions: toolResolutions,
+                                    answer: answer,
+                                    batchAnswers: batchAnswers
+                                )
+                            }
+                            .equatable()
+                            // The new list with the older messages would forget an answer.
+                            .allowsHitTesting(end.isWholeChat || tail == 0)
+                        }
                     }
+                    .onGeometryChange(for: ChatTail.Sight?.self) { place in
+                        place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
+                    } action: { sight in
+                        end.sight = sight
+                        // Right here, so that nobody sees the end first.
+                        if let sight, let top = end.keptTop { goToTheTop(top, from: sight, using: proxy) }
+                    }
+                    .onDisappear { end.sight = nil }
+                    .id(ChatScrollAnchor.end)
                 }
-                .onGeometryChange(for: ChatTail.Sight?.self) { place in
-                    place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
-                } action: { sight in
-                    end.sight = sight
-                    // Right here, so that nobody sees the end first.
-                    if let sight, let top = end.keptTop { goToTheTop(top, from: sight, using: proxy) }
-                }
-                .onDisappear { end.sight = nil }
-                .id(ChatScrollAnchor.end)
             }
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
@@ -336,6 +342,7 @@ extension ChatView {
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
+            end.height.setDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
         .background {
@@ -352,7 +359,13 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
+            let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
+            // The message box grew or the keyboard came: the end stays in sight.
+            // Coming back to the app with the keyboard up, the first jump gets lost.
+            guard isShorter, scrollFollowController.shouldFollowContent else { return }
+            scrollToBottom(using: proxy, animated: false)
+            settleAtTheEnd(using: proxy, after: .milliseconds(400))
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
@@ -557,6 +570,7 @@ final class ChatTail {
     /// Nil while the list has not drawn them.
     var sight: Sight?
     var settling: Task<Void, Never>?
+    let height = KnownHeight()
     private(set) var start: Int?
     private var size = 0
     private var beginning: UnitPoint?

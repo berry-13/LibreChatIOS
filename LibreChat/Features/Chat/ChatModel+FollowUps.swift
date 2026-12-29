@@ -382,7 +382,7 @@ extension ChatModel {
             recoverableSteerBatches = []
             return
         }
-        await refreshServerQueuedTurns()
+        await readServerQueuedTurns()
         do {
             let queue = try await repository.followUpQueue(conversationID: conversation.id)
             let recoveries = try await repository.recoverableSteerBatches(

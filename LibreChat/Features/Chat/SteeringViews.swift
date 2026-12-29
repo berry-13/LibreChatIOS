@@ -175,8 +175,7 @@ struct GenerationSteerSheet: View {
                     }
                 case let .failed(message):
                     Section {
-                        Label("Instruction not sent", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel("Instruction not sent")
                         Text(message).foregroundStyle(.secondary)
                         Button("Close and look at the reply") { dismiss() }
                     }
@@ -357,7 +356,7 @@ struct FollowUpQueueStrip: View {
                             }
 
                             if case .queued = item.state, canRetry(item) {
-                                Button("Retry") { retry(item) }
+                                Button("Try again") { retry(item) }
                                     .font(.caption2.weight(.semibold))
                                     .buttonStyle(.main)
                                     .controlSize(.small)

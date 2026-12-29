@@ -25,7 +25,7 @@ struct EventWatches: View {
                 if busy { ProgressView("Loading watches") }
                 else if failed {
                     Text("Couldn’t verify watches for this chat.")
-                    Button("Reload") { refresh = UUID() }
+                    Button("Try again") { refresh = UUID() }
                 } else if watches.isEmpty {
                     ContentUnavailableView("No watches in this chat", systemImage: "eye")
                 } else {

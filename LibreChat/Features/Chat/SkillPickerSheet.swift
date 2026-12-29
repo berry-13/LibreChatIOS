@@ -45,7 +45,7 @@ struct SkillPickerSheet: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        Button("Try Again") {
+                        Button("Try again") {
                             Task { await model.refreshSkillCatalog() }
                         }
                     }

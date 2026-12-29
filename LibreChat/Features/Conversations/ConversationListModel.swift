@@ -307,7 +307,8 @@ final class ConversationListModel {
         }
     }
 
-    func loadIfNeeded() async {
+    /// `onSaved` runs once the saved chats are there, before the server's.
+    func loadIfNeeded(onSaved: @MainActor () -> Void = {}) async {
         guard state == .idle else { return }
         restoreUnsentCanvasManifests()
         // Cache and network read concurrently: the cached page renders as
@@ -315,6 +316,7 @@ final class ConversationListModel {
         liveRefreshArrived = false
         async let networkRefresh: Void = reload()
         await loadCache()
+        onSaved()
         await networkRefresh
     }
 
@@ -1080,10 +1082,12 @@ final class ConversationListModel {
         return unsentCanvases[id]
     }
 
+    @ObservationIgnored private var restoredScope: (profileID: ServerProfileID, accountID: AccountID)?
+
     /// The catalog identity scopes the durable manifest namespace; canvases
     /// created before the catalog is known stay session-only.
     private var unsentManifestScope: (profileID: ServerProfileID, accountID: AccountID)? {
-        guard let catalog = targetCatalog else { return nil }
+        guard let catalog = targetCatalog else { return restoredScope }
         return (catalog.profileID, catalog.accountID)
     }
 
@@ -1116,9 +1120,15 @@ final class ConversationListModel {
     /// profile's scope.
     private func restoreUnsentCanvasManifests() {
         guard let scope = unsentManifestScope else { return }
+        restoreUnsentCanvases(profileID: scope.profileID, accountID: scope.accountID)
+    }
+
+    /// Also before the models are loaded, or without a connection.
+    func restoreUnsentCanvases(profileID: ServerProfileID, accountID: AccountID) {
+        restoredScope = (profileID, accountID)
         for canvas in UnsentCanvasManifestStore.restoreAll(
-            profileID: scope.profileID.rawValue,
-            accountID: scope.accountID.rawValue
+            profileID: profileID.rawValue,
+            accountID: accountID.rawValue
         ) where unsentCanvases[canvas.id] == nil {
             unsentCanvases[canvas.id] = canvas
         }

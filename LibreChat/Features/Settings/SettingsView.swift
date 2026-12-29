@@ -25,6 +25,7 @@ struct SettingsView: View {
     }
 
     @AppStorage(Haptics.isEnabledKey) private var hapticsEnabled = true
+    @State private var appLockProblem: String?
     @State private var setup: EventContext?
     @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
@@ -70,9 +71,14 @@ struct SettingsView: View {
                 // Privacy and device controls before rarely-used plumbing.
                 Section("Privacy & device") {
                     Toggle("Require device authentication", isOn: appLockBinding)
-                    Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if let appLockProblem {
+                        ProblemLabel(appLockProblem)
+                            .font(.footnote)
+                    } else {
+                        Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Toggle("Haptic feedback", isOn: $hapticsEnabled)
                         .accessibilityHint("Vibrates when you send or stop, and when a reply is done.")
                         .accessibilityIdentifier("settings-haptics")
@@ -464,7 +470,7 @@ struct SettingsView: View {
     private var appLockBinding: Binding<Bool> {
         Binding(
             get: { appModel.isAppLockEnabled },
-            set: { newValue in Task { await appModel.setAppLockEnabled(newValue) } }
+            set: { newValue in Task { appLockProblem = await appModel.setAppLockEnabled(newValue) } }
         )
     }
 }
@@ -504,7 +510,7 @@ private struct SecuritySettingsPage: View {
                 )
             }
             if let errorMessage {
-                Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Section { ProblemLabel(errorMessage) }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -774,8 +780,7 @@ private struct AccountProfileView: View {
 
             if let errorMessage {
                 Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(errorMessage)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("account-profile-error")
                 }
@@ -1065,8 +1070,7 @@ private struct AccountDeletionView: View {
                     }
                 } else if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -1157,9 +1161,15 @@ struct AppLockView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Unlock") { Task { await appModel.unlockApp() } }
-                .buttonStyle(.main)
+            Button {
+                Task { await appModel.unlockApp() }
+            } label: {
+                Text("Unlock").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.main)
+            .controlSize(.large)
         }
+        .frame(maxWidth: 320)
         .padding(32)
         .adaptiveSurface(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding()

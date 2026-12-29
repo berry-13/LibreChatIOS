@@ -20,9 +20,9 @@ struct ReplyActionRow<MoreActions: View>: View {
                     .accessibilityIdentifier("copy-answer")
             }
             if let regenerate {
-                Button("Regenerate response", systemImage: "arrow.clockwise", action: regenerate)
+                Button("Try again", systemImage: "arrow.clockwise", action: regenerate)
                     .labelStyle(.iconOnly)
-                    .accessibilityHint("Keeps this response and creates a new branch.")
+                    .accessibilityHint("Keeps this reply and adds a new one from the model of this chat.")
                     .accessibilityIdentifier("regenerate-answer")
             }
             if let readAloud {

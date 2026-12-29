@@ -82,8 +82,7 @@ struct BalanceSettingsPage: View {
                 }
             case let .failed(message):
                 Section {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    ProblemLabel(message)
                     Button("Try again") { Task { await load() } }
                 }
             case let .loaded(summary):

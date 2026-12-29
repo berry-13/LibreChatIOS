@@ -161,7 +161,7 @@ struct PullRequestSheet: View {
                             .foregroundStyle(.orange)
                             .font(.footnote)
                         Spacer()
-                        Button("Retry") { Task { await retry() } }.buttonStyle(.bordered)
+                        Button("Try again") { Task { await retry() } }.buttonStyle(.bordered)
                     }
                 }
             }

@@ -277,7 +277,7 @@ struct SkillsManagementView: View {
             } description: {
                 Text(message)
             } actions: {
-                Button("Reload") { Task { await model.reload() } }
+                Button("Try again") { Task { await model.reload() } }
             }
             .listRowSeparator(.hidden)
         case .loaded:
@@ -335,8 +335,7 @@ struct SkillsManagementView: View {
 
         if let operationError = model.operationError {
             Section {
-                Label(operationError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                ProblemLabel(operationError)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("skills-operation-error")
             }

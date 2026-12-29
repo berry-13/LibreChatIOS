@@ -122,9 +122,8 @@ struct AgentsView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let creationPreparationError {
-                    Label(creationPreparationError, systemImage: "exclamationmark.triangle.fill")
+                    ProblemLabel(creationPreparationError)
                         .font(.caption)
-                        .foregroundStyle(.red)
                         .accessibilityIdentifier("agent-create-preparation-error")
                 }
             }
@@ -405,8 +404,7 @@ private struct BasicAgentCreationView: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("agent-create-error")
                         if isOutcomeUnknown {
@@ -734,15 +732,13 @@ private struct AgentDetailView: View {
             }
 
             if let startError {
-                Label(startError, systemImage: "exclamationmark.triangle.fill")
+                ProblemLabel(startError)
                     .font(.callout)
-                    .foregroundStyle(.red)
                     .accessibilityIdentifier("agent-start-error")
             }
             if let managementError {
-                Label(managementError, systemImage: "exclamationmark.triangle.fill")
+                ProblemLabel(managementError)
                     .font(.callout)
-                    .foregroundStyle(.red)
                     .accessibilityIdentifier("agent-management-error")
             }
             if let duplicateNotice {
@@ -1046,8 +1042,7 @@ private struct AgentMetadataEditView: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if isOutcomeUnknown {
@@ -1117,8 +1112,7 @@ private struct AgentDuplicateView: View {
                 }
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if isOutcomeUnknown {
@@ -1225,8 +1219,7 @@ private struct AgentVersionHistoryView: View {
 
                     if let errorMessage {
                         Section {
-                            Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                            ProblemLabel(errorMessage)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -1368,8 +1361,7 @@ private struct AgentVersionRestoreView: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if isOutcomeUnknown {
@@ -1437,8 +1429,7 @@ private struct AgentDeleteView: View {
                 }
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
                     } footer: {
                         if isOutcomeUnknown {

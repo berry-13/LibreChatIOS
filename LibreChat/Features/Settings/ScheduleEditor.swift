@@ -40,7 +40,7 @@ struct ScheduleEditor: View {
             Form {
                 if let failure {
                     Section {
-                        Text(failure).foregroundStyle(.red)
+                        ProblemLabel(failure)
                         if ambiguous {
                             Button("Retry same request") { Task { await save() } }
                                 .disabled(saving)

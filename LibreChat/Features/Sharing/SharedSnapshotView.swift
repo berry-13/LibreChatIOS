@@ -328,9 +328,8 @@ struct SharedSnapshotView: View {
                     }
 
                     if let error = model.operationError {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                        ProblemLabel(error)
                             .font(.callout)
-                            .foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
@@ -383,9 +382,8 @@ struct SharedLinkEntryView: View {
                         .onSubmit(open)
 
                     if let errorMessage {
-                        Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                        ProblemLabel(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(.red)
                     }
 
                     Button("Open shared snapshot", action: open)

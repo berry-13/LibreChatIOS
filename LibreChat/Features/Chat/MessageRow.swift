@@ -402,7 +402,7 @@ struct MessageRow: View, Equatable {
             Button {
                 onResponseRegenerationSelected(responseRegenerationSelection)
             } label: {
-                Label("Regenerate response", systemImage: "arrow.clockwise")
+                Label("Try again", systemImage: "arrow.clockwise")
             }
             .accessibilityHint(
                 "Keeps this reply and adds a new one from the model of this chat."
@@ -739,6 +739,7 @@ struct MessageContentView: View {
         case let .error(error):
             Label {
                 VStack(alignment: .leading, spacing: 2) {
+                    // Like every ProblemLabel: only the symbol is red.
                     Text(error.message)
                     if error.isRecoverable {
                         Text("It may still be possible to continue it.").font(.caption)
@@ -746,8 +747,8 @@ struct MessageContentView: View {
                 }
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
             }
-            .foregroundStyle(.red)
             .accessibilityLabel("Error: \(error.message)")
         case let .toolReference(reference):
             Label(reference, systemImage: "wrench.and.screwdriver")

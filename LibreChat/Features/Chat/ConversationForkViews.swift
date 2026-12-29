@@ -115,8 +115,7 @@ struct ConversationForkSheet: View {
                     }
                 case let .failed(message, allowsRetry):
                     Section {
-                        Label("Branched chat not confirmed", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        ProblemLabel("Branched chat not confirmed")
                         Text(message).foregroundStyle(.secondary)
                         if allowsRetry {
                             Button("Try again") { submissionState = .ready }

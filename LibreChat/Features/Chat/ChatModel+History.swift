@@ -15,7 +15,9 @@ extension ChatModel {
             if conversation.isTemporaryConversation {
                 draft = ""
             } else {
-                draft = await repository.draft(conversationID: conversation.id)
+                let id = conversation.id
+                draft = await repository.draft(conversationID: id)
+                draftAsSaved = id
             }
             isDraftLoaded = true
             #if DEBUG
@@ -217,7 +219,7 @@ extension ChatModel {
         guard tree.isStructurallyValid,
               let focusedSelections = tree.selections(focusing: request.messageID) else {
             guard historyState == .authoritative else { return .notLoaded }
-            errorMessage = "The message you looked for is no longer in this chat."
+            if request.offset == nil { errorMessage = "The message you looked for is no longer in this chat." }
             return .unavailable
         }
 

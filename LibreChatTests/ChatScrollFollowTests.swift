@@ -1,4 +1,5 @@
 @testable import LibreChat
+import SwiftUI
 import XCTest
 
 final class ChatScrollFollowTests: XCTestCase {
@@ -55,6 +56,14 @@ final class ChatScrollFollowTests: XCTestCase {
         state.updateBottomOffset(580)
 
         XCTAssertTrue(state.shouldFollowContent)
+    }
+
+    func testTheLineSomeoneWasReadingComesBackToTheTop() {
+        for (height, offset) in [(1_200.0, 300.0), (1_200, 1_100), (100, 40)] as [(CGFloat, CGFloat)] {
+            let point = FoundPlace.meetingPoint(height: height, chat: 400, offset: offset)
+            // Where the top of the message is once both points meet.
+            XCTAssertEqual(point * 400 - point * height, -offset, accuracy: 0.001)
+        }
     }
 
     func testScrollGeometryDistanceSuspendsFollowingAwayFromBottom() {
@@ -173,6 +182,77 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(ChatTail().start(of: 3, canMove: true) { _ in 5 }, 0)
     }
 
+    func testAListThatIsMuchShorterForAMomentKeepsItsHeight() {
+        let known = KnownHeight()
+        XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 1), 150_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 2), 120_000, "At the end it follows")
+
+        known.setDistanceFromBottom(60_000)
+        XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 3), 150_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 4), 150_000)
+        XCTAssertEqual(known.height(for: 149_000, width: 360, rows: 160, at: 4.05), 149_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 5), 149_000)
+        XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 5.3), 120_000, "Still that short later")
+        XCTAssertEqual(known.height(for: 90_000, width: 700, rows: 160, at: 6), 90_000, "Another width")
+        XCTAssertEqual(known.height(for: 20_000, width: 700, rows: 12, at: 6), 20_000, "Another version of the chat")
+    }
+
+    func testAListDoesNotEndAboveWhatIsOnTheScreen() {
+        let known = KnownHeight()
+        XCTAssertEqual(known.height(for: 172_600, width: 360, rows: 160, at: 1), 172_600)
+        known.setDistanceFromBottom(1_200)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 2), 172_600)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 2.3), 172_600, "The page is further down")
+        XCTAssertEqual(known.height(for: 171_100, width: 360, rows: 160, at: 2.6), 171_100)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 3), 171_100)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 5.1), 145_500, "Still that short much later")
+    }
+
+    @MainActor
+    func testAListGetsShorterWhenSomethingLongIsFoldedAwayWhileReading() async throws {
+        let known = KnownHeight()
+        var shown: CGFloat = 0
+        func page(_ height: CGFloat) -> some View {
+            ScrollView {
+                SteadyHeight(known: known, rows: 1) { Color.gray.frame(height: height) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
+            }
+        }
+        let host = UIHostingController(rootView: page(9_000))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 700))
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(shown, 9_000)
+
+        known.setDistanceFromBottom(8_300)
+        host.rootView = page(4_000)
+        for _ in 0..<40 where shown != 4_000 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(shown, 4_000, "No empty room stays below")
+    }
+
+    @MainActor
+    func testTheListKeepsItsRoomWhileTheBoxGrowsAndSomeoneReads() {
+        func bar(_ height: CGFloat, holds: Bool) -> HeldBar.TestBar { HeldBar.TestBar(height: height, holds: holds) }
+        let host = UIHostingController(rootView: bar(50, holds: false))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 700))
+        window.rootViewController = host
+        host.safeAreaRegions = []
+        window.isHidden = false
+        func height(after next: HeldBar.TestBar) -> CGFloat {
+            host.rootView = next
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return host.sizeThatFits(in: CGSize(width: 360, height: 700)).height
+        }
+
+        XCTAssertEqual(height(after: bar(50, holds: false)), 50)
+        XCTAssertEqual(height(after: bar(120, holds: true)), 50)
+        XCTAssertEqual(height(after: bar(120, holds: false)), 120)
+        XCTAssertEqual(height(after: bar(60, holds: true)), 120)
+    }
+
     @MainActor
     func testTheEndIsAtItsPlaceOnlyRightAboveTheBox() {
         let tail = ChatTail()
@@ -192,5 +272,16 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(tail.beginning(of: 101) { 25 }.y, 0.25)
         XCTAssertEqual(tail.beginning(of: 103) { nil }.y, 0.25, "It does not move once the list is there")
         XCTAssertEqual(ChatTail().beginning(of: 101) { nil }, .bottom)
+    }
+}
+
+private extension HeldBar {
+    struct TestBar: View {
+        let height: CGFloat
+        let holds: Bool
+
+        var body: some View {
+            HeldBar(holds: holds) { Color.clear.frame(height: height) }
+        }
     }
 }

@@ -127,31 +127,40 @@ extension AppModel {
         guard appLock.isEnabled else { return }
         isAppLocked = true
         unlockProblem = nil
+        // Face ID itself takes the app out of the front for a moment.
+        if !isUnlocking { asksToUnlock = true }
     }
 
-    func setAppLockEnabled(_ enabled: Bool) async {
+    /// What keeps the lock from being turned on, or nil once it is as asked.
+    func setAppLockEnabled(_ enabled: Bool) async -> String? {
         // Enabling without a usable device-authentication policy would brick
         // the app behind an unlock that can never succeed.
-        if enabled {
-            do {
-                if try await appLock.canUnlock() == false {
-                    notice = "Set up a passcode or biometrics before enabling the app lock."
-                    return
-                }
-            } catch {
-                notice = "Set up a passcode or biometrics before enabling the app lock."
-                return
-            }
+        if enabled, await appLock.canUnlock() == false {
+            return "This device has no passcode. Set one in the Settings app under Face ID & Passcode or Touch ID & Passcode, then turn on the lock here."
         }
         appLock.isEnabled = enabled
         if !enabled { isAppLocked = false }
+        return nil
+    }
+
+    /// Once by itself for each time the app was left. After that only the
+    /// button asks, or cancelling would ask again without an end.
+    func askToUnlock() async {
+        guard isAppLocked, asksToUnlock else { return }
+        asksToUnlock = false
+        await unlockApp()
     }
 
     func unlockApp() async {
+        guard !isUnlocking else { return }
+        isUnlocking = true
+        defer { isUnlocking = false }
         unlockProblem = nil
         do {
             if try await appLock.unlock() { isAppLocked = false }
         } catch {
+            // Interrupted by a call or by leaving the app, not by the person.
+            if (error as? LAError)?.code == .systemCancel { asksToUnlock = true }
             unlockProblem = Self.unlockProblem(for: error)
         }
     }

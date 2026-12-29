@@ -26,7 +26,7 @@ struct DisplayNameEditor: View {
                 Text(DisplayName.requirement)
             }
             if let errorMessage {
-                Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                Section { ProblemLabel(errorMessage) }
             }
         }
         .navigationTitle("Name")
@@ -96,7 +96,7 @@ struct EmailChangeSheet: View {
                         Text("The change completes only after you open the verification link sent to the new address.")
                     }
                     if let errorMessage {
-                        Section { Label(errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red) }
+                        Section { ProblemLabel(errorMessage) }
                     }
                 }
             }

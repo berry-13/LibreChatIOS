@@ -150,7 +150,7 @@ extension ChatView {
             return .init(title: "Resume") { model.retryRecovery() }
         }
         guard offersReload || model.isReloading else { return nil }
-        return .init(title: "Load again", isRunning: model.isReloading) { loadAgain() }
+        return .init(title: "Try again", isRunning: model.isReloading) { loadAgain() }
     }
 
     /// When nothing could be loaded the page itself offers to try again.

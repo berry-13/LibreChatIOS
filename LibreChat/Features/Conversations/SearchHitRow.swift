@@ -174,10 +174,19 @@ final class FoundPlace {
     /// Nil while not drawn.
     var spot: Spot?
 
-    nonisolated static func spot(of place: GeometryProxy, share: CGFloat) -> Spot? {
+    /// With `offset`, that much of the place stands above the chat. The list only
+    /// scrolls to whole messages, so this is the one point that is then as far
+    /// down in the message as it is in the chat.
+    nonisolated static func spot(of place: GeometryProxy, share: CGFloat, offset: CGFloat?) -> Spot? {
         guard let chat = place.bounds(of: .scrollView), chat.height > 0 else { return nil }
-        let anchor = place.size.height > chat.height / 2 ? share : 0.5
+        let anchor = offset.map { meetingPoint(height: place.size.height, chat: chat.height, offset: $0) }
+            ?? (place.size.height > chat.height / 2 ? share : 0.5)
         return Spot(anchor: anchor, position: (place.size.height * anchor - chat.minY) / chat.height)
+    }
+
+    nonisolated static func meetingPoint(height: CGFloat, chat: CGFloat, offset: CGFloat) -> CGFloat {
+        let more = height - chat
+        return offset / (abs(more) < 1 ? 1 : more)
     }
 }
 
@@ -190,8 +199,10 @@ extension SearchWords {
 }
 
 extension View {
-    func isFoundPlace(_ place: FoundPlace?, share: Double) -> some View {
-        onGeometryChange(for: FoundPlace.Spot?.self) { FoundPlace.spot(of: $0, share: share) } action: { place?.spot = $0 }
+    func isFoundPlace(_ place: FoundPlace?, share: Double, offset: CGFloat? = nil) -> some View {
+        onGeometryChange(for: FoundPlace.Spot?.self) {
+            FoundPlace.spot(of: $0, share: share, offset: offset)
+        } action: { place?.spot = $0 }
             .onDisappear { place?.spot = nil }
     }
 }

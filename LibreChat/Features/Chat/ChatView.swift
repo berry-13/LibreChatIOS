@@ -167,6 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
+    @State private var barRoom = HeldBarRoom()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -227,6 +228,9 @@ struct ChatView: View {
     /// The message search has opened. It is the place itself where the words
     /// are not in its visible text.
     @State var foundMessageID: MessageID?
+    /// Where somebody was reading, from the top of that message.
+    @State var readFrom: CGFloat?
+    @Environment(\.readingSpot) var readingSpot
     /// The chat stays covered until the place it opens at is there.
     @State var isGoingToFound = false
     /// Measuring a long chat holds up everything that moves.
@@ -271,9 +275,9 @@ struct ChatView: View {
     /// The unread reply this chat is showing: set only when the transcript
     /// has loaded and contains the reply the sidebar row names.
     /// Offline reads nil, so reconnecting changes the value and the reply
-    /// read meanwhile is acknowledged then.
+    /// read meanwhile is acknowledged then. Below the lock nobody reads.
     private var displayedUnseenReply: Date? {
-        guard !isOffline(), model.state == .loaded,
+        guard !isOffline(), scenePhase == .active, model.state == .loaded,
               let row = conversationListModel.conversation(withID: model.conversation.id),
               row.isUnseen else { return nil }
         if let replyID = row.lastResponseMessageID,
@@ -383,7 +387,10 @@ struct ChatView: View {
         guard isWanted() else { return nil }
         let outcome = model.focusSearchResult(request)
         guard case let .focused(messageID) = outcome else { return outcome }
+        // Already there from the saved copy: the fresh messages only move it.
+        let isBesideLine = readFrom != nil && foundMessageID == messageID && foundPlace.spot != nil
         foundMessageID = messageID
+        readFrom = request.offset
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
@@ -395,10 +402,13 @@ struct ChatView: View {
         }
         // To its top: going to the middle of a message much taller than the
         // screen, before the list has measured it, freezes the app.
-        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { goNear(.top) }
+        if !isBesideLine {
+            withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { goNear(.top) }
+        }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
+        var restsAtLine = 0
         var stuck = 0
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
@@ -421,7 +431,11 @@ struct ChatView: View {
             try? await Task.sleep(for: .milliseconds(50))
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
-                isThere = now.isInSight && abs(now.position - before.position) < 0.01
+                let rests = abs(now.position - before.position) < 0.01
+                // Somewhere in sight is not yet where someone was reading.
+                // The mark goes once this is over, so the last jump must be drawn.
+                restsAtLine = rests && abs(now.position - now.anchor) < 0.01 ? restsAtLine + 1 : 0
+                isThere = readFrom == nil ? now.isInSight && rests : restsAtLine >= 3 || rests && round >= 30
                 stuck = now == before && !(0 ... 1).contains(now.position) ? stuck + 1 : 0
             }
         }
@@ -444,14 +458,25 @@ struct ChatView: View {
             }
             guard isLast else { return }
             scrollFollowController.releaseFocus()
+            guard request.offset == nil else { return forgetReadingPlace() }
             UIAccessibility.post(notification: .announcement, argument: "Search result")
-        case .notLoaded where !isLast, nil: break
+        case nil:
+            // Scrolled away before it was there: the rest of the way is gone.
+            if request.offset != nil, scrollFollowController.hasLeftFocus(request.sequence) { forgetReadingPlace() }
+        case .notLoaded where !isLast: break
         case let outcome?:
             hasMissedFound = outcome == .notLoaded
             goToBottom(using: proxy, animated: false)
             uncover()
+            guard request.offset == nil else { return forgetReadingPlace() }
             UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
         }
+    }
+
+    private func forgetReadingPlace() {
+        foundMessageID = nil
+        readFrom = nil
+        readingSpot?.isOnTheWay = false
     }
 
     private struct MessageFocusAttempt: Equatable {
@@ -528,6 +553,7 @@ struct ChatView: View {
                     .accessibilityIdentifier("jump-to-latest")
                     .padding(.trailing, 16)
                     .padding(.bottom, 12)
+                    .staysAboveBar(barRoom)
                 }
             }
             .onChange(of: model.renderProjection.lastVisiblePlainTextRevision) {
@@ -575,12 +601,14 @@ struct ChatView: View {
                     if model.generationSnapshot?.state == .completed {
                         Haptics.impact(.soft)
                     }
+                    // Nothing is read out below the app lock.
+                    guard scenePhase == .active else { return }
                     UIAccessibility.post(notification: .announcement, argument: "LibreChat response complete")
                 }
             }
             .onChange(of: model.errorMessage) { _, message in
                 if message != nil { Haptics.error() }
-                if let announcement = errorAnnouncementState.announcement(for: message) {
+                if let announcement = errorAnnouncementState.announcement(for: message), scenePhase == .active {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }
             }
@@ -638,11 +666,14 @@ struct ChatView: View {
             // The jump-to-latest button re-acts only when following flips;
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
+                readingSpot?.isAtTheEnd = following
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
+            readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
+            if messageFocusRequest?.offset == nil { readingSpot?.isOnTheWay = false }
         }
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(model.messages.isEmpty ? "" : model.conversation.title)
@@ -772,6 +803,7 @@ struct ChatView: View {
                 ChatTransientToast(message: toastMessage) {
                     model.transientNotice = nil
                 }
+                .staysAboveBar(barRoom)
                 .task {
                     try? await Task.sleep(for: .seconds(3.6))
                     guard !Task.isCancelled else { return }
@@ -780,7 +812,7 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .bottomBar(holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom) {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
     }

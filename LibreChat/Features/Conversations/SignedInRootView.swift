@@ -17,6 +17,12 @@ struct SignedInRootView: View {
     @State private var linkFailed = false
     @State private var listLoaded = false
     @State private var isTakingLong = false
+    /// iOS keeps it for each window, and forgets it when the person closes the
+    /// window or swipes the app away.
+    @SceneStorage("reading-place") private var savedPlace: Data?
+    @State private var readingSpot = ReadingSpot()
+    @State private var hasReturned = false
+    @Environment(\.scenePhase) private var scenePhase
     private let onReady: () -> Void
 
     /// `onReady` tells the launch screen that it can go.
@@ -71,15 +77,31 @@ struct SignedInRootView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signed-in-root")
+        .environment(\.readingSpot, readingSpot)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { rememberPlace() }
+        }
         .onChange(of: isReady, initial: true) { _, isReady in
             if isReady { onReady() }
         }
         .task {
-            // A phone opens on a new chat, which needs the models but not the list.
+            // New chats with unsent words are only on this device, so nothing has
+            // to be loaded for them.
+            if let server = appModel.selectedServer?.id, let account = appModel.user?.id {
+                model.restoreUnsentCanvases(profileID: server, accountID: account)
+                Task { await model.refreshDraftCanvases() }
+            }
+            if let place = placeToReturnTo, place.conversation.isLocalDraft {
+                returnIfListed()
+                hasReturned = true
+                reconcileNavigation()
+                await model.loadTargets(waitsForPinned: false)
+            }
             if isPhone { await openLandingCanvasIfPossible() }
         }
         .task {
-            await model.loadIfNeeded()
+            await model.loadIfNeeded(onSaved: returnIfListed)
+            await returnToOlderChat()
             reconcileNavigation()
             listLoaded = true
             await openLandingCanvasIfPossible()
@@ -369,7 +391,70 @@ struct SignedInRootView: View {
         if isOpeningLinkedChat { pendingLink = nil }
     }
 
+    /// The chat that was open when iOS closed the app, until it is open again.
+    private var placeToReturnTo: ReadingPlace? {
+        guard !hasReturned, let savedPlace, !isOpeningLinkedChat,
+              let place = try? JSONDecoder().decode(ReadingPlace.self, from: savedPlace),
+              place.server == appModel.selectedServer?.id, place.account == appModel.user?.id else { return nil }
+        return place
+    }
+
+    private func returnIfListed() {
+        guard let place = placeToReturnTo, model.conversation(withID: place.conversation) != nil else { return }
+        // Before the selection: from now on it is a chat like any other.
+        hasReturned = true
+        guard navigation.selectedConversationID == nil else { return }
+        if let message = place.message {
+            readingSpot.isOnTheWay = true
+            navigation.replaceCurrentChat(
+                withMessage: message, in: place.conversation, offset: place.offset, isPhone: isPhone
+            )
+        } else {
+            navigation.select(place.conversation, isPhone: isPhone)
+        }
+    }
+
+    /// The list only has the newest chats.
+    private func returnToOlderChat() async {
+        returnIfListed()
+        if let place = placeToReturnTo, !place.conversation.isLocalDraft,
+           let conversation = await olderConversation(place.conversation),
+           placeToReturnTo == place {
+            model.includeConversation(conversation)
+            returnIfListed()
+        }
+        // A new chat is looked for by the task that loads the models.
+        if placeToReturnTo?.conversation.isLocalDraft != true { hasReturned = true }
+    }
+
+    private func olderConversation(_ id: ConversationID) async -> LibreChatDomain.Conversation? {
+        guard let repository = appModel.repository else { return nil }
+        guard appModel.isOffline else { return try? await repository.conversation(id: id) }
+        return try? await repository.cachedConversations(limit: 1_000)?.conversations.first { $0.id == id }
+    }
+
+    private func rememberPlace() {
+        guard placeToReturnTo == nil else { return }
+        guard let selected = navigation.selectedConversationID,
+              let server = appModel.selectedServer?.id, let account = appModel.user?.id,
+              let conversation = model.conversation(withID: navigation.resolvedConversationID(for: selected)),
+              !conversation.isTemporaryConversation else {
+            savedPlace = nil
+            return
+        }
+        // Left again before the chat was where it had been.
+        if readingSpot.isOnTheWay, let savedPlace,
+           (try? JSONDecoder().decode(ReadingPlace.self, from: savedPlace))?.conversation == conversation.id { return }
+        var place = ReadingPlace(server: server, account: account, conversation: conversation.id)
+        if !readingSpot.isAtTheEnd {
+            place.message = readingSpot.message
+            place.offset = readingSpot.offset
+        }
+        savedPlace = try? JSONEncoder().encode(place)
+    }
+
     private func reconcileNavigation() {
+        guard placeToReturnTo == nil else { return }
         navigation.reconcile(
             availableConversationIDs: model.conversations.map(\.id),
             unsentConversationIDs: Set(model.unsentCanvases.keys),
@@ -394,6 +479,7 @@ struct SignedInRootView: View {
         if appModel.uiTestFixtureIsActive { return }
         #endif
         guard navigation.selectedConversationID == nil,
+              placeToReturnTo == nil,
               !isPreparingLandingCanvas,
               !isOpeningLinkedChat,
               !appModel.isOffline else { return }
@@ -486,6 +572,8 @@ struct ConversationMessageFocusRequest: Equatable, Hashable, Sendable {
     let messageID: MessageID
     /// What was searched for, to open the message at that place.
     var words = SearchWords()
+    /// Not found but read before: how much of the message was above the screen.
+    var offset: CGFloat?
 }
 
 /// Navigation state is intentionally separate from the conversation cache.
@@ -525,6 +613,7 @@ struct ConversationNavigationState: Equatable {
         withMessage messageID: MessageID,
         in conversationID: ConversationID,
         words: SearchWords = SearchWords(),
+        offset: CGFloat? = nil,
         isPhone: Bool
     ) {
         messageFocusSequence &+= 1
@@ -532,7 +621,8 @@ struct ConversationNavigationState: Equatable {
             sequence: messageFocusSequence,
             conversationID: conversationID,
             messageID: messageID,
-            words: words
+            words: words,
+            offset: offset
         )
         selectConversation(conversationID, isPhone: isPhone, replacingCurrentChat: true)
     }
@@ -632,7 +722,8 @@ struct ConversationNavigationState: Equatable {
                 sequence: focus.sequence,
                 conversationID: canonicalID,
                 messageID: focus.messageID,
-                words: focus.words
+                words: focus.words,
+                offset: focus.offset
             )
         }
     }

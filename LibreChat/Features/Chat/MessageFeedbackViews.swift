@@ -112,8 +112,7 @@ struct MessageFeedbackSheet: View {
 
                     HStack {
                         if isOtherExplanationMissing {
-                            Text("A short explanation is required for Something else.")
-                                .foregroundStyle(.red)
+                            ProblemLabel("A short explanation is required for Something else.")
                         }
                         Spacer()
                         Text("\(details.utf16.count)/\(MessageFeedbackRequest.maximumTextUTF16Length)")
@@ -131,8 +130,7 @@ struct MessageFeedbackSheet: View {
 
                 if let errorMessage {
                     Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                        ProblemLabel(errorMessage)
                         if requiresRefresh {
                             Button("Close and refresh chat") {
                                 Task { await closeAndRefresh() }
