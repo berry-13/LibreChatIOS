@@ -402,6 +402,7 @@ struct ChatView: View {
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
+            PreviewWay.log("find round \(round), spot \(String(describing: before)), covered \(isGoingToFound)")
             if let before {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
                 if found == nil {
@@ -430,6 +431,7 @@ struct ChatView: View {
         at request: ConversationMessageFocusRequest, using proxy: ScrollViewProxy,
         glides: Bool = false, isLast: Bool = false
     ) async {
+        PreviewWay.log("open at message, last \(isLast)")
         switch await show(request, using: proxy, glides: glides) {
         case .focused:
             uncover()
@@ -456,6 +458,7 @@ struct ChatView: View {
     }
 
     private func uncover() {
+        PreviewWay.log("uncover, covered \(isGoingToFound)")
         guard isGoingToFound else { return }
         withAnimation(.easeOut(duration: 0.15)) { isGoingToFound = false }
     }
@@ -479,7 +482,9 @@ struct ChatView: View {
 
     /// Also when the chat was opened a moment before and that load was cut off.
     private func load(onMessages: @escaping @MainActor () -> Void = {}) async {
+        PreviewWay.log("load, state \(model.state)")
         await model.loadIfNeeded(onMessages: onMessages)
+        PreviewWay.log("loaded, state \(model.state), reloading \(model.isReloading)")
         while model.isReloading, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
         }

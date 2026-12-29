@@ -18,10 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { version: now, ref: '', device: 'iPhone 17 Pro' }
-          - { version: pad, ref: '', device: 'iPad Pro 11' }
-          - { version: now-59, ref: 'preview/ios-freeze-59', device: 'iPhone 17 Pro' }
-          - { version: pad-59, ref: 'preview/ios-freeze-59', device: 'iPad Pro 11' }
+          - { version: now, ref: '', device: 'iPhone 17 Pro', test: testTapAgain }
+          - { version: pad, ref: '', device: 'iPad Pro 11', test: testTapAgain }
+          - { version: now-59, ref: 'preview/ios-freeze-59', device: 'iPhone 17 Pro', test: testTapAgain }
+          - { version: pad-59, ref: 'preview/ios-freeze-59', device: 'iPad Pro 11', test: testTapAgain }
+          - { version: find, ref: '', device: 'iPhone 17 Pro', test: testFindAgain }
+          - { version: find-59, ref: 'preview/ios-freeze-59', device: 'iPhone 17 Pro', test: testFindAgain }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,7 +44,7 @@ jobs:
           mkdir -p preview
           xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
             -destination "platform=iOS Simulator,id=$id" -derivedDataPath build -parallel-testing-enabled NO \
-            -only-testing:LibreChatUITests/PreviewTourUITests/testTapAgain -resultBundlePath open.xcresult \
+            -only-testing:LibreChatUITests/PreviewTourUITests/${{ matrix.test }} -resultBundlePath open.xcresult \
             CODE_SIGNING_ALLOWED=NO > preview/try.txt 2>&1 || true
           grep '^TAP' preview/try.txt | tee preview/ways.txt
           xcrun xcresulttool export attachments --path open.xcresult --output-path preview/files || true

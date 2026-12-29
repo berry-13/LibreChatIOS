@@ -743,6 +743,28 @@ final class PreviewTourUITests: XCTestCase {
             app.terminate()
         }
     }
+    /// Does the chat ever stay on its loading sign when it opens at found words?
+    func testFindAgain() {
+        for round in 1...25 {
+            try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+            launch("find")
+            search("week 41 in short")
+            pause(2)
+            let start = Date()
+            app.buttons["search-conversation-preview-1"].firstMatch.tap()
+            let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Week 41 in short"))
+            var seconds = -1.0
+            while Date().timeIntervalSince(start) < 45 {
+                pause(0.5)
+                if app.searchFields.firstMatch.exists { continue }
+                if words.allElementsBoundByIndex.contains(where: { $0.isHittable }) { seconds = Date().timeIntervalSince(start); break }
+            }
+            if seconds < 0 || seconds > 15 { shot("find-\(round)") }
+            print("TAP find \(round) \(seconds < 0 ? "never" : String(format: "%.1f", seconds)) loading \(app.staticTexts["Loading messages…"].exists || app.activityIndicators.firstMatch.exists)")
+            note("find-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+            app.terminate()
+        }
+    }
     func testOpenWays() {
         for round in 1...6 {
             for way in ["L", "AccessibilityL", "AccessibilityXXXL"] {
