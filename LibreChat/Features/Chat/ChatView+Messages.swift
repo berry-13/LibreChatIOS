@@ -240,6 +240,9 @@ extension ChatView {
         let tail = end.start(of: entries.count, canMove: scrollFollowController.shouldFollowContent) {
             entries[$0].message.plainText.count
         }
+        let beginning = end.beginning(of: entries.count) {
+            isGoingToFound ? entries.firstIndex { $0.id == messageFocusRequest?.messageID } : nil
+        }
         return ScrollView {
             SteadyHeight(known: end.height, rows: entries.count) {
                 LazyVStack(spacing: 24) {
@@ -310,6 +313,7 @@ extension ChatView {
         }
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
+        .modifier(ChatBeginning(place: beginning))
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
@@ -513,6 +517,18 @@ extension ChatView {
     }
 }
 
+private struct ChatBeginning: ViewModifier {
+    let place: UnitPoint
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.defaultScrollAnchor(place, for: .initialOffset)
+        } else {
+            content
+        }
+    }
+}
+
 /// The messages that make up the end of the chat, about a screen of text. Their
 /// first one stays the same while the chat grows, so that nothing moves. A new
 /// one makes a new list.
@@ -557,6 +573,7 @@ final class ChatTail {
     let height = KnownHeight()
     private(set) var start: Int?
     private var size = 0
+    private var beginning: UnitPoint?
 
     init(isWholeChat: Bool = false, keptTop: CGFloat? = nil, settling: Task<Void, Never>? = nil) {
         self.isWholeChat = isWholeChat
@@ -569,6 +586,17 @@ final class ChatTail {
         guard let sight else { return false }
         let off = sight.below - Self.spaceBelow
         return off > -12 && (off < 12 || !sight.isTallerThanChat)
+    }
+
+    /// Where the list is when it comes: at its end, or about where search found a
+    /// message. From the end the way there is long, and the list guesses it from the
+    /// last messages alone.
+    func beginning(of count: Int, found: () -> Int?) -> UnitPoint {
+        if let beginning { return beginning }
+        guard count > 1 else { return .bottom }
+        let new = found().map { UnitPoint(x: 0.5, y: Double($0) / Double(count - 1)) } ?? .bottom
+        beginning = new
+        return new
     }
 
     func start(of count: Int, canMove: Bool, length: (Int) -> Int) -> Int {

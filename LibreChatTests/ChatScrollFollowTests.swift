@@ -229,6 +229,15 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertNil(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 1_000, width: 390, height: 600)))
         XCTAssertEqual(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 337, width: 390, height: 600))?.anchor(forTop: 150).y, 0.5)
     }
+
+    @MainActor
+    func testTheListBeginsNearTheFoundMessageAndStaysThere() {
+        let tail = ChatTail()
+        XCTAssertEqual(tail.beginning(of: 0) { nil }, .bottom, "Nothing is loaded yet")
+        XCTAssertEqual(tail.beginning(of: 101) { 25 }.y, 0.25)
+        XCTAssertEqual(tail.beginning(of: 103) { nil }.y, 0.25, "It does not move once the list is there")
+        XCTAssertEqual(ChatTail().beginning(of: 101) { nil }, .bottom)
+    }
 }
 
 private extension HeldBar {
