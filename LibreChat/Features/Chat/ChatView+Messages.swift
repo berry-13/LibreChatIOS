@@ -315,6 +315,7 @@ extension ChatView {
         .modifier(ChatScrollInteractionModifier(
             began: {
                 chatTail.settling?.cancel()
+                chatTail.isTouched = true
                 scrollFollowController.beginUserInteraction()
             },
             ended: {
@@ -416,10 +417,12 @@ extension ChatView {
         let tail = chatTail
         tail.isWaitingForRest = !tail.isWholeChat && scrollFollowController.state.isUserInteracting
         guard !tail.isWaitingForRest else { return }
-        showWholeChat(keepingTop: scrollFollowController.shouldFollowContent ? nil : tail.sight?.top)
-        if chatTail !== tail, chatTail.keptTop != nil {
+        // Close to the end counts as the end for a reply that arrives, but not here.
+        let isMoved = tail.isTouched && !tail.isAtItsPlace
+        showWholeChat(keepingTop: isMoved ? tail.sight?.top : nil)
+        if chatTail.keptTop != nil {
             keepTheTop(using: proxy)
-        } else {
+        } else if !isMoved || chatTail !== tail {
             settleAtTheEnd(using: proxy, after: .milliseconds(100))
         }
     }
@@ -521,6 +524,8 @@ final class ChatTail {
     private static let screen = 1_000
     /// False while a chat opens and shows nothing else.
     var isWholeChat: Bool
+    /// Someone put a finger on the list.
+    var isTouched = false
     /// The older messages come when the page rests.
     var isWaitingForRest = false
     /// Where the page was moved to while they were alone.
