@@ -744,27 +744,65 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
     /// Does the chat ever stay on its loading sign when it opens at found words?
+    /// Words near the start, in the middle and at the end, in small and large text.
     func testFindAgain() {
-        for round in 1...25 {
+        for round in 1...24 {
+            let week = [2, 20, 41, 60, 79, 80][(round - 1) % 6]
+            let size = ["L", "L", "AccessibilityL", "AccessibilityXXXL"][(round - 1) / 6]
             try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
-            launch("find")
-            search("week 41 in short")
+            launch("find", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"])
+            search("week \(week) in short")
             pause(2)
             let start = Date()
             app.buttons["search-conversation-preview-1"].firstMatch.tap()
-            let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Week 41 in short"))
-            var seconds = -1.0
-            while Date().timeIntervalSince(start) < 45 {
-                pause(0.5)
-                if app.searchFields.firstMatch.exists { continue }
-                if words.allElementsBoundByIndex.contains(where: { $0.isHittable }) { seconds = Date().timeIntervalSince(start); break }
+            let seconds = secondsUntilShown("Week \(week) in short", since: start)
+            if seconds < 0 || seconds > 15 || round % 6 == 1 { shot("find-\(round)") }
+            let arrow = element("jump-to-latest")
+            var end = "no arrow"
+            if arrow.exists {
+                arrow.tap()
+                pause(3)
+                let last = app.buttons.matching(NSPredicate(format: "label == 'Copy answer'")).allElementsBoundByIndex
+                    .map(\.frame.maxY).max() ?? 0
+                end = "\(arrow.exists ? "elsewhere" : "end") last \(Int(last)) box \(Int(draft.frame.minY))"
+                if round % 6 == 1 { shot("find-end-\(round)") }
             }
-            if seconds < 0 || seconds > 15 { shot("find-\(round)") }
-            print("TAP find \(round) \(seconds < 0 ? "never" : String(format: "%.1f", seconds)) loading \(app.staticTexts["Loading messages…"].exists || app.activityIndicators.firstMatch.exists)")
+            print("TAP find \(round) week \(week) \(size) \(seconds < 0 ? "never" : String(format: "%.1f", seconds)) then \(end)")
             note("find-\(round)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
             app.terminate()
         }
     }
+
+    private func secondsUntilShown(_ text: String, since start: Date) -> Double {
+        let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text))
+        let edge = UIDevice.current.userInterfaceIdiom == .pad ? app.searchFields.firstMatch.frame.maxX : 0
+        while Date().timeIntervalSince(start) < 45 {
+            pause(0.5)
+            if app.searchFields.firstMatch.exists, edge == 0 { continue }
+            if words.allElementsBoundByIndex.contains(where: { $0.frame.minX > edge && $0.isHittable }) {
+                return Date().timeIntervalSince(start)
+            }
+        }
+        return -1
+    }
+
+    /// Filmed: a chat opens at found words, then goes from its end to others.
+    func testFindTwice() {
+        launch("find", environment: ["PREVIEW_WAY": "0"])
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        element("jump-to-latest").tap()
+        pause(2)
+        search("week 12 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        pause(1)
+        XCTAssertTrue(isShown("Week 12 in short"))
+        pause(1)
+    }
+
     func testOpenWays() {
         for round in 1...6 {
             for way in ["L", "AccessibilityL", "AccessibilityXXXL"] {

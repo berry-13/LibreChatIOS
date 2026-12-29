@@ -18,12 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { version: now, ref: '', device: 'iPhone 17 Pro', test: testTapAgain }
-          - { version: pad, ref: '', device: 'iPad Pro 11', test: testTapAgain }
-          - { version: now-59, ref: 'preview/ios-freeze-59', device: 'iPhone 17 Pro', test: testTapAgain }
-          - { version: pad-59, ref: 'preview/ios-freeze-59', device: 'iPad Pro 11', test: testTapAgain }
           - { version: find, ref: '', device: 'iPhone 17 Pro', test: testFindAgain }
-          - { version: find-59, ref: 'preview/ios-freeze-59', device: 'iPhone 17 Pro', test: testFindAgain }
+          - { version: find-pad, ref: '', device: 'iPad Pro 11', test: testFindAgain }
     steps:
       - uses: actions/checkout@v5
         with:

@@ -64,7 +64,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
-          TEST=${{ contains(github.event.head_commit.message, '[found]') && 'test36FindInAVeryLongChat' || 'testScrollLongChat' }}
+          TEST=${{ contains(github.event.head_commit.message, '[found]') && 'testFindTwice' || 'testScrollLongChat' }}
           mkdir -p preview; status=0
           walk() {
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
