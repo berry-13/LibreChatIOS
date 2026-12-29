@@ -198,6 +198,30 @@ final class ChatScrollFollowControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testAListGetsShorterWhenSomethingLongIsFoldedAwayWhileReading() async throws {
+        let known = KnownHeight()
+        var shown: CGFloat = 0
+        func page(_ height: CGFloat) -> some View {
+            ScrollView {
+                SteadyHeight(known: known, rows: 1) { Color.gray.frame(height: height) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
+            }
+        }
+        let host = UIHostingController(rootView: page(9_000))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 360, height: 700))
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(shown, 9_000)
+
+        known.setReading(true)
+        host.rootView = page(4_000)
+        for _ in 0..<40 where shown != 4_000 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(shown, 4_000, "No empty room stays below")
+    }
+
+    @MainActor
     func testTheListKeepsItsRoomWhileTheBoxGrowsAndSomeoneReads() {
         func bar(_ height: CGFloat, holds: Bool) -> HeldBar.TestBar { HeldBar.TestBar(height: height, holds: holds) }
         let host = UIHostingController(rootView: bar(50, holds: false))
