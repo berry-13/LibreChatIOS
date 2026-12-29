@@ -153,6 +153,7 @@ struct PendingInteractionView: View {
             .background(Color(uiColor: .systemBackground), in: shape)
             .overlay { shape.strokeBorder(Color.primary.opacity(0.45), lineWidth: 1) }
             .contentShape(shape)
+            .modifier(StaysAboveKeyboard())
     }
 
     @ViewBuilder
@@ -364,5 +365,65 @@ struct PendingInteractionView: View {
         if !text.isEmpty { return text }
         guard let option = question.options.first(where: singleSelections.contains) else { return "" }
         return question.optionValues[option] ?? option
+    }
+}
+
+/// iOS brings the first line of a field above the keyboard, but not the lines that
+/// come while someone writes, nor the button below that sends them.
+private struct StaysAboveKeyboard: ViewModifier {
+    @FocusState private var isWriting: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($isWriting)
+            .background { Area(isWriting: isWriting) }
+    }
+
+    private struct Area: UIViewRepresentable {
+        let isWriting: Bool
+
+        func makeUIView(context _: Context) -> AreaView {
+            let view = AreaView()
+            view.isUserInteractionEnabled = false
+            return view
+        }
+
+        func updateUIView(_ view: AreaView, context _: Context) { view.isWriting = isWriting }
+    }
+
+    private final class AreaView: UIView {
+        private static let button: CGFloat = 64
+        var isWriting = false
+        private var height: CGFloat = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(comeIntoSight), name: UIResponder.keyboardDidShowNotification, object: nil
+            )
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.height != height else { return }
+            height = bounds.height
+            // The page learns its new length only after this.
+            DispatchQueue.main.async { [weak self] in self?.comeIntoSight() }
+        }
+
+        @objc private func comeIntoSight() {
+            var parent = isWriting ? superview : nil
+            while let view = parent, !(view is UIScrollView) { parent = view.superview }
+            guard let page = parent as? UIScrollView else { return }
+            var area = convert(bounds, to: page)
+            area.size.height += Self.button
+            // The last lines count when not all of them have room.
+            let room = page.bounds.inset(by: page.adjustedContentInset).height
+            if area.height > room { area = CGRect(x: area.minX, y: area.maxY - room, width: area.width, height: room) }
+            page.scrollRectToVisible(area, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 }
