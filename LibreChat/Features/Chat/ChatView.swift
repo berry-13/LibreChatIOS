@@ -166,7 +166,7 @@ struct ChatView: View {
     @State private var initialPositioningState = ChatInitialPositioningState()
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
-    @State var chatEnd = ChatEnd()
+    @State var chatTail = ChatTail()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -242,7 +242,7 @@ struct ChatView: View {
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
     private let generationRecoverySignal: GenerationRecoverySignal?
-    private let messageFocusRequest: ConversationMessageFocusRequest?
+    let messageFocusRequest: ConversationMessageFocusRequest?
     private let profileID: ServerProfileID
     private let accountID: AccountID
     private let canShare: @MainActor () -> Bool
@@ -387,32 +387,42 @@ struct ChatView: View {
         found = model.visibleMessages.first { $0.id == messageID }.flatMap { FoundText(request.words, in: $0) }
         if isGoingToFound { try? await Task.sleep(until: listHasSlidAway) } else { await Task.yield() }
         guard isWanted() else { return nil }
+        // The list knows the last messages only as one row until it has drawn them.
+        let isAtEnd = model.renderProjection.visibleEntries.firstIndex { $0.id == messageID }
+            .map { $0 >= chatTail.start ?? .max } ?? false
+        func goNear(_ anchor: UnitPoint) {
+            if isAtEnd { proxy.scrollTo(ChatScrollAnchor.end, anchor: anchor) } else { proxy.scrollTo(messageID, anchor: anchor) }
+        }
         // To its top: going to the middle of a message much taller than the
         // screen, before the list has measured it, freezes the app.
-        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { proxy.scrollTo(messageID, anchor: .top) }
+        withAnimation(glides ? .easeInOut(duration: 0.25) : nil) { goNear(.top) }
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
+        var stuck = 0
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
-            if let before {
+            if let before, stuck < 3 {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
                 if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
                 }
-            } else if round.isMultiple(of: nudge) {
-                // A long jump can leave the list empty until it moves again.
+            } else if before != nil || round.isMultiple(of: nudge) {
+                // A long jump can leave the list empty until it moves again, or
+                // the place where it was before the jump.
+                stuck = 0
                 withAnimation(.linear(duration: 0.1)) {
-                    proxy.scrollTo(messageID, anchor: round.isMultiple(of: nudge * 2) ? .top : .bottom)
+                    goNear(round.isMultiple(of: nudge * 2) ? .top : .bottom)
                 }
             }
             try? await Task.sleep(for: .milliseconds(50))
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
                 isThere = now.isInSight && abs(now.position - before.position) < 0.01
+                stuck = now == before && !(0 ... 1).contains(now.position) ? stuck + 1 : 0
             }
         }
         return outcome
@@ -495,7 +505,7 @@ struct ChatView: View {
     // metadata can be resolved independently, with state still owned here.
     private var chatSurface: some View {
         ScrollViewReader { proxy in
-            chatStateContent
+            chatStateContent(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
             .overlay(alignment: .bottomTrailing) {
@@ -525,6 +535,13 @@ struct ChatView: View {
                 // Streaming updates can arrive faster than a short animation can
                 // settle. Moving immediately avoids competing with user scrolling.
                 scrollToBottom(using: proxy, animated: false)
+            }
+            .task(id: model.messages.isEmpty) {
+                guard !model.messages.isEmpty else { return }
+                // Until the last messages are seen and the chat list has slid away.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                completeChat(using: proxy)
             }
             .onChange(of: model.renderProjection.visibleMessageCount) { old, new in
                 guard showsNextMessage || scrollFollowController.shouldFollowContent else { return }
@@ -580,6 +597,7 @@ struct ChatView: View {
                     await load()
                     return
                 }
+                showWholeChat()
                 // A chat that is already on screen glides there. Another one
                 // opens there, from the saved copy if there is one.
                 let hasLeft = scrollFollowController.hasLeftFocus(request.sequence)
@@ -598,7 +616,6 @@ struct ChatView: View {
                     listHasSlidAway = .now + .milliseconds(onOpenSidebar == nil ? 0 : 350)
                 }
                 let glides = !isGoingToFound && !reduceMotion
-                chatEnd.search?.cancel()
                 scrollFollowController.holdFocus(request.sequence)
                 initialPositioningState.recordExplicitFocus()
                 if needsReload { await model.reload() }
@@ -1134,7 +1151,7 @@ struct ChatView: View {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
         }
         .onDisappear {
-            chatEnd.search?.cancel()
+            chatTail.settling?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
             Task {

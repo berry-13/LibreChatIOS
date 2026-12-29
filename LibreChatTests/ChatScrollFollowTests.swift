@@ -151,5 +151,46 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(recorded, [false, true])
         XCTAssertTrue(controller.shouldFollowContent)
     }
-}
 
+    @MainActor
+    func testTheEndBlockStartsAtTheSameMessageWhileTheChatGrows() {
+        let tail = ChatTail()
+        let long: (Int) -> Int = { $0.isMultiple(of: 2) ? 40 : 1_200 }
+        XCTAssertEqual(tail.start(of: 160, canMove: true, length: long), 158)
+        XCTAssertEqual(tail.start(of: 164, canMove: true, length: long), 158)
+        XCTAssertEqual(tail.start(of: 180, canMove: false, length: long), 158, "Nothing moves while someone reads further up")
+        XCTAssertEqual(tail.start(of: 180, canMove: true, length: long), 178)
+        XCTAssertEqual(tail.start(of: 240, canMove: false, length: long), 238, "A whole chat never becomes one row")
+        XCTAssertEqual(tail.start(of: 239, canMove: false, length: long), 237, "Another version of the chat can be shorter")
+        XCTAssertEqual(tail.start(of: 2, canMove: true, length: long), 0)
+        XCTAssertEqual(tail.start(of: 8, canMove: true, length: long), 0)
+    }
+
+    @MainActor
+    func testShortMessagesAtTheEndFillTheScreenTogether() {
+        XCTAssertEqual(ChatTail().start(of: 160, canMove: true) { $0 >= 154 ? 20 : 900 }, 153)
+        XCTAssertEqual(ChatTail().start(of: 160, canMove: true) { _ in 5 }, 148)
+        XCTAssertEqual(ChatTail().start(of: 3, canMove: true) { _ in 5 }, 0)
+    }
+
+    @MainActor
+    func testTheEndIsAtItsPlaceOnlyRightAboveTheBox() {
+        let tail = ChatTail()
+        XCTAssertFalse(tail.isAtItsPlace, "Nothing is drawn")
+        for (height, bottom, isRight) in [(900.0, 937.0, true), (900, 500, false), (900, 1_370, false), (200, 400, true)] {
+            tail.sight = ChatTail.Sight(of: height, in: CGRect(x: 0, y: bottom - 600, width: 390, height: 600))
+            XCTAssertEqual(tail.isAtItsPlace, isRight, "\(height) ending at \(bottom)")
+        }
+        XCTAssertNil(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 1_000, width: 390, height: 600)))
+        XCTAssertEqual(ChatTail.Sight(of: 900, in: CGRect(x: 0, y: 337, width: 390, height: 600))?.anchor(forTop: 150).y, 0.5)
+    }
+
+    @MainActor
+    func testTheListBeginsNearTheFoundMessageAndStaysThere() {
+        let tail = ChatTail()
+        XCTAssertEqual(tail.beginning(of: 0) { nil }, .bottom, "Nothing is loaded yet")
+        XCTAssertEqual(tail.beginning(of: 101) { 25 }.y, 0.25)
+        XCTAssertEqual(tail.beginning(of: 103) { nil }.y, 0.25, "It does not move once the list is there")
+        XCTAssertEqual(ChatTail().beginning(of: 101) { nil }, .bottom)
+    }
+}
