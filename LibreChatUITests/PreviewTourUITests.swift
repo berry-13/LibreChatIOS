@@ -12,11 +12,13 @@ final class PreviewTourUITests: XCTestCase {
         continueAfterFailure = true
     }
 
+    private let room = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
+
     private func launch(
         _ state: String = "ready", arguments: [String] = [], keepsStore: Bool = false, environment: [String: String] = [:]
     ) {
         app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + arguments
-        app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0"]
+        app.launchEnvironment = ["PREVIEW_STATE": state, "PREVIEW_STORE": keepsStore ? "1" : "0", "PREVIEW_ROOM": room]
             .merging(environment) { $1 }
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60))
@@ -779,7 +781,7 @@ final class PreviewTourUITests: XCTestCase {
     /// Face ID opens it, and answers no on the return, so the lock can be seen.
     private func launchLocked(_ faceID: String = "yes,no", environment: [String: String] = [:]) {
         app.launchArguments = ["-ui-test-fixtures", "-ui-preview", "-librechat.local-app-lock", "YES"]
-        app.launchEnvironment = ["PREVIEW_STATE": "ready", "PREVIEW_STORE": "0", "PREVIEW_BANNER": "1", "PREVIEW_FACEID": faceID]
+        app.launchEnvironment = ["PREVIEW_STATE": "ready", "PREVIEW_STORE": "0", "PREVIEW_BANNER": "1", "PREVIEW_FACEID": faceID, "PREVIEW_ROOM": room]
             .merging(environment) { $1 }
         app.launch()
         let root = element("signed-in-root")
@@ -1397,6 +1399,76 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     /// The app is new on the phone, so the list guesses every height.
+    func testKeyboardAtTheWorstPlace() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        goToTheWorstPlace()
+        compare("keyboard") { openBox() }
+        compare("closed") {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            pause(1)
+        }
+        compare("again") { openBox() }
+        compare("box") {
+            app.typeText("\n\n\n\n")
+            pause(1)
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        }
+        app.terminate()
+    }
+
+    private func goToTheWorstPlace() {
+        func drag(_ way: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: way > 0 ? 0.2 : 0.45))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: way)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        for _ in 0..<16 {
+            let now = place()
+            if let now, now.message == "message-preview-1-reply-78" {
+                if (0...100).contains(now.top) { break }
+                drag(max(-200, min(200, 50 - now.top)))
+            } else if let now, now.message.hasSuffix("-79") {
+                drag(200)
+            } else {
+                drag(-120)
+            }
+        }
+    }
+
+    /// The keyboard is there first, then someone reads further up, then it goes.
+    func testKeyboardClosesWhileReading() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        openBox()
+        pause(1)
+        goToTheWorstPlace()
+        shot("160-reading-keyboard")
+        compare("closes") {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            pause(1)
+        }
+        shot("160-reading-closed")
+        compare("opens") { openBox() }
+        shot("160-reading-again")
+        // The end can be scrolled out from behind the keyboard.
+        var isThere = false
+        for _ in 0..<14 where !isThere {
+            isThere = !app.buttons["jump-to-latest"].exists
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: isThere ? -120 : -300)))
+            pause(0.5)
+        }
+        pause(1)
+        let last = app.buttons.matching(NSPredicate(format: "label == 'Copy answer'")).allElementsBoundByIndex
+            .map(\.frame).max { $0.maxY < $1.maxY } ?? .zero
+        let gap = draft.frame.minY - last.maxY
+        print("PLACE end \((0...160).contains(gap) && app.keyboards.firstMatch.exists ? "same" : "moved") gap \(Int(gap)) keyboard \(app.keyboards.firstMatch.exists)")
+        shot("160-reading-end")
+        app.terminate()
+    }
+
     func testRepeatKeyboardNearTheEnd() {
         launch()
         openSavedChat("conversation-preview-1")
@@ -1673,6 +1745,7 @@ final class PreviewTourUITests: XCTestCase {
         attachment.name = "note-\(name)"
         attachment.lifetime = .keepAlways
         add(attachment)
+        print("NOTE \(name) \(text.prefix(300).replacingOccurrences(of: "\n", with: " | "))")
     }
 
     private func openList() {
