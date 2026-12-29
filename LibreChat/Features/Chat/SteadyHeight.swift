@@ -49,6 +49,8 @@ final class KnownHeight: Sendable {
         var width: CGFloat?
         var rows = 0
         var isReading = false
+        /// How far down the lower edge of the screen is.
+        var read: CGFloat = 0
         var doubtedAt: TimeInterval?
         var doubts: AsyncStream<Void>.Continuation?
     }
@@ -57,8 +59,11 @@ final class KnownHeight: Sendable {
     private static let far: CGFloat = 3_000
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    func setReading(_ isReading: Bool) {
-        state.withLock { $0.isReading = isReading }
+    func setDistanceFromBottom(_ distance: CGFloat) {
+        state.withLock {
+            $0.isReading = distance > 96
+            $0.read = $0.height - distance
+        }
     }
 
     var isDoubted: Bool {
@@ -72,11 +77,12 @@ final class KnownHeight: Sendable {
         return doubts
     }
 
-    /// A list that is still that short a quarter of a second later really is.
+    /// A list that is still that short a quarter of a second later really is,
+    /// unless it would end above what is on the screen: then after two seconds.
     func height(for new: CGFloat, width: CGFloat?, rows: Int, at time: TimeInterval) -> CGFloat {
         state.withLock { state in
             if state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
-               time - (state.doubtedAt ?? time) < 0.25 {
+               time - (state.doubtedAt ?? time) < (new < state.read - Self.far ? 2 : 0.25) {
                 state.doubtedAt = state.doubtedAt ?? time
                 state.doubts?.yield()
                 return state.height
