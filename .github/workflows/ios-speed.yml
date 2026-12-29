@@ -1,0 +1,97 @@
+name: iOS Preview Speed
+
+# Is scrolling in a long chat as fast as in the build before? Every version is
+# built once. Four machines then measure both, taking turns in going first, and
+# keep when each late frame came. Only for a head commit with [speed].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.version }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    if: ${{ contains(github.event.head_commit.message, '[speed]') }}
+    strategy:
+      matrix:
+        include:
+          - { version: before, ref: preview/ios-freeze-59 }
+          - { version: now, ref: '' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin ${{ github.sha }}
+          git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath out ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule | xcbeautify --renderer github-actions
+          tar -czf app.tgz -C out/Build/Products .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.version }}
+          path: app.tgz
+          retention-days: 3
+
+  measure:
+    name: Measure ${{ matrix.machine }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0, 1, 2, 3]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: apps
+      - name: Measure
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
+          TEST=${{ contains(github.event.head_commit.message, '[found]') && 'testFindTwice' || 'testScrollLongChat' }}
+          mkdir -p preview; status=0
+          walk() {
+            xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
+              -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$TEST" > "$2" 2>&1
+          }
+          # The first walk only warms the machine up.
+          echo "== round 0 build before" >> /tmp/preview-scroll.txt
+          walk before preview/first.txt || walk before preview/first.txt || { tail -40 preview/first.txt; exit 1; }
+          names=(before now)
+          for round in 1 2 3 4 5 6; do
+            for i in 0 1; do
+              v=${names[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}
+              echo "== round $round build $v" >> /tmp/preview-scroll.txt
+              if [ "$TEST" != testScrollLongChat ]; then
+                xcrun simctl io "$id" recordVideo --codec h264 --force "preview/found-$round-$v.mp4" & film=$!
+              fi
+              walk "$v" "preview/try-$round-$v.txt" || status=1
+              if [ "$TEST" != testScrollLongChat ]; then kill -INT "$film"; wait "$film" || true; fi
+            done
+          done
+          cp /tmp/preview-scroll.txt preview/ || true
+          mkdir -p preview/frames; cp /tmp/preview-frames-*.txt preview/frames/ || true
+          cat preview/preview-scroll.txt
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-${{ matrix.machine }}
+          path: preview
+          retention-days: 30
