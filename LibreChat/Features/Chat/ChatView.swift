@@ -409,18 +409,21 @@ struct ChatView: View {
         // it passes, so ask again until the place is there.
         var isThere = false
         var restsAtLine = 0
+        var stuck = 0
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
-            if let before {
+            if let before, stuck < 3 {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
                 if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
                 }
-            } else if round.isMultiple(of: nudge) {
-                // A long jump can leave the list empty until it moves again.
+            } else if before != nil || round.isMultiple(of: nudge) {
+                // A long jump can leave the list empty until it moves again, or
+                // the place where it was before the jump.
+                stuck = 0
                 withAnimation(.linear(duration: 0.1)) {
                     goNear(round.isMultiple(of: nudge * 2) ? .top : .bottom)
                 }
@@ -433,6 +436,7 @@ struct ChatView: View {
                 // The mark goes once this is over, so the last jump must be drawn.
                 restsAtLine = rests && abs(now.position - now.anchor) < 0.01 ? restsAtLine + 1 : 0
                 isThere = readFrom == nil ? now.isInSight && rests : restsAtLine >= 3 || rests && round >= 30
+                stuck = now == before && !(0 ... 1).contains(now.position) ? stuck + 1 : 0
             }
         }
         return outcome
