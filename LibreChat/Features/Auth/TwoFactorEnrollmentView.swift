@@ -30,7 +30,7 @@ struct TwoFactorEnrollmentView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            MainActionPage(action: mainAction, problem: errorMessage) {
                 VStack(alignment: .leading, spacing: 20) {
                     // The code field needs the room above the keyboard.
                     if !isEnteringCode {
@@ -55,24 +55,10 @@ struct TwoFactorEnrollmentView: View {
                     case let .authenticator(setup): authenticatorStep(setup)
                     case let .backupCodes(confirmation): backupCodesStep(confirmation)
                     }
-
-                    if let errorMessage {
-                        ProblemLabel(errorMessage)
-                            .font(.footnote)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .id("problem")
-                    }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 32)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
+            } more: {
+                EmptyView()
             }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollsToProblem(errorMessage)
-            .hidesBehindTheClock()
-            .safeAreaInset(edge: .bottom, spacing: 0) { mainAction }
-            .background { AppBackground() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -85,17 +71,20 @@ struct TwoFactorEnrollmentView: View {
         }
     }
 
-    @ViewBuilder
-    private var mainAction: some View {
-        switch step {
+    private var mainAction: MainAction {
+        let isWorking = model.isWorking
+        return switch step {
         case .introduction:
-            MainActionBar(title: "Set up authenticator", isWorking: model.isWorking, action: begin)
+            MainAction(title: "Set up authenticator", isWorking: isWorking, perform: begin)
         case .authenticator:
-            MainActionBar(title: "Verify", isWorking: model.isWorking, action: confirm)
-                .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            MainAction(
+                title: "Verify", isWorking: isWorking,
+                isReady: !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, perform: confirm
+            )
         case let .backupCodes(confirmation):
-            MainActionBar(title: "Finish signing in", isWorking: model.isWorking) { finish(confirmation) }
-                .disabled(!hasSavedCodes)
+            MainAction(title: "Finish signing in", isWorking: isWorking, isReady: hasSavedCodes) {
+                finish(confirmation)
+            }
         }
     }
 
