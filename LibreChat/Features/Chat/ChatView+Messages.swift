@@ -295,7 +295,6 @@ extension ChatView {
                         place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
                     } action: { sight in
                         end.sight = sight
-                        PreviewWay.log("sight \(sight.map { "top \($0.top) below \($0.below)" } ?? "none")")
                         // Right here, so that nobody sees the end first.
                         if let sight, let top = end.keptTop { goToTheTop(top, from: sight, using: proxy) }
                     }
@@ -308,7 +307,8 @@ extension ChatView {
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .modifier(RoomBelow(bar: barRoom))
+            .padding(.bottom, ChatTail.spaceBelow)
+            .modifier(RoomForKeyboard(room: barRoom))
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -346,8 +346,20 @@ extension ChatView {
             end.height.setDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: ChatViewportHeightPreferenceKey.self,
+                    value: geometry.size.height
+                )
+            }
+        }
+        .onPreferenceChange(ChatViewportHeightPreferenceKey.self) { height in
             scrollFollowController.updateViewportHeight(height)
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
             let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
             // The message box grew or the keyboard came: the end stays in sight.
@@ -506,16 +518,6 @@ extension ChatView {
                 }
             }
         }
-    }
-}
-
-/// Room below the last message, so that it can be scrolled out from behind the
-/// keyboard. Around the list, which does not measure itself again for it.
-private struct RoomBelow: ViewModifier {
-    let bar: HeldBarRoom
-
-    func body(content: Content) -> some View {
-        content.padding(.bottom, ChatTail.spaceBelow + bar.covered)
     }
 }
 

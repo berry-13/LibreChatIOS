@@ -667,14 +667,14 @@ struct ChatView: View {
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
                 readingSpot?.isAtTheEnd = following
-                barRoom.follows(following)
+                barRoom.keepsRoom(!following)
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
             readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
-            barRoom.follows(scrollFollowController.state.isFollowingBottom)
+            barRoom.keepsRoom(!scrollFollowController.state.isFollowingBottom)
             if messageFocusRequest?.offset == nil { readingSpot?.isOnTheWay = false }
         }
         .background(Color(uiColor: .systemBackground))
@@ -818,10 +818,11 @@ struct ChatView: View {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            barRoom.keyboard(isUp: true, writesInTheBox: isComposerFocused)
+            // An answer is written in the page itself and has to stay in sight.
+            if !isComposerFocused, model.generationSnapshot?.pendingInteraction != nil { barRoom.keepsRoom(false) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            barRoom.keyboard(isUp: false, writesInTheBox: false)
+            barRoom.keepsRoom(!scrollFollowController.state.isFollowingBottom)
         }
     }
 

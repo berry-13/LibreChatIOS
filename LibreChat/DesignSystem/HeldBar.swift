@@ -1,45 +1,38 @@
 import SwiftUI
 
-/// How far a held bar stands over what scrolls behind it, and the keyboard with it.
+/// The room a page has above its bar and the keyboard. While someone reads further
+/// up it stays as it was: a long lazy list that gets another room guesses all its
+/// heights anew, and the person would land at another message.
 @MainActor
 @Observable
 final class HeldBarRoom {
-    nonisolated static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
-    /// A new page starts with the room the last one needed.
-    private static var last: CGFloat = 78
+    /// A new page starts with what the last one needed, so that it opens in place.
+    /// The first one with the message box at rest.
+    private static var usual: CGFloat = 78
+
     fileprivate var bar: CGFloat = 0
-    fileprivate var room: CGFloat = HeldBarRoom.last {
-        didSet { Self.last = room }
+    fileprivate var room = HeldBarRoom.usual {
+        didSet { Self.usual = room }
     }
-    /// While someone reads further up, the keyboard lies over the page. A lazy list
-    /// that gets less room guesses all its heights anew, and the page would jump.
-    fileprivate private(set) var liesBelowKeyboard = false
-    fileprivate var page: CGFloat = 0
-    fileprivate var free: CGFloat = 0
-    @ObservationIgnored private var isUp = false
-    @ObservationIgnored private var isReading = false
+    fileprivate var withKeyboard: CGFloat = 0
+    fileprivate var withoutKeyboard: CGFloat = 0
+    /// What the keyboard took when the reading began. Nil while the page follows its
+    /// end, which moves out of the way of the keyboard as everywhere in iOS.
+    fileprivate private(set) var kept: CGFloat?
 
-    var overlap: CGFloat { max(0, bar - room) + covered }
-    /// How much of the page lies below the keyboard.
-    var covered: CGFloat { liesBelowKeyboard ? max(0, page - free) : 0 }
+    private var keyboard: CGFloat { max(0, withoutKeyboard - withKeyboard) }
 
-    /// Known before the keyboard comes: iOS takes the room from the page first and
-    /// tells about the keyboard later. While it is open only the end changes this.
-    func follows(_ isFollowing: Bool) {
-        isReading = !isFollowing
-        if isFollowing || !isUp { decide() }
-    }
+    /// How much more of the page than before lies below the keyboard. Less than
+    /// zero once a keyboard is gone that was there when the reading began.
+    var covered: CGFloat { kept.map { keyboard - $0 } ?? 0 }
 
-    /// Text that is written in the page itself has to stay in sight.
-    func keyboard(isUp: Bool, writesInTheBox: Bool) {
-        PreviewWay.log("keyboard \(isUp) box \(writesInTheBox) below \(liesBelowKeyboard) page \(page) free \(free)")
-        self.isUp = isUp
-        if !isUp { decide() } else if !writesInTheBox { liesBelowKeyboard = false }
-    }
+    fileprivate var overlap: CGFloat { max(0, bar - room) + covered }
 
-    private func decide() {
-        let new = isReading && Self.way.contains("cover")
-        if liesBelowKeyboard != new { liesBelowKeyboard = new }
+    /// Has to be known before the keyboard moves: iOS tells about it only after it
+    /// has taken the room.
+    func keepsRoom(_ keeps: Bool) {
+        guard keeps != (kept != nil) else { return }
+        kept = keeps ? keyboard : nil
     }
 }
 
@@ -77,24 +70,24 @@ extension View {
     /// no line and no button looks out half cut from behind it. Not the bar of
     /// iOS 26: the screen no longer learns there that someone writes.
     func bottomBar(holds: Bool, room: HeldBarRoom, @ViewBuilder content: () -> some View) -> some View {
-        modifier(PageOverBar(room: room))
+        modifier(PageAboveBar(room: room))
             .overlay(alignment: .bottom) {
-            HeldBar(holds: holds) {
-                content().background {
-                    let color = Color(uiColor: .systemBackground)
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 28)
-                        color
+                HeldBar(holds: holds) {
+                    content().background {
+                        let color = Color(uiColor: .systemBackground)
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 28)
+                            color
+                        }
+                        .padding(.top, -20)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .allowsHitTesting(false)
                     }
-                    .padding(.top, -20)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .allowsHitTesting(false)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.bar = $0 }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.bar = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
-        }
     }
 
     func staysAboveBar(_ room: HeldBarRoom) -> some View {
@@ -102,16 +95,33 @@ extension View {
     }
 }
 
-private struct PageOverBar: ViewModifier {
+/// The bar lies over the page and not in its safe area, or the page could not keep
+/// its room while the bar moves with the keyboard.
+private struct PageAboveBar: ViewModifier {
     let room: HeldBarRoom
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.page = $0 }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: room.room) }
-            .ignoresSafeArea(room.liesBelowKeyboard ? .keyboard : [], edges: .bottom)
-            // Around the bar and above the keyboard.
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.free = $0 - room.room }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: room.room + (room.kept ?? 0))
+            }
+            .ignoresSafeArea(room.kept == nil ? [] : .keyboard, edges: .bottom)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.withKeyboard = $0 }
+            .background {
+                Color.clear
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.withoutKeyboard = $0 }
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+    }
+}
+
+/// Room at the end of the page for what the keyboard covers. Around a lazy list, which
+/// does not measure itself again for it.
+struct RoomForKeyboard: ViewModifier {
+    let room: HeldBarRoom
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, room.covered)
     }
 }
 

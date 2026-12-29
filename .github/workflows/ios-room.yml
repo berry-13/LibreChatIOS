@@ -50,25 +50,28 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("${{ matrix.machine < 2 && 'iPhone 17 Pro' || 'iPad Pro 11' }}")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           mkdir -p run preview; tar -xzf app.tgz -C run
-          ways=(none cover)
+          way=${{ matrix.machine < 2 && 'phone' || 'pad' }}
           walk() {
             xcrun simctl uninstall "$id" com.berry13.librechat.app || true
             rm -f /tmp/preview-way.txt
             TEST_RUNNER_PREVIEW_ROOM=$2 xcodebuild test-without-building -xctestrun "$(ls run/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
-              -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$1" > try.txt 2>&1 && how=passed || how=failed
+              -parallel-testing-enabled NO -resultBundlePath "result-$3-$1.xcresult" "-only-testing:LibreChatUITests/PreviewTourUITests/$1" > try.txt 2>&1 && how=passed || how=failed
             [ "$how" = passed ] || cp try.txt "preview/try-$3-$2-$1.txt"
             cp /tmp/preview-way.txt "preview/way-$3-$2-$1.txt" || true
             grep -E '^(PLACE|NOTE)' try.txt | sed "s/^/$2 $3 $how /" | tee -a preview/places.txt || true
           }
-          end=$(( $(date +%s) + 14 * 60 )); round=0
+          end=$(( $(date +%s) + 24 * 60 )); round=0
           while [ "$(date +%s)" -lt "$end" ]; do
             round=$((round + 1))
-            for i in 0 1; do walk testKeyboardAtTheWorstPlace "${ways[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}" "$round"; done
+            for test in testKeyboardAtTheWorstPlace testKeyboardClosesWhileReading testRepeatKeyboardNearTheEnd; do walk "$test" "$way" "$round"; done
           done
-          for i in 0 1; do walk test79EndAboveTheBox "${ways[$(( (${{ matrix.machine }} * 2 + i) % 2 ))]}" end; done
+          walk test79EndAboveTheBox "$way" end
+          for n in 1-testKeyboardClosesWhileReading end-test79EndAboveTheBox; do
+            xcrun xcresulttool export attachments --path "result-$n.xcresult" --output-path "preview/pictures-$n" || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

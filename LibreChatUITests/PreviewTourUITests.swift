@@ -1403,21 +1403,7 @@ final class PreviewTourUITests: XCTestCase {
         launch()
         openSavedChat("conversation-preview-1")
         pause(2)
-        func drag(_ way: CGFloat) {
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: way > 0 ? 0.3 : 0.6))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: way)), withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
-        for _ in 0..<14 {
-            let now = place()
-            if let now, now.message == "message-preview-1-reply-78" {
-                if (0...100).contains(now.top) { break }
-                drag(max(-250, min(250, 50 - now.top)))
-            } else if let now, now.message.hasSuffix("-79") {
-                drag(250)
-            } else {
-                drag(-120)
-            }
-        }
+        goToTheWorstPlace()
         compare("keyboard") { openBox() }
         compare("closed") {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
@@ -1429,6 +1415,55 @@ final class PreviewTourUITests: XCTestCase {
             pause(1)
             app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
         }
+        app.terminate()
+    }
+
+    private func goToTheWorstPlace() {
+        func drag(_ way: CGFloat) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: way > 0 ? 0.2 : 0.45))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: way)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        for _ in 0..<16 {
+            let now = place()
+            if let now, now.message == "message-preview-1-reply-78" {
+                if (0...100).contains(now.top) { break }
+                drag(max(-200, min(200, 50 - now.top)))
+            } else if let now, now.message.hasSuffix("-79") {
+                drag(200)
+            } else {
+                drag(-120)
+            }
+        }
+    }
+
+    /// The keyboard is there first, then someone reads further up, then it goes.
+    func testKeyboardClosesWhileReading() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        openBox()
+        pause(1)
+        goToTheWorstPlace()
+        shot("160-reading-keyboard")
+        compare("closes") {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            pause(1)
+        }
+        shot("160-reading-closed")
+        compare("opens") { openBox() }
+        shot("160-reading-again")
+        // The end can be scrolled out from behind the keyboard.
+        for _ in 0..<8 where app.buttons["jump-to-latest"].exists {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -300)))
+            pause(0.5)
+        }
+        pause(1)
+        let last = app.buttons.matching(NSPredicate(format: "label == 'Copy answer'")).allElementsBoundByIndex
+            .map(\.frame).max { $0.maxY < $1.maxY } ?? .zero
+        let gap = draft.frame.minY - last.maxY
+        print("PLACE end \((0...160).contains(gap) && app.keyboards.firstMatch.exists ? "same" : "moved") gap \(Int(gap)) keyboard \(app.keyboards.firstMatch.exists)")
+        shot("160-reading-end")
         app.terminate()
     }
 
