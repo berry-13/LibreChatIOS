@@ -1761,9 +1761,9 @@ final class PreviewTourUITests: XCTestCase {
 
     // MARK: - The way in
 
-    private func firstStart(locked: Bool = false) {
+    private func firstStart(locked: Bool = false, faceID: String = "yes,no") {
         app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + (locked ? ["-librechat.local-app-lock", "YES"] : [])
-        app.launchEnvironment = ["PREVIEW_STATE": "first-start", "PREVIEW_STORE": "0", "PREVIEW_FACEID": "yes,no"]
+        app.launchEnvironment = ["PREVIEW_STATE": "first-start", "PREVIEW_STORE": "0", "PREVIEW_FACEID": faceID]
         app.launch()
         XCTAssertTrue(app.textFields["server-address"].waitForExistence(timeout: 60))
         pause(1)
@@ -1884,6 +1884,16 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(finish.isEnabled)
         finish.tap()
         XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 20))
+    }
+
+    /// A backup code typed at the second step lies below the lock, too.
+    func test93LockOverTheCode() {
+        firstStart(locked: true, faceID: "no"); signIn("code")
+        let code = app.textFields["Authentication code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "No lock between the password and the code")
+        if !app.keyboards.firstMatch.exists { code.tap() }
+        app.typeText("7k2m94"); pause(1)
+        leaveAndReturn("153-lock-code") { XCTAssertEqual(code.value as? String, "7k2m94", "The typed code is still there") }
     }
 
     func test92TwoFactorInTheSettings() {
