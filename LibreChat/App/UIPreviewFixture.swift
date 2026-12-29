@@ -269,8 +269,10 @@ final class UIPreviewServer: @unchecked Sendable {
     }
 
     /// What iOS says when this address cannot be reached.
-    func problem(for request: URLRequest) -> URLError.Code {
-        request.url?.host == "chta.example.com" ? .cannotFindHost : .notConnectedToInternet
+    func problem(for request: URLRequest) -> URLError {
+        request.url?.host == "chta.example.com"
+            ? URLError(.cannotFindHost, userInfo: [NSLocalizedDescriptionKey: "A server with the specified hostname could not be found."])
+            : URLError(.notConnectedToInternet, userInfo: [NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
     }
 
     func isUnreachable(_ request: URLRequest) -> Bool {

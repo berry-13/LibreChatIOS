@@ -134,7 +134,7 @@ private final class UITestFixtureURLProtocol: URLProtocol, @unchecked Sendable {
             return true
         }
         if server.isUnreachable(request) {
-            client?.urlProtocol(self, didFailWithError: URLError(server.problem(for: request)))
+            client?.urlProtocol(self, didFailWithError: server.problem(for: request))
             return true
         }
         guard let answer = server.response(for: request) else { return false }

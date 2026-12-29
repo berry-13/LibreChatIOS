@@ -1770,7 +1770,7 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     private func replace(_ field: XCUIElement, with text: String) {
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         let old = field.value as? String ?? ""
         if old != field.placeholderValue { app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
         app.typeText(text)
@@ -1794,7 +1794,8 @@ final class PreviewTourUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         note("reach-\(name)", "button \(button.frame) keyboard \(keyboard.exists ? "\(keyboard.frame)" : "closed") window \(app.windows.firstMatch.frame)")
         guard keyboard.exists else { return }
-        XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY, "\(name) is not behind the keyboard")
+        // The keyboard is drawn a little higher than it says.
+        XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY - 16, "\(name) is not behind the keyboard")
     }
 
     /// Out to another app and back, without a lock.
@@ -1868,7 +1869,7 @@ final class PreviewTourUITests: XCTestCase {
         shot("151-setup-02-typed")
         visitAnotherApp("151-setup-03")
         XCTAssertEqual(code.value as? String, "123", "The typed code is still there")
-        XCTAssertTrue(app.staticTexts["JBSWY3DPEHPK3PXP"].exists, "The key is still there")
+        XCTAssertTrue(app.staticTexts["JBSW Y3DP EHPK 3PXP"].exists, "The key is still there")
         if !app.keyboards.firstMatch.exists { code.tap() }
         app.typeText("456"); verify.tap()
         let codes = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Backup codes'")).firstMatch
