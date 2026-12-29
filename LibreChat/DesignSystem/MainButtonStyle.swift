@@ -28,62 +28,102 @@ private struct MainButton: View {
     }
 }
 
-/// The main action of a screen with typing. It stands below the part that
-/// scrolls and rises with the keyboard, so it is never behind it.
-struct MainActionBar: View {
+struct MainAction {
     let title: String
+    var identifier = "main-action"
+    var hint = ""
     var isWorking = false
-    /// The colour of the page. On a see-through bar the grey of a button that
-    /// waits can hardly be seen.
-    var page = Color(uiColor: .systemBackground)
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            MainActionLabel(title: title, isWorking: isWorking)
-        }
-        .buttonStyle(.main)
-        .controlSize(.large)
-        .disabled(isWorking)
-        .frame(maxWidth: 472)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(page)
-    }
+    var isReady = true
+    let perform: () -> Void
 }
 
-private struct MainActionLabel: View {
-    let title: String
-    let isWorking: Bool
+/// A page to fill in, with one main action right below the fields. Where that
+/// would be behind the keyboard or off the screen, it waits at the lower edge.
+struct MainActionPage<Fields: View, More: View>: View {
+    /// Nil for a page without one.
+    let action: MainAction?
+    let problem: String?
+    @ViewBuilder let fields: Fields
+    @ViewBuilder let more: More
+
+    @State private var fieldsHeight: CGFloat = 0
+    @State private var actionHeight: CGFloat = 0
+    @State private var pageHeight: CGFloat = 0
+
+    private var waitsAtTheEdge: Bool {
+        pageHeight > 0 && fieldsHeight + actionHeight > pageHeight
+    }
 
     var body: some View {
-        Text(title)
-            .font(.body.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .leading) {
-                if isWorking { ProgressView() }
-            }
-    }
-}
-
-extension View {
-    /// Nothing that scrolls shows through behind the clock.
-    func hidesBehindTheClock() -> some View {
-        safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: 1)
-                .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .top)
-        }
-    }
-
-    /// For a scroll view with a `ProblemLabel` that has the id "problem". With the
-    /// keyboard open or in large text it would come up out of sight.
-    func scrollsToProblem(_ problem: String?) -> some View {
         ScrollViewReader { proxy in
-            onChange(of: problem) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        fields
+                        if let problem {
+                            ProblemLabel(problem)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .id("problem")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldsHeight = $0 }
+                    if !waitsAtTheEdge { button }
+                    more
+                }
+                .modifier(Column())
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: problem) {
+                // With the keyboard open it can come up out of sight.
                 guard problem != nil else { return }
                 withAnimation { proxy.scrollTo("problem", anchor: .bottom) }
             }
+        }
+        // Nothing that scrolls shows through behind the clock.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 1)
+                .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .top)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if waitsAtTheEdge {
+                button
+                    .modifier(Column())
+                    .background(Color(uiColor: .systemBackground))
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+        .background { AppBackground() }
+    }
+
+    @ViewBuilder private var button: some View {
+        if let action {
+            Button(action: action.perform) {
+                Text(action.title)
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .leading) {
+                        if action.isWorking { ProgressView() }
+                    }
+            }
+            .buttonStyle(.main)
+            .controlSize(.large)
+            .disabled(!action.isReady || action.isWorking)
+            .accessibilityHint(action.hint)
+            .accessibilityIdentifier(action.identifier)
+            .padding(.vertical, 14)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionHeight = $0 }
+        }
+    }
+
+    private struct Column: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity)
         }
     }
 }

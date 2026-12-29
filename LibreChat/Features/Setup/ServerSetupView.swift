@@ -54,7 +54,6 @@ struct ServerSetupView: View {
                     if let errorMessage {
                         ProblemLabel(errorMessage)
                             .fixedSize(horizontal: false, vertical: true)
-                            .id("problem")
                     }
                 } header: {
                     Text(switching ? "Switch server" : "Server address")
@@ -63,17 +62,6 @@ struct ServerSetupView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollsToProblem(errorMessage)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !switching {
-                    MainActionBar(
-                        title: model.isWorking ? "Checking…" : "Continue", isWorking: model.isWorking,
-                        page: Color(uiColor: .systemGroupedBackground), action: connect
-                    )
-                        .disabled(!canConnect)
-                        .accessibilityIdentifier("connect-server")
-                }
-            }
             .navigationTitle(switching ? "Server" : "Connect LibreChat")
             .navigationBarTitleDisplayMode(switching ? .inline : .large)
             .toolbar {
@@ -82,11 +70,11 @@ struct ServerSetupView: View {
                         Button("Cancel") { dismiss() }
                             .disabled(model.isWorking)
                     }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(model.isWorking ? "Checking…" : "Continue", action: connect)
-                            .disabled(!canConnect)
-                            .accessibilityIdentifier("connect-server")
-                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(model.isWorking ? "Checking…" : "Continue", action: connect)
+                        .disabled(!canConnect)
+                        .accessibilityIdentifier("connect-server")
                 }
             }
         }

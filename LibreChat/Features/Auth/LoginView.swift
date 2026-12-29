@@ -26,8 +26,7 @@ struct LoginView: View {
 
     var body: some View {
         NavigationStack {
-            form
-                .background { AppBackground() }
+            page
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     if model.pendingTwoFactorToken != nil {
@@ -45,8 +44,20 @@ struct LoginView: View {
         }
     }
 
-    private var form: some View {
-        ScrollView {
+    private var mainAction: MainAction? {
+        guard model.pendingTwoFactorToken != nil || model.canUseEmailLogin else { return nil }
+        return MainAction(
+            title: primaryButtonTitle,
+            identifier: "sign-in",
+            hint: "Signs in to \(model.selectedServer?.displayName ?? "this server").",
+            isWorking: model.isWorking,
+            isReady: canSubmit,
+            perform: primaryAction
+        )
+    }
+
+    private var page: some View {
+        MainActionPage(action: mainAction, problem: errorMessage) {
             VStack(spacing: 28) {
                 Image("LogoMark")
                     .resizable()
@@ -137,12 +148,7 @@ struct LoginView: View {
                         .font(.subheadline)
                     }
 
-                    if let errorMessage {
-                        ProblemLabel(errorMessage)
-                            .font(.footnote)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .id("problem")
-                    } else if let notice = model.notice {
+                    if errorMessage == nil, let notice = model.notice {
                         Label(notice, systemImage: "info.circle.fill")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -152,7 +158,11 @@ struct LoginView: View {
                     if let recovery = emailVerificationRecovery {
                         emailVerificationRecoveryView(recovery)
                     }
-
+                }
+            }
+        } more: {
+            VStack(spacing: 28) {
+                VStack(alignment: .leading, spacing: 14) {
                     if model.pendingTwoFactorToken == nil,
                        model.canRegisterAccount || model.canRequestPasswordReset {
                         ViewThatFits(in: .horizontal) {
@@ -212,8 +222,6 @@ struct LoginView: View {
                         }
                     }
                 }
-                .padding(.vertical, 4)
-                .frame(maxWidth: 520)
 
                 if model.selectedServer != nil, model.repository != nil {
                     // Guest mode: browse a publicly shared conversation without
@@ -236,21 +244,6 @@ struct LoginView: View {
                 }
 
                 legalLinks
-
-                Spacer(minLength: 24)
-            }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .scrollsToProblem(errorMessage)
-        .hidesBehindTheClock()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.pendingTwoFactorToken != nil || model.canUseEmailLogin {
-                MainActionBar(title: primaryButtonTitle, isWorking: model.isWorking, action: primaryAction)
-                    .disabled(!canSubmit)
-                    .accessibilityHint("Signs in to \(model.selectedServer?.displayName ?? "this server").")
-                    .accessibilityIdentifier("sign-in")
             }
         }
         .onAppear {
