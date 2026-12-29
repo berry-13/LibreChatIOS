@@ -187,7 +187,7 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 1), 150_000)
         XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 2), 120_000, "At the end it follows")
 
-        known.setReading(true)
+        known.setDistanceFromBottom(60_000)
         XCTAssertEqual(known.height(for: 150_000, width: 360, rows: 160, at: 3), 150_000)
         XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 4), 150_000)
         XCTAssertEqual(known.height(for: 149_000, width: 360, rows: 160, at: 4.05), 149_000)
@@ -195,6 +195,17 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(known.height(for: 120_000, width: 360, rows: 160, at: 5.3), 120_000, "Still that short later")
         XCTAssertEqual(known.height(for: 90_000, width: 700, rows: 160, at: 6), 90_000, "Another width")
         XCTAssertEqual(known.height(for: 20_000, width: 700, rows: 12, at: 6), 20_000, "Another version of the chat")
+    }
+
+    func testAListDoesNotEndAboveWhatIsOnTheScreen() {
+        let known = KnownHeight()
+        XCTAssertEqual(known.height(for: 172_600, width: 360, rows: 160, at: 1), 172_600)
+        known.setDistanceFromBottom(1_200)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 2), 172_600)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 2.3), 172_600, "The page is further down")
+        XCTAssertEqual(known.height(for: 171_100, width: 360, rows: 160, at: 2.6), 171_100)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 3), 171_100)
+        XCTAssertEqual(known.height(for: 145_500, width: 360, rows: 160, at: 5.1), 145_500, "Still that short much later")
     }
 
     @MainActor
@@ -215,7 +226,7 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(shown, 9_000)
 
-        known.setReading(true)
+        known.setDistanceFromBottom(8_300)
         host.rootView = page(4_000)
         for _ in 0..<40 where shown != 4_000 { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(shown, 4_000, "No empty room stays below")

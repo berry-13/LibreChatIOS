@@ -342,7 +342,7 @@ extension ChatView {
         ))
         .modifier(ChatScrollGeometryModifier { distanceFromBottom in
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
-            end.height.setReading(distanceFromBottom > 96)
+            end.height.setDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
         .background {
