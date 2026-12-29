@@ -542,7 +542,7 @@ private struct SecuritySettingsPage: View {
                         verificationCode = ""
                     }
                 }
-                .disabled(verificationCode.isEmpty || isPerforming)
+                .disabled(verificationCode.count < 6 || isPerforming)
             } else if appModel.user?.twoFactorEnabled != true {
                 // Setup is offered only while the server has NOT explicitly
                 // confirmed 2FA: an already-enabled account must never see it

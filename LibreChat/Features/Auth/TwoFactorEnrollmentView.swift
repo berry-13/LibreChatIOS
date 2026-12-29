@@ -81,7 +81,7 @@ struct TwoFactorEnrollmentView: View {
         case .authenticator:
             MainAction(
                 title: "Verify", isWorking: isWorking,
-                isReady: !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, perform: confirm
+                isReady: code.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6, perform: confirm
             )
         case let .backupCodes(confirmation):
             MainAction(title: "Finish signing in", isWorking: isWorking, isReady: hasSavedCodes) {
@@ -119,6 +119,7 @@ struct TwoFactorEnrollmentView: View {
         if let url = setup.otpauthURL {
             Link(destination: url) {
                 Label("Open in authenticator app", systemImage: "arrow.up.forward.app")
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
@@ -183,7 +184,7 @@ struct TwoFactorEnrollmentView: View {
 
     private func confirm() {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !model.isWorking else { return }
+        guard trimmed.count >= 6, !model.isWorking else { return }
         run {
             let confirmation = try await model.confirmRequiredTwoFactorSetup(code: trimmed)
             code = ""
@@ -260,7 +261,9 @@ struct BackupCodeList: View {
             Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 10) {
                 ForEach(Array(stride(from: 0, to: codes.count, by: 2)), id: \.self) { index in
                     GridRow {
-                        ForEach(codes[index..<min(index + 2, codes.count)], id: \.self) { Text($0) }
+                        ForEach(codes[index..<min(index + 2, codes.count)], id: \.self) {
+                            Text($0).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
             }
