@@ -302,6 +302,7 @@ extension ChatView {
                     .onDisappear { end.sight = nil }
                     .id(ChatScrollAnchor.end)
                 }
+                .modifier(ChatHoldTargets())
             }
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
@@ -315,6 +316,7 @@ extension ChatView {
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBeginning(place: beginning))
+        .modifier(ChatHold(box: end.hold))
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
@@ -346,7 +348,7 @@ extension ChatView {
             end.height.setDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
-        .modifier(ChatListRoom { height in
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             scrollFollowController.updateViewportHeight(height)
             let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
@@ -355,7 +357,7 @@ extension ChatView {
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
             scrollToBottom(using: proxy, animated: false)
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
-        })
+        }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
                 scrollFollowController.updateBottomOffset(offset)
@@ -509,31 +511,40 @@ extension ChatView {
     }
 }
 
-/// Trial: which way keeps the list from measuring itself anew.
-private struct ChatListRoom: ViewModifier {
+/// Trial: what holds the page while the list guesses anew.
+struct ChatHold: ViewModifier {
     static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
-    let changed: (CGFloat) -> Void
+    @MainActor final class Box { var top: MessageID? }
+    let box: Box
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        switch Self.way {
-        case "margins":
-            GeometryReader { screen in
+        if #available(iOS 18.0, *) {
+            switch (Self.way.contains("position"), Self.way.contains("top")) {
+            case (true, true):
+                content.scrollPosition(id: binding, anchor: .top).defaultScrollAnchor(.top, for: .sizeChanges)
+            case (true, false):
+                content.scrollPosition(id: binding, anchor: .top)
+            case (false, true):
+                content.defaultScrollAnchor(.top, for: .sizeChanges)
+            case (false, false):
                 content
-                    .contentMargins(.bottom, screen.safeAreaInsets.bottom, for: .automatic)
-                    .ignoresSafeArea(edges: .bottom)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
-        case "padding":
-            GeometryReader { screen in
-                content
-                    .safeAreaPadding(.bottom, screen.safeAreaInsets.bottom)
-                    .ignoresSafeArea(edges: .bottom)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
-        default:
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
+        } else {
+            content
         }
+    }
+
+    private var binding: Binding<MessageID?> {
+        Binding { box.top } set: { new in
+            box.top = new
+            PreviewWay.log("held \(new?.rawValue ?? "none")")
+        }
+    }
+}
+
+private struct ChatHoldTargets: ViewModifier {
+    func body(content: Content) -> some View {
+        if ChatHold.way.contains("position") { content.scrollTargetLayout() } else { content }
     }
 }
 
@@ -591,6 +602,7 @@ final class ChatTail {
     var sight: Sight?
     var settling: Task<Void, Never>?
     let height = KnownHeight()
+    let hold = ChatHold.Box()
     private(set) var start: Int?
     private var size = 0
     private var beginning: UnitPoint?
