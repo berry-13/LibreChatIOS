@@ -1453,9 +1453,11 @@ final class PreviewTourUITests: XCTestCase {
         compare("opens") { openBox() }
         shot("160-reading-again")
         // The end can be scrolled out from behind the keyboard.
-        for _ in 0..<8 where app.buttons["jump-to-latest"].exists {
+        var isThere = false
+        for _ in 0..<14 where !isThere {
+            isThere = !app.buttons["jump-to-latest"].exists
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.45))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -300)))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: isThere ? -120 : -300)))
             pause(0.5)
         }
         pause(1)

@@ -341,7 +341,9 @@ extension ChatView {
                 if chatTail.isWaitingForRest { completeChat(using: proxy) }
             }
         ))
-        .modifier(ChatScrollGeometryModifier { distanceFromBottom in
+        .modifier(ChatScrollGeometryModifier { distance in
+            // What lies in a margin kept for the keyboard is not seen yet.
+            let distanceFromBottom = max(0, distance + barRoom.keptMargin)
             scrollFollowController.updateDistanceFromBottom(distanceFromBottom)
             end.height.setDistanceFromBottom(distanceFromBottom)
         })
