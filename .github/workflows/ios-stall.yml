@@ -23,6 +23,8 @@ jobs:
         include:
           - { build: 61, part: 1, ref: '', walk: place }
           - { build: 61, part: 2, ref: '', walk: mixed }
+          - { build: 61, part: 3, ref: '', walk: place }
+          - { build: 61, part: 4, ref: '', walk: place }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,7 +70,7 @@ jobs:
           watch_app &
           watcher=$!
           suite=LibreChatUITests/PreviewTourUITests
-          end=$(( $(date +%s) + ${{ matrix.walk == 'place' && 40 || 70 }} * 60 )); try=0; stalled=0
+          end=$(( $(date +%s) + ${{ matrix.walk == 'place' && 28 || 60 }} * 60 )); try=0; stalled=0
           while [ "$(date +%s)" -lt "$end" ]; do
             try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
             test=testRepeatQueuedInALongChat; size=large; look=dark
