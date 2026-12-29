@@ -1100,6 +1100,39 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertGreaterThan(last.maxY, draft.frame.minY - 260, name)
     }
 
+    /// Unsent words in a chat that is opened again: is the box as tall as while typing?
+    func testBoxAfterReopening() {
+        let texts = [
+            "Which week was the worst?",
+            "Which week was the worst, and what did we pay for the hotel?",
+            "Which week was the worst, and what did we pay for the hotel, the food and the trams in it?",
+            "Which week was the worst, and what did we pay for the hotel, the food and the trams in it? And what would it cost to stay for a whole week, with a car and a dinner out on each of the days?",
+            "One\nTwo\nThree"
+        ]
+        for way in ["0", "1", "2"] {
+            for (number, text) in texts.enumerated() {
+                try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+                launch(environment: ["PREVIEW_BOX": way])
+                openSavedChat("conversation-preview-1")
+                openBox()
+                app.typeText(text)
+                pause(1)
+                let typed = draft.frame
+                if number == 2 { shot("170-box-\(way)-typed") }
+                openSavedChat("conversation-preview-0")
+                pause(1)
+                openSavedChat("conversation-preview-1")
+                pause(1.5)
+                let back = draft.frame
+                if number == 2 { shot("170-box-\(way)-back") }
+                print("PLACE BOX way \(way) text \(number) typed \(typed.width) x \(typed.height) back \(back.width) x \(back.height) same words \(draft.value as? String == text)")
+                note("box-\(way)-\(number)", "typed \(typed)\nback \(back)\nwords \(draft.value ?? "")")
+                note("box-way-\(way)-\(number)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+                app.terminate()
+            }
+        }
+    }
+
     func test74NoPasscode() {
         launch(environment: ["PREVIEW_FACEID": "none"])
         openList()

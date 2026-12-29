@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MessageBoxSlot {
-    case field, leading, options, trailing
+    case field, twin, leading, options, trailing
 }
 
 struct MessageBoxSlotKey: LayoutValueKey {
@@ -39,6 +39,11 @@ struct MessageBoxLayout: Layout {
             : width - 2 * Self.edge - result.leading.width - result.trailing.width
         result.field = view(.field, in: subviews)?
             .sizeThatFits(ProposedViewSize(width: max(fieldWidth, 0), height: nil)) ?? .zero
+        let twin = view(.twin, in: subviews)?
+            .sizeThatFits(ProposedViewSize(width: max(fieldWidth, 0), height: nil)) ?? .zero
+        let line = "box open \(isOpen) width \(fieldWidth) field \(result.field.height) twin \(twin.height)"
+        if Thread.isMainThread { MainActor.assumeIsolated { PreviewWay.log(line) } }
+        if BoxTrial.way == "2" { result.field.height = twin.height }
         result.field.width = max(fieldWidth, 0)
         result.height = isOpen
             ? Self.fieldTop + result.field.height + 4 + Self.rowHeight + Self.edge
@@ -69,6 +74,7 @@ struct MessageBoxLayout: Layout {
             ? CGPoint(x: bounds.minX + Self.fieldEdge, y: bounds.minY + Self.fieldTop)
             : CGPoint(x: bounds.minX + Self.edge + measured.leading.width, y: bounds.midY - measured.field.height / 2)
         view(.field, in: subviews)?.place(at: fieldOrigin, proposal: ProposedViewSize(measured.field))
+        view(.twin, in: subviews)?.place(at: fieldOrigin, proposal: ProposedViewSize(measured.field))
         let options = bounds.width - 2 * Self.edge - measured.leading.width - measured.trailing.width
         view(.options, in: subviews)?.place(
             at: CGPoint(x: bounds.minX + Self.edge + measured.leading.width, y: rowY),
@@ -76,4 +82,8 @@ struct MessageBoxLayout: Layout {
             proposal: ProposedViewSize(width: max(options, 0), height: Self.rowHeight)
         )
     }
+}
+
+enum BoxTrial {
+    static let way = ProcessInfo.processInfo.environment["PREVIEW_BOX"] ?? "0"
 }

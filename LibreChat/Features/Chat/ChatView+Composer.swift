@@ -195,6 +195,11 @@ extension ChatView {
             MessageBoxLayout(isOpen: isOpen) {
                 draftField
                     .layoutValue(key: MessageBoxSlotKey.self, value: .field)
+                Text(model.draft.isEmpty || model.draft.hasSuffix("\n") ? model.draft + " " : model.draft)
+                    .lineLimit(1...(needsCompactComposer ? 2 : 8))
+                    .hidden()
+                    .accessibilityHidden(true)
+                    .layoutValue(key: MessageBoxSlotKey.self, value: .twin)
                 composerPlusButton
                     .layoutValue(key: MessageBoxSlotKey.self, value: .leading)
                 if isOpen {
@@ -271,7 +276,11 @@ extension ChatView {
             prompt: Text(messagePrompt).foregroundStyle(Color.hint),
             axis: .vertical
         )
-        .lineLimit(1...(needsCompactComposer ? 2 : 8))
+        .lineLimit(1...(needsCompactComposer ? 2 : 8 + boxTick % 2))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            PreviewWay.log("field is \(width) wide")
+            if BoxTrial.way == "1" { boxTick += 1 }
+        }
         .textFieldStyle(.plain)
         .focused($isComposerFocused)
         .onChange(of: model.draft) { model.draftChanged() }
