@@ -713,6 +713,36 @@ final class PreviewTourUITests: XCTestCase {
             }
         }
     }
+    /// Does a tap on "Try again" under a chat that was just opened ever get lost?
+    func testTapAgain() {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let confirm = app.buttons["response-regeneration-submit"]
+        for start in 1...4 {
+            try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+            launch("file-gone", arguments: isPad ? [] : ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+            for round in 1...12 {
+                openSavedChat(round.isMultiple(of: 2) ? "conversation-preview-0" : "conversation-preview-2")
+                if round.isMultiple(of: 3) { pause(1) }
+                guard let again = lastButton("regenerate-answer") else { print("TAP \(start) \(round) no button"); continue }
+                let place = again.frame
+                print("AT \(ProcessInfo.processInfo.systemUptime)")
+                again.tap()
+                if confirm.waitForExistence(timeout: 5) {
+                    print("TAP \(start) \(round) fine")
+                } else {
+                    shot("tap-\(start)-\(round)")
+                    let second = lastButton("regenerate-answer")
+                    let now = second?.frame ?? .zero
+                    second?.tap()
+                    let helps = confirm.waitForExistence(timeout: 5)
+                    print("TAP \(start) \(round) lost, before \(place) now \(now), second tap \(helps ? "works" : "lost too")")
+                }
+                if confirm.exists { app.buttons["Cancel"].firstMatch.tap(); _ = confirm.waitForNonExistence(timeout: 5) }
+            }
+            note("tap-\(start)", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+            app.terminate()
+        }
+    }
     func testOpenWays() {
         for round in 1...6 {
             for way in ["L", "AccessibilityL", "AccessibilityXXXL"] {
