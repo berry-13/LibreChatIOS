@@ -1760,6 +1760,39 @@ final class PreviewTourUITests: XCTestCase {
         model.tap()
     }
 
+    /// Filmed: a chat opens at found words, then goes from its end to others.
+    func testFindTwice() {
+        launch("find", environment: ["PREVIEW_WAY": "0"])
+        search("week 41 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        XCTAssertTrue(isShown("Week 41 in short"))
+        element("jump-to-latest").tap()
+        pause(2)
+        search("week 13 in short")
+        pause(2)
+        app.buttons["search-conversation-preview-1"].firstMatch.tap()
+        pause(1)
+        XCTAssertTrue(isShown("Week 13 in short"))
+        pause(1)
+    }
+
+    /// Filmed: the list stands still, then a long chat opens and stands still.
+    func testOpenLongChat() {
+        for _ in 0..<3 {
+            launch("find", environment: ["PREVIEW_WAY": "0"])
+            openList()
+            let row = app.buttons["conversation-preview-1"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            pause(2)
+            row.tap()
+            pause(5)
+            XCTAssertTrue(app.scrollViews["chat-view-preview-1"].exists)
+            app.terminate()
+            pause(1)
+        }
+    }
+
     /// Run by the workflow on both builds, on the same machine.
     func testScrollLongChat() throws {
         let path = "/tmp/preview-frames-\(UUID().uuidString).txt"
