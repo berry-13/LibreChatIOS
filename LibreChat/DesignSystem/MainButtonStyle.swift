@@ -50,7 +50,7 @@ struct MainActionBar: View {
     }
 }
 
-struct MainActionLabel: View {
+private struct MainActionLabel: View {
     let title: String
     let isWorking: Bool
 
@@ -61,5 +61,18 @@ struct MainActionLabel: View {
             .overlay(alignment: .leading) {
                 if isWorking { ProgressView() }
             }
+    }
+}
+
+extension View {
+    /// For a scroll view with a `ProblemLabel` that has the id "problem". With the
+    /// keyboard open or in large text it would come up out of sight.
+    func scrollsToProblem(_ problem: String?) -> some View {
+        ScrollViewReader { proxy in
+            onChange(of: problem) {
+                guard problem != nil else { return }
+                withAnimation { proxy.scrollTo("problem", anchor: .bottom) }
+            }
+        }
     }
 }

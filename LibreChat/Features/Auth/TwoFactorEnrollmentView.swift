@@ -26,6 +26,7 @@ struct TwoFactorEnrollmentView: View {
     @State private var enrolledSession: AuthenticatedSession?
     @State private var errorMessage: String?
     @FocusState private var isCodeFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
@@ -56,6 +57,7 @@ struct TwoFactorEnrollmentView: View {
                         ProblemLabel(errorMessage)
                             .font(.footnote)
                             .fixedSize(horizontal: false, vertical: true)
+                            .id("problem")
                     }
                 }
                 .padding(.horizontal, 24)
@@ -64,6 +66,7 @@ struct TwoFactorEnrollmentView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollsToProblem(errorMessage)
             .safeAreaInset(edge: .bottom, spacing: 0) { mainAction }
             .background { AppBackground() }
             .navigationBarTitleDisplayMode(.inline)
@@ -129,9 +132,7 @@ struct TwoFactorEnrollmentView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(secret)
-                        .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
+                    SetupKeyText(secret: secret)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     CopyButton(title: "Copy setup key", text: secret)
                         .labelStyle(.iconOnly)
@@ -159,7 +160,8 @@ struct TwoFactorEnrollmentView: View {
             .padding(14)
             .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-        HStack {
+        let row = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout())
+        row {
             CopyButton(title: "Copy", spokenTitle: "Copy backup codes", text: codes) { hasSavedCodes = true }
             ShareLink(item: codes) {
                 Label("Share", systemImage: "square.and.arrow.up")
@@ -228,6 +230,25 @@ struct TwoFactorEnrollmentView: View {
                 errorMessage = error.userFacingMessage
             }
         }
+    }
+}
+
+/// In groups of four, which authenticator apps accept too. As one long word it
+/// gets hyphens at the end of a line, and those are not part of the key.
+struct SetupKeyText: View {
+    let secret: String
+
+    var body: some View {
+        Text(Self.grouped(secret))
+            .font(.system(.body, design: .monospaced))
+            .speechSpellsOutCharacters()
+            .textSelection(.enabled)
+    }
+
+    static func grouped(_ secret: String) -> String {
+        stride(from: 0, to: secret.count, by: 4)
+            .map { String(secret.dropFirst($0).prefix(4)) }
+            .joined(separator: " ")
     }
 }
 
