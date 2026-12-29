@@ -4,9 +4,29 @@ import SwiftUI
 /// When the keyboard comes, the lazy list measures itself anew and for a
 /// moment takes itself for much shorter. The chat would then jump to another
 /// message, so while someone reads further up that moment does not count.
-struct SteadyHeight: Layout {
+struct SteadyHeight<Content: View>: View {
     let known: KnownHeight
     let rows: Int
+    @ViewBuilder let content: Content
+    @State private var looks = 0
+
+    var body: some View {
+        SteadyLayout(known: known, rows: rows, looks: looks) { content }
+            .task(id: ObjectIdentifier(known)) {
+                // Nothing measures the list again after a long part was folded away.
+                for await _ in known.doubts() {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if known.isDoubted { looks += 1 }
+                }
+            }
+    }
+}
+
+private struct SteadyLayout: Layout {
+    let known: KnownHeight
+    let rows: Int
+    /// Another number measures again.
+    let looks: Int
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         guard let list = subviews.first else { return .zero }
@@ -30,14 +50,26 @@ final class KnownHeight: Sendable {
         var rows = 0
         var isReading = false
         var doubtedAt: TimeInterval?
+        var doubts: AsyncStream<Void>.Continuation?
     }
 
-    /// More than anything a person folds away.
+    /// Anything less is believed at once.
     private static let far: CGFloat = 3_000
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     func setReading(_ isReading: Bool) {
         state.withLock { $0.isReading = isReading }
+    }
+
+    var isDoubted: Bool {
+        state.withLock { $0.doubtedAt != nil }
+    }
+
+    /// One for each time a shorter list is not believed. Only the last caller hears them.
+    func doubts() -> AsyncStream<Void> {
+        let (doubts, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        state.withLock { $0.doubts = continuation }
+        return doubts
     }
 
     /// A list that is still that short a quarter of a second later really is.
@@ -46,6 +78,7 @@ final class KnownHeight: Sendable {
             if state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
                time - (state.doubtedAt ?? time) < 0.25 {
                 state.doubtedAt = state.doubtedAt ?? time
+                state.doubts?.yield()
                 return state.height
             }
             state.height = new
