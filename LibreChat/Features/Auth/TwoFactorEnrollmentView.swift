@@ -28,51 +28,68 @@ struct TwoFactorEnrollmentView: View {
     @FocusState private var isCodeFocused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 44, weight: .regular))
-                    .foregroundStyle(.tint)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 44)
-                    .accessibilityHidden(true)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 44, weight: .regular))
+                        .foregroundStyle(.tint)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title)
-                        .font(.largeTitle.bold())
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title)
+                            .font(.largeTitle.bold())
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    switch step {
+                    case .introduction: EmptyView()
+                    case let .authenticator(setup): authenticatorStep(setup)
+                    case let .backupCodes(confirmation): backupCodesStep(confirmation)
+                    }
+
+                    if let errorMessage {
+                        ProblemLabel(errorMessage)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-
-                switch step {
-                case .introduction:
-                    primaryButton("Set up authenticator", action: begin)
-                case let .authenticator(setup):
-                    authenticatorStep(setup)
-                case let .backupCodes(confirmation):
-                    backupCodesStep(confirmation)
-                }
-
-                if let errorMessage {
-                    ProblemLabel(errorMessage)
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Button("Back to sign in", action: cancel)
-                    .frame(maxWidth: .infinity)
-                    .disabled(model.isWorking)
-                    .accessibilityHint("Signs out and returns to the sign-in screen.")
+                .padding(.horizontal, 24)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 32)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) { mainAction }
+            .background { AppBackground() }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back to sign in", action: cancel)
+                        .disabled(model.isWorking)
+                        .accessibilityHint("Signs out and returns to the sign-in screen.")
+                }
+            }
+            .animation(.default, value: step)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .animation(.default, value: step)
+    }
+
+    @ViewBuilder
+    private var mainAction: some View {
+        switch step {
+        case .introduction:
+            MainActionBar(title: "Set up authenticator", isWorking: model.isWorking, action: begin)
+        case .authenticator:
+            MainActionBar(title: "Verify", isWorking: model.isWorking, action: confirm)
+                .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        case let .backupCodes(confirmation):
+            MainActionBar(title: "Finish signing in", isWorking: model.isWorking) { finish(confirmation) }
+                .disabled(!hasSavedCodes)
+        }
     }
 
     private var title: String {
@@ -119,6 +136,7 @@ struct TwoFactorEnrollmentView: View {
                     CopyButton(title: "Copy setup key", text: secret)
                         .labelStyle(.iconOnly)
                 }
+                .hiddenWhileAway()
                 .padding(14)
                 .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -130,26 +148,16 @@ struct TwoFactorEnrollmentView: View {
             .submitLabel(.go)
             .focused($isCodeFocused)
             .onSubmit(confirm)
+            .hiddenWhileAway()
             .loginFieldStyle()
-
-        primaryButton("Verify", action: confirm)
-            .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     @ViewBuilder
     private func backupCodesStep(_ confirmation: RequiredTwoFactorConfirmation) -> some View {
         let codes = confirmation.backupCodes.joined(separator: "\n")
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 10) {
-            ForEach(confirmation.backupCodes, id: \.self) { code in
-                Text(code).font(.system(.body, design: .monospaced))
-            }
-        }
-        .textSelection(.enabled)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Backup codes")
+        BackupCodeList(codes: confirmation.backupCodes)
+            .padding(14)
+            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
         HStack {
             CopyButton(title: "Copy", spokenTitle: "Copy backup codes", text: codes) { hasSavedCodes = true }
@@ -164,21 +172,6 @@ struct TwoFactorEnrollmentView: View {
 
         Toggle("I saved these codes somewhere safe", isOn: $hasSavedCodes)
             .font(.subheadline)
-
-        primaryButton("Finish signing in") { finish(confirmation) }
-            .disabled(!hasSavedCodes)
-    }
-
-    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                if model.isWorking { ProgressView() }
-                Text(title).font(.body.weight(.semibold)).frame(maxWidth: .infinity)
-            }
-            .frame(minHeight: 44)
-        }
-        .buttonStyle(GreenContinueButtonStyle())
-        .disabled(model.isWorking)
     }
 
     private func begin() {
@@ -235,6 +228,35 @@ struct TwoFactorEnrollmentView: View {
                 errorMessage = error.userFacingMessage
             }
         }
+    }
+}
+
+/// Each code on one line: two beside each other where they fit, else below each
+/// other, and smaller before one would break.
+struct BackupCodeList: View {
+    let codes: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 10) {
+                ForEach(Array(stride(from: 0, to: codes.count, by: 2)), id: \.self) { index in
+                    GridRow {
+                        ForEach(codes[index..<min(index + 2, codes.count)], id: \.self) { Text($0) }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(codes, id: \.self) { Text($0).minimumScaleFactor(0.4) }
+            }
+        }
+        .font(.system(.body, design: .monospaced))
+        .lineLimit(1)
+        .speechSpellsOutCharacters()
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hiddenWhileAway()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Backup codes")
     }
 }
 

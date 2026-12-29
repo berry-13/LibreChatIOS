@@ -27,3 +27,39 @@ private struct MainButton: View {
         .tint(.accentColor)
     }
 }
+
+/// The main action of a screen with typing. It stands below the part that
+/// scrolls and rises with the keyboard, so it is never behind it.
+struct MainActionBar: View {
+    let title: String
+    var isWorking = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            MainActionLabel(title: title, isWorking: isWorking)
+        }
+        .buttonStyle(.main)
+        .controlSize(.large)
+        .disabled(isWorking)
+        .frame(maxWidth: 472)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+}
+
+struct MainActionLabel: View {
+    let title: String
+    let isWorking: Bool
+
+    var body: some View {
+        Text(title)
+            .font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                if isWorking { ProgressView() }
+            }
+    }
+}

@@ -24,14 +24,31 @@ struct LoginView: View {
         case twoFactor
     }
 
-    /// LibreChat's continue green (Tailwind green-600, #16a34a).
-    private static let libreChatGreen = Color(red: 0.086, green: 0.639, blue: 0.290)
-
     var body: some View {
+        // The bar keeps the page from running under the clock.
+        NavigationStack {
+            form
+                .background { AppBackground() }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if model.pendingTwoFactorToken != nil {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Back to sign in") {
+                                errorMessage = nil
+                                twoFactorCode = ""
+                                model.cancelTwoFactor()
+                                focusedField = .email
+                            }
+                            .disabled(model.isWorking)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var form: some View {
         ScrollView {
             VStack(spacing: 28) {
-                Spacer(minLength: 44)
-
                 Image("LogoMark")
                     .resizable()
                     .interpolation(.high)
@@ -101,13 +118,18 @@ struct LoginView: View {
                         TextField(usesBackupCode ? "Backup code" : "Authentication code", text: $twoFactorCode)
                             .textContentType(.oneTimeCode)
                             .keyboardType(.asciiCapable)
+                            // Also keeps the keyboard from learning the codes.
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                             .submitLabel(.go)
                             .focused($focusedField, equals: .twoFactor)
                             .onSubmit(verifyTwoFactor)
+                            .hiddenWhileAway()
                             .loginFieldStyle()
 
                         Button(usesBackupCode ? "Use authenticator app instead" : "Use a backup code instead") {
                             usesBackupCode.toggle()
+                            twoFactorCode = ""
                             errorMessage = nil
                         }
                         .font(.subheadline)
@@ -128,22 +150,13 @@ struct LoginView: View {
                         emailVerificationRecoveryView(recovery)
                     }
 
-                    if model.pendingTwoFactorToken != nil || model.canUseEmailLogin {
-                        // LibreChat's green continue button. green-600 (not the
-                        // brighter green-500) keeps the white label above the
-                        // 3:1 large-text contrast threshold in both themes.
+                    if model.pendingTwoFactorToken == nil, model.canUseEmailLogin {
                         Button(action: primaryAction) {
-                            HStack {
-                                if model.isWorking { ProgressView() }
-                                Text(primaryButtonTitle)
-                                    .font(.body.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .frame(minHeight: 44)
+                            MainActionLabel(title: primaryButtonTitle, isWorking: model.isWorking)
                         }
-                        .buttonStyle(GreenContinueButtonStyle())
+                        .buttonStyle(.main)
+                        .controlSize(.large)
                         .disabled(!canSubmit || model.isWorking)
-                        .accessibilityLabel(primaryButtonTitle)
                         .accessibilityHint("Signs in to \(model.selectedServer?.displayName ?? "this server").")
                         .accessibilityIdentifier("sign-in")
                     }
@@ -206,16 +219,6 @@ struct LoginView: View {
                             .disabled(model.isWorking)
                         }
                     }
-
-                    if model.pendingTwoFactorToken != nil {
-                        Button("Back to sign in") {
-                            errorMessage = nil
-                            twoFactorCode = ""
-                            model.cancelTwoFactor()
-                            focusedField = .email
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
                 }
                 .padding(.vertical, 4)
                 .frame(maxWidth: 520)
@@ -248,6 +251,14 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.pendingTwoFactorToken != nil {
+                MainActionBar(title: primaryButtonTitle, isWorking: model.isWorking, action: primaryAction)
+                    .disabled(!canSubmit)
+                    .accessibilityHint("Signs in to \(model.selectedServer?.displayName ?? "this server").")
+                    .accessibilityIdentifier("sign-in")
+            }
+        }
         .onAppear {
             #if DEBUG
             // UI-test seeding: prefill the form from the launch environment so
@@ -463,6 +474,9 @@ struct LoginView: View {
                     code: twoFactorCode.trimmingCharacters(in: .whitespacesAndNewlines),
                     backupCode: usesBackupCode
                 )
+            } catch is CancellationError {
+                // The step is over; the sign-in page says why.
+                twoFactorCode = ""
             } catch {
                 errorMessage = error.userFacingMessage
             }
@@ -966,27 +980,6 @@ private enum AccountInputValidation {
               !parts[0].isEmpty,
               !parts[1].isEmpty else { return false }
         return parts[1].contains(".")
-    }
-}
-
-/// LibreChat's green continue button: explicit green-600 fill with a
-/// semibold white label (3.3:1 contrast, above the large-text AA threshold).
-struct GreenContinueButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .tint(.white)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(red: 0.086, green: 0.639, blue: 0.290))
-            )
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

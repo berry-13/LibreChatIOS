@@ -12,8 +12,6 @@ final class MainButtonTests: XCTestCase {
             let main = Button("MMMMMM") {}.buttonStyle(.main)
             XCTAssertGreaterThan(try contrast(of: main, in: style), 4.5, "Main button, \(mode)")
             XCTAssertGreaterThan(try contrast(of: main.disabled(true), in: style), 2, "Disabled main button, \(mode)")
-            let green = Button("MMMMMM") {}.buttonStyle(GreenContinueButtonStyle())
-            XCTAssertGreaterThan(try contrast(of: green, in: style), 3, "Green button, \(mode)")
         }
     }
 

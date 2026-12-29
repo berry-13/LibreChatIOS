@@ -107,6 +107,8 @@ struct ServerSetupView: View {
             } catch let LibreChatProtocolError.httpStatus(_, message, _)
                 where message?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") == true {
                 errorMessage = "Could not reach LibreChat. Check the server address and try again."
+            } catch LibreChatProtocolError.httpStatus(404, _, _) {
+                errorMessage = "This address answered, but it does not look like a LibreChat server."
             } catch {
                 errorMessage = error.userFacingMessage
             }

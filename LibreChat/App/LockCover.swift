@@ -64,3 +64,19 @@ final class LockCoverAnchor: UIView {
         cover.makeKeyAndVisible()
     }
 }
+
+extension View {
+    /// For secrets that wait on the screen while someone fetches a code from
+    /// another app. iOS keeps the picture of the app switcher on the disk.
+    func hiddenWhileAway() -> some View { modifier(HiddenWhileAway()) }
+}
+
+private struct HiddenWhileAway: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(scenePhase == .active ? 1 : 0)
+            .animation(nil, value: scenePhase)
+    }
+}
