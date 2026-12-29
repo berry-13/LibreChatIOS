@@ -362,7 +362,7 @@ extension ChatView {
                 scrollFollowController.updateBottomOffset(offset)
             }
         }
-        .modifier(LiesBelowKeyboard(cover: keyboardCover) { !scrollFollowController.state.isFollowingBottom })
+        .modifier(LiesBelowKeyboard(cover: keyboardCover))
     }
 
     // MARK: - Read aloud
@@ -520,31 +520,33 @@ final class KeyboardCover {
     fileprivate(set) var isOn = false
     fileprivate var outer: CGFloat = 0
     var inner: CGFloat = 0
-    @ObservationIgnored fileprivate var isUp = false
+    @ObservationIgnored private var isUp = false
+    @ObservationIgnored private var isReading = false
 
     /// How much of the page lies below the keyboard.
     var height: CGFloat { isOn && !Self.way.contains("bare") ? max(0, inner - outer) : 0 }
 
-    func keyboardComes(whileReading isReading: Bool) {
-        PreviewWay.log("keyboard comes, up \(isUp), reading \(isReading)")
-        guard !isUp else { return }
-        isUp = true
-        isOn = isReading && Self.way.contains("cover")
+    /// Known before the keyboard comes: iOS takes the room from the list first and
+    /// tells about the keyboard later. While it is open only the end changes this.
+    func follows(_ isFollowing: Bool) {
+        isReading = !isFollowing
+        if isFollowing || !isUp { decide() }
     }
 
-    func keyboardIsGone() {
-        isUp = false
+    func keyboard(isUp: Bool) {
+        self.isUp = isUp
+        if !isUp { decide() }
     }
 
-    /// The end of the chat stays above the keyboard.
-    func follow() {
-        if isUp { isOn = false }
+    private func decide() {
+        let new = isReading && Self.way.contains("cover")
+        PreviewWay.log("cover \(new), up \(isUp)")
+        if isOn != new { isOn = new }
     }
 }
 
 private struct LiesBelowKeyboard: ViewModifier {
     let cover: KeyboardCover
-    let isReading: () -> Bool
 
     func body(content: Content) -> some View {
         content
@@ -554,10 +556,11 @@ private struct LiesBelowKeyboard: ViewModifier {
                 PreviewWay.log("outer \($0) inner \(cover.inner) on \(cover.isOn)")
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                cover.keyboardComes(whileReading: isReading())
+                PreviewWay.log("keyboard comes, on \(cover.isOn)")
+                cover.keyboard(isUp: true)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                cover.keyboardIsGone()
+                cover.keyboard(isUp: false)
             }
     }
 }

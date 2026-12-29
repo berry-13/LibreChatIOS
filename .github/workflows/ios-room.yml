@@ -63,7 +63,7 @@ jobs:
             cp /tmp/preview-way.txt "preview/way-$3-$2-$1.txt" || true
             grep -E '^(PLACE|NOTE)' try.txt | sed "s/^/$2 $3 $how /" | tee -a preview/places.txt || true
           }
-          end=$(( $(date +%s) + 26 * 60 )); round=0
+          end=$(( $(date +%s) + 14 * 60 )); round=0
           while [ "$(date +%s)" -lt "$end" ]; do
             round=$((round + 1))
             for i in 0 1 2; do walk testKeyboardAtTheWorstPlace "${ways[$(( (i + round + ${{ matrix.machine }}) % 3 ))]}" "$round"; done

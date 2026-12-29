@@ -668,13 +668,14 @@ struct ChatView: View {
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
                 readingSpot?.isAtTheEnd = following
-                if following { keyboardCover.follow() }
+                keyboardCover.follows(following)
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
             readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
+            keyboardCover.follows(scrollFollowController.state.isFollowingBottom)
             if messageFocusRequest?.offset == nil { readingSpot?.isOnTheWay = false }
         }
         .background(Color(uiColor: .systemBackground))
