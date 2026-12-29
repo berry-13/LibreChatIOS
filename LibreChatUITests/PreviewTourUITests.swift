@@ -1396,6 +1396,31 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    /// The app is new on the phone, so the list guesses every height.
+    func testRepeatKeyboardNearTheEnd() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        for _ in 1...4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.35)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: Double.random(in: 0.5...0.75)))
+            )
+            pause(1)
+        }
+        compare("home") {
+            XCUIDevice.shared.press(.home)
+            pause(2)
+            app.activate()
+        }
+        compare("keyboard") { openBox() }
+        compare("box") {
+            app.typeText("\n\n\n\n")
+            pause(1)
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        }
+        app.terminate()
+    }
+
     private func compare(_ name: String, after doing: () -> Void) {
         let before = place()
         doing()

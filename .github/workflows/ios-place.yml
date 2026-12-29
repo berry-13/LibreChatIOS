@@ -1,0 +1,86 @@
+name: iOS Preview Place
+
+# Does the page stay where it is when the keyboard opens, right after the app was
+# installed? Both builds take turns on the same machines. Only for [place].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.version }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    if: ${{ contains(github.event.head_commit.message, '[place]') }}
+    strategy:
+      matrix:
+        include:
+          - { version: before, ref: preview/ios-found-speed }
+          - { version: now, ref: '' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin ${{ github.sha }}
+          git show ${{ github.sha }}:LibreChatUITests/PreviewTourUITests.swift > LibreChatUITests/PreviewTourUITests.swift
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath out ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+          tar -czf app.tgz -C out/Build/Products .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.version }}
+          path: app.tgz
+          retention-days: 3
+
+  place:
+    name: Place ${{ matrix.machine }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0, 1, 2, 3]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: apps
+      - name: Compare
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl ui "$id" appearance dark
+          for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
+          mkdir -p preview; names=(before now)
+          end=$(( $(date +%s) + 45 * 60 )); round=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            round=$((round + 1))
+            for i in 0 1; do
+              v=${names[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}
+              xcrun simctl uninstall "$id" com.berry13.librechat.app || true
+              rm -f /tmp/preview-way.txt
+              xcodebuild test-without-building -xctestrun "$(ls run/$v/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
+                -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/testRepeatKeyboardNearTheEnd" > try.txt 2>&1 && how=passed || how=failed
+              [ "$how" = passed ] || cp try.txt "preview/try-$round-$v.txt"
+              cp /tmp/preview-way.txt "preview/way-$round-$v.txt" || true
+              grep '^PLACE' try.txt | sed "s/^/$v $round $how /" | tee -a preview/places.txt || true
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: place-${{ matrix.machine }}
+          path: preview
+          retention-days: 30
