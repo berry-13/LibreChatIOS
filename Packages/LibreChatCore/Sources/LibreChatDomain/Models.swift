@@ -130,11 +130,18 @@ public enum LoginResult: Codable, Equatable, Sendable {
 /// reports this condition as HTTP 422 with a message-only envelope.
 public enum AuthenticationLoginError: LocalizedError, Equatable, Sendable {
     case emailVerificationRequired
+    /// The two-factor or backup code was refused; the sign-in itself goes on.
+    case wrongTwoFactorCode
+    case accountBlocked
 
     public var errorDescription: String? {
         switch self {
         case .emailVerificationRequired:
             "Verify your email address before signing in."
+        case .wrongTwoFactorCode:
+            "This code is not right or is no longer valid. Enter a new one."
+        case .accountBlocked:
+            "This account is blocked on this server. Ask its owner for help."
         }
     }
 }

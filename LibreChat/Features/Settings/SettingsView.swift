@@ -478,7 +478,6 @@ struct SettingsView: View {
 /// Two-factor authentication controls, moved behind the settings hub.
 private struct SecuritySettingsPage: View {
     let appModel: AppModel
-    @Environment(\.scenePhase) private var scenePhase
     @State private var twoFactorSetup: TwoFactorSetup?
     @State private var verificationCode = ""
     @State private var accountProof = ""
@@ -513,20 +512,11 @@ private struct SecuritySettingsPage: View {
                 Section { ProblemLabel(errorMessage) }
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            // The setup key and backup codes are plain-text secrets: clear
-            // them whenever the scene backgrounds so the app-switcher
-            // snapshot and resume never expose them.
-            if phase != .active {
-                twoFactorSetup = nil
-                backupCodes = []
-                accountProof = ""
-            }
-        }
         .navigationTitle("Sign-in and security")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {
             // Backup codes are deliberately scoped to this presentation only.
+            // They outlast a visit to the authenticator app, but hidden.
             backupCodes.removeAll(keepingCapacity: false)
             twoFactorSetup = nil
             accountProof = ""
@@ -538,11 +528,12 @@ private struct SecuritySettingsPage: View {
         Section("Two-factor authentication") {
             if let setup = twoFactorSetup {
                 if let secret = setup.secret {
-                    LabeledContent("Setup key", value: secret).textSelection(.enabled)
+                    LabeledContent("Setup key", value: secret).textSelection(.enabled).hiddenWhileAway()
                 }
                 TextField("Authenticator code", text: $verificationCode)
                     .textContentType(.oneTimeCode)
                     .keyboardType(.numberPad)
+                    .hiddenWhileAway()
                 Button("Verify and enable") {
                     perform {
                         try await appModel.confirmTwoFactorSetup(code: verificationCode)
@@ -611,10 +602,8 @@ private struct SecuritySettingsPage: View {
             if !backupCodes.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Save these codes now. They will disappear when you leave this page.").font(.caption)
-                    ForEach(backupCodes, id: \.self) { Text($0).font(.system(.body, design: .monospaced)) }
+                    BackupCodeList(codes: backupCodes)
                 }
-                .textSelection(.enabled)
-                .accessibilityLabel("New backup codes")
             }
         }
     }

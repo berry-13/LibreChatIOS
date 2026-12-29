@@ -162,11 +162,19 @@ extension AppModel {
         notice = nil
         defer { isWorking = false }
 
-        let session = try await activeRuntime.protocolRuntime.authSession.verifyTwoFactor(
-            temporaryToken: challenge.temporaryToken,
-            code: backupCode ? "" : code,
-            backupCode: backupCode ? code : nil
-        )
+        let session: AuthenticatedSession
+        do {
+            session = try await activeRuntime.protocolRuntime.authSession.verifyTwoFactor(
+                temporaryToken: challenge.temporaryToken,
+                code: backupCode ? "" : code,
+                backupCode: backupCode ? code : nil
+            )
+        } catch LibreChatProtocolError.unauthorized where selectionEpoch == profileSelectionEpoch
+            && authenticationState == .awaitingTwoFactor(challenge) {
+            authenticationState = .signedOut(selectedServer?.id)
+            notice = "The second step took too long. Sign in again."
+            throw CancellationError()
+        }
         try validateBrowserAuthenticationContext(
             profileID: selectedServer?.id ?? activeRuntime.profile.id,
             runtime: activeRuntime,
