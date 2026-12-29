@@ -242,7 +242,7 @@ struct ChatView: View {
     let repository: LibreChatRepository
     let conversationListModel: ConversationListModel
     private let generationRecoverySignal: GenerationRecoverySignal?
-    private let messageFocusRequest: ConversationMessageFocusRequest?
+    let messageFocusRequest: ConversationMessageFocusRequest?
     private let profileID: ServerProfileID
     private let accountID: AccountID
     private let canShare: @MainActor () -> Bool
