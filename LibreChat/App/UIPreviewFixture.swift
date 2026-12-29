@@ -264,9 +264,9 @@ final class UIPreviewServer: @unchecked Sendable {
         }
     }
 
-    private static let signedIn: [String: Any] = [
-        "token": "sample", "user": ["id": "ui-test-account", "name": "Alex", "email": "alex@example.com", "role": "USER"]
-    ]
+    private static var signedIn: [String: Any] {
+        ["token": "sample", "user": ["id": "ui-test-account", "name": "Alex", "email": "alex@example.com", "role": "USER"]]
+    }
 
     /// What iOS says when this address cannot be reached.
     func problem(for request: URLRequest) -> URLError.Code {
