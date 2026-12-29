@@ -152,7 +152,7 @@ extension ChatView {
         }
     }
 
-    private func messageRow(for entry: MessageTree.BranchEntry, showsAuthor: Bool, using proxy: ScrollViewProxy) -> some View {
+    private func messageRow(for entry: MessageTree.BranchEntry, showsAuthor: Bool) -> some View {
         VStack(spacing: 6) {
             MessageRow(
                 message: entry.message,
@@ -224,7 +224,6 @@ extension ChatView {
             }
         }
         .remembersReading(of: entry.message.id, in: readingSpot)
-        .modifier(HoldsPage(message: entry.message.id, hold: pageHold, proxy: proxy))
         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
         .background {
             if found == nil, foundMessageID == entry.message.id {
@@ -254,7 +253,7 @@ extension ChatView {
                     }
 
                     if model.renderProjection.isStructurallyValid {
-                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor, using: proxy) }
+                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                     } else {
                         ContentUnavailableView {
                             Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
@@ -272,7 +271,7 @@ extension ChatView {
                     // one changed the guess and the new guess put it away again, for ever.
                     VStack(spacing: 24) {
                         if model.renderProjection.isStructurallyValid {
-                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor, using: proxy) }
+                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
                         }
 
                         if let snapshot = shownActivity {
@@ -309,7 +308,7 @@ extension ChatView {
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .padding(.bottom, ChatTail.spaceBelow)
+            .modifier(RoomBelow(cover: keyboardCover))
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -323,11 +322,6 @@ extension ChatView {
         // actions, and scrolling all behave exactly as before, only the
         // keyboard closes. The composer and header live outside this scroll
         // view and are unaffected.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { _ in
-            let state = scrollFollowController.state
-            guard !state.isFollowingBottom, !state.isUserInteracting else { return }
-            pageHold.keep(for: PageHold.way == "rest" ? nil : .seconds(1))
-        }
         .simultaneousGesture(
             TapGesture().onEnded {
                 if isComposerFocused {
@@ -340,12 +334,10 @@ extension ChatView {
                 chatTail.settling?.cancel()
                 chatTail.isTouched = true
                 chatTail.keptTop = nil
-                pageHold.release()
                 scrollFollowController.beginUserInteraction()
             },
             ended: {
                 scrollFollowController.endUserInteraction()
-                if PageHold.way == "rest", !scrollFollowController.shouldFollowContent { pageHold.keep(for: nil) }
                 if chatTail.isWaitingForRest { completeChat(using: proxy) }
             }
         ))
@@ -356,6 +348,7 @@ extension ChatView {
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             scrollFollowController.updateViewportHeight(height)
+            keyboardCover.inner = height
             let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
             // The message box grew or the keyboard came: the end stays in sight.
@@ -369,6 +362,7 @@ extension ChatView {
                 scrollFollowController.updateBottomOffset(offset)
             }
         }
+        .modifier(LiesBelowKeyboard(cover: keyboardCover) { !scrollFollowController.state.isFollowingBottom })
     }
 
     // MARK: - Read aloud
@@ -398,7 +392,6 @@ extension ChatView {
         #if DEBUG
         PreviewWay.log("jump to the edge, animated \(animated), \(scrollFollowController.state)")
         #endif
-        pageHold.release()
         scrollFollowController.requestFollowBottom()
         if #available(iOS 18.0, *) {
             // Edge jump: the scroll view moves to the content's bottom edge
@@ -518,67 +511,64 @@ extension ChatView {
     }
 }
 
-/// Trial: the page stays at its message while the keyboard comes or goes.
+/// Trial: while someone reads further up, the keyboard lies over the page. A list
+/// that gets less room guesses all its heights anew, and the page would jump.
 @MainActor
-final class PageHold {
-    struct Spot: Equatable {
-        let message: MessageID
-        /// How far the upper edge of the screen is below the top of that message.
-        let offset: CGFloat
-        let height: CGFloat
-        let room: CGFloat
-    }
-
+@Observable
+final class KeyboardCover {
     nonisolated static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
-    var now: Spot?
-    private(set) var kept: Spot?
-    private var tries = 0
-    private var ending: Task<Void, Never>?
+    fileprivate(set) var isOn = false
+    fileprivate var outer: CGFloat = 0
+    var inner: CGFloat = 0
+    @ObservationIgnored fileprivate var isUp = false
 
-    func keep(for time: Duration?) {
-        guard Self.way != "none", !Self.way.isEmpty else { return }
-        kept = kept ?? now
-        tries = 0
-        PreviewWay.log("keep \(kept.map { "\($0)" } ?? "nothing")")
-        ending?.cancel()
-        guard let time else { return }
-        ending = Task {
-            try? await Task.sleep(for: time)
-            if !Task.isCancelled { release() }
-        }
+    /// How much of the page lies below the keyboard.
+    var height: CGFloat { isOn && !Self.way.contains("bare") ? max(0, inner - outer) : 0 }
+
+    func keyboardComes(whileReading isReading: Bool) {
+        PreviewWay.log("keyboard comes, up \(isUp), reading \(isReading)")
+        guard !isUp else { return }
+        isUp = true
+        isOn = isReading && Self.way.contains("cover")
     }
 
-    func release() {
-        if kept != nil { PreviewWay.log("released") }
-        ending?.cancel()
-        kept = nil
+    func keyboardIsGone() {
+        isUp = false
     }
 
-    func moved(to spot: Spot, using proxy: ScrollViewProxy) {
-        now = spot
-        guard let kept, kept.message != spot.message || abs(kept.offset - spot.offset) > 1, tries < 8 else { return }
-        tries += 1
-        let spare = kept.height - spot.room
-        PreviewWay.log("back \(tries) from \(spot) to \(kept)")
-        proxy.scrollTo(kept.message, anchor: UnitPoint(x: 0.5, y: kept.offset / (abs(spare) < 1 ? 1 : spare)))
+    /// The end of the chat stays above the keyboard.
+    func follow() {
+        if isUp { isOn = false }
     }
 }
 
-private struct HoldsPage: ViewModifier {
-    let message: MessageID
-    let hold: PageHold
-    let proxy: ScrollViewProxy
+private struct LiesBelowKeyboard: ViewModifier {
+    let cover: KeyboardCover
+    let isReading: () -> Bool
 
     func body(content: Content) -> some View {
-        let message = message
-        return content.onGeometryChange(for: PageHold.Spot?.self) { place in
-            guard let chat = place.bounds(of: .scrollView), (-24 ..< max(place.size.height, 1)).contains(chat.minY) else { return nil }
-            return PageHold.Spot(
-                message: message, offset: chat.minY.rounded(), height: place.size.height.rounded(), room: chat.height.rounded()
-            )
-        } action: { spot in
-            if let spot { hold.moved(to: spot, using: proxy) }
-        }
+        content
+            .ignoresSafeArea(cover.isOn ? .keyboard : [], edges: .bottom)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                cover.outer = $0
+                PreviewWay.log("outer \($0) inner \(cover.inner) on \(cover.isOn)")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                cover.keyboardComes(whileReading: isReading())
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                cover.keyboardIsGone()
+            }
+    }
+}
+
+/// Room below the last message, so that it can be scrolled out from behind the
+/// keyboard. Around the list, which does not measure itself again for it.
+private struct RoomBelow: ViewModifier {
+    let cover: KeyboardCover
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, ChatTail.spaceBelow + cover.height)
     }
 }
 

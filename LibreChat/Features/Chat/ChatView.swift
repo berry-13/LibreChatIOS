@@ -167,7 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
-    @State var pageHold = PageHold()
+    @State var keyboardCover = KeyboardCover()
     @State private var barRoom = HeldBarRoom()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
@@ -668,6 +668,7 @@ struct ChatView: View {
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
                 readingSpot?.isAtTheEnd = following
+                if following { keyboardCover.follow() }
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
