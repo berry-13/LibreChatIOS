@@ -150,6 +150,7 @@ struct LoginView: View {
                         }
                         .font(.subheadline)
                         .multilineTextAlignment(.leading)
+                        .disabled(model.isWorking)
                     }
 
                     if errorMessage == nil, let notice = model.notice {
