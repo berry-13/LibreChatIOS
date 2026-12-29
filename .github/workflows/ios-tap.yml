@@ -19,6 +19,8 @@ jobs:
       matrix:
         include:
           - { version: find, ref: '', device: 'iPhone 17 Pro', test: testFindAgain }
+          - { version: find-large, ref: '', device: 'iPhone 17 Pro', test: testFindAgainLarge }
+          - { version: find-large2, ref: '', device: 'iPhone 17 Pro', test: testFindAgainLarge }
           - { version: find-pad, ref: '', device: 'iPad Pro 11', test: testFindAgain }
     steps:
       - uses: actions/checkout@v5

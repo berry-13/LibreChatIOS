@@ -399,19 +399,23 @@ struct ChatView: View {
         // The list goes on correcting a long way while it measures the messages
         // it passes, so ask again until the place is there.
         var isThere = false
+        var stuck = 0
         let nudge = isGoingToFound ? 3 : 8
         for round in 1...60 where !isThere {
             let before = foundPlace.spot
             PreviewWay.log("find round \(round), spot \(String(describing: before)), covered \(isGoingToFound)")
-            if let before {
+            if let before, stuck < 3 {
                 let anchor = UnitPoint(x: 0.5, y: before.anchor)
                 if found == nil {
                     proxy.scrollTo(messageID, anchor: anchor)
                 } else {
                     proxy.scrollTo(ChatScrollAnchor.found, anchor: anchor)
                 }
-            } else if round.isMultiple(of: nudge) {
-                // A long jump can leave the list empty until it moves again.
+            } else if before != nil || round.isMultiple(of: nudge) {
+                // A long jump can leave the list empty until it moves again, or
+                // the place where it was before the jump.
+                if before != nil { PreviewWay.log("stood still") }
+                stuck = 0
                 withAnimation(.linear(duration: 0.1)) {
                     goNear(round.isMultiple(of: nudge * 2) ? .top : .bottom)
                 }
@@ -420,6 +424,7 @@ struct ChatView: View {
             guard isWanted() else { return nil }
             if let before, let now = foundPlace.spot {
                 isThere = now.isInSight && abs(now.position - before.position) < 0.01
+                stuck = now == before && !(0 ... 1).contains(now.position) ? stuck + 1 : 0
             }
         }
         return outcome

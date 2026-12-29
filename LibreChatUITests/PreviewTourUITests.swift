@@ -450,6 +450,8 @@ final class PreviewTourUITests: XCTestCase {
             field.tap()
             pause(0.8)
         }
+        let clear = field.buttons["Clear text"]
+        if clear.exists { clear.tap() }
         app.typeText(words)
     }
 
@@ -745,10 +747,13 @@ final class PreviewTourUITests: XCTestCase {
     }
     /// Does the chat ever stay on its loading sign when it opens at found words?
     /// Words near the start, in the middle and at the end, in small and large text.
-    func testFindAgain() {
+    func testFindAgain() { findAgain(["L", "L", "AccessibilityL", "AccessibilityXXXL"]) }
+    func testFindAgainLarge() { findAgain(Array(repeating: "AccessibilityXXXL", count: 4)) }
+
+    private func findAgain(_ sizes: [String]) {
         for round in 1...24 {
             let week = [1, 22, 41, 60, 79, 80][(round - 1) % 6]
-            let size = ["L", "L", "AccessibilityL", "AccessibilityXXXL"][(round - 1) / 6]
+            let size = sizes[(round - 1) / 6]
             try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
             launch("find", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"])
             search("week \(week) in short")
