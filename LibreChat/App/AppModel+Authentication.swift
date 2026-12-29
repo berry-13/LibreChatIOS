@@ -37,6 +37,8 @@ extension AppModel {
                 runtime: activeRuntime,
                 selectionEpoch: selectionEpoch
             )
+            // The password was right. Leaving the app now locks it again.
+            if isApplicationActive { isAppLocked = false }
             authenticationState = .awaitingTwoFactor(challenge)
         }
     }
@@ -123,6 +125,7 @@ extension AppModel {
                 runtime: runtime,
                 selectionEpoch: selectionEpoch
             )
+            if isApplicationActive { isAppLocked = false }
             authenticationState = .awaitingTwoFactor(required.challenge)
             return
         }

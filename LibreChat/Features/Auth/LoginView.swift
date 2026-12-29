@@ -59,15 +59,18 @@ struct LoginView: View {
     private var page: some View {
         MainActionPage(action: mainAction, problem: errorMessage) {
             VStack(spacing: 28) {
-                Image("LogoMark")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 76, height: 76)
-                    // Softly rounded — clearly not a square, not a circle.
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .accessibilityHidden(true)
-                    // Without a button at the top there is no bar.
-                    .padding(.top, model.pendingTwoFactorToken == nil ? 72 : 0)
+                // The code field needs the room above the keyboard.
+                if model.pendingTwoFactorToken == nil {
+                    Image("LogoMark")
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 76, height: 76)
+                        // Softly rounded, clearly not a square, not a circle.
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .accessibilityHidden(true)
+                        // Without a button at the top there is no bar.
+                        .padding(.top, 72)
+                }
 
                 VStack(spacing: 8) {
                     Text(model.pendingTwoFactorToken == nil ? "Welcome back" : "Two-factor authentication")

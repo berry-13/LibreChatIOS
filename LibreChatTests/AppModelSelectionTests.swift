@@ -53,7 +53,9 @@ final class AppModelSelectionTests: XCTestCase {
         let model = AppModel(dependencies: dependencies)
 
         await model.select(profile: Self.profile(id: "second-step", host: "second-step.example"))
+        model.isAppLocked = true
         try await model.signIn(email: "a@example.com", password: "p")
+        XCTAssertFalse(model.isAppLocked, "The code follows the password without the lock in between")
         do {
             try await model.verifyTwoFactor(code: "000000")
             XCTFail("The code is wrong")
