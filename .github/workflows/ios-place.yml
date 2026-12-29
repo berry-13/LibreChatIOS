@@ -18,7 +18,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { version: before, ref: preview/ios-found-speed }
+          - { version: before, ref: preview/ios-freeze-59 }
           - { version: now, ref: '' }
     steps:
       - uses: actions/checkout@v5
@@ -64,7 +64,7 @@ jobs:
           xcrun simctl ui "$id" appearance dark
           for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
           mkdir -p preview; names=(before now)
-          end=$(( $(date +%s) + 45 * 60 )); round=0
+          end=$(( $(date +%s) + 30 * 60 )); round=0
           while [ "$(date +%s)" -lt "$end" ]; do
             round=$((round + 1))
             for i in 0 1; do
