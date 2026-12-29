@@ -149,6 +149,7 @@ struct LoginView: View {
                             errorMessage = nil
                         }
                         .font(.subheadline)
+                        .multilineTextAlignment(.leading)
                     }
 
                     if errorMessage == nil, let notice = model.notice {
@@ -331,7 +332,7 @@ struct LoginView: View {
 
     private var canSubmit: Bool {
         if model.pendingTwoFactorToken != nil {
-            return !twoFactorCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return twoFactorCode.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6
         }
         return !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
     }
