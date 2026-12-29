@@ -91,6 +91,28 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (200, ["openAI": ["gpt-5.2", "gpt-5-mini"], "anthropic": ["claude-sonnet-4-5"]])
             case "/api/auth/logout":
                 return (200, [String: String]())
+            case "/health" where state == "first-start":
+                return (200, Data((request.url?.host == "news.example.com" ? "<html>News</html>" : "OK").utf8))
+            case "/api/auth/login" where state == "first-start":
+                switch body["password"] as? String {
+                case "wrong": return (404, ["message": "Incorrect password."])
+                case "code": return (200, ["twoFAPending": true, "tempToken": "sample"] as [String: Any])
+                case "setup":
+                    return (200, ["code": "TWO_FACTOR_ENROLLMENT_REQUIRED", "twoFASetupRequired": true, "tempToken": "sample"] as [String: Any])
+                default: return (200, Self.signedIn)
+                }
+            case "/api/auth/2fa/verify-temp":
+                guard body["token"] as? String == "123456" else { return (401, ["message": "Invalid 2FA code or backup code"]) }
+                return (200, Self.signedIn)
+            case "/api/auth/2fa/setup/acknowledge":
+                return (200, ["finalizationToken": "sample"])
+            case "/api/auth/2fa/setup/finalize":
+                return (200, Self.signedIn)
+            case "/api/auth/2fa/enable":
+                return (200, ["otpauthUrl": "otpauth://totp/LibreChat:sample?secret=JBSWY3DPEHPK3PXP&issuer=LibreChat",
+                              "backupCodes": ["7k2m94qx", "p3vd81hc", "w9rt56zb", "n4jf27ly", "c8sg03ue", "x1ab75mo"]] as [String: Any])
+            case "/api/auth/2fa/verify", "/api/auth/2fa/confirm":
+                return (200, [String: String]())
             case "/api/auth/login" where state == "two-factor":
                 return (200, ["code": "TWO_FACTOR_ENROLLMENT_REQUIRED", "twoFASetupRequired": true, "tempToken": "sample"] as [String: Any])
             case "/api/auth/2fa/setup":
@@ -242,7 +264,22 @@ final class UIPreviewServer: @unchecked Sendable {
         }
     }
 
+    private static let signedIn: [String: Any] = [
+        "token": "sample", "user": ["id": "ui-test-account", "name": "Alex", "email": "alex@example.com", "role": "USER"]
+    ]
+
+    /// What iOS says when this address cannot be reached.
+    func problem(for request: URLRequest) -> URLError.Code {
+        request.url?.host == "chta.example.com" ? .cannotFindHost : .notConnectedToInternet
+    }
+
     func isUnreachable(_ request: URLRequest) -> Bool {
+        if ["chta.example.com", "offline.example.com"].contains(request.url?.host) { return true }
+        if request.url?.path == "/api/auth/login", request.httpBody.map({ String(decoding: $0, as: UTF8.self).contains("offline") }) == true { return true }
+        return lockedIsUnreachable(request)
+    }
+
+    private func lockedIsUnreachable(_ request: URLRequest) -> Bool {
         lock.withLock {
             if state == "lost", Self.searched(request) != nil { isDown = true }
             return isDown

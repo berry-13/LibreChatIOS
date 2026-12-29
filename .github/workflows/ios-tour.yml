@@ -78,9 +78,15 @@ jobs:
           if [ -n "$only" ]; then
             tests=()
             for test in $only; do tests+=("-only-testing:$suite/$test"); done
-            for look in light large-text; do
-              xcrun simctl ui "$UDID" content_size "$([ "$look" = light ] && echo large || echo accessibility-large)"
-              for part in 1 2 3; do rm -f /tmp/preview-way.txt; tour "$look-$part" "${tests[@]}"; done
+            parts="1 2 3"; looks="light large-text"
+            if [[ "$MESSAGE" == *"[once]"* ]]; then parts=1; looks="light dark largest"; fi
+            for look in $looks; do
+              size=large
+              if [ "$look" = large-text ]; then size=accessibility-large; fi
+              if [ "$look" = largest ]; then size=accessibility-extra-extra-extra-large; fi
+              xcrun simctl ui "$UDID" content_size "$size"
+              xcrun simctl ui "$UDID" appearance "$([ "$look" = dark ] && echo dark || echo light)"
+              for part in $parts; do rm -f /tmp/preview-way.txt; tour "$look-$part" "${tests[@]}"; done
             done
             [ ! -f failed ]; exit
           fi

@@ -1759,6 +1759,153 @@ final class PreviewTourUITests: XCTestCase {
         try (earlier + report).write(to: results, atomically: true, encoding: .utf8)
     }
 
+    // MARK: - The way in
+
+    private func firstStart(locked: Bool = false) {
+        app.launchArguments = ["-ui-test-fixtures", "-ui-preview"] + (locked ? ["-librechat.local-app-lock", "YES"] : [])
+        app.launchEnvironment = ["PREVIEW_STATE": "first-start", "PREVIEW_STORE": "0", "PREVIEW_FACEID": "yes,no"]
+        app.launch()
+        XCTAssertTrue(app.textFields["server-address"].waitForExistence(timeout: 60))
+        pause(1)
+    }
+
+    private func replace(_ field: XCUIElement, with text: String) {
+        field.tap()
+        let old = field.value as? String ?? ""
+        if old != field.placeholderValue { app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        app.typeText(text)
+    }
+
+    private func connect(to address: String) {
+        replace(app.textFields["server-address"], with: address)
+        app.buttons["connect-server"].firstMatch.tap()
+    }
+
+    private func signIn(_ password: String) {
+        connect(to: "chat.example.com")
+        let email = app.textFields["Email"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 20))
+        email.tap(); app.typeText("alex@example.com")
+        app.secureTextFields["Password"].firstMatch.tap(); app.typeText(password + "\n")
+    }
+
+    /// The button of the screen can be reached while the keyboard is open.
+    private func checkReach(_ button: XCUIElement, _ name: String) {
+        let keyboard = app.keyboards.firstMatch
+        note("reach-\(name)", "button \(button.frame) keyboard \(keyboard.exists ? "\(keyboard.frame)" : "closed") window \(app.windows.firstMatch.frame)")
+        guard keyboard.exists else { return }
+        XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY, "\(name) is not behind the keyboard")
+    }
+
+    /// Out to another app and back, without a lock.
+    private func visitAnotherApp(_ name: String) {
+        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998)).press(
+            forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 1.2
+        )
+        pause(1.5)
+        shot("\(name)-switcher")
+        other.launch(); pause(2)
+        app.activate(); pause(2)
+        shot("\(name)-back")
+    }
+
+    func test90FirstStart() {
+        firstStart()
+        shot("150-way-00-address")
+        connect(to: "chta.example.com"); pause(2)
+        shot("150-way-01-wrong-address")
+        connect(to: "news.example.com"); pause(2)
+        shot("150-way-02-another-page")
+        connect(to: "offline.example.com"); pause(2)
+        shot("150-way-03-no-network")
+        connect(to: "chat.example.com")
+        let email = app.textFields["Email"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 20)); pause(1)
+        shot("150-way-04-sign-in")
+        email.tap(); app.typeText("alex@example.com"); pause(1)
+        checkReach(app.buttons["sign-in"].firstMatch, "sign-in-email")
+        shot("150-way-05-email")
+        let password = app.secureTextFields["Password"].firstMatch
+        password.tap(); app.typeText("wrong"); pause(1)
+        checkReach(app.buttons["sign-in"].firstMatch, "sign-in-password")
+        shot("150-way-06-password")
+        app.typeText("\n"); pause(2)
+        shot("150-way-07-wrong-password")
+        replace(password, with: "offline\n"); pause(2)
+        shot("150-way-08-no-network")
+        replace(password, with: "code\n")
+        let code = app.textFields["Authentication code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10)); pause(1.5)
+        shot("150-way-09-code")
+        if !app.keyboards.firstMatch.exists { code.tap() }
+        app.typeText("000000"); pause(1)
+        checkReach(app.buttons["sign-in"].firstMatch, "code")
+        app.buttons["sign-in"].firstMatch.tap(); pause(2)
+        shot("150-way-10-wrong-code")
+        note("wrong-code", app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n"))
+        replace(code, with: "123456")
+        app.buttons["sign-in"].firstMatch.tap()
+        XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 20)); pause(2)
+        shot("150-way-11-signed-in")
+    }
+
+    func test91SettingUpTwoFactor() {
+        firstStart(); signIn("setup")
+        let setUp = app.buttons["Set up authenticator"].firstMatch
+        XCTAssertTrue(setUp.waitForExistence(timeout: 20)); pause(1)
+        shot("151-setup-00-start")
+        setUp.tap()
+        let code = app.textFields["Authentication code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10)); pause(1.5)
+        shot("151-setup-01-key")
+        let verify = app.buttons["Verify"].firstMatch
+        if !app.keyboards.firstMatch.exists { code.tap() }
+        app.typeText("123"); pause(1)
+        checkReach(verify, "verify")
+        shot("151-setup-02-typed")
+        visitAnotherApp("151-setup-03")
+        XCTAssertEqual(code.value as? String, "123", "The typed code is still there")
+        XCTAssertTrue(app.staticTexts["JBSWY3DPEHPK3PXP"].exists, "The key is still there")
+        if !app.keyboards.firstMatch.exists { code.tap() }
+        app.typeText("456"); verify.tap()
+        let codes = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Backup codes'")).firstMatch
+        XCTAssertTrue(codes.waitForExistence(timeout: 10)); pause(1.5)
+        shot("151-setup-04-codes")
+        app.swipeUp(); pause(1)
+        shot("151-setup-05-codes-end")
+        visitAnotherApp("151-setup-06")
+        app.switches.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap(); pause(1)
+        shot("151-setup-07-saved")
+        let finish = app.buttons["Finish signing in"].firstMatch
+        XCTAssertTrue(finish.isEnabled)
+        finish.tap()
+        XCTAssertTrue(element("signed-in-root").waitForExistence(timeout: 20))
+    }
+
+    func test92TwoFactorInTheSettings() {
+        launch(); openList()
+        app.buttons["account-menu-button"].firstMatch.tap(); pause(1.5)
+        let security = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sign-in and security'")).firstMatch
+        for _ in 0..<12 where !(security.exists && security.isHittable) { app.swipeUp() }
+        security.tap(); pause(1)
+        let setUp = app.buttons["Set up authenticator"].firstMatch
+        XCTAssertTrue(setUp.waitForExistence(timeout: 10))
+        setUp.tap()
+        let code = app.textFields["Authenticator code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10)); pause(1)
+        shot("152-security-00-key")
+        code.tap(); app.typeText("123"); pause(1)
+        shot("152-security-01-typed")
+        visitAnotherApp("152-security-02")
+        XCTAssertTrue(code.waitForExistence(timeout: 2), "The set-up goes on after the switch")
+        XCTAssertEqual(code.value as? String, "123", "The typed code is still there")
+        app.swipeUp(); pause(1)
+        shot("152-security-03-codes")
+    }
+
     // MARK: - Update check
     // The workflow runs the first on the released build and the second after
     // installing this build over it.

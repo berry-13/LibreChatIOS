@@ -33,6 +33,11 @@ extension AppModel {
 
     #if DEBUG
     private func installUITestFixture(_ fixture: UITestFixture) async {
+        if ProcessInfo.processInfo.environment["PREVIEW_STATE"] == "first-start" {
+            authenticationState = .needsServer
+            phase = .needsServer
+            return
+        }
         let runtime = dependencies.profileRuntime(for: fixture.profile)
         activeRuntime = runtime
         selectedServer = fixture.profile
