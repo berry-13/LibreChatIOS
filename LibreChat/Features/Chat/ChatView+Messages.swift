@@ -529,7 +529,7 @@ final class PageHold {
         let room: CGFloat
     }
 
-    static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
+    nonisolated static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
     var now: Spot?
     private(set) var kept: Spot?
     private var tries = 0
