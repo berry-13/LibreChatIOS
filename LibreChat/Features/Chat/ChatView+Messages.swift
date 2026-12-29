@@ -295,6 +295,7 @@ extension ChatView {
                         place.bounds(of: .scrollView).flatMap { ChatTail.Sight(of: place.size.height, in: $0) }
                     } action: { sight in
                         end.sight = sight
+                        PreviewWay.log("sight \(sight.map { "top \($0.top) below \($0.below)" } ?? "none")")
                         // Right here, so that nobody sees the end first.
                         if let sight, let top = end.keptTop { goToTheTop(top, from: sight, using: proxy) }
                     }
@@ -345,20 +346,8 @@ extension ChatView {
             end.height.setDistanceFromBottom(distanceFromBottom)
         })
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
-        .background {
-            GeometryReader { geometry in
-                Color.clear.preference(
-                    key: ChatViewportHeightPreferenceKey.self,
-                    value: geometry.size.height
-                )
-            }
-        }
-        .onPreferenceChange(ChatViewportHeightPreferenceKey.self) { height in
+        .modifier(ChatListRoom { height in
             scrollFollowController.updateViewportHeight(height)
-        }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { height in
             let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
             // The message box grew or the keyboard came: the end stays in sight.
@@ -366,7 +355,7 @@ extension ChatView {
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
             scrollToBottom(using: proxy, animated: false)
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
-        }
+        })
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
                 scrollFollowController.updateBottomOffset(offset)
@@ -516,6 +505,34 @@ extension ChatView {
                     proxy.scrollTo(ChatScrollAnchor.end, anchor: .bottom)
                 }
             }
+        }
+    }
+}
+
+/// Trial: which way keeps the list from measuring itself anew.
+private struct ChatListRoom: ViewModifier {
+    static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
+    let changed: (CGFloat) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch Self.way {
+        case "margins":
+            GeometryReader { screen in
+                content
+                    .contentMargins(.bottom, screen.safeAreaInsets.bottom, for: .automatic)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
+        case "padding":
+            GeometryReader { screen in
+                content
+                    .safeAreaPadding(.bottom, screen.safeAreaInsets.bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
+        default:
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { changed($0) }
         }
     }
 }
