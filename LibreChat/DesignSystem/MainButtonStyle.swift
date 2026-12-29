@@ -33,6 +33,9 @@ private struct MainButton: View {
 struct MainActionBar: View {
     let title: String
     var isWorking = false
+    /// The colour of the page. On a see-through bar the grey of a button that
+    /// waits can hardly be seen.
+    var page = Color(uiColor: .systemBackground)
     let action: () -> Void
 
     var body: some View {
@@ -46,11 +49,11 @@ struct MainActionBar: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .background(.bar)
+        .background(page)
     }
 }
 
-struct MainActionLabel: View {
+private struct MainActionLabel: View {
     let title: String
     let isWorking: Bool
 
@@ -61,5 +64,26 @@ struct MainActionLabel: View {
             .overlay(alignment: .leading) {
                 if isWorking { ProgressView() }
             }
+    }
+}
+
+extension View {
+    /// Nothing that scrolls shows through behind the clock.
+    func hidesBehindTheClock() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 1)
+                .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .top)
+        }
+    }
+
+    /// For a scroll view with a `ProblemLabel` that has the id "problem". With the
+    /// keyboard open or in large text it would come up out of sight.
+    func scrollsToProblem(_ problem: String?) -> some View {
+        ScrollViewReader { proxy in
+            onChange(of: problem) {
+                guard problem != nil else { return }
+                withAnimation { proxy.scrollTo("problem", anchor: .bottom) }
+            }
+        }
     }
 }

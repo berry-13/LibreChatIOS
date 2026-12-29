@@ -42,6 +42,40 @@ final class AppModelSelectionTests: XCTestCase {
         XCTAssertEqual(model.browserAuthenticationMethods, [.google])
     }
 
+    /// Both are a 401. Only the ended step leads back to the password.
+    func testAWrongCodeStaysAndAnEndedStepGoesBackToTheSignIn() async throws {
+        let dependencies = try AppDependencies(
+            inMemory: true,
+            profileRuntimeFactory: { profile, cache in
+                Self.makeRuntime(profile: profile, cache: cache)
+            }
+        )
+        let model = AppModel(dependencies: dependencies)
+
+        await model.select(profile: Self.profile(id: "second-step", host: "second-step.example"))
+        try await model.signIn(email: "a@example.com", password: "p")
+        do {
+            try await model.verifyTwoFactor(code: "000000")
+            XCTFail("The code is wrong")
+        } catch {
+            XCTAssertEqual(error as? AuthenticationLoginError, .wrongTwoFactorCode)
+        }
+        XCTAssertNotNil(model.pendingTwoFactorToken)
+
+        await model.select(profile: Self.profile(id: "second-step-late", host: "second-step-late.example"))
+        try await model.signIn(email: "a@example.com", password: "p")
+        do {
+            try await model.verifyTwoFactor(code: "123456")
+            XCTFail("The step is over")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertNil(model.pendingTwoFactorToken)
+        XCTAssertEqual(model.phase, .signedOut)
+        XCTAssertNotNil(model.notice)
+        XCTAssertEqual(SetupKeyText.grouped("ABCDEFGHIJ"), "ABCD EFGH IJ")
+    }
+
     func testNativeRegistrationRequiresServerEnablementWithoutWebChallenge() async throws {
         SelectionURLProtocol.resetRequests()
         let dependencies = try AppDependencies(
@@ -656,6 +690,17 @@ private final class SelectionURLProtocol: URLProtocol {
         case "/api/auth/mobile/config":
             status = 404
             body = "{}"
+        case "/api/auth/refresh" where host.hasPrefix("second-step"):
+            status = 401
+            body = "{}"
+        case "/api/auth/login" where host.hasPrefix("second-step"):
+            status = 200
+            body = #"{"twoFAPending":true,"tempToken":"temporary"}"#
+        case "/api/auth/2fa/verify-temp":
+            status = 401
+            body = host == "second-step-late.example"
+                ? #"{"message":"Invalid or expired temporary token"}"#
+                : #"{"message":"Invalid 2FA code or backup code"}"#
         case "/api/auth/refresh":
             status = 200
             let avatar = host.hasPrefix("avatar-") || host.hasPrefix("avatar-switch-")

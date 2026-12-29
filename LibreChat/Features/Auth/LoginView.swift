@@ -25,7 +25,6 @@ struct LoginView: View {
     }
 
     var body: some View {
-        // The bar keeps the page from running under the clock.
         NavigationStack {
             form
                 .background { AppBackground() }
@@ -56,10 +55,13 @@ struct LoginView: View {
                     // Softly rounded — clearly not a square, not a circle.
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .accessibilityHidden(true)
+                    // Without a button at the top there is no bar.
+                    .padding(.top, model.pendingTwoFactorToken == nil ? 72 : 0)
 
                 VStack(spacing: 8) {
                     Text(model.pendingTwoFactorToken == nil ? "Welcome back" : "Two-factor authentication")
                         .font(.largeTitle.bold())
+                        .multilineTextAlignment(.center)
                     if let server = model.selectedServer {
                         Button {
                             isShowingServerChange = true
@@ -139,6 +141,7 @@ struct LoginView: View {
                         ProblemLabel(errorMessage)
                             .font(.footnote)
                             .fixedSize(horizontal: false, vertical: true)
+                            .id("problem")
                     } else if let notice = model.notice {
                         Label(notice, systemImage: "info.circle.fill")
                             .font(.footnote)
@@ -148,17 +151,6 @@ struct LoginView: View {
 
                     if let recovery = emailVerificationRecovery {
                         emailVerificationRecoveryView(recovery)
-                    }
-
-                    if model.pendingTwoFactorToken == nil, model.canUseEmailLogin {
-                        Button(action: primaryAction) {
-                            MainActionLabel(title: primaryButtonTitle, isWorking: model.isWorking)
-                        }
-                        .buttonStyle(.main)
-                        .controlSize(.large)
-                        .disabled(!canSubmit || model.isWorking)
-                        .accessibilityHint("Signs in to \(model.selectedServer?.displayName ?? "this server").")
-                        .accessibilityIdentifier("sign-in")
                     }
 
                     if model.pendingTwoFactorToken == nil,
@@ -251,8 +243,10 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .scrollsToProblem(errorMessage)
+        .hidesBehindTheClock()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.pendingTwoFactorToken != nil {
+            if model.pendingTwoFactorToken != nil || model.canUseEmailLogin {
                 MainActionBar(title: primaryButtonTitle, isWorking: model.isWorking, action: primaryAction)
                     .disabled(!canSubmit)
                     .accessibilityHint("Signs in to \(model.selectedServer?.displayName ?? "this server").")

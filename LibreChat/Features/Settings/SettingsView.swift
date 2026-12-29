@@ -528,7 +528,7 @@ private struct SecuritySettingsPage: View {
         Section("Two-factor authentication") {
             if let setup = twoFactorSetup {
                 if let secret = setup.secret {
-                    LabeledContent("Setup key", value: secret).textSelection(.enabled).hiddenWhileAway()
+                    LabeledContent("Setup key") { SetupKeyText(secret: secret) }.hiddenWhileAway()
                 }
                 TextField("Authenticator code", text: $verificationCode)
                     .textContentType(.oneTimeCode)
