@@ -41,7 +41,7 @@ struct TwoFactorEnrollmentView: View {
                             .accessibilityHidden(true)
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(spacing: 8) {
                         Text(title)
                             .font(.largeTitle.bold())
                         Text(subtitle)
@@ -49,6 +49,8 @@ struct TwoFactorEnrollmentView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
 
                     switch step {
                     case .introduction: EmptyView()

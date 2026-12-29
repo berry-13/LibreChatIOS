@@ -7,6 +7,7 @@ struct ServerSetupView: View {
     var switching = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var serverAddress = ""
     @State private var errorMessage: String?
     @State private var errorAnnouncementState = AccessibilityAnnouncementState()
@@ -63,7 +64,8 @@ struct ServerSetupView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(switching ? "Server" : "Connect LibreChat")
-            .navigationBarTitleDisplayMode(switching ? .inline : .large)
+            // A large title is cut off in very large text.
+            .navigationBarTitleDisplayMode(switching || dynamicTypeSize.isAccessibilitySize ? .inline : .large)
             .toolbar {
                 if switching {
                     ToolbarItem(placement: .cancellationAction) {
