@@ -747,7 +747,7 @@ final class PreviewTourUITests: XCTestCase {
     /// Words near the start, in the middle and at the end, in small and large text.
     func testFindAgain() {
         for round in 1...24 {
-            let week = [2, 20, 41, 60, 79, 80][(round - 1) % 6]
+            let week = [1, 22, 41, 60, 79, 80][(round - 1) % 6]
             let size = ["L", "L", "AccessibilityL", "AccessibilityXXXL"][(round - 1) / 6]
             try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
             launch("find", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"])
@@ -795,11 +795,11 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(isShown("Week 41 in short"))
         element("jump-to-latest").tap()
         pause(2)
-        search("week 12 in short")
+        search("week 13 in short")
         pause(2)
         app.buttons["search-conversation-preview-1"].firstMatch.tap()
         pause(1)
-        XCTAssertTrue(isShown("Week 12 in short"))
+        XCTAssertTrue(isShown("Week 13 in short"))
         pause(1)
     }
 
