@@ -66,7 +66,10 @@ struct ServerSetupView: View {
             .scrollsToProblem(errorMessage)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !switching {
-                    MainActionBar(title: model.isWorking ? "Checking…" : "Continue", isWorking: model.isWorking, action: connect)
+                    MainActionBar(
+                        title: model.isWorking ? "Checking…" : "Continue", isWorking: model.isWorking,
+                        page: Color(uiColor: .systemGroupedBackground), action: connect
+                    )
                         .disabled(!canConnect)
                         .accessibilityIdentifier("connect-server")
                 }

@@ -25,7 +25,6 @@ struct LoginView: View {
     }
 
     var body: some View {
-        // The bar keeps the page from running under the clock.
         NavigationStack {
             form
                 .background { AppBackground() }
@@ -56,6 +55,8 @@ struct LoginView: View {
                     // Softly rounded — clearly not a square, not a circle.
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .accessibilityHidden(true)
+                    // Without a button at the top there is no bar.
+                    .padding(.top, model.pendingTwoFactorToken == nil ? 72 : 0)
 
                 VStack(spacing: 8) {
                     Text(model.pendingTwoFactorToken == nil ? "Welcome back" : "Two-factor authentication")
@@ -243,6 +244,7 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollsToProblem(errorMessage)
+        .hidesBehindTheClock()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.pendingTwoFactorToken != nil || model.canUseEmailLogin {
                 MainActionBar(title: primaryButtonTitle, isWorking: model.isWorking, action: primaryAction)

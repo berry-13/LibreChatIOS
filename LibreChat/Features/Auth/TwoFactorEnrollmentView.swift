@@ -32,11 +32,14 @@ struct TwoFactorEnrollmentView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Image(systemName: "lock.shield")
-                        .font(.system(size: 44, weight: .regular))
-                        .foregroundStyle(.tint)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
+                    // The code field needs the room above the keyboard.
+                    if !isEnteringCode {
+                        Image(systemName: "lock.shield")
+                            .font(.system(size: 44, weight: .regular))
+                            .foregroundStyle(.tint)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title)
@@ -67,6 +70,7 @@ struct TwoFactorEnrollmentView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollsToProblem(errorMessage)
+            .hidesBehindTheClock()
             .safeAreaInset(edge: .bottom, spacing: 0) { mainAction }
             .background { AppBackground() }
             .navigationBarTitleDisplayMode(.inline)
@@ -93,6 +97,10 @@ struct TwoFactorEnrollmentView: View {
             MainActionBar(title: "Finish signing in", isWorking: model.isWorking) { finish(confirmation) }
                 .disabled(!hasSavedCodes)
         }
+    }
+
+    private var isEnteringCode: Bool {
+        if case .authenticator = step { true } else { false }
     }
 
     private var title: String {
