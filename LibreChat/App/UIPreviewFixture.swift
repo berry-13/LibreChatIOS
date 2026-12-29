@@ -963,6 +963,7 @@ private final class PreviewFrameMeter: NSObject {
 enum PreviewWay {
     /// Not while speed is measured: writing takes time, too.
     private static let isOn = UIPreviewServer.current != nil && ProcessInfo.processInfo.environment["PREVIEW_METER"] == nil
+        && ProcessInfo.processInfo.environment["PREVIEW_WAY"] != "0"
 
     static func log(_ text: @autoclosure () -> String) {
         guard isOn else { return }

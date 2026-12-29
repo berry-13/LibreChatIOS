@@ -524,7 +524,7 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     func test36FindInAVeryLongChat() {
-        launch("find")
+        launch("find", environment: ["PREVIEW_WAY": "0"])
         search("week 41 in short")
         pause(2)
         app.buttons["search-conversation-preview-1"].firstMatch.tap()

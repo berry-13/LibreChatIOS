@@ -64,10 +64,11 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
+          TEST=${{ contains(github.event.head_commit.message, '[found]') && 'test36FindInAVeryLongChat' || 'testScrollLongChat' }}
           mkdir -p preview; status=0
           walk() {
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
-              -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/testScrollLongChat" > "$2" 2>&1
+              -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$TEST" > "$2" 2>&1
           }
           # The first walk only warms the machine up.
           echo "== round 0 build before" >> /tmp/preview-scroll.txt
@@ -77,10 +78,14 @@ jobs:
             for i in 0 1; do
               v=${names[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}
               echo "== round $round build $v" >> /tmp/preview-scroll.txt
+              if [ "$TEST" != testScrollLongChat ]; then
+                xcrun simctl io "$id" recordVideo --codec h264 --force "preview/found-$round-$v.mp4" & film=$!
+              fi
               walk "$v" "preview/try-$round-$v.txt" || status=1
+              if [ "$TEST" != testScrollLongChat ]; then kill -INT "$film"; wait "$film" || true; fi
             done
           done
-          cp /tmp/preview-scroll.txt preview/
+          cp /tmp/preview-scroll.txt preview/ || true
           mkdir -p preview/frames; cp /tmp/preview-frames-*.txt preview/frames/ || true
           cat preview/preview-scroll.txt
           exit $status
