@@ -1871,7 +1871,10 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertEqual(code.value as? String, "123", "The typed code is still there")
         XCTAssertTrue(app.staticTexts["JBSW Y3DP EHPK 3PXP"].exists, "The key is still there")
         if !app.keyboards.firstMatch.exists { code.tap() }
-        app.typeText("456"); verify.tap()
+        app.typeText("456"); pause(1)
+        checkReach(verify, "verify-whole")
+        shot("151-setup-03-whole")
+        verify.tap()
         let codes = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Backup codes'")).firstMatch
         XCTAssertTrue(codes.waitForExistence(timeout: 10)); pause(1.5)
         shot("151-setup-04-codes")
