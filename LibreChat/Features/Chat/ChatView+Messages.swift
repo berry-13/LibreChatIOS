@@ -284,6 +284,8 @@ extension ChatView {
                                 )
                             }
                             .equatable()
+                            // The new list with the older messages would forget an answer.
+                            .allowsHitTesting(end.isWholeChat || tail == 0)
                         }
                     }
                     .onGeometryChange(for: ChatTail.Sight?.self) { place in
