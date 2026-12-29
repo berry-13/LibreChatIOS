@@ -149,6 +149,7 @@ struct LoginView: View {
                             errorMessage = nil
                         }
                         .font(.subheadline)
+                        .multilineTextAlignment(.leading)
                     }
 
                     if errorMessage == nil, let notice = model.notice {
