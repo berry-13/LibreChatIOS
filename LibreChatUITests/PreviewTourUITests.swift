@@ -440,6 +440,37 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText("Sunday afternoon, if the weather is good, otherwise one of the evenings next week")
         pause(0.6)
         shot("72-answer-typed")
+        let button = app.buttons["Submit"].firstMatch.frame
+        note("answer", "button \(button) keyboard \(app.keyboards.firstMatch.frame)")
+        XCTAssertLessThan(button.maxY, app.keyboards.firstMatch.frame.minY)
+    }
+
+    /// The same question where it is asked: under a reply in a chat.
+    func test23AnswerInTheChat() {
+        launch("question")
+        openSavedChat("conversation-preview-1")
+        send("How should I plan the budget?")
+        let answer = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Or type an answer'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 60))
+        pause(2)
+        shot("73-question")
+        // The message box keeps the keyboard after sending.
+        if app.keyboards.firstMatch.exists { app.swipeDown(); pause(1) }
+        if !answer.isHittable { app.swipeUp(); pause(1) }
+        answer.tap()
+        pause(1)
+        shot("73-question-keyboard")
+        app.typeText("Sunday afternoon, if the weather is good")
+        pause(0.8)
+        shot("73-question-line")
+        app.typeText(", otherwise one of the evenings next week, but not after nine, and please tell me the day before")
+        pause(0.8)
+        shot("73-question-lines")
+        let box = answer.exists ? answer.frame : app.textViews.containing(NSPredicate(format: "value BEGINSWITH 'Sunday'")).firstMatch.frame
+        let button = app.buttons["Submit"].firstMatch.frame
+        let edge = min(app.keyboards.firstMatch.frame.minY, draft.frame.minY)
+        note("answer-in-chat", "field \(box)\nbutton \(button)\nkeyboard or box from \(edge)")
+        XCTAssertLessThan(button.maxY, edge, "The answer and its button stand above the keyboard")
     }
 
     // MARK: - Finding an old chat

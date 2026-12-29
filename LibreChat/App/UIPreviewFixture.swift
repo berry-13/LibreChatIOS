@@ -339,6 +339,15 @@ final class UIPreviewServer: @unchecked Sendable {
             ] as [String: Any]]))
         }
         if state == "fails" { return Array(frames.prefix(frames.count / 2)) }
+        if state == "question" {
+            frames.append(Self.frame(0.3, ["pendingAction": [
+                "actionId": "day", "streamId": streamID, "conversationId": streamID, "expiresAt": 4_102_444_800_000,
+                "payload": ["type": "ask_user_question", "question": [
+                    "question": "Which day suits you?", "options": ["Friday", "Saturday"]
+                ] as [String: Any]] as [String: Any]
+            ] as [String: Any]]))
+            return frames + [Self.frame(120, [:])]
+        }
         // Goes quiet after the first words, which leaves time to act and keeps
         // older builds from redrawing an open menu.
         if state == "slow" {
