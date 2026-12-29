@@ -152,7 +152,7 @@ extension ChatView {
         }
     }
 
-    private func messageRow(for entry: MessageTree.BranchEntry, showsAuthor: Bool) -> some View {
+    private func messageRow(for entry: MessageTree.BranchEntry, showsAuthor: Bool, using proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 6) {
             MessageRow(
                 message: entry.message,
@@ -224,6 +224,7 @@ extension ChatView {
             }
         }
         .remembersReading(of: entry.message.id, in: readingSpot)
+        .modifier(HoldsPage(message: entry.message.id, hold: pageHold, proxy: proxy))
         .modifier(ChatTurnRow(role: turnRole(of: entry), fill: turnFill))
         .background {
             if found == nil, foundMessageID == entry.message.id {
@@ -253,7 +254,7 @@ extension ChatView {
                     }
 
                     if model.renderProjection.isStructurallyValid {
-                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                        ForEach(entries[..<(end.isWholeChat ? tail : 0)]) { messageRow(for: $0, showsAuthor: showsAuthor, using: proxy) }
                     } else {
                         ContentUnavailableView {
                             Label("Couldn’t show this chat", systemImage: "exclamationmark.triangle")
@@ -271,7 +272,7 @@ extension ChatView {
                     // one changed the guess and the new guess put it away again, for ever.
                     VStack(spacing: 24) {
                         if model.renderProjection.isStructurallyValid {
-                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor) }
+                            ForEach(entries[tail...]) { messageRow(for: $0, showsAuthor: showsAuthor, using: proxy) }
                         }
 
                         if let snapshot = shownActivity {
@@ -302,7 +303,6 @@ extension ChatView {
                     .onDisappear { end.sight = nil }
                     .id(ChatScrollAnchor.end)
                 }
-                .modifier(ChatHoldTargets())
             }
             .background(alignment: .bottom) {
                 Color.clear.frame(height: 1).modifier(ChatBottomOffsetPreferenceEmitter())
@@ -316,7 +316,6 @@ extension ChatView {
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBeginning(place: beginning))
-        .modifier(ChatHold(box: end.hold))
         .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
@@ -324,6 +323,11 @@ extension ChatView {
         // actions, and scrolling all behave exactly as before, only the
         // keyboard closes. The composer and header live outside this scroll
         // view and are unaffected.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { _ in
+            let state = scrollFollowController.state
+            guard !state.isFollowingBottom, !state.isUserInteracting else { return }
+            pageHold.keep(for: PageHold.way == "rest" ? nil : .seconds(1))
+        }
         .simultaneousGesture(
             TapGesture().onEnded {
                 if isComposerFocused {
@@ -336,10 +340,12 @@ extension ChatView {
                 chatTail.settling?.cancel()
                 chatTail.isTouched = true
                 chatTail.keptTop = nil
+                pageHold.release()
                 scrollFollowController.beginUserInteraction()
             },
             ended: {
                 scrollFollowController.endUserInteraction()
+                if PageHold.way == "rest", !scrollFollowController.shouldFollowContent { pageHold.keep(for: nil) }
                 if chatTail.isWaitingForRest { completeChat(using: proxy) }
             }
         ))
@@ -392,6 +398,7 @@ extension ChatView {
         #if DEBUG
         PreviewWay.log("jump to the edge, animated \(animated), \(scrollFollowController.state)")
         #endif
+        pageHold.release()
         scrollFollowController.requestFollowBottom()
         if #available(iOS 18.0, *) {
             // Edge jump: the scroll view moves to the content's bottom edge
@@ -511,40 +518,67 @@ extension ChatView {
     }
 }
 
-/// Trial: what holds the page while the list guesses anew.
-struct ChatHold: ViewModifier {
-    static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
-    @MainActor final class Box { var top: MessageID? }
-    let box: Box
+/// Trial: the page stays at its message while the keyboard comes or goes.
+@MainActor
+final class PageHold {
+    struct Spot: Equatable {
+        let message: MessageID
+        /// How far the upper edge of the screen is below the top of that message.
+        let offset: CGFloat
+        let height: CGFloat
+        let room: CGFloat
+    }
 
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            switch (Self.way.contains("position"), Self.way.contains("top")) {
-            case (true, true):
-                content.scrollPosition(id: binding, anchor: .top).defaultScrollAnchor(.top, for: .sizeChanges)
-            case (true, false):
-                content.scrollPosition(id: binding, anchor: .top)
-            case (false, true):
-                content.defaultScrollAnchor(.top, for: .sizeChanges)
-            case (false, false):
-                content
-            }
-        } else {
-            content
+    static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
+    var now: Spot?
+    private(set) var kept: Spot?
+    private var tries = 0
+    private var ending: Task<Void, Never>?
+
+    func keep(for time: Duration?) {
+        guard Self.way != "none", !Self.way.isEmpty else { return }
+        kept = kept ?? now
+        tries = 0
+        PreviewWay.log("keep \(kept.map { "\($0)" } ?? "nothing")")
+        ending?.cancel()
+        guard let time else { return }
+        ending = Task {
+            try? await Task.sleep(for: time)
+            if !Task.isCancelled { release() }
         }
     }
 
-    private var binding: Binding<MessageID?> {
-        Binding { box.top } set: { new in
-            box.top = new
-            PreviewWay.log("held \(new?.rawValue ?? "none")")
-        }
+    func release() {
+        if kept != nil { PreviewWay.log("released") }
+        ending?.cancel()
+        kept = nil
+    }
+
+    func moved(to spot: Spot, using proxy: ScrollViewProxy) {
+        now = spot
+        guard let kept, kept.message != spot.message || abs(kept.offset - spot.offset) > 1, tries < 8 else { return }
+        tries += 1
+        let spare = kept.height - spot.room
+        PreviewWay.log("back \(tries) from \(spot) to \(kept)")
+        proxy.scrollTo(kept.message, anchor: UnitPoint(x: 0.5, y: kept.offset / (abs(spare) < 1 ? 1 : spare)))
     }
 }
 
-private struct ChatHoldTargets: ViewModifier {
+private struct HoldsPage: ViewModifier {
+    let message: MessageID
+    let hold: PageHold
+    let proxy: ScrollViewProxy
+
     func body(content: Content) -> some View {
-        if ChatHold.way.contains("position") { content.scrollTargetLayout() } else { content }
+        let message = message
+        return content.onGeometryChange(for: PageHold.Spot?.self) { place in
+            guard let chat = place.bounds(of: .scrollView), (-24 ..< max(place.size.height, 1)).contains(chat.minY) else { return nil }
+            return PageHold.Spot(
+                message: message, offset: chat.minY.rounded(), height: place.size.height.rounded(), room: chat.height.rounded()
+            )
+        } action: { spot in
+            if let spot { hold.moved(to: spot, using: proxy) }
+        }
     }
 }
 
@@ -602,7 +636,6 @@ final class ChatTail {
     var sight: Sight?
     var settling: Task<Void, Never>?
     let height = KnownHeight()
-    let hold = ChatHold.Box()
     private(set) var start: Int?
     private var size = 0
     private var beginning: UnitPoint?

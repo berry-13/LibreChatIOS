@@ -167,6 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
+    @State var pageHold = PageHold()
     @State private var barRoom = HeldBarRoom()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()

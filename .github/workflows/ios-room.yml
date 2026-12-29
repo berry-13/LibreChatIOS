@@ -53,7 +53,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPhone 17 Pro")))[0].udid')
           xcrun simctl bootstatus "$id" -b
           mkdir -p run preview; tar -xzf app.tgz -C run
-          ways=(none position top position-top position-plain top-plain)
+          ways=(none hold hold-plain rest)
           walk() {
             xcrun simctl uninstall "$id" com.berry13.librechat.app || true
             rm -f /tmp/preview-way.txt
@@ -66,9 +66,9 @@ jobs:
           end=$(( $(date +%s) + 26 * 60 )); round=0
           while [ "$(date +%s)" -lt "$end" ]; do
             round=$((round + 1))
-            for i in 0 1 2 3 4 5; do walk testKeyboardAtTheWorstPlace "${ways[$(( (i + round + ${{ matrix.machine }}) % 6 ))]}" "$round"; done
+            for i in 0 1 2 3; do walk testKeyboardAtTheWorstPlace "${ways[$(( (i + round + ${{ matrix.machine }}) % 4 ))]}" "$round"; done
           done
-          for i in 0 1; do walk test79EndAboveTheBox "${ways[$(( (${{ matrix.machine }} * 2 + i) % 6 ))]}" end; done
+          for i in 0 1; do walk test79EndAboveTheBox "${ways[$(( (${{ matrix.machine }} * 2 + i) % 4 ))]}" end; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
