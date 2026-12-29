@@ -485,6 +485,7 @@ private struct SecuritySettingsPage: View {
     @State private var backupCodes: [String] = []
     @State private var isSettingUpAuthenticator = false
     @State private var isRegeneratingBackupCodes = false
+    @State private var isPerforming = false
     @State private var errorMessage: String?
 
     var body: some View {
@@ -541,7 +542,7 @@ private struct SecuritySettingsPage: View {
                         verificationCode = ""
                     }
                 }
-                .disabled(verificationCode.isEmpty)
+                .disabled(verificationCode.isEmpty || isPerforming)
             } else if appModel.user?.twoFactorEnabled != true {
                 // Setup is offered only while the server has NOT explicitly
                 // confirmed 2FA: an already-enabled account must never see it
@@ -596,7 +597,7 @@ private struct SecuritySettingsPage: View {
                         accountProof = ""
                     }
                 }
-                .disabled(accountProof.isEmpty)
+                .disabled(accountProof.isEmpty || isPerforming)
             }
 
             if !backupCodes.isEmpty {
@@ -613,8 +614,11 @@ private struct SecuritySettingsPage: View {
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !isPerforming else { return }
+        isPerforming = true
         errorMessage = nil
         Task {
+            defer { isPerforming = false }
             do { try await operation() }
             catch { errorMessage = error.userFacingMessage }
         }

@@ -165,7 +165,6 @@ struct TwoFactorEnrollmentView: View {
             ShareLink(item: codes) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
-            .simultaneousGesture(TapGesture().onEnded { hasSavedCodes = true })
         }
         .labelStyle(FullWidthLabelStyle())
         .buttonStyle(.bordered)
