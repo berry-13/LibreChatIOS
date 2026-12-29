@@ -26,6 +26,9 @@ final class HeldBarRoom {
     /// zero once a keyboard is gone that was there when the reading began.
     var covered: CGFloat { kept.map { keyboard - $0 } ?? 0 }
 
+    /// The part of its lower margin a page has from before.
+    var keptMargin: CGFloat { kept ?? 0 }
+
     fileprivate var overlap: CGFloat { max(0, bar - room) + covered }
 
     /// Has to be known before the keyboard moves: iOS tells about it only after it
@@ -103,7 +106,7 @@ private struct PageAboveBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: room.room + (room.kept ?? 0))
+                Color.clear.frame(height: room.room + room.keptMargin)
             }
             .ignoresSafeArea(room.kept == nil ? [] : .keyboard, edges: .bottom)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.withKeyboard = $0 }
