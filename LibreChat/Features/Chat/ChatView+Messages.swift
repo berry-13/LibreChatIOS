@@ -308,6 +308,7 @@ extension ChatView {
             .padding(.horizontal, 16)
             .padding(.top, 18)
             .padding(.bottom, ChatTail.spaceBelow)
+            .modifier(RoomForKeyboard(room: barRoom))
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
