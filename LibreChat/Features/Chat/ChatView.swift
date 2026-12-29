@@ -167,8 +167,7 @@ struct ChatView: View {
     @State var scrollBottomJumpToken = 0
     @State var animatesBottomJump = false
     @State var chatTail = ChatTail()
-    @State var keyboardCover = KeyboardCover()
-    @State private var barRoom = HeldBarRoom()
+    @State var barRoom = HeldBarRoom()
     @State private var isShowingShare = false
     @State private var pullRequests = ConversationPullRequestModel()
     @State private var isShowingPullRequest = false
@@ -668,14 +667,14 @@ struct ChatView: View {
             // frame-rate scroll telemetry never reaches the view's body.
             scrollFollowController.onFollowStateChanged = { following in
                 readingSpot?.isAtTheEnd = following
-                keyboardCover.follows(following)
+                barRoom.follows(following)
                 guard isJumpToLatestVisible == following else { return }
                 isJumpToLatestVisible = !following
             }
             // A chat that opens at a message can have left its end by now.
             isJumpToLatestVisible = !scrollFollowController.state.isFollowingBottom
             readingSpot?.isAtTheEnd = scrollFollowController.state.isFollowingBottom
-            keyboardCover.follows(scrollFollowController.state.isFollowingBottom)
+            barRoom.follows(scrollFollowController.state.isFollowingBottom)
             if messageFocusRequest?.offset == nil { readingSpot?.isOnTheWay = false }
         }
         .background(Color(uiColor: .systemBackground))
@@ -817,6 +816,12 @@ struct ChatView: View {
         }
         .bottomBar(holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom) {
             if isPlaygroundActive { playgroundBar } else { composer }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            barRoom.keyboard(isUp: true, writesInTheBox: isComposerFocused)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            barRoom.keyboard(isUp: false, writesInTheBox: false)
         }
     }
 

@@ -308,7 +308,7 @@ extension ChatView {
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .modifier(RoomBelow(cover: keyboardCover))
+            .modifier(RoomBelow(bar: barRoom))
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
@@ -348,7 +348,6 @@ extension ChatView {
         .coordinateSpace(name: ChatScrollAnchor.coordinateSpace)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             scrollFollowController.updateViewportHeight(height)
-            keyboardCover.inner = height
             let isShorter = height < turnFill.viewportHeight
             turnFill.viewportHeight = height
             // The message box grew or the keyboard came: the end stays in sight.
@@ -362,7 +361,6 @@ extension ChatView {
                 scrollFollowController.updateBottomOffset(offset)
             }
         }
-        .modifier(LiesBelowKeyboard(cover: keyboardCover))
     }
 
     // MARK: - Read aloud
@@ -511,67 +509,13 @@ extension ChatView {
     }
 }
 
-/// Trial: while someone reads further up, the keyboard lies over the page. A list
-/// that gets less room guesses all its heights anew, and the page would jump.
-@MainActor
-@Observable
-final class KeyboardCover {
-    nonisolated static let way = ProcessInfo.processInfo.environment["PREVIEW_ROOM"] ?? ""
-    fileprivate(set) var isOn = false
-    fileprivate var outer: CGFloat = 0
-    var inner: CGFloat = 0
-    @ObservationIgnored private var isUp = false
-    @ObservationIgnored private var isReading = false
-
-    /// How much of the page lies below the keyboard.
-    var height: CGFloat { isOn && !Self.way.contains("bare") ? max(0, inner - outer) : 0 }
-
-    /// Known before the keyboard comes: iOS takes the room from the list first and
-    /// tells about the keyboard later. While it is open only the end changes this.
-    func follows(_ isFollowing: Bool) {
-        isReading = !isFollowing
-        if isFollowing || !isUp { decide() }
-    }
-
-    func keyboard(isUp: Bool) {
-        self.isUp = isUp
-        if !isUp { decide() }
-    }
-
-    private func decide() {
-        let new = isReading && Self.way.contains("cover")
-        PreviewWay.log("cover \(new), up \(isUp)")
-        if isOn != new { isOn = new }
-    }
-}
-
-private struct LiesBelowKeyboard: ViewModifier {
-    let cover: KeyboardCover
-
-    func body(content: Content) -> some View {
-        content
-            .ignoresSafeArea(cover.isOn ? .keyboard : [], edges: .bottom)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                cover.outer = $0
-                PreviewWay.log("outer \($0) inner \(cover.inner) on \(cover.isOn)")
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                PreviewWay.log("keyboard comes, on \(cover.isOn)")
-                cover.keyboard(isUp: true)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-                cover.keyboard(isUp: false)
-            }
-    }
-}
-
 /// Room below the last message, so that it can be scrolled out from behind the
 /// keyboard. Around the list, which does not measure itself again for it.
 private struct RoomBelow: ViewModifier {
-    let cover: KeyboardCover
+    let bar: HeldBarRoom
 
     func body(content: Content) -> some View {
-        content.padding(.bottom, ChatTail.spaceBelow + cover.height)
+        content.padding(.bottom, ChatTail.spaceBelow + bar.covered)
     }
 }
 

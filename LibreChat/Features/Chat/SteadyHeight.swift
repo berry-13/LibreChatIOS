@@ -82,7 +82,7 @@ final class KnownHeight: Sendable {
     /// unless it would end above what is on the screen: then after two seconds.
     func height(for new: CGFloat, width: CGFloat?, rows: Int, at time: TimeInterval) -> CGFloat {
         state.withLock { state in
-            if !KeyboardCover.way.contains("plain"), state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
+            if !HeldBarRoom.way.contains("plain"), state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
                time - (state.doubtedAt ?? time) < (new < state.read - Self.far ? 2 : 0.25) {
                 state.doubtedAt = state.doubtedAt ?? time
                 state.doubts?.yield()
