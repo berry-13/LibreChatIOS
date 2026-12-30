@@ -10,7 +10,7 @@ struct ChatScrollGeometryModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                max(0, geometry.contentSize.height - geometry.visibleRect.maxY)
+                geometry.contentSize.height - geometry.visibleRect.maxY
             } action: { _, distanceFromBottom in
                 changed(distanceFromBottom)
             }

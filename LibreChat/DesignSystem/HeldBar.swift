@@ -1,13 +1,42 @@
 import SwiftUI
 
-/// How far a held bar stands over what scrolls behind it.
+/// The room a page has above its bar and the keyboard. While someone reads further
+/// up it stays as it was: a long lazy list that gets another room guesses all its
+/// heights anew, and the person would land at another message.
 @MainActor
 @Observable
 final class HeldBarRoom {
-    fileprivate var bar: CGFloat = 0
-    fileprivate var room: CGFloat = 0
+    /// A new page starts with what the last one needed, so that it opens in place.
+    /// The first one with the message box at rest.
+    private static var usual: CGFloat = 78
 
-    var overlap: CGFloat { max(0, bar - room) }
+    fileprivate var bar: CGFloat = 0
+    fileprivate var room = HeldBarRoom.usual {
+        didSet { Self.usual = room }
+    }
+    fileprivate var withKeyboard: CGFloat = 0
+    fileprivate var withoutKeyboard: CGFloat = 0
+    /// What the keyboard took when the reading began. Nil while the page follows its
+    /// end, which moves out of the way of the keyboard as everywhere in iOS.
+    fileprivate private(set) var kept: CGFloat?
+
+    private var keyboard: CGFloat { max(0, withoutKeyboard - withKeyboard) }
+
+    /// How much more of the page than before lies below the keyboard. Less than
+    /// zero once a keyboard is gone that was there when the reading began.
+    var covered: CGFloat { kept.map { keyboard - $0 } ?? 0 }
+
+    /// The part of its lower margin a page has from before.
+    var keptMargin: CGFloat { kept ?? 0 }
+
+    fileprivate var overlap: CGFloat { max(0, bar - room) + covered }
+
+    /// Has to be known before the keyboard moves: iOS tells about it only after it
+    /// has taken the room.
+    func keepsRoom(_ keeps: Bool) {
+        guard keeps != (kept != nil) else { return }
+        kept = keeps ? keyboard : nil
+    }
 }
 
 /// Keeps the height it has while `holds` is true. What it shows still grows,
@@ -44,27 +73,58 @@ extension View {
     /// no line and no button looks out half cut from behind it. Not the bar of
     /// iOS 26: the screen no longer learns there that someone writes.
     func bottomBar(holds: Bool, room: HeldBarRoom, @ViewBuilder content: () -> some View) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            HeldBar(holds: holds) {
-                content().background {
-                    let color = Color(uiColor: .systemBackground)
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 28)
-                        color
+        modifier(PageAboveBar(room: room))
+            .overlay(alignment: .bottom) {
+                HeldBar(holds: holds) {
+                    content().background {
+                        let color = Color(uiColor: .systemBackground)
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 28)
+                            color
+                        }
+                        .padding(.top, -20)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .allowsHitTesting(false)
                     }
-                    .padding(.top, -20)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                    .allowsHitTesting(false)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.bar = $0 }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.bar = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
-        }
     }
 
     func staysAboveBar(_ room: HeldBarRoom) -> some View {
         modifier(StaysAboveBar(room: room))
+    }
+}
+
+/// The bar lies over the page and not in its safe area, or the page could not keep
+/// its room while the bar moves with the keyboard.
+private struct PageAboveBar: ViewModifier {
+    let room: HeldBarRoom
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: room.room + room.keptMargin)
+            }
+            .ignoresSafeArea(room.kept == nil ? [] : .keyboard, edges: .bottom)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.withKeyboard = $0 }
+            .background {
+                Color.clear
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.withoutKeyboard = $0 }
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+    }
+}
+
+/// Room at the end of the page for what the keyboard covers. Around a lazy list, which
+/// does not measure itself again for it.
+struct RoomForKeyboard: ViewModifier {
+    let room: HeldBarRoom
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, room.covered)
     }
 }
 
