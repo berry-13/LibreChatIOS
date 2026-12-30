@@ -72,9 +72,11 @@ jobs:
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
               -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$2" > "$3" 2>&1
           }
-          # The first walk only warms the machine up.
+          # The first walks only warm the machine up, for both builds alike.
           echo "== round 0 build before" | tee -a /tmp/preview-stands.txt >> /tmp/preview-scroll.txt
-          walk before "${tests[0]}" preview/first.txt || walk before "${tests[0]}" preview/first.txt || { tail -40 preview/first.txt; exit 1; }
+          for v in before now; do
+            walk $v "${tests[0]}" preview/first-$v.txt || walk $v "${tests[0]}" preview/first-$v.txt || { tail -40 preview/first-$v.txt; exit 1; }
+          done
           names=(before now)
           for round in 1 2 3 4 5 6 7 8 9 10 11 12; do
             for i in 0 1; do
