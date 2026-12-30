@@ -500,6 +500,7 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText(String(repeating: "Sunday afternoon would be fine if the weather is good and everyone has time. ", count: 8))
         pause(1.5)
         shot("73-tall-end")
+        defer { note("way-tall", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "") }
         let button = app.buttons["Submit"].firstMatch
         let edge = min(app.keyboards.firstMatch.frame.minY, draft.frame.minY)
         XCTAssertLessThan(button.frame.maxY, edge, "At its end the button is in sight")
@@ -1190,6 +1191,8 @@ final class PreviewTourUITests: XCTestCase {
             openBox()
             app.typeText(text)
             pause(1)
+            // A slow machine can still be typing.
+            for _ in 0..<20 where draft.value as? String != text { pause(0.5) }
             let typed = draft.frame
             shot("171-box-\(number)-typed")
             XCUIDevice.shared.press(.home)
