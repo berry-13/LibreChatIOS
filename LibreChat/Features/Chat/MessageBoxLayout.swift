@@ -1,7 +1,8 @@
 import SwiftUI
 
 enum MessageBoxSlot {
-    case field, leading, options, trailing
+    /// `copy` is the text of the field once more, invisible.
+    case field, copy, leading, options, trailing
 }
 
 struct MessageBoxSlotKey: LayoutValueKey {
@@ -18,6 +19,8 @@ struct MessageBoxLayout: Layout {
     private static let fieldEdge: CGFloat = 16
     private static let fieldTop: CGFloat = 14
     private static let rowHeight: CGFloat = 44
+    /// What a field adds to the height of the same lines in a text.
+    private static let fieldExtra: CGFloat = 2
 
     private struct Measured {
         var leading = CGSize.zero
@@ -39,6 +42,12 @@ struct MessageBoxLayout: Layout {
             : width - 2 * Self.edge - result.leading.width - result.trailing.width
         result.field = view(.field, in: subviews)?
             .sizeThatFits(ProposedViewSize(width: max(fieldWidth, 0), height: nil)) ?? .zero
+        // A text put into the resting box keeps the height it had in that narrow
+        // row after the box has opened. Its copy knows how many lines it needs.
+        if let copy = view(.copy, in: subviews)?
+            .sizeThatFits(ProposedViewSize(width: max(fieldWidth, 0), height: nil)) {
+            result.field.height = min(result.field.height, copy.height + Self.fieldExtra)
+        }
         result.field.width = max(fieldWidth, 0)
         result.height = isOpen
             ? Self.fieldTop + result.field.height + 4 + Self.rowHeight + Self.edge
@@ -69,6 +78,7 @@ struct MessageBoxLayout: Layout {
             ? CGPoint(x: bounds.minX + Self.fieldEdge, y: bounds.minY + Self.fieldTop)
             : CGPoint(x: bounds.minX + Self.edge + measured.leading.width, y: bounds.midY - measured.field.height / 2)
         view(.field, in: subviews)?.place(at: fieldOrigin, proposal: ProposedViewSize(measured.field))
+        view(.copy, in: subviews)?.place(at: fieldOrigin, proposal: ProposedViewSize(measured.field))
         let options = bounds.width - 2 * Self.edge - measured.leading.width - measured.trailing.width
         view(.options, in: subviews)?.place(
             at: CGPoint(x: bounds.minX + Self.edge + measured.leading.width, y: rowY),

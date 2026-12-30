@@ -21,7 +21,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { build: 61, part: 1, ref: '' }
+          - { build: 64, part: 1, ref: '' }
+          - { build: 63, part: 1, ref: edcbffbd0ec39d0ac52aea726fc7bdc774bc8e1c }
+          - { build: 64, part: 2, ref: '' }
+          - { build: 63, part: 2, ref: edcbffbd0ec39d0ac52aea726fc7bdc774bc8e1c }
+          - { build: 64, part: 3, ref: '' }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,14 +68,33 @@ jobs:
               if [ "$busy" -ge 46 ]; then touch /tmp/stalled; kill -9 "$pid" || true; busy=0; fi
             done
           }
+          # The test waits for an answer: keep what the app does, busy or not.
+          watch_test() {
+            local size=0 still=0
+            while true; do
+              sleep 2
+              now=$(stat -f %z try.txt 2>/dev/null || echo 0)
+              if [ "$now" != "$size" ]; then size=$now; still=0; continue; fi
+              still=$((still + 2))
+              tail -1 try.txt | grep -qE 't = .*(Find|Wait for|Requesting|Checking|Get number)' || continue
+              case $still in 14|26) ;; *) continue ;; esac
+              pid=$(pgrep -f "$app" | head -1); [ -n "$pid" ] || continue
+              name="$(date -u +%H%M%S)-wait-$still"
+              { echo "$name spent $(spent "$pid") load $(sysctl -n vm.loadavg)"; tail -1 try.txt; ps -Ao pcpu,stat,comm -r | head -8; } >> preview/waits.txt
+              sample "$pid" 2 -mayDie -file "preview/stacks/$name.txt" > /dev/null 2>&1 || true
+              echo "$name spent after the look $(spent "$pid")" >> preview/waits.txt
+              xcrun simctl io "$UDID" screenshot "preview/stacks/$name.png" > /dev/null 2>&1 || true
+            done
+          }
           watch_app &
           watcher=$!
+          watch_test &
+          waiter=$!
           suite=LibreChatUITests/PreviewTourUITests
           end=$(( $(date +%s) + 78 * 60 )); try=0; stalled=0
           while [ "$(date +%s)" -lt "$end" ]; do
             try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
             test=testRepeatGrowingBoxInTheMiddle; size=large; look=light
-            [ $((try % 2)) = 0 ] || test=testRepeatStaysInPlace
             xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
             from=$(date -u +%H%M%S)
             xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
@@ -83,9 +106,9 @@ jobs:
             grep '^PLACE' try.txt >> preview/places.txt || true
             echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
           done
-          kill "$watcher" || true
+          kill "$watcher" "$waiter" || true
           echo "tries $try, stalled $stalled" | tee preview/result.txt
-          cat preview/busy.txt || true
+          cat preview/busy.txt preview/waits.txt || true
           [ "$stalled" = 0 ]
       - uses: actions/upload-artifact@v4
         if: always()

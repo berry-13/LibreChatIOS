@@ -324,8 +324,10 @@ extension ChatView {
         // view and are unaffected.
         .simultaneousGesture(
             TapGesture().onEnded {
-                if isComposerFocused {
-                    isComposerFocused = false
+                // Only after the tap: a field in the chat has taken the
+                // keyboard over by then, and must not lose it again.
+                Task {
+                    if isComposerFocused { isComposerFocused = false }
                 }
             }
         )
