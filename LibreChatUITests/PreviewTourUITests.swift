@@ -1184,11 +1184,33 @@ final class PreviewTourUITests: XCTestCase {
             if phase == "shared" { launch("shared-chat") }
             else {
                 launch("quotes", environment: ["PREVIEW_STORE": phase == "question" ? "new" : "1"])
-                if !element("chat-view-preview-0").waitForExistence(timeout: 2) { openSavedChat() }
+                let chat = element("chat-view-preview-0")
+                if !chat.waitForExistence(timeout: 5) {
+                    let row = app.buttons["conversation-preview-0"]
+                    if !row.exists {
+                        let opener = element("open-sidebar-button")
+                        if opener.waitForExistence(timeout: 12), opener.isHittable { opener.tap() }
+                    }
+                    if !row.waitForExistence(timeout: 8) || !row.isHittable {
+                        shot("before-scroll-\(phase)")
+                        if !chat.exists {
+                            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76)).press(
+                                forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.49)))
+                        }
+                    }
+                    if !chat.exists || (row.exists && row.isHittable) {
+                        shot("list-\(phase)")
+                        note("list-\(phase)", app.debugDescription)
+                        guard row.waitForExistence(timeout: 8), row.isHittable else {
+                            return XCTFail("Could not reach the saved question in Chats")
+                        }
+                        row.tap()
+                    }
+                }
             }
+            XCTAssertTrue(quote.waitForExistence(timeout: 15))
             pause(2)
             shot(phase)
-            if room == "after" { XCTAssertTrue(quote.waitForExistence(timeout: 5)) }
             app.terminate()
         }
     }
