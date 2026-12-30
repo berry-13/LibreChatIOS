@@ -403,6 +403,9 @@ extension ChatView {
     // MARK: - Scrolling
 
     func scrollToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        #if DEBUG
+        PreviewWay.log("jump to the edge, animated \(animated), \(scrollFollowController.state)")
+        #endif
         scrollFollowController.requestFollowBottom()
         if #available(iOS 18.0, *) {
             // Edge jump: the scroll view moves to the content's bottom edge
