@@ -135,6 +135,7 @@ public actor AuthSession {
             body: body
         )
         let response = try await transport.execute(request)
+        try Self.refuseWrongCode(response)
         try Self.validate(response)
         let session = try Self.session(from: response.data)
         setAuthenticated(session, reason: .authenticated)
@@ -321,6 +322,7 @@ public actor AuthSession {
             body: try Self.encoded(body)
         )
         let response = try await transport.execute(request)
+        try Self.refuseWrongCode(response)
         try Self.validate(response)
         return response
     }
@@ -608,7 +610,21 @@ public actor AuthSession {
         guard response.statusCode != 422 || !requiresEmailVerification(response.data) else {
             throw AuthenticationLoginError.emailVerificationRequired
         }
+        if response.statusCode == 403, errorMessage(from: response.data) == "auth_banned" {
+            throw AuthenticationLoginError.accountBlocked
+        }
         try validate(response)
+    }
+
+    /// LibreChat refuses a wrong code with 400 or 401, and an ended sign-in
+    /// with 401 too. Only its words tell them apart.
+    private static func refuseWrongCode(_ response: HTTPResponse) throws {
+        guard response.statusCode == 400 || response.statusCode == 401,
+              let message = errorMessage(from: response.data)?.lowercased()
+                .trimmingCharacters(in: CharacterSet(charactersIn: ". \n")),
+              ["invalid 2fa code or backup code", "invalid token or backup code", "invalid token"].contains(message)
+        else { return }
+        throw AuthenticationLoginError.wrongTwoFactorCode
     }
 
     private static func requiresEmailVerification(_ data: Data) -> Bool {
@@ -678,6 +694,7 @@ public actor AuthSession {
         request.setValue(credential.headerValue, forHTTPHeaderField: "Authorization")
         let response = try await transport.execute(request)
         guard sessionRevision == startingSession else { throw LibreChatProtocolError.unauthorized }
+        try Self.refuseWrongCode(response)
         if response.statusCode == 401, canRefresh {
             _ = try await refresh(ifRejected: credential)
             guard sessionRevision == startingSession else { throw LibreChatProtocolError.unauthorized }
