@@ -53,6 +53,8 @@ final class KnownHeight: Sendable {
         /// How far down the lower edge of the screen is.
         var read: CGFloat = 0
         var doubtedAt: TimeInterval?
+        /// Before the list took itself for much longer while the page was at its end.
+        var before: (height: CGFloat, at: TimeInterval)?
         var doubts: AsyncStream<Void>.Continuation?
     }
 
@@ -60,11 +62,9 @@ final class KnownHeight: Sendable {
     private static let far: CGFloat = 3_000
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    /// A list that takes itself for much longer brings distance, too, but a page that
-    /// follows its end is not read further up. It would stay empty for that long.
-    func setDistanceFromBottom(_ distance: CGFloat, follows: Bool = false) {
+    func setDistanceFromBottom(_ distance: CGFloat) {
         state.withLock {
-            $0.isReading = distance > 96 && !follows
+            $0.isReading = distance > 96
             $0.read = $0.height - distance
         }
     }
@@ -82,13 +82,21 @@ final class KnownHeight: Sendable {
 
     /// A list that is still that short a quarter of a second later really is,
     /// unless it would end above what is on the screen: then after two seconds.
+    /// At the end of the page the wrong height is the long one. It also makes the page
+    /// look as if someone read further up, and the page would stay empty for that long.
     func height(for new: CGFloat, width: CGFloat?, rows: Int, at time: TimeInterval) -> CGFloat {
         state.withLock { state in
-            if state.isReading, state.width == width, state.rows == rows, new < state.height - Self.far,
+            let isSameList = state.width == width && state.rows == rows
+            let isBack = state.before.map { abs(new - $0.height) < Self.far && time - $0.at < 3 } ?? false
+            if state.isReading, isSameList, !isBack, new < state.height - Self.far,
                time - (state.doubtedAt ?? time) < (new < state.read - Self.far ? 2 : 0.25) {
                 state.doubtedAt = state.doubtedAt ?? time
                 state.doubts?.yield()
                 return state.height
+            }
+            if !isSameList || abs(new - state.height) > Self.far {
+                let isTooLong = isSameList && !state.isReading && new > state.height
+                state.before = isTooLong ? (state.height, time) : nil
             }
             state.height = new
             state.width = width
