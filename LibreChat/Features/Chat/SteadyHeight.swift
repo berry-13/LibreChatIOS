@@ -50,6 +50,8 @@ final class KnownHeight: Sendable {
         var width: CGFloat?
         var rows = 0
         var isReading = false
+        /// More than the keyboard and the message box take away.
+        var isFarUp = false
         /// How far down the lower edge of the screen is.
         var read: CGFloat = 0
         var doubtedAt: TimeInterval?
@@ -65,6 +67,7 @@ final class KnownHeight: Sendable {
     func setDistanceFromBottom(_ distance: CGFloat) {
         state.withLock {
             $0.isReading = distance > 96
+            $0.isFarUp = distance > 600
             $0.read = $0.height - distance
         }
     }
@@ -95,7 +98,7 @@ final class KnownHeight: Sendable {
                 return state.height
             }
             if !isSameList || abs(new - state.height) > Self.far {
-                let isTooLong = isSameList && !state.isReading && new > state.height
+                let isTooLong = isSameList && !state.isFarUp && new > state.height
                 state.before = isTooLong ? (state.height, time) : nil
             }
             state.height = new
