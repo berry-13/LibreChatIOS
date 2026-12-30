@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [small, large, pad]
+        device: ${{ fromJSON(contains(github.event.head_commit.message, '[small]') && '["small"]' || '["small","large","pad"]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,13 +29,13 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          device="iPhone 17 Pro Max"
           if [[ "${{ matrix.device }}" == small ]]; then
-            device="iPhone 16e"
-            if ! xcrun simctl list devices available | grep -q 'iPhone 16e'; then device="iPhone 17e"; fi
+            id=$(xcrun simctl create "Small iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          else
+            device="iPhone 17 Pro Max"
+            if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
+            id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
           fi
-          if [[ "${{ matrix.device }}" == pad ]]; then device="iPad Pro 11"; fi
-          id=$(xcrun simctl list devices available -j | jq -er --arg device "$device" '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith($device)))[0].udid')
           xcrun simctl bootstatus "$id" -b
           xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           echo "UDID=$id" >> "$GITHUB_ENV"
