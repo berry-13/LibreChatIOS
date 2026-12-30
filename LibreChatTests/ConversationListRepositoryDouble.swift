@@ -24,7 +24,7 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
     private var serverFavorites: [ChatFavorite]?
     private(set) var savedFavorites: [[ChatFavorite]] = []
     /// Runs after a list was read and before its answer arrives.
-    private var beforeListAnswer: (@Sendable () async -> Void)?
+    private var beforeListAnswer: (@Sendable () async throws -> Void)?
 
     init(
         pages: [ConversationPage],
@@ -40,13 +40,14 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
 
     func cachedConversations(limit: Int) -> ConversationPage? { nil }
 
-    func whileAListIsOnItsWay(_ action: @escaping @Sendable () async -> Void) { beforeListAnswer = action }
+    func whileAListIsOnItsWay(_ action: @escaping @Sendable () async throws -> Void) { beforeListAnswer = action }
 
-    func conversations(cursor: String?, limit: Int) async -> ConversationPage {
+    func conversations(cursor: String?, limit: Int) async throws -> ConversationPage {
         guard !pages.isEmpty else { return ConversationPage(conversations: []) }
         let page = pages.removeFirst()
-        await beforeListAnswer?()
+        let action = beforeListAnswer
         beforeListAnswer = nil
+        try await action?()
         return page
     }
     func archivedConversations(cursor: String?, limit: Int) -> ConversationPage {

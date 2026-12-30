@@ -311,8 +311,17 @@ struct ConversationListView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)
-            } else if model.isShowingCache, !searchModel.isActive {
-                Label("Refreshing saved conversations…", systemImage: "arrow.triangle.2.circlepath")
+            } else if case .failed = model.state, !searchModel.isActive {
+                ConversationListNotice(
+                    text: "Couldn’t refresh. Showing saved chats.",
+                    systemImage: "exclamationmark.triangle",
+                    retryIdentifier: "refresh-chats"
+                ) { Task { await model.reload() } }
+                .disabled(model.isRefreshing)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            } else if model.isShowingCache, model.isRefreshing, !searchModel.isActive {
+                Label("Refreshing saved chats…", systemImage: "arrow.triangle.2.circlepath")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)

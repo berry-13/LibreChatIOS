@@ -85,6 +85,8 @@ final class ConversationListModel {
     private(set) var paginationError: String?
     private(set) var freshness: Date?
     private(set) var isShowingCache = false
+    private var refreshingRevision: Int?
+    var isRefreshing: Bool { refreshingRevision == listingRevision }
     /// Set once a live server refresh lands during loadIfNeeded; the racing
     /// cache read must not overwrite it afterwards.
     private var liveRefreshArrived = false
@@ -322,13 +324,16 @@ final class ConversationListModel {
 
     func reload() async {
         guard state != .loading || conversations.isEmpty else { return }
+        listingRevision &+= 1
+        let revision = listingRevision
+        let previousState = state
         if conversations.isEmpty { state = .loading }
         if isOffline() {
             state = conversations.isEmpty ? .failed("No cached conversations are available offline.") : .loaded
             return
         }
-        listingRevision &+= 1
-        let revision = listingRevision
+        refreshingRevision = revision
+        defer { if refreshingRevision == revision { refreshingRevision = nil } }
         startedIDs = []
         do {
             let page = try await repository.conversations(cursor: nil, limit: 25)
@@ -358,14 +363,18 @@ final class ConversationListModel {
             duplicationUncertainIDs.removeAll()
             state = .loaded
         } catch {
-            guard !(error is CancellationError) else { return }
             // A superseded request's 401 must not sign out the session that
             // replaced it.
             guard revision == listingRevision else { return }
+            if error is CancellationError {
+                if state == .loading { state = previousState == .loading ? .idle : previousState }
+                return
+            }
             if error.isUnauthorized { await onUnauthorized() }
-            state = conversations.isEmpty ? .failed(error.userFacingMessage) : .loaded
-            paginationError = conversations.isEmpty ? nil : "Couldn’t refresh. Showing saved conversations."
-            isShowingCache = !conversations.isEmpty
+            guard revision == listingRevision else { return }
+            // The refresh owns this failure. A successful page or row operation
+            // must not dismiss it, and retrying must not clear a row error.
+            state = .failed(error.userFacingMessage)
         }
     }
 
@@ -1146,13 +1155,15 @@ final class ConversationListModel {
             // A live refresh that completed while this cache read was in
             // flight wins; writing the stale page over it would leave the
             // list cache-backed until the next manual reload.
-            guard !liveRefreshArrived else { return }
+            guard !liveRefreshArrived, !page.conversations.isEmpty else { return }
             let cachedIDs = Set(page.conversations.map(\.id))
             conversations = conversations.filter {
                 startedIDs.contains($0.id) && !cachedIDs.contains($0.id)
             } + page.conversations
             freshness = page.fetchedAt
             isShowingCache = true
+            // The network may already have failed while the cache was loading.
+            if case .failed = state { return }
             state = .loaded
         } catch {
             AppLog.persistence.error("Conversation cache read failed.")
