@@ -401,12 +401,13 @@ private struct StaysAboveKeyboard: ViewModifier {
         private static let button: CGFloat = 88
         var isWriting = false
         private var height: CGFloat = 0
+        private var keyboard = CGRect.zero
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(comeIntoSight), name: UIResponder.keyboardDidShowNotification, object: nil
-            )
+            for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: name, object: nil)
+            }
         }
 
         @available(*, unavailable)
@@ -424,19 +425,38 @@ private struct StaysAboveKeyboard: ViewModifier {
             DispatchQueue.main.async { [weak self] in self?.comeIntoSight() }
         }
 
-        @objc private func comeIntoSight() {
+        /// iOS also tells about the same keyboard again, for example while the page is dragged.
+        @objc private func keyboardChanged(_ notification: Notification) {
+            let isThere = notification.name == UIResponder.keyboardDidShowNotification
+            let frame = isThere ? notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect : nil
+            guard keyboard != frame ?? .zero else { return }
+            keyboard = frame ?? .zero
+            if isThere { comeIntoSight() }
+        }
+
+        private func comeIntoSight(looks: Int = 0) {
             var parent = isWriting ? superview : nil
             while let view = parent, !(view is UIScrollView) { parent = view.superview }
-            guard let page = parent as? UIScrollView else { return }
+            guard let page = parent as? UIScrollView, !page.isTracking, !page.isDecelerating else { return }
             var area = convert(bounds, to: page)
             area.size.height += Self.button
             // When not all lines have room, the one being written counts.
-            let room = page.bounds.inset(by: page.adjustedContentInset).height
+            let sight = page.bounds.inset(by: page.adjustedContentInset)
+            let room = sight.height
             if area.height > room {
                 let caret = caret(in: page)
                 let top = caret?.minY ?? area.maxY - room
                 let end = min(area.maxY, caret.map { $0.maxY + 2 * Self.button } ?? area.maxY)
                 area = CGRect(x: area.minX, y: top, width: area.width, height: min(end - top, room))
+            }
+            // Nobody writes that far away: a long chat is guessing its height again.
+            guard sight.minY - area.minY < page.bounds.height, area.maxY - sight.maxY < page.bounds.height else {
+                guard looks < 5 else { return }
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(100))
+                    self?.comeIntoSight(looks: looks + 1)
+                }
+                return
             }
             page.scrollRectToVisible(area, animated: !UIAccessibility.isReduceMotionEnabled)
         }
