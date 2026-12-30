@@ -1100,6 +1100,36 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertGreaterThan(last.maxY, draft.frame.minY - 260, name)
     }
 
+    /// iOS closed the app: is the box as tall as while typing?
+    func testBoxAfterTheAppWasClosed() {
+        for way in ["0", "1", "2"] {
+            for photoToo in [true, false] {
+                launchLocked("yes", environment: ["PREVIEW_STORE": "new", "PREVIEW_BOX": way]); open()
+                openSavedChat("conversation-preview-1")
+                pause(1)
+                if photoToo { attachRecentPhoto() }
+                openBox()
+                app.typeText("Which week was the worst, and what did we pay for the hotel, the food and the trams in it?")
+                pause(1)
+                let typed = draft.frame
+                XCUIDevice.shared.press(.home)
+                pause(10)
+                app.terminate()
+                pause(1)
+                try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+                app.launchEnvironment["PREVIEW_STORE"] = "1"
+                app.launch()
+                XCTAssertTrue(chat.waitForExistence(timeout: 60))
+                pause(4)
+                let back = draft.frame
+                shot("171-closed-\(way)-\(photoToo ? "photo" : "words")")
+                note("closed-\(way)-\(photoToo ? "photo" : "words")", "typed \(typed)\nback \(back)\nwords \(draft.value ?? "")")
+                note("closed-way-\(way)-\(photoToo ? "photo" : "words")", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
+                app.terminate()
+            }
+        }
+    }
+
     /// Unsent words in a chat that is opened again: is the box as tall as while typing?
     func testBoxAfterReopening() {
         let texts = [
