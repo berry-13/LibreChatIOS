@@ -59,9 +59,11 @@ final class KnownHeight: Sendable {
     private static let far: CGFloat = 3_000
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    func setDistanceFromBottom(_ distance: CGFloat) {
+    /// A list that takes itself for much longer brings distance, too, but a page that
+    /// follows its end is not read further up. It would stay empty for that long.
+    func setDistanceFromBottom(_ distance: CGFloat, follows: Bool = false) {
         state.withLock {
-            $0.isReading = distance > 96
+            $0.isReading = distance > 96 && !follows
             $0.read = $0.height - distance
         }
     }

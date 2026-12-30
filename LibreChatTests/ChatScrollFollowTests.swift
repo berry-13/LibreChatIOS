@@ -197,6 +197,13 @@ final class ChatScrollFollowControllerTests: XCTestCase {
         XCTAssertEqual(known.height(for: 20_000, width: 700, rows: 12, at: 6), 20_000, "Another version of the chat")
     }
 
+    func testAPageThatFollowsItsEndBelievesTheShorterListAtOnce() {
+        let known = KnownHeight()
+        XCTAssertEqual(known.height(for: 180_200, width: 360, rows: 160, at: 1), 180_200)
+        known.setDistanceFromBottom(7_300, follows: true)
+        XCTAssertEqual(known.height(for: 172_900, width: 360, rows: 160, at: 1.1), 172_900)
+    }
+
     func testAListDoesNotEndAboveWhatIsOnTheScreen() {
         let known = KnownHeight()
         XCTAssertEqual(known.height(for: 172_600, width: 360, rows: 160, at: 1), 172_600)
