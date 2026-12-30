@@ -1179,7 +1179,7 @@ final class PreviewTourUITests: XCTestCase {
 
     /// iOS closed the app: the box is as tall as while typing.
     func test82Quotes() {
-        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The market is five minutes")).firstMatch
+        let quote = app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "The market is five minutes")).firstMatch
         for phase in ["question", "reopened", "shared"] {
             if phase == "shared" { launch("shared-chat") }
             else {

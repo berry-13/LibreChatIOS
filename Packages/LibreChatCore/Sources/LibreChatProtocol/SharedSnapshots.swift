@@ -46,6 +46,7 @@ public struct SharedSnapshotMessageDTO: Decodable, Equatable, Sendable {
     public var text: String?
     public var content: [JSONValue]?
     public var files: [SharedSnapshotFileDTO]?
+    public var quotes: [JSONValue]?
     public var attachments: [JSONValue]?
     public var model: String?
     public var createdAt: String?
@@ -57,7 +58,7 @@ public struct SharedSnapshotMessageDTO: Decodable, Equatable, Sendable {
         case messageID = "messageId"
         case conversationID = "conversationId"
         case parentMessageID = "parentMessageId"
-        case sender, isCreatedByUser, text, content, files, attachments, model, createdAt, updatedAt, unfinished
+        case sender, isCreatedByUser, text, content, files, quotes, attachments, model, createdAt, updatedAt, unfinished
         case finishReason = "finish_reason"
     }
 
@@ -103,6 +104,7 @@ public struct SharedSnapshotMessageDTO: Decodable, Equatable, Sendable {
             text: text,
             content: mappedContent,
             files: sharedFiles,
+            quotes: isCreatedByUser == true ? quotes?.compactMap(\.stringValue) : nil,
             model: model,
             createdAt: createdAt.flatMap(Self.date),
             updatedAt: updatedAt.flatMap(Self.date),

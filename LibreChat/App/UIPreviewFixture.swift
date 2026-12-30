@@ -699,7 +699,7 @@ final class UIPreviewServer: @unchecked Sendable {
 /// The small controls of the app next to each other, in the surroundings they
 /// have on their own screens, so one that looks or moves differently shows.
 struct PreviewScreens: View {
-    static let quotes = ["Every day except Monday, from 10 to 6.",
+    nonisolated static let quotes = ["Every day except Monday, from 10 to 6.",
         "The market is five minutes from the museum. It opens at eight on Fridays. " +
         String(repeating: "Take the tram from the station. ", count: 300)]
     static let state = ProcessInfo.processInfo.arguments.contains("-ui-preview")

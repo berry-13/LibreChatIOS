@@ -443,6 +443,7 @@ private struct SharedSnapshotMessageRow: View {
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 10) {
+                    if isUser, let quotes = QuestionQuotes(message.quotes) { quotes }
                     ForEach(Array(message.content.enumerated()), id: \.offset) { _, content in
                         MessageContentView(content: resolvedContent(content))
                     }
@@ -455,9 +456,9 @@ private struct SharedSnapshotMessageRow: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
             .background(
                 Color(uiColor: isUser ? .secondarySystemFill : .secondarySystemGroupedBackground),
                 in: RoundedRectangle(cornerRadius: 18, style: .continuous)
