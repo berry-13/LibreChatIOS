@@ -392,7 +392,8 @@ private struct StaysAboveKeyboard: ViewModifier {
     }
 
     private final class AreaView: UIView {
-        private static let button: CGFloat = 64
+        /// The button below, also in large text, and the edge that fades out in a chat.
+        private static let button: CGFloat = 88
         var isWriting = false
         private var height: CGFloat = 0
 
