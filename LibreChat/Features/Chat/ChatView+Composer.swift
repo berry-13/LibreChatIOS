@@ -355,38 +355,44 @@ extension ChatView {
         .presentationCompactAdaptation(.popover)
     }
 
-    /// What the next message runs with. The thinking level shortens to its
-    /// icon first; what still does not fit scrolls sideways.
+    /// Keep the usual labels when they fit. In a narrow row the model
+    /// shortens before the thinking control can move out of reach.
     private var messageBoxOptions: some View {
         ViewThatFits(in: .horizontal) {
             optionControls(isCompact: false)
+                .fixedSize(horizontal: true, vertical: false)
             optionControls(isCompact: true)
-            ScrollView(.horizontal, showsIndicators: false) {
+                .fixedSize(horizontal: true, vertical: false)
+            if model.codeWorkspace?.visible == true || model.codeApproval.available {
+                GeometryReader { room in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        optionControls(isCompact: true, primaryWidth: room.size.width)
+                    }
+                }
+            } else {
                 optionControls(isCompact: true)
             }
-            .mask {
-                HStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 16)
-                }
-            }
         }
+        // Keep one line within the 44-point control. The draft scales fully.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .frame(height: 44)
     }
 
-    private func optionControls(isCompact: Bool) -> some View {
+    private func optionControls(isCompact: Bool, primaryWidth: CGFloat? = nil) -> some View {
         HStack(spacing: 0) {
-            composerModelButton
-
-            if let setting = model.thinkingSetting {
-                ThinkingLevelControl(
-                    setting: setting,
-                    value: model.displayedReasoning,
-                    isDisabled: !model.canEditDraft,
-                    isCompact: isCompact
-                ) { model.pendingReasoning = $0 }
+            HStack(spacing: 0) {
+                composerModelButton
+                if let setting = model.thinkingSetting {
+                    ThinkingLevelControl(
+                        setting: setting,
+                        value: model.displayedReasoning,
+                        isDisabled: !model.canEditDraft,
+                        isCompact: isCompact
+                    ) { model.pendingReasoning = $0 }
+                    .fixedSize(horizontal: true, vertical: false)
+                }
             }
+            .frame(maxWidth: primaryWidth, alignment: .leading)
 
             CodeWorkspaceControl(
                 workspace: model.codeWorkspace,
@@ -398,7 +404,6 @@ extension ChatView {
                 isDisabled: isOffline()
             ) { model.selectCodeApprovalMode($0) }
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     var executionPresentation: ComposerExecutionSummaryPresentation {
@@ -433,7 +438,7 @@ extension ChatView {
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.primary)
             .padding(.horizontal, 8)
-            .frame(height: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
