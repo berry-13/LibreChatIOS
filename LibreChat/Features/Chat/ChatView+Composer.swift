@@ -195,7 +195,7 @@ extension ChatView {
             MessageBoxLayout(isOpen: isOpen) {
                 draftField
                     .layoutValue(key: MessageBoxSlotKey.self, value: .field)
-                if !model.draft.isEmpty {
+                if hasDraftCopy {
                     draftCopy
                         .layoutValue(key: MessageBoxSlotKey.self, value: .copy)
                 }
@@ -270,10 +270,12 @@ extension ChatView {
 
     private var draftLines: Int { needsCompactComposer ? 2 : 8 }
 
-    /// Only for its height. More than the first part never shows at once.
+    /// A longer text fills the box in any case.
+    private var hasDraftCopy: Bool { !model.draft.isEmpty && model.draft.utf8.count <= 4_000 }
+
+    /// Only for its height.
     private var draftCopy: some View {
-        let text = model.draft.prefix(2_000)
-        return Text(text.hasSuffix("\n") ? text + " " : text)
+        Text(model.draft.hasSuffix("\n") ? model.draft + " " : model.draft)
             .lineLimit(draftLines)
             .hidden()
             .accessibilityHidden(true)

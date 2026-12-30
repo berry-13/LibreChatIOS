@@ -388,7 +388,12 @@ private struct StaysAboveKeyboard: ViewModifier {
             return view
         }
 
-        func updateUIView(_ view: AreaView, context _: Context) { view.isWriting = isWriting }
+        func updateUIView(_ view: AreaView, context _: Context) {
+            guard isWriting != view.isWriting else { return }
+            view.isWriting = isWriting
+            // The keyboard may be there already, for the message box.
+            view.comeIntoSightSoon()
+        }
     }
 
     private final class AreaView: UIView {
@@ -411,7 +416,11 @@ private struct StaysAboveKeyboard: ViewModifier {
             super.layoutSubviews()
             guard bounds.height != height else { return }
             height = bounds.height
-            // The page learns its new length only after this.
+            comeIntoSightSoon()
+        }
+
+        /// The page learns its new length only after the layout.
+        func comeIntoSightSoon() {
             DispatchQueue.main.async { [weak self] in self?.comeIntoSight() }
         }
 
@@ -421,10 +430,29 @@ private struct StaysAboveKeyboard: ViewModifier {
             guard let page = parent as? UIScrollView else { return }
             var area = convert(bounds, to: page)
             area.size.height += Self.button
-            // The last lines count when not all of them have room.
+            // When not all lines have room, the one being written counts.
             let room = page.bounds.inset(by: page.adjustedContentInset).height
-            if area.height > room { area = CGRect(x: area.minX, y: area.maxY - room, width: area.width, height: room) }
+            if area.height > room {
+                let caret = caret(in: page)
+                let top = caret?.minY ?? area.maxY - room
+                let end = min(area.maxY, caret.map { $0.maxY + 2 * Self.button } ?? area.maxY)
+                area = CGRect(x: area.minX, y: top, width: area.width, height: min(end - top, room))
+            }
             page.scrollRectToVisible(area, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+
+        private func caret(in page: UIView) -> CGRect? {
+            guard let field = Self.writing(in: page), let place = field.selectedTextRange?.end else { return nil }
+            let caret = (field.textInputView ?? field).convert(field.caretRect(for: place), to: page)
+            return caret.minY.isFinite && caret.maxY.isFinite ? caret : nil
+        }
+
+        private static func writing(in view: UIView) -> (UIView & UITextInput)? {
+            if view.isFirstResponder { return view as? UIView & UITextInput }
+            for child in view.subviews {
+                if let field = writing(in: child) { return field }
+            }
+            return nil
         }
     }
 }
