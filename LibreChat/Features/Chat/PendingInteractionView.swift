@@ -374,9 +374,14 @@ private struct StaysAboveKeyboard: ViewModifier {
     @FocusState private var isWriting: Bool
 
     func body(content: Content) -> some View {
-        content
-            .focused($isWriting)
-            .background { Area(isWriting: isWriting) }
+        if ProcessInfo.processInfo.environment["PREVIEW_STAY"] == "no" {
+            content
+        } else {
+            content
+                .focused($isWriting)
+                .background { Area(isWriting: isWriting) }
+                .onChange(of: isWriting) { PreviewWay.log("answer focused \(isWriting)") }
+        }
     }
 
     private struct Area: UIViewRepresentable {

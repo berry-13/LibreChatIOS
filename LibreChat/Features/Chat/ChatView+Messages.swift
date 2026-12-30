@@ -324,7 +324,14 @@ extension ChatView {
         // view and are unaffected.
         .simultaneousGesture(
             TapGesture().onEnded {
-                if isComposerFocused {
+                PreviewWay.log("tap in the chat, box focused \(isComposerFocused)")
+                if ProcessInfo.processInfo.environment["PREVIEW_TAP"] == "later" {
+                    // A field in the chat takes the keyboard over by itself.
+                    Task {
+                        PreviewWay.log("later, box focused \(isComposerFocused)")
+                        if isComposerFocused { isComposerFocused = false }
+                    }
+                } else if isComposerFocused {
                     isComposerFocused = false
                 }
             }

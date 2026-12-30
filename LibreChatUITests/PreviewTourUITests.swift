@@ -445,6 +445,37 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertLessThan(button.maxY, app.keyboards.firstMatch.frame.minY)
     }
 
+    /// Does a tap on the answer in a chat bring the keyboard there?
+    func test24TapOnTheAnswer() {
+        for tap in ["now", "later"] {
+            for stay in ["no", "yes"] {
+                for start in ["writing", "closed"] {
+                    try? FileManager.default.removeItem(atPath: "/tmp/preview-way.txt")
+                    launch("question", environment: ["PREVIEW_TAP": tap, "PREVIEW_STAY": stay])
+                    openSavedChat("conversation-preview-1")
+                    send("How should I plan the budget?")
+                    let answer = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Or type an answer'")).firstMatch
+                    guard answer.waitForExistence(timeout: 60) else { note("tap-\(tap)-\(stay)-\(start)", "no question"); continue }
+                    pause(2)
+                    let wasOpen = app.keyboards.firstMatch.exists
+                    if start == "closed", wasOpen { app.swipeDown(); pause(1.5) }
+                    let isInSight = answer.isHittable
+                    var hits: [Bool] = []
+                    for _ in 0..<2 {
+                        answer.tap()
+                        pause(1.5)
+                        hits.append(answer.value(forKey: "hasKeyboardFocus") as? Bool == true)
+                    }
+                    shot("74-tap-\(tap)-\(stay)-\(start)")
+                    note("tap-\(tap)-\(stay)-\(start)", "keyboard before \(wasOpen), in sight \(isInSight), focus after tap \(hits), keyboard \(app.keyboards.firstMatch.exists)\n"
+                        + ((try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "").split(separator: "\n")
+                            .filter { $0.contains("focused") }.joined(separator: "\n"))
+                    app.terminate()
+                }
+            }
+        }
+    }
+
     /// The same question where it is asked: under a reply in a chat.
     func test23AnswerInTheChat() {
         launch("question")
