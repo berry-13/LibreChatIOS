@@ -1179,16 +1179,33 @@ final class PreviewTourUITests: XCTestCase {
 
     /// iOS closed the app: the box is as tall as while typing.
     func test82Quotes() {
-        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The market is five minutes")).firstMatch
+        let row = app.buttons["conversation-preview-0"]
         for phase in ["question", "reopened", "shared"] {
             if phase == "shared" { launch("shared-chat") }
             else {
                 launch("quotes", environment: ["PREVIEW_STORE": phase == "question" ? "new" : "1"])
-                if !element("chat-view-preview-0").waitForExistence(timeout: 2) { openSavedChat() }
+                shot("start-\(phase)")
+                if !row.exists {
+                    let opener = element("open-sidebar-button")
+                    if opener.waitForExistence(timeout: 15), opener.isHittable { opener.tap() }
+                }
+                let ready = row.waitForExistence(timeout: 8)
+                shot("list-\(phase)")
+                note("list-\(phase)", app.debugDescription)
+                if !ready || !row.isHittable {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.76)).press(
+                        forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.49)))
+                    shot("scroll-\(phase)")
+                }
+                guard row.waitForExistence(timeout: 8), row.isHittable else {
+                    return XCTFail("Could not reach the saved question in Chats")
+                }
+                row.tap()
+                XCTAssertTrue(element("chat-view-preview-0").waitForExistence(timeout: 15))
             }
             pause(2)
             shot(phase)
-            if room == "after" { XCTAssertTrue(quote.waitForExistence(timeout: 5)) }
+            XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Can we do both on Friday?")).firstMatch.waitForExistence(timeout: 10))
             app.terminate()
         }
     }
