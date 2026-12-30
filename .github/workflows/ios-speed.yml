@@ -26,10 +26,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ matrix.version }}" != before ]]; then
-            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d 6bae513a8f0972e2e941adeb9e0d4da18fee46ac | git apply
+            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d c90854d4afaabdd3c50d68e96230a22fa50368b4 | git apply
           fi
           if [[ "${{ matrix.version }}" == both ]]; then
-            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d 5420c58658966fd9577719c497040af78c78457c | git apply
+            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d e6d03d88fe63b8db63c59ad8fb520c69dad563d2 | git apply
           fi
           sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
