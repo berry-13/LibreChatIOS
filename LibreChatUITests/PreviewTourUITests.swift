@@ -446,7 +446,7 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     /// The same question where it is asked: under a reply in a chat.
-    func test23AnswerInTheChat() {
+    private func questionInTheChat() -> XCUIElement {
         launch("question")
         openSavedChat("conversation-preview-1")
         send("How should I plan the budget?")
@@ -457,6 +457,11 @@ final class PreviewTourUITests: XCTestCase {
         )).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 60))
         pause(2)
+        return answer
+    }
+
+    func test23AnswerInTheChat() {
+        let answer = questionInTheChat()
         shot("73-question")
         // On the iPad the message box still has the keyboard.
         answer.tap()
@@ -483,6 +488,33 @@ final class PreviewTourUITests: XCTestCase {
         pause(1.5)
         shot("73-question-closed")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// More lines than there is room for: the page stays with the line being written.
+    func test23TallAnswer() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "Too many lines to type")
+        let answer = questionInTheChat()
+        answer.tap()
+        pause(1.5)
+        app.typeText(String(repeating: "Sunday afternoon would be fine if the weather is good and everyone has time. ", count: 8))
+        pause(1.5)
+        shot("73-tall-end")
+        let button = app.buttons["Submit"].firstMatch
+        let edge = min(app.keyboards.firstMatch.frame.minY, draft.frame.minY)
+        XCTAssertLessThan(button.frame.maxY, edge, "At its end the button is in sight")
+        for _ in 0..<6 where answer.frame.minY < 150 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 160)))
+            pause(0.5)
+        }
+        answer.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 14)).tap()
+        pause(1.5)
+        shot("73-tall-first-line")
+        app.typeText(" and one more line, right here at the beginning of the answer, so that it grows")
+        pause(1.5)
+        shot("73-tall-first-line-longer")
+        note("tall-answer", "field \(answer.frame)\nbutton \(button.frame)\nkeyboard or box from \(edge)")
+        XCTAssertGreaterThan(answer.frame.minY, 90, "The line being written stays in sight")
     }
 
     // MARK: - Finding an old chat
