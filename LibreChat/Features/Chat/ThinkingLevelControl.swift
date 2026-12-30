@@ -13,6 +13,7 @@ struct ThinkingLevelControl: View {
     var isCompact = false
     let onPick: (ReasoningOverride) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isEditingBudget = false
     @State private var budgetText = ""
 
@@ -65,14 +66,16 @@ struct ThinkingLevelControl: View {
                 Text(displayText)
                     .lineLimit(1)
             }
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.semibold))
-                .opacity(0.6)
+            if !isCompact || dynamicTypeSize <= .large {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .opacity(0.6)
+            }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 10)
-        .frame(height: 44)
+        .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
 
