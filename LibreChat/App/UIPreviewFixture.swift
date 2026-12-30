@@ -951,6 +951,7 @@ private final class PreviewFrameMeter: NSObject {
     func start(path: String) {
         guard FileManager.default.createFile(atPath: path, contents: nil) else { return }
         file = FileHandle(forWritingAtPath: path)
+        PreviewStandWatch.shared.start()
         link = CADisplayLink(target: self, selector: #selector(update))
         link?.add(to: .main, forMode: .common)
     }
@@ -958,6 +959,7 @@ private final class PreviewFrameMeter: NSObject {
     @objc private func update() {
         let now = CACurrentMediaTime()
         let work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        PreviewStandWatch.shared.tick(after: now - lastUpdate, worked: Double(work - lastWork) / 1_000_000_000)
         lines += "\(Date().timeIntervalSince1970) \(now - lastUpdate) \(Double(work - lastWork) / 1_000_000_000)\n"
         // Busy or only waiting? The main thread's own time tells.
         if now - lastUpdate > 1 {
@@ -971,6 +973,117 @@ private final class PreviewFrameMeter: NSObject {
         guard lines.utf8.count > 2_000 else { return }
         try? file?.write(contentsOf: Data(lines.utf8))
         lines = ""
+    }
+}
+
+/// Looks from a second thread at every pause of more than a second: was this
+/// thread held up as well, did the main thread answer, and where did it wait?
+private final class PreviewStandWatch: @unchecked Sendable {
+    static let shared = PreviewStandWatch()
+
+    private struct Stand {
+        var looks = 0, answers = 0, waiting = 0, ready = 0
+        var ownDelay = 0.0
+        var cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        var traces: [String] = []
+    }
+
+    private let lock = NSLock()
+    private var stand = Stand()
+    private var lastTick = CACurrentMediaTime()
+    private var mainThread: thread_t = 0
+    private var stackTop: UInt64 = 0
+
+    @MainActor
+    func start() {
+        mainThread = pthread_mach_thread_np(pthread_self())
+        stackTop = UInt64(UInt(bitPattern: pthread_get_stackaddr_np(pthread_self())))
+        lastTick = CACurrentMediaTime()
+        let thread = Thread { [self] in while true { look() } }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    func tick(after gap: Double, worked: Double) {
+        let past = lock.withLock { () -> Stand in
+            defer { stand = Stand(); lastTick = CACurrentMediaTime() }
+            return stand
+        }
+        guard gap > 1 else { return }
+        var load = [0.0, 0.0, 0.0]
+        getloadavg(&load, 3)
+        let cpu = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - past.cpu) / 1_000_000_000
+        write(String(
+            format: "stood %.1f worked %.2f app %.2f looks %d answers %d waiting %d ready %d own_delay %.2f load %.1f",
+            gap, worked, cpu, past.looks, past.answers, past.waiting, past.ready, past.ownDelay, load[0]
+        ) + past.traces.map { "\n  " + $0 }.joined())
+    }
+
+    private func look() {
+        let before = CACurrentMediaTime()
+        usleep(100_000)
+        let now = CACurrentMediaTime()
+        let delay = now - before - 0.1
+        if delay > 0.5 { write(String(format: "watcher late %.1f", delay)) }
+        let state = mainState()
+        DispatchQueue.main.async { [self] in lock.withLock { stand.answers += 1 } }
+        lock.withLock {
+            stand.looks += 1
+            stand.ownDelay = max(stand.ownDelay, delay)
+            if state == TH_STATE_WAITING || state == TH_STATE_UNINTERRUPTIBLE { stand.waiting += 1 } else { stand.ready += 1 }
+            let gap = now - lastTick
+            if gap > 0.8, stand.traces.count < 1 || (gap > 3 && stand.traces.count < 2), state == TH_STATE_WAITING {
+                stand.traces.append(trace())
+            }
+        }
+    }
+
+    private func mainState() -> Int32 {
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(mainThread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.run_state : 0
+    }
+
+    /// The calls the main thread is in, innermost first.
+    private func trace() -> String {
+        var state = arm_thread_state64_t()
+        var count = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &state) {
+            $0.withMemoryRebound(to: natural_t.self, capacity: Int(count)) {
+                thread_get_state(mainThread, thread_state_flavor_t(ARM_THREAD_STATE64), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return "no trace" }
+        var calls = [state.__pc, state.__lr], frame = state.__fp
+        while calls.count < 40, frame > state.__sp, frame < stackTop - 16, frame % 8 == 0,
+              let place = UnsafePointer<UInt64>(bitPattern: UInt(frame)) {
+            calls.append(place[1])
+            guard place[0] > frame else { break }
+            frame = place[0]
+        }
+        return calls.map(name).joined(separator: " < ")
+    }
+
+    private func name(_ call: UInt64) -> String {
+        var info = Dl_info()
+        guard let place = UnsafeRawPointer(bitPattern: UInt(call)), dladdr(place, &info) != 0 else { return "?" }
+        if let name = info.dli_sname { return String(cString: name) }
+        return info.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?"
+    }
+
+    private func write(_ text: String) {
+        let line = Data(String(format: "%.1f ", Date().timeIntervalSince1970).appending(text + "\n").utf8)
+        let path = "/tmp/preview-stands.txt"
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: line)
     }
 }
 

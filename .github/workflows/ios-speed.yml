@@ -47,7 +47,7 @@ jobs:
     name: Measure ${{ matrix.machine }}
     needs: build
     runs-on: macos-26
-    timeout-minutes: 100
+    timeout-minutes: 115
     strategy:
       fail-fast: false
       matrix:
@@ -66,33 +66,34 @@ jobs:
           xcrun simctl bootstatus "$id" -b
           for v in before now; do mkdir -p "run/$v"; tar -xzf "apps/app-$v/app.tgz" -C "run/$v"; done
           # Two machines scroll, two are filmed: opening a long chat, and found words.
-          if [ ${{ matrix.machine }} -lt 9 ]; then tests=(testScrollLongChat); else tests=(testOpenLongChat testFindTwice); fi
+          if [ ${{ matrix.machine }} -lt 9 ]; then tests=(testOpenAndSwipe); else tests=(testOpenLongChat testFindTwice); fi
           mkdir -p preview; status=0
           walk() {
             xcodebuild test-without-building -xctestrun "$(ls run/$1/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
               -parallel-testing-enabled NO "-only-testing:LibreChatUITests/PreviewTourUITests/$2" > "$3" 2>&1
           }
           # The first walk only warms the machine up.
-          echo "== round 0 build before" >> /tmp/preview-scroll.txt
+          echo "== round 0 build before" | tee -a /tmp/preview-stands.txt >> /tmp/preview-scroll.txt
           walk before "${tests[0]}" preview/first.txt || walk before "${tests[0]}" preview/first.txt || { tail -40 preview/first.txt; exit 1; }
           names=(before now)
-          for round in 1 2 3 4 5 6; do
+          for round in 1 2 3 4 5 6 7 8 9 10 11 12; do
             for i in 0 1; do
               v=${names[$(( (i + round + ${{ matrix.machine }}) % 2 ))]}
-              echo "== round $round build $v" >> /tmp/preview-scroll.txt
+              echo "== round $round build $v" | tee -a /tmp/preview-stands.txt >> /tmp/preview-scroll.txt
               for test in "${tests[@]}"; do
                 name=$( [ "$test" = testFindTwice ] && echo found || echo open )
-                if [ "$test" != testScrollLongChat ]; then
+                if [ "$test" != testOpenAndSwipe ]; then
                   xcrun simctl io "$id" recordVideo --codec h264 --force "preview/$name-$round-$v.mp4" & film=$!
                 fi
                 walk "$v" "$test" "preview/try-$name-$round-$v.txt" || { status=1; echo "round $round $v $test failed"; }
-                if [ "$test" != testScrollLongChat ]; then kill -INT "$film"; wait "$film" || true; fi
+                if [ "$test" != testOpenAndSwipe ]; then kill -INT "$film"; wait "$film" || true; fi
               done
             done
           done
           cp /tmp/preview-scroll.txt preview/ || true
           mkdir -p preview/frames; cp /tmp/preview-frames-*.txt preview/frames/ || true
-          cat preview/preview-scroll.txt
+          cp /tmp/preview-stands.txt preview/ || true
+          cat preview/preview-stands.txt
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()

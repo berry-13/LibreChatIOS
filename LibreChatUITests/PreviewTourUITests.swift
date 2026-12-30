@@ -1834,6 +1834,20 @@ final class PreviewTourUITests: XCTestCase {
         try (earlier + report).write(to: results, atomically: true, encoding: .utf8)
     }
 
+    /// The way into a long chat and the first swipes, where long pauses come.
+    func testOpenAndSwipe() {
+        for _ in 0..<3 {
+            launch(environment: ["PREVIEW_METER": "/tmp/preview-frames-\(UUID().uuidString).txt"])
+            openSavedChat("conversation-preview-1")
+            pause(3)
+            let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+            for _ in 0..<4 { chat.swipeDown(velocity: .fast) }
+            for _ in 0..<2 { chat.swipeUp(velocity: .fast) }
+            pause(1)
+            app.terminate()
+        }
+    }
+
     // MARK: - Update check
     // The workflow runs the first on the released build and the second after
     // installing this build over it.
