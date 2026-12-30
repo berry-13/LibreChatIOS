@@ -71,15 +71,13 @@ jobs:
             done
           }
           suite=LibreChatUITests/PreviewTourUITests
-          sizes="large accessibility-large accessibility-extra-extra-extra-large"
-          if [[ "$MESSAGE" == *"[all]"* ]]; then
-            sizes="$sizes extra-small small medium extra-large extra-extra-large extra-extra-extra-large accessibility-medium accessibility-extra-large accessibility-extra-extra-large"
-          fi
+          sizes="large accessibility-large"
+          export TEST_RUNNER_PREVIEW_ROOM=before
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
-              tour "$look-$size" "-only-testing:$suite/test81Sizes"
+              tour "$look-$size" "-only-testing:$suite/test82Quotes"
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done

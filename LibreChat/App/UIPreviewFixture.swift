@@ -56,6 +56,14 @@ final class UIPreviewServer: @unchecked Sendable {
             "preview-old-1": Self.history(conversationID: "preview-old-1", turns: Self.trainTurns, day: "2026-11-05"),
             "preview-old-2": Self.springHistory
         ]
+        if state == "quotes" {
+            var rows = Self.history(conversationID: "preview-0", turns: [
+                ("When is the museum open?", "Every day except Monday, from 10 to 6."),
+                ("Can we do both on Friday?", "Yes. Visit the market first and walk over to the museum after lunch.")
+            ])
+            rows[2]["quotes"] = PreviewScreens.quotes
+            messages["preview-0"] = rows
+        }
         if ProcessInfo.processInfo.environment["PREVIEW_WINDOWS"] == "2" {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(6))
@@ -691,6 +699,9 @@ final class UIPreviewServer: @unchecked Sendable {
 /// The small controls of the app next to each other, in the surroundings they
 /// have on their own screens, so one that looks or moves differently shows.
 struct PreviewScreens: View {
+    static let quotes = ["Every day except Monday, from 10 to 6.",
+        "The market is five minutes from the museum. It opens at eight on Fridays. " +
+        String(repeating: "Take the tram from the station. ", count: 300)]
     static let state = ProcessInfo.processInfo.arguments.contains("-ui-preview")
         ? ProcessInfo.processInfo.environment["PREVIEW_STATE"] ?? "" : ""
     static let isRequested = ["controls", "buttons", "buttons-old", "approval", "shared-chat"].contains(state)
@@ -841,13 +852,16 @@ private struct PreviewApproval: View {
 
 private struct PreviewSharedChat: SharedSnapshotRepository {
     func sharedSnapshot(for shareID: SharedLinkID) -> SharedConversationSnapshot {
-        let chat = SharedConversationID(rawValue: "preview")
-        return .init(shareID: shareID, conversationID: chat, title: "Sourdough starter schedule", messages: [
-            .init(id: .init(rawValue: "one"), conversationID: chat, author: .user,
-                  content: [.text("How often should I feed a new sourdough starter? See [this guide](https://example.org).")]),
-            .init(id: .init(rawValue: "two"), conversationID: chat, author: .assistant(name: "Claude"),
-                  content: [.text("Feed it **once a day** for the first week, then twice a day when it starts to rise.")])
-        ])
+        let data = try! JSONSerialization.data(withJSONObject: [
+            "shareId": shareID.rawValue, "conversationId": "preview", "title": "Friday plans",
+            "messages": [
+                ["messageId": "one", "conversationId": "preview", "isCreatedByUser": true,
+                 "quotes": PreviewScreens.quotes, "text": "Can we do both on Friday?"] as [String: Any],
+                ["messageId": "two", "parentMessageId": "one", "conversationId": "preview", "sender": "Assistant",
+                 "text": "Yes. Visit the market first and walk over to the museum after lunch."]
+            ]
+        ] as [String: Any])
+        return try! JSONDecoder().decode(SharedConversationSnapshotDTO.self, from: data).domainModel()
     }
 
     func forkSharedConversation(_ request: SharedConversationForkRequest) throws -> SharedConversationForkResult {

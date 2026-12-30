@@ -1178,6 +1178,21 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     /// iOS closed the app: the box is as tall as while typing.
+    func test82Quotes() {
+        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The market is five minutes")).firstMatch
+        for phase in ["question", "reopened", "shared"] {
+            if phase == "shared" { launch("shared-chat") }
+            else {
+                launch("quotes", environment: ["PREVIEW_STORE": phase == "question" ? "new" : "1"])
+                if !element("chat-view-preview-0").waitForExistence(timeout: 2) { openSavedChat() }
+            }
+            pause(2)
+            shot(phase)
+            if room == "after" { XCTAssertTrue(quote.waitForExistence(timeout: 5)) }
+            app.terminate()
+        }
+    }
+
     func test81Sizes() {
         launch("sizes")
         openSavedChat("conversation-preview-1")
