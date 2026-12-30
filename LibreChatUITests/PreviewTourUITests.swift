@@ -610,7 +610,13 @@ final class PreviewTourUITests: XCTestCase {
         let isAtTheWords = isShown("Week 41 in short")
         shot("97-very-long-chat")
         XCTAssertTrue(isAtTheWords, "The long chat opens at the words")
-        XCTAssertTrue(app.buttons["jump-to-latest"].exists, "There is a way to the newest message")
+        let jump = app.buttons["jump-to-latest"]
+        guard jump.waitForExistence(timeout: 10) else { return XCTFail("No way to the newest message") }
+        XCTAssertTrue(jump.isHittable)
+        XCTAssertLessThanOrEqual(jump.frame.maxY, draft.frame.minY)
+        XCTAssertGreaterThan(jump.frame.midY, app.frame.midY)
+        jump.tap()
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 10))
     }
 
     /// Saved chat, and the server answers a second later: it must not move.
