@@ -525,10 +525,6 @@ struct ChatView: View {
         }
     }
 
-    private var showsJumpButton: Bool {
-        !model.messages.isEmpty && isJumpToLatestVisible && !isGoingToFound
-    }
-
     // Build 7 exhausted the main stack resolving the nested modifier type in
     // ChatView.body. Erase the type at fixed boundaries so each section's
     // metadata can be resolved independently, with state still owned here.
@@ -537,19 +533,11 @@ struct ChatView: View {
             chatStateContent(using: proxy)
             .environment(\.mcpAppEnvironment, mcpAppEnvironment)
             .task(id: mcpAppsPolicy()) { syncMCPAppEnvironment() }
-            .toolbar {
-                // Larger lines need the full reading width, even near the bar.
-                if dynamicTypeSize > .large, showsJumpButton {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Jump to latest message", systemImage: "arrow.down") {
-                            goToBottom(using: proxy, animated: !reduceMotion)
-                        }
-                        .accessibilityIdentifier("jump-to-latest")
-                    }
-                }
-            }
             .overlay(alignment: .bottomTrailing) {
-                if dynamicTypeSize <= .large, showsJumpButton {
+                // There is nothing to jump to on a blank canvas, and any
+                // swipe there flips the follow controller, so the button
+                // only exists once a thread exists.
+                if !model.messages.isEmpty, isJumpToLatestVisible, !isGoingToFound {
                     Button {
                         goToBottom(using: proxy, animated: !reduceMotion)
                     } label: {
