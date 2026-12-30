@@ -67,6 +67,39 @@ struct AuthenticationContractTests {
         #expect(user?.twoFactorEnabled == true)
     }
 
+    /// The server answers a wrong code and an ended step alike with 401.
+    @Test func aWrongCodeIsNotAnEndedSignIn() async throws {
+        defer { AuthContractStub.reset() }
+        let runtime = makeRuntime()
+        await authenticate(runtime)
+        let auth = runtime.authSession
+        for (status, message) in [
+            (401, "Invalid 2FA code or backup code"), (401, "Invalid token or backup code"), (400, "Invalid token.")
+        ] {
+            AuthContractStub.reset()
+            AuthContractStub.handler = { request in
+                // Asking for a new session would spend the few tries twice.
+                #expect(request.url?.path != "/api/auth/refresh")
+                return Self.response(request, status, body: #"{"message":"\#(message)"}"#)
+            }
+            await #expect(throws: AuthenticationLoginError.wrongTwoFactorCode) {
+                try await auth.verifyTwoFactor(temporaryToken: "t", code: "000000")
+            }
+            await #expect(throws: AuthenticationLoginError.wrongTwoFactorCode) {
+                try await auth.confirmRequiredTwoFactorSetup(temporaryToken: "t", code: "000000")
+            }
+            await #expect(throws: AuthenticationLoginError.wrongTwoFactorCode) {
+                try await auth.disableTwoFactor(proof: .authenticatorCode("000000"))
+            }
+        }
+        AuthContractStub.handler = { request in
+            Self.response(request, 401, body: #"{"message":"Invalid or expired temporary token"}"#)
+        }
+        await #expect(throws: LibreChatProtocolError.unauthorized) {
+            try await auth.verifyTwoFactor(temporaryToken: "t", code: "000000")
+        }
+    }
+
     @Test func twoFactorDisableSendsVerificationTokenNotPasswordKey() async throws {
         AuthContractStub.reset()
         AuthContractStub.handler = { request in

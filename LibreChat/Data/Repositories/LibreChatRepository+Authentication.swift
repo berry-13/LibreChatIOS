@@ -40,7 +40,7 @@ extension LibreChatRepository {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.caseInsensitiveCompare("OK") == .orderedSame else {
             throw LibreChatProtocolError.unsupported(
-                "That address responded, but it does not look like a LibreChat server."
+                "That address responded, but it does not look like a LibreChat server. Check it and try again."
             )
         }
     }

@@ -7,6 +7,7 @@ struct ServerSetupView: View {
     var switching = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var serverAddress = ""
     @State private var errorMessage: String?
     @State private var errorAnnouncementState = AccessibilityAnnouncementState()
@@ -63,7 +64,8 @@ struct ServerSetupView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(switching ? "Server" : "Connect LibreChat")
-            .navigationBarTitleDisplayMode(switching ? .inline : .large)
+            // A large title is cut off in very large text.
+            .navigationBarTitleDisplayMode(switching || dynamicTypeSize.isAccessibilitySize ? .inline : .large)
             .toolbar {
                 if switching {
                     ToolbarItem(placement: .cancellationAction) {
@@ -107,6 +109,8 @@ struct ServerSetupView: View {
             } catch let LibreChatProtocolError.httpStatus(_, message, _)
                 where message?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") == true {
                 errorMessage = "Could not reach LibreChat. Check the server address and try again."
+            } catch LibreChatProtocolError.httpStatus(404, _, _) {
+                errorMessage = "That address responded, but it does not look like a LibreChat server. Check it and try again."
             } catch {
                 errorMessage = error.userFacingMessage
             }
