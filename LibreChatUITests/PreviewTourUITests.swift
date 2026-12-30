@@ -450,7 +450,11 @@ final class PreviewTourUITests: XCTestCase {
         launch("question")
         openSavedChat("conversation-preview-1")
         send("How should I plan the budget?")
-        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Answer Which day suits you?'")).firstMatch
+        // The group around the choices has the same name.
+        let answer = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == 'Answer Which day suits you?' AND (elementType == %d OR elementType == %d)",
+            XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 60))
         pause(2)
         shot("73-question")
