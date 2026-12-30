@@ -467,6 +467,7 @@ final class PreviewTourUITests: XCTestCase {
         answer.tap()
         pause(1.5)
         shot("73-question-keyboard")
+        note("way-question", (try? String(contentsOfFile: "/tmp/preview-way.txt", encoding: .utf8)) ?? "")
         XCTAssertEqual(answer.value(forKey: "hasKeyboardFocus") as? Bool, true, "The first tap brings the keyboard")
         app.typeText("Sunday afternoon, if the weather is good")
         pause(0.8)
