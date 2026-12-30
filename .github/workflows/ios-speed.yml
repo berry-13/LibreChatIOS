@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ matrix.version }}" != before ]]; then
-            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d 01311be66e41d2c7eda5880932d852786cb5edd1 | git apply
+            git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d 6bae513a8f0972e2e941adeb9e0d4da18fee46ac | git apply
           fi
           if [[ "${{ matrix.version }}" == both ]]; then
             git diff fadfceca18f4ee39c1e040eeb04d32b60aea028d 5420c58658966fd9577719c497040af78c78457c | git apply
