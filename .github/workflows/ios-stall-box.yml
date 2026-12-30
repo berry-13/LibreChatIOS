@@ -1,0 +1,112 @@
+name: iOS Preview Stall Box
+
+# Repeat the four draft reopenings on the build 63 comparison fixture.
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  stall:
+    name: Stall (${{ matrix.build }}, ${{ matrix.part }})
+    runs-on: macos-26
+    timeout-minutes: 60
+    if: ${{ contains(github.event.head_commit.message, '[box]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: 63, part: 1, ref: edcbffbd0ec39d0ac52aea726fc7bdc774bc8e1c }
+          - { build: 63, part: 2, ref: edcbffbd0ec39d0ac52aea726fc7bdc774bc8e1c }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ matrix.ref }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          # The same steps on every build.
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("iPad Pro 11")))[0].udid')
+          echo "UDID=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+      - name: Look for a standstill
+        run: |
+          mkdir -p preview/stacks
+          app='LibreChat\.app/LibreChat( |$)'
+          spent() { ps -o time= -p "$1" 2>/dev/null | awk -F'[:.]' '{print $1 * 6000 + $2 * 100 + $3}'; }
+          watch_app() {
+            local last="" before=0 busy=0
+            while true; do
+              sleep 2
+              pid=$(pgrep -f "$app" | head -1)
+              if [ -z "$pid" ] || [ "$pid" != "$last" ]; then last=$pid; busy=0; before=$(spent "${pid:-0}"); continue; fi
+              now=$(spent "$pid"); [ -n "$now" ] || continue
+              if [ $(( now - ${before:-0} )) -ge 160 ]; then busy=$((busy + 2)); else busy=0; fi
+              before=$now
+              if [ "$busy" = 20 ]; then
+                echo "$(date -u +%H%M%S) busy $busy load $(sysctl -n vm.loadavg)" >> preview/busy.txt
+                sample "$pid" 2 -mayDie -file "preview/stacks/$(date -u +%H%M%S)-$busy.txt" > /dev/null 2>&1 || true
+                xcrun simctl io "$UDID" screenshot "preview/stacks/$(date -u +%H%M%S)-$busy.png" > /dev/null 2>&1 || true
+                before=$(spent "$pid")
+              fi
+              if [ "$busy" -ge 46 ]; then touch /tmp/stalled; kill -9 "$pid" || true; busy=0; fi
+            done
+          }
+          # The test waits for an answer: keep what the app does, busy or not.
+          watch_test() {
+            local size=0 still=0
+            while true; do
+              sleep 2
+              now=$(stat -f %z try.txt 2>/dev/null || echo 0)
+              if [ "$now" != "$size" ]; then size=$now; still=0; continue; fi
+              still=$((still + 2))
+              tail -1 try.txt | grep -qE 't = .*(Find|Wait for|Requesting|Checking|Get number)' || continue
+              case $still in 14|26) ;; *) continue ;; esac
+              pid=$(pgrep -f "$app" | head -1); [ -n "$pid" ] || continue
+              name="$(date -u +%H%M%S)-wait-$still"
+              { echo "$name spent $(spent "$pid") load $(sysctl -n vm.loadavg)"; tail -1 try.txt; ps -Ao pcpu,stat,comm -r | head -8; } >> preview/waits.txt
+              sample "$pid" 2 -mayDie -file "preview/stacks/$name.txt" > /dev/null 2>&1 || true
+              echo "$name spent after the look $(spent "$pid")" >> preview/waits.txt
+              xcrun simctl io "$UDID" screenshot "preview/stacks/$name.png" > /dev/null 2>&1 || true
+            done
+          }
+          watch_app &
+          watcher=$!
+          watch_test &
+          waiter=$!
+          suite=LibreChatUITests/PreviewTourUITests
+          end=$(( $(date +%s) + 36 * 60 )); try=0; stalled=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            try=$((try + 1)); rm -f /tmp/stalled /tmp/preview-way.txt
+            test=test80BoxAfterTheAppWasClosed; size=large; look=light
+            xcrun simctl ui "$UDID" content_size $size; xcrun simctl ui "$UDID" appearance $look
+            from=$(date -u +%H%M%S)
+            xcodebuild test-without-building -project LibreChatIOS.xcodeproj -scheme LibreChat \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build -parallel-testing-enabled NO \
+              "-only-testing:$suite/$test" CODE_SIGNING_ALLOWED=NO > try.txt 2>&1 && how=passed || how=failed
+            if [ -f /tmp/stalled ] || grep -qE 'main thread busy|Timed out while evaluating' try.txt; then how=stalled; stalled=$((stalled + 1)); fi
+            [ "$how" = passed ] || cp try.txt "preview/try-$try.txt"
+            grep -E "error:|Timed out|[Tt]imeout exceeded" try.txt >> preview/issues.txt || true
+            cp /tmp/preview-way.txt "preview/way-$try.txt" || true
+            grep '^PLACE' try.txt >> preview/places.txt || true
+            echo "$try $test $size $how from $from to $(date -u +%H%M%S)" | tee -a preview/tries.txt
+          done
+          kill "$watcher" "$waiter" || true
+          echo "tries $try, stalled $stalled" | tee preview/result.txt
+          cat preview/busy.txt preview/waits.txt || true
+          [ "$stalled" = 0 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: box-${{ matrix.build }}-${{ matrix.part }}
+          path: preview
+          retention-days: 30
