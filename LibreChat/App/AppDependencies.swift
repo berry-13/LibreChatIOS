@@ -250,11 +250,18 @@ final class AppDependencies {
     /// This process-argument-gated runtime is intentionally self-contained:
     /// it has no Keychain, persistent cache, or network dependency.
     static func uiTestFixtures() -> AppDependencies {
+        // Previews can keep the store, to check an update over saved drafts.
+        let store = ProcessInfo.processInfo.environment["PREVIEW_STORE"]
+        // "new" is kept too, but starts without what earlier tests left.
+        let keepsStore = store == "1" || store == "new"
+        if store == "new" {
+            discardCacheStoreFiles(at: URL.applicationSupportDirectory.appending(path: "LibreChatUITestCache.store"))
+        }
         // The last viewed branch lives in the defaults, outside the store.
-        ViewedBranchMemory.forgetAll(in: .standard)
+        if !keepsStore { ViewedBranchMemory.forgetAll(in: .standard) }
         do {
             return try AppDependencies(
-                inMemory: true,
+                inMemory: !keepsStore,
                 profileRuntimeFactory: { profile, cache in
                     UITestFixture.runtime(profile: profile, cache: cache)
                 },

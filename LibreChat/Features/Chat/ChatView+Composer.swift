@@ -1,4 +1,5 @@
 import ImageIO
+import LibreChatProtocol
 import AVFoundation
 import DesignKit
 import LibreChatDomain
@@ -119,6 +120,21 @@ extension ChatView {
             )
 
             messageBox
+                .task {
+                    guard PreviewScreens.state == "sizes", model.conversation.id.rawValue == "preview-1" else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    model.draft = "Plan a weekend.\nTwo nights.\nNo car."
+                    model.thinkingSetting = ReasoningSettingResolver.resolve(
+                        endpoint: "openAI", model: "gpt-5.2", isAgent: false, config: .init(json: nil))
+                    model.uploads = [.init(profileID: model.profileID, accountID: model.accountID,
+                        conversationID: model.conversation.id, localURL: URL(fileURLWithPath: "/tmp/plan.pdf"),
+                        filename: "Plan.pdf", mimeType: "application/pdf", progress: 1, state: .completed,
+                        remoteFile: .init(id: "plan", filename: "Plan.pdf", mimeType: "application/pdf"))]
+                }
+                .onChange(of: isComposerFocused) { _, focused in
+                    if PreviewScreens.state == "sizes" && focused { model.isStreaming = true }
+                }
         }
         // Queue churn (a message queued, drained, or cancelled) animates as
         // one motion so the composer never jumps; the send-slot symbol swap
@@ -403,7 +419,7 @@ extension ChatView {
 
     var executionPresentation: ComposerExecutionSummaryPresentation {
         ComposerExecutionSummaryPresentation(
-            targetSpec: model.executionTargetSpec,
+            targetSpec: PreviewScreens.state == "sizes" ? "North Atlantic Research Assistant 2026" : model.executionTargetSpec,
             model: executionRoutesToNamedAgent ? nil : model.executionTargetModel,
             selectedAgentOrAssistant: executionAgentOrAssistantLabel,
             endpoint: model.executionTargetEndpoint,

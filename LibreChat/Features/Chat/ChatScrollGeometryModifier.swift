@@ -14,6 +14,12 @@ struct ChatScrollGeometryModifier: ViewModifier {
             } action: { _, distanceFromBottom in
                 changed(distanceFromBottom)
             }
+            #if DEBUG
+            .onScrollGeometryChange(for: [CGFloat].self) { place in
+                [place.contentSize.height, place.contentOffset.y, place.visibleRect.maxY, place.containerSize.height, place.contentInsets.top, place.contentInsets.bottom]
+                    .map { $0.rounded() }
+            } action: { _, now in PreviewWay.log("list content/offset/visible/container/top/bottom \(now)") }
+            #endif
         } else {
             content
         }

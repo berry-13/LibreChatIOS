@@ -1,0 +1,80 @@
+name: iOS Preview Room
+
+# Which way of giving the list its room keeps the page still when the keyboard
+# opens? All ways take turns on the same machines. Only for [room].
+on:
+  push:
+    branches: ['preview/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: macos-26
+    timeout-minutes: 40
+    if: ${{ contains(github.event.head_commit.message, '[room]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild build-for-testing -project LibreChatIOS.xcodeproj -scheme LibreChat \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath out ARCHS=arm64 CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+          tar -czf app.tgz -C out/Build/Products .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: app.tgz
+          retention-days: 3
+
+  room:
+    name: Room ${{ matrix.machine }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0, 1, 2, 3]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+      - name: Compare
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          id=$(xcrun simctl list devices available -j | jq -er '.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] | map(select(.name | startswith("${{ matrix.machine < 2 && 'iPhone 17 Pro' || 'iPad Pro 11' }}")))[0].udid')
+          xcrun simctl bootstatus "$id" -b
+          mkdir -p run preview; tar -xzf app.tgz -C run
+          way=${{ matrix.machine < 2 && 'phone' || 'pad' }}
+          walk() {
+            xcrun simctl uninstall "$id" com.berry13.librechat.app || true
+            rm -f /tmp/preview-way.txt
+            TEST_RUNNER_PREVIEW_ROOM=$2 xcodebuild test-without-building -xctestrun "$(ls run/*.xctestrun)" -destination "platform=iOS Simulator,id=$id" \
+              -parallel-testing-enabled NO -resultBundlePath "result-$3-$1.xcresult" "-only-testing:LibreChatUITests/PreviewTourUITests/$1" > try.txt 2>&1 && how=passed || how=failed
+            [ "$how" = passed ] || cp try.txt "preview/try-$3-$2-$1.txt"
+            cp /tmp/preview-way.txt "preview/way-$3-$2-$1.txt" || true
+            grep -E '^(PLACE|NOTE)' try.txt | sed "s/^/$2 $3 $how /" | tee -a preview/places.txt || true
+          }
+          end=$(( $(date +%s) + 62 * 60 )); round=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            round=$((round + 1))
+            for test in testKeyboardAtTheWorstPlace testKeyboardClosesWhileReading testRepeatKeyboardNearTheEnd; do walk "$test" "$way" "$round"; done
+          done
+          walk test79EndAboveTheBox "$way" end
+          for n in 1-testKeyboardClosesWhileReading end-test79EndAboveTheBox; do
+            xcrun xcresulttool export attachments --path "result-$n.xcresult" --output-path "preview/pictures-$n" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: room-${{ matrix.machine }}
+          path: preview
+          retention-days: 30

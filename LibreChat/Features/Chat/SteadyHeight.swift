@@ -16,6 +16,7 @@ struct SteadyHeight<Content: View>: View {
                 // Nothing measures the list again after a long part was folded away.
                 for await _ in known.doubts() {
                     try? await Task.sleep(for: .milliseconds(300))
+                    PreviewWay.log("shorter list not believed, still doubted \(known.isDoubted)")
                     if known.isDoubted { looks += 1 }
                 }
             }

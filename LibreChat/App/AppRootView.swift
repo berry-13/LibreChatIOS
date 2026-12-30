@@ -78,7 +78,10 @@ struct AppRootView: View {
 
     @ViewBuilder private var signedInContent: some View {
         #if DEBUG
-        if let audit = ParityAudit.current, let repository = model.repository {
+        if PreviewScreens.isRequested {
+            PreviewScreens().accessibilityIdentifier("signed-in-root")
+                .onAppear { isFirstScreenReady = true }
+        } else if let audit = ParityAudit.current, let repository = model.repository {
             ParityPreview(audit: audit, model: model, repository: repository)
                 .onAppear { isFirstScreenReady = true }
         } else {
