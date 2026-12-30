@@ -5,6 +5,47 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    func testFailedRefreshKeepsChatsAndRetryLeavesRowErrorsAlone() async {
+        let saved = Conversation(id: .init(rawValue: "saved"), title: "Saved")
+        let updated = Conversation(id: saved.id, title: "Updated")
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: []), ConversationPage(conversations: [updated])
+        ])
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        model.includeConversation(saved)
+        await repository.whileAListIsOnItsWay { throw URLError(.notConnectedToInternet) }
+
+        await model.reload()
+
+        guard case .failed = model.state else { return XCTFail("Expected a refresh failure") }
+        XCTAssertFalse(model.isRefreshing)
+        XCTAssertEqual(model.conversations, [saved])
+        XCTAssertNil(model.paginationError)
+        model.reportOperationError("Could not rename this chat.")
+        await model.reload()
+        XCTAssertEqual(model.state, .loaded)
+        XCTAssertEqual(model.conversations, [updated])
+        XCTAssertEqual(model.paginationError, "Could not rename this chat.")
+    }
+
+    func testLateRefreshFailureDoesNotReplaceNewerSuccess() async {
+        let fresh = Conversation(id: .init(rawValue: "fresh"), title: "Fresh")
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: []), ConversationPage(conversations: [fresh])
+        ])
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        await repository.whileAListIsOnItsWay {
+            await model.reload()
+            throw URLError(.timedOut)
+        }
+
+        await model.reload()
+
+        XCTAssertEqual(model.state, .loaded)
+        XCTAssertEqual(model.conversations, [fresh])
+        XCTAssertFalse(model.isRefreshing)
+    }
+
     func testChatsReturnToTheirSidebarSectionsWhenTheirProjectIsUnavailable() {
         let projectID = ProjectID(rawValue: "project")
         let pinned = Conversation(id: .init(rawValue: "pin"), title: "Pin", pinned: true, projectID: projectID)
