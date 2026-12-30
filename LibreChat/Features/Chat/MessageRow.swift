@@ -28,7 +28,7 @@ struct QuestionQuotes: View {
                         .accessibilityValue(Text(verbatim: passages[index]))
                 }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hint)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
