@@ -957,8 +957,8 @@ private final class PreviewFrameMeter: NSObject {
 
     @objc private func update() {
         let now = CACurrentMediaTime()
-        lines += "\(Date().timeIntervalSince1970) \(now - lastUpdate)\n"
         let work = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        lines += "\(Date().timeIntervalSince1970) \(now - lastUpdate) \(Double(work - lastWork) / 1_000_000_000)\n"
         // Busy or only waiting? The main thread's own time tells.
         if now - lastUpdate > 1 {
             PreviewWay.append(

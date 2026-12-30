@@ -1809,19 +1809,24 @@ final class PreviewTourUITests: XCTestCase {
         spans.append(("again", second, Date()))
         shot("49-long-chat")
         pause(2)
-        let frames = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").compactMap { line -> (Double, Double)? in
+        let frames = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").compactMap { line -> (Double, Double, Double)? in
             let parts = line.split(separator: " ").compactMap { Double($0) }
-            return parts.count == 2 ? (parts[0], parts[1]) : nil
+            return parts.count == 3 ? (parts[0], parts[1], parts[2]) : nil
         }
         var report = ""
         for (name, start, end) in spans {
-            let gaps = frames.filter { $0.0 >= start.timeIntervalSince1970 && $0.0 <= end.timeIntervalSince1970 }.map(\.1)
+            let span = frames.filter { $0.0 >= start.timeIntervalSince1970 && $0.0 <= end.timeIntervalSince1970 }
+            let gaps = span.map(\.1)
             XCTAssertGreaterThan(gaps.count, 100)
             let late = gaps.filter { $0 > 0.025 }
             let lost = late.reduce(0) { $0 + $1 - 1.0 / 60 }
+            // What the app itself computed, however long the machine let it wait.
+            let slow = span.map(\.2).filter { $0 > 1.0 / 60 }
             report += String(
-                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f\n",
-                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000
+                format: "%@ frames=%d late=%d lost_ms_per_s=%.1f worst_ms=%.0f work_ms=%.0f slow=%d over_ms=%.0f worst_work_ms=%.0f\n",
+                name, gaps.count, late.count, lost * 1_000 / end.timeIntervalSince(start), (gaps.max() ?? 0) * 1_000,
+                span.reduce(0) { $0 + $1.2 } * 1_000, slow.count, slow.reduce(0) { $0 + $1 - 1.0 / 60 } * 1_000,
+                (span.map(\.2).max() ?? 0) * 1_000
             )
         }
         let results = URL(fileURLWithPath: "/tmp/preview-scroll.txt")
