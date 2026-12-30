@@ -91,6 +91,7 @@ public struct SharedSnapshotMessage: Codable, Equatable, Hashable, Identifiable,
     public var text: String?
     public var content: [MessageContent]
     public var files: [SharedSnapshotFile]
+    public var quotes: [String]?
     public var model: String?
     public var createdAt: Date?
     public var updatedAt: Date?
@@ -105,6 +106,7 @@ public struct SharedSnapshotMessage: Codable, Equatable, Hashable, Identifiable,
         text: String? = nil,
         content: [MessageContent] = [],
         files: [SharedSnapshotFile] = [],
+        quotes: [String]? = nil,
         model: String? = nil,
         createdAt: Date? = nil,
         updatedAt: Date? = nil,
@@ -118,6 +120,7 @@ public struct SharedSnapshotMessage: Codable, Equatable, Hashable, Identifiable,
         self.text = text
         self.content = content
         self.files = files
+        self.quotes = quotes
         self.model = model
         self.createdAt = createdAt
         self.updatedAt = updatedAt

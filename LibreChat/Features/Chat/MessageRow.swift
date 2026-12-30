@@ -2,6 +2,45 @@ import LibreChatDomain
 import SwiftUI
 import UIKit
 
+/// Verbatim references above a question, including when read from a public link.
+/// Keep duplicates in order and leave the full passage available to VoiceOver.
+struct QuestionQuotes: View {
+    private let passages: [String]
+
+    init?(_ quotes: [String]?) {
+        guard let quotes else { return nil }
+        let visible = quotes.lazy.filter { !$0.allSatisfy(\.isWhitespace) }.prefix(10)
+        guard !visible.isEmpty else { return nil }
+        passages = Array(visible)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(passages.indices, id: \.self) { index in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "quote.opening")
+                        .font(.caption)
+                        .accessibilityHidden(true)
+                    Text(verbatim: passages[index])
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(Text("Quoted passage"))
+                        .accessibilityValue(Text(verbatim: passages[index]))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    Color(uiColor: .systemBackground).opacity(0.65),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+            }
+        }
+    }
+}
+
 /// One chat row. Value-input equality (below) lets SwiftUI skip unchanged
 /// rows entirely during streaming ticks — LibreChat-web memoizes rows the
 /// same way (`MemoizedMultiMessage` field comparators).
@@ -221,6 +260,7 @@ struct MessageRow: View, Equatable {
             if isUser { Spacer(minLength: 44) }
 
             VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+                let quotes = isUser ? QuestionQuotes(message.quotes) : nil
                 let pictures = sentPictures
                 if !pictures.isEmpty { SentPictures(files: pictures) }
 
@@ -235,9 +275,10 @@ struct MessageRow: View, Equatable {
                     TypingDots()
                         .padding(.horizontal, 2)
                         .padding(.vertical, 8)
-                } else if !isOnlyPictures {
+                } else if !isOnlyPictures || quotes != nil {
                     let scan = artifactScan
                     VStack(alignment: .leading, spacing: 10) {
+                        if let quotes { quotes }
                         responsePanes(offsets: scan.offsets)
                         // Between a finished tool and the next word nothing
                         // else on screen shows that the reply is still going.

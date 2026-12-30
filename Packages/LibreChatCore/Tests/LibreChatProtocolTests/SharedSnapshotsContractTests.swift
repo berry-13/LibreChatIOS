@@ -4,6 +4,38 @@ import LibreChatDomain
 @testable import LibreChatProtocol
 
 struct SharedSnapshotsContractTests {
+    @Test func quotedQuestionSurvivesReopeningAndSharing() throws {
+        let passages = ["First\nline", String(repeating: "長", count: 10_000), "First\nline"]
+        let question: [String: Any] = [
+            "messageId": "question", "conversationId": "chat", "isCreatedByUser": true,
+            "text": "Which one?", "quotes": passages
+        ]
+        let data = try JSONSerialization.data(withJSONObject: question)
+        let decoder = JSONDecoder()
+        let message = try decoder.decode(LibreChatMessageDTO.self, from: data).domainModel()
+        let cached = try decoder.decode([ChatMessage].self, from: JSONEncoder().encode([message]))
+        #expect(cached.first?.quotes == passages)
+
+        let snapshot = try JSONSerialization.data(withJSONObject: [
+            "shareId": "link", "conversationId": "chat", "messages": [question]
+        ] as [String: Any])
+        let shared = try decoder.decode(SharedConversationSnapshotDTO.self, from: snapshot).domainModel()
+        #expect(shared.messages.first?.quotes == passages)
+        #expect(shared.messages.first?.content == [.text("Which one?")])
+    }
+
+    @Test func sharedQuotesIgnoreNonTextEntriesAndAssistantMetadata() throws {
+        let data = Data(#"""
+        {"shareId":"link","conversationId":"chat","messages":[
+            {"messageId":"q","conversationId":"chat","isCreatedByUser":true,"text":"Why?","quotes":[null,"one",3,"two"]},
+            {"messageId":"a","conversationId":"chat","parentMessageId":"q","text":"Reply","quotes":["ignored"]}
+        ]}
+        """#.utf8)
+        let snapshot = try JSONDecoder().decode(SharedConversationSnapshotDTO.self, from: data).domainModel()
+        #expect(snapshot.messages.first?.quotes == ["one", "two"])
+        #expect(snapshot.messages.last?.quotes == nil)
+    }
+
     @Test func snapshotMapsPseudonymizedIdentifiersAndShareScopedFiles() throws {
         let data = Data(
             #"""
