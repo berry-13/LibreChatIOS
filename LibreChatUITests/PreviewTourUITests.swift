@@ -478,7 +478,8 @@ final class PreviewTourUITests: XCTestCase {
         openBox()
         pause(1)
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        let beside = app.buttons["Submit"].firstMatch
+        beside.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 60, dy: 0)).tap()
         pause(1.5)
         shot("73-question-closed")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
