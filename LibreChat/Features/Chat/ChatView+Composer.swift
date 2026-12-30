@@ -195,6 +195,10 @@ extension ChatView {
             MessageBoxLayout(isOpen: isOpen) {
                 draftField
                     .layoutValue(key: MessageBoxSlotKey.self, value: .field)
+                if hasDraftCopy {
+                    draftCopy
+                        .layoutValue(key: MessageBoxSlotKey.self, value: .copy)
+                }
                 composerPlusButton
                     .layoutValue(key: MessageBoxSlotKey.self, value: .leading)
                 if isOpen {
@@ -264,6 +268,19 @@ extension ChatView {
         .accessibilityIdentifier("selected-skills")
     }
 
+    private var draftLines: Int { needsCompactComposer ? 2 : 8 }
+
+    /// A longer text fills the box in any case.
+    private var hasDraftCopy: Bool { !model.draft.isEmpty && model.draft.utf8.count <= 4_000 }
+
+    /// Only for its height.
+    private var draftCopy: some View {
+        Text(model.draft.hasSuffix("\n") ? model.draft + " " : model.draft)
+            .lineLimit(draftLines)
+            .hidden()
+            .accessibilityHidden(true)
+    }
+
     private var draftField: some View {
         TextField(
             "Message",
@@ -271,7 +288,7 @@ extension ChatView {
             prompt: Text(messagePrompt).foregroundStyle(Color.hint),
             axis: .vertical
         )
-        .lineLimit(1...(needsCompactComposer ? 2 : 8))
+        .lineLimit(1...draftLines)
         .textFieldStyle(.plain)
         .focused($isComposerFocused)
         .onChange(of: model.draft) { model.draftChanged() }
