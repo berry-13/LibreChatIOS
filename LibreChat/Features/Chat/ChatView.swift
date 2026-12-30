@@ -543,6 +543,7 @@ struct ChatView: View {
                     } label: {
                         Image(systemName: "arrow.down")
                             .font(.body.weight(.semibold))
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                             .foregroundStyle(.primary)
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
