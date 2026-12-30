@@ -440,6 +440,44 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText("Sunday afternoon, if the weather is good, otherwise one of the evenings next week")
         pause(0.6)
         shot("72-answer-typed")
+        let button = app.buttons["Submit"].firstMatch.frame
+        note("answer", "button \(button) keyboard \(app.keyboards.firstMatch.frame)")
+        XCTAssertLessThan(button.maxY, app.keyboards.firstMatch.frame.minY)
+    }
+
+    /// The same question where it is asked: under a reply in a chat.
+    func test23AnswerInTheChat() {
+        launch("question")
+        openSavedChat("conversation-preview-1")
+        send("How should I plan the budget?")
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Answer Which day suits you?'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 60))
+        pause(2)
+        shot("73-question")
+        // On the iPad the message box still has the keyboard.
+        answer.tap()
+        pause(1.5)
+        shot("73-question-keyboard")
+        XCTAssertEqual(answer.value(forKey: "hasKeyboardFocus") as? Bool, true, "The first tap brings the keyboard")
+        app.typeText("Sunday afternoon, if the weather is good")
+        pause(0.8)
+        shot("73-question-line")
+        app.typeText(", otherwise one of the evenings next week, but not after nine, and please tell me the day before")
+        pause(1.2)
+        shot("73-question-lines")
+        let button = app.buttons["Submit"].firstMatch.frame
+        let edge = min(app.keyboards.firstMatch.frame.minY, draft.frame.minY)
+        note("answer-in-chat", "field \(answer.frame)\nbutton \(button)\nkeyboard or box from \(edge)")
+        XCTAssertLessThan(button.maxY, edge, "The answer and its button stand above the keyboard")
+        XCTAssertLessThanOrEqual(answer.frame.maxY, button.minY + 2)
+        // A tap beside it closes the keyboard of the message box as before.
+        openBox()
+        pause(1)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        pause(1.5)
+        shot("73-question-closed")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
     // MARK: - Finding an old chat
@@ -1098,6 +1136,38 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertFalse(app.buttons["jump-to-latest"].exists, name)
         XCTAssertLessThan(last.maxY, draft.frame.minY, name)
         XCTAssertGreaterThan(last.maxY, draft.frame.minY - 260, name)
+    }
+
+    /// iOS closed the app: the box is as tall as while typing.
+    func test80BoxAfterTheAppWasClosed() {
+        let texts = [
+            "Which week was the worst?",
+            "Which week was the worst, and what did we pay for the hotel, the food and the trams in it?",
+            "Which week was the worst, and what did we pay for the hotel, the food and the trams in it? And what would it cost to stay for a whole week, with a car and a dinner out on each of the days?",
+            "One\nTwo\nThree\n"
+        ]
+        for (number, text) in texts.enumerated() {
+            launchLocked("yes", environment: ["PREVIEW_STORE": "new"]); open()
+            openSavedChat("conversation-preview-1")
+            openBox()
+            app.typeText(text)
+            pause(1)
+            let typed = draft.frame
+            shot("171-box-\(number)-typed")
+            XCUIDevice.shared.press(.home)
+            pause(10)
+            app.terminate()
+            pause(1)
+            app.launchEnvironment["PREVIEW_STORE"] = "1"
+            app.launch()
+            XCTAssertTrue(chat.waitForExistence(timeout: 60))
+            pause(4)
+            shot("171-box-\(number)-back")
+            note("box-\(number)", "typed \(typed)\nback \(draft.frame)")
+            XCTAssertEqual(draft.value as? String, text)
+            XCTAssertEqual(draft.frame.height, typed.height, accuracy: 1, text)
+            app.terminate()
+        }
     }
 
     func test74NoPasscode() {
