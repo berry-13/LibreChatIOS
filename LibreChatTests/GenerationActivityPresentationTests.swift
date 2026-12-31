@@ -1,5 +1,6 @@
 import DesignKit
 import LibreChatDomain
+import SwiftUI
 import XCTest
 @testable import LibreChat
 
@@ -12,6 +13,47 @@ final class GenerationActivityProjectionTests: XCTestCase {
         XCTAssertEqual(state.announcement(for: "A different error"), "A different error")
         XCTAssertNil(state.announcement(for: nil))
         XCTAssertEqual(state.announcement(for: "Connection failed"), "Connection failed")
+    }
+
+    func testAccessibilityAnnouncementStateSuppressesInactiveWithoutConsumingMessage() {
+        var state = AccessibilityAnnouncementState()
+
+        XCTAssertNil(state.announcement(for: "New reply started", isActive: false))
+        XCTAssertEqual(state.announcement(for: "New reply started", isActive: true), "New reply started")
+        XCTAssertNil(state.announcement(for: "New reply started", isActive: true))
+        XCTAssertNil(state.announcement(for: nil, isActive: false))
+        XCTAssertEqual(state.announcement(for: "New reply started", isActive: true), "New reply started")
+    }
+
+    @MainActor
+    func testVoiceOverSpeakerAndStepStateAccessibilityHelpers() {
+        XCTAssertEqual(
+            MessageRow.accessibilityContainerLabel(isUser: true, showsAuthor: false, authorName: "You"),
+            "You"
+        )
+        XCTAssertEqual(
+            MessageRow.accessibilityContainerLabel(isUser: true, showsAuthor: true, authorName: "You"),
+            "You"
+        )
+        XCTAssertEqual(
+            MessageRow.accessibilityContainerLabel(isUser: false, showsAuthor: false, authorName: "gpt-5.2"),
+            "gpt-5.2"
+        )
+        XCTAssertNil(
+            MessageRow.accessibilityContainerLabel(isUser: false, showsAuthor: true, authorName: "gpt-5.2")
+        )
+        XCTAssertEqual(
+            ReplyStepDisclosure<EmptyView>.accessibilityValue(for: .failed, isExpanded: false),
+            "Failed, collapsed"
+        )
+        XCTAssertEqual(
+            ReplyStepDisclosure<EmptyView>.accessibilityValue(for: .failed, isExpanded: true),
+            "Failed, expanded"
+        )
+        XCTAssertEqual(
+            ReplyStepDisclosure<EmptyView>.accessibilityValue(for: .done, isExpanded: false),
+            "Collapsed"
+        )
     }
 
     func testPendingInteractionAccessibilityProjectionIsPrivacyBoundedAndPayloadSensitive() {

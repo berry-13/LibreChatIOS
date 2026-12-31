@@ -63,7 +63,10 @@ private struct ReplyBlockView: View, @MainActor Equatable {
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule().fill(.tertiary).frame(width: 3)
+                        .accessibilityHidden(true)
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Quote")
         case let .list(items):
             ReplyListView(items: items, found: found)
         case let .table(table):
@@ -230,7 +233,9 @@ private struct BlockLine: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Color(uiColor: .opaqueSeparator).frame(height: 1 / displayScale)
+        Color(uiColor: .opaqueSeparator)
+            .frame(height: 1 / displayScale)
+            .accessibilityHidden(true)
     }
 }
 
@@ -255,6 +260,7 @@ private struct ReplyTableView: View {
                 }
                 ForEach(0..<max(table.rows.count - 1, 0), id: \.self) { _ in
                     Color(uiColor: .opaqueSeparator)
+                        .accessibilityHidden(true)
                 }
             }
         }
@@ -269,6 +275,7 @@ private struct ReplyTableView: View {
         return Text(marks.highlighted(text))
             .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
             .accessibilityLabel(Text(label(text, row: row, column: column)))
+            .accessibilityAddTraits(row == 0 ? .isHeader : [])
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
             .accessibilityHidden(text.characters.isEmpty)
     }

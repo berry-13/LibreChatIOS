@@ -189,6 +189,8 @@ struct ConversationListNotice: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .accessibilityValue(isEnabled ? "" : "Refreshing")
+        .accessibilityHint("Tries loading again.")
         .accessibilityIdentifier(retryIdentifier)
     }
 }

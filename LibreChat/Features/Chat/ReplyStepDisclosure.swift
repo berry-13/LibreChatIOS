@@ -40,7 +40,8 @@ struct ReplyStepDisclosure<Details: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(Self.accessibilityValue(for: state, isExpanded: isExpanded))
+            .accessibilityHint(isExpanded ? "Hides details." : "Shows details.")
             .accessibilityIdentifier("reply-step")
 
             if isExpanded {
@@ -53,6 +54,15 @@ struct ReplyStepDisclosure<Details: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func accessibilityValue(for state: StepState, isExpanded: Bool) -> String {
+        switch (state, isExpanded) {
+        case (.failed, true): "Failed, expanded"
+        case (.failed, false): "Failed, collapsed"
+        case (_, true): "Expanded"
+        case (_, false): "Collapsed"
+        }
     }
 
     @ViewBuilder private var runningTitle: some View {

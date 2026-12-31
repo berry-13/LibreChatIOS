@@ -10,6 +10,7 @@ struct ConversationListView: View {
     let selectMessage: (MessageID, ConversationID, SearchWords) -> Void
     @State private var isShowingSettings = false
     @State var pullRequestMarks = ConversationPullRequestMarks()
+    @State private var paginationErrorAnnouncement = AccessibilityAnnouncementState()
     @Environment(\.scenePhase) private var scenePhase
     @State var isShowingProjects = false
     @State var conversationToDelete: LibreChatDomain.Conversation?
@@ -72,6 +73,14 @@ struct ConversationListView: View {
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
+        .onChange(of: model.paginationError) { _, message in
+            if let announcement = paginationErrorAnnouncement.announcement(
+                for: message,
+                isActive: scenePhase == .active
+            ) {
+                AccessibilityAnnouncement.post(announcement, isActive: scenePhase == .active)
+            }
+        }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(
                 appModel: appModel,
@@ -401,6 +410,7 @@ struct ConversationListView: View {
                     HStack {
                         Spacer()
                         ProgressView()
+                            .accessibilityLabel("Loading more chats")
                         Spacer()
                     }
                     .listRowSeparator(.hidden)
@@ -471,6 +481,7 @@ struct ConversationListView: View {
         .accessibilityIdentifier("conversation-\(canvas.id.rawValue)")
         .accessibilityLabel("\(canvas.title), draft")
         .accessibilityHint("Restores this unsent draft.")
+        .accessibilityAddTraits(selectedConversationID == canvas.id ? .isSelected : [])
         .listRowInsets(EdgeInsets(top: 1, leading: 14, bottom: 1, trailing: 8))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
@@ -511,6 +522,7 @@ struct ConversationListView: View {
         }
         .buttonStyle(.plain)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityAddTraits(selectedConversationID == conversation.id ? .isSelected : [])
         .accessibilityIdentifier("conversation-\(conversation.id.rawValue)")
         .listRowInsets(EdgeInsets(top: 1, leading: 14, bottom: 1, trailing: 8))
         .listRowSeparator(.hidden)
@@ -547,6 +559,7 @@ struct ConversationListView: View {
         }
         .buttonStyle(.plain)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityAddTraits(selectedConversationID == conversation.id ? .isSelected : [])
         .accessibilityIdentifier("conversation-\(conversation.id.rawValue)")
         .listRowInsets(EdgeInsets(top: 1, leading: 14, bottom: 1, trailing: 8))
         .listRowSeparator(.hidden)
@@ -575,6 +588,7 @@ struct ConversationListView: View {
                                 iconEndpoint: option.iconEndpoint,
                                 size: 20
                             )
+                            .accessibilityHidden(true)
                             Text(option.label)
                                 .font(.footnote.weight(.medium))
                                 .lineLimit(1)
@@ -592,6 +606,9 @@ struct ConversationListView: View {
                     }
                     .accessibilityLabel("Pinned \(option.label)")
                     .accessibilityHint("Starts a new chat with this model or agent.")
+                    .accessibilityAction(named: "Unpin") {
+                        Task { await model.toggleFavorite(option) }
+                    }
                     .accessibilityIdentifier("favorite-chip-\(option.id)")
                 }
             }
