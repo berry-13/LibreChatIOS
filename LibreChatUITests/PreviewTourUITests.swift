@@ -1384,10 +1384,28 @@ final class PreviewTourUITests: XCTestCase {
         note("settings-full-swipes", "full=\(fullSwipes)")
 
         if isAfter {
-            func openSubpage(_ id: String, title: String, expectTexts: [String], shotName: String) {
+            func openSubpage(
+                _ id: String,
+                title: String,
+                expectTexts: [String],
+                shotName: String,
+                extraCheck: (() -> Void)? = nil
+            ) {
+                let settingsNavBar = app.navigationBars["Settings"].firstMatch
                 let row = app.buttons[id].firstMatch
-                for _ in 0..<10 where !(row.exists && row.isHittable) { app.swipeDown() }
-                for _ in 0..<10 where !(row.exists && row.isHittable) { app.swipeUp() }
+                func isClearOfNavBar() -> Bool {
+                    guard row.exists && row.isHittable else { return false }
+                    let topClearance = settingsNavBar.exists ? settingsNavBar.frame.maxY + 8 : app.frame.height * 0.2
+                    return row.frame.minY >= topClearance && row.frame.maxY <= app.frame.height - 20
+                }
+                for _ in 0..<10 where !isClearOfNavBar() {
+                    if row.exists, row.frame.minY < (settingsNavBar.exists ? settingsNavBar.frame.maxY + 8 : app.frame.height * 0.2) {
+                        app.swipeDown(velocity: .slow)
+                    } else {
+                        app.swipeDown()
+                    }
+                }
+                for _ in 0..<10 where !isClearOfNavBar() { app.swipeUp(velocity: .slow) }
                 XCTAssertTrue(row.exists && row.isHittable, "Expected settings row \(id)")
                 row.tap()
                 let navBar = app.navigationBars[title].firstMatch
@@ -1401,6 +1419,7 @@ final class PreviewTourUITests: XCTestCase {
                     for _ in 0..<5 where !match.exists { app.swipeUp(velocity: .slow) }
                     XCTAssertTrue(match.waitForExistence(timeout: 5), "Expected '\(label)' in \(title)")
                 }
+                extraCheck?()
                 let back = navBar.buttons["Settings"].exists ? navBar.buttons["Settings"].firstMatch : navBar.buttons.firstMatch
                 XCTAssertTrue(back.waitForExistence(timeout: 5), "Expected Back button in \(title)")
                 back.tap()
@@ -1416,7 +1435,23 @@ final class PreviewTourUITests: XCTestCase {
                         shotName: "subpage-models-ai")
             openSubpage("settings-automations", title: "Automations",
                         expectTexts: ["Response review", "Agent events", "Event connections", "Schedules"],
-                        shotName: "subpage-automations")
+                        shotName: "subpage-automations") {
+                // Verify pushing a child page and returning keeps discovered rows stable.
+                let schedulesRow = app.buttons["Schedules"].firstMatch
+                XCTAssertTrue(schedulesRow.waitForExistence(timeout: 5))
+                schedulesRow.tap()
+                let schedulesBar = app.navigationBars["Schedules"].firstMatch
+                XCTAssertTrue(schedulesBar.waitForExistence(timeout: 8), "Expected Schedules screen")
+                let backToAutomations = schedulesBar.buttons["Automations"].exists
+                    ? schedulesBar.buttons["Automations"].firstMatch
+                    : schedulesBar.buttons.firstMatch
+                XCTAssertTrue(backToAutomations.waitForExistence(timeout: 5))
+                backToAutomations.tap()
+                XCTAssertTrue(app.navigationBars["Automations"].firstMatch.waitForExistence(timeout: 8))
+                for label in ["Response review", "Agent events", "Event connections", "Schedules"] {
+                    XCTAssertTrue(app.buttons[label].firstMatch.exists, "Row '\(label)' should stay visible after returning from Schedules")
+                }
+            }
             openSubpage("settings-integrations", title: "Integrations",
                         expectTexts: ["Discord", "Slack"],
                         shotName: "subpage-integrations")
