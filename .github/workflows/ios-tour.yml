@@ -74,11 +74,12 @@ jobs:
           sizes="large accessibility-large"
           export TEST_RUNNER_PREVIEW_ROOM=after
           export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
+          export TEST_RUNNER_PREVIEW_SETTINGS=before
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
-              tour "$look-$size" "-only-testing:$suite/test83ListNotices"
+              tour "$look-$size" "-only-testing:$suite/test84Settings"
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done

@@ -13,19 +13,22 @@ struct UITestFixture {
     let session: AuthenticatedSession
 
     static let standard: UITestFixture = {
+        let env = ProcessInfo.processInfo.environment
+        let isPreview = UIPreviewServer.current != nil
         let profile = ServerProfile(
             id: ServerProfileID(rawValue: "ui-test-profile"),
             baseURL: URL(string: "https://ui-test.invalid")!,
-            displayName: "UI Test Server",
+            displayName: isPreview ? (env["PREVIEW_SERVER_NAME"] ?? "UI Test Server") : "UI Test Server",
             accountIdentifier: AccountID(rawValue: "ui-test-account"),
             trustPolicy: .system
         )
         let user = UserAccount(
             id: AccountID(rawValue: "ui-test-account"),
-            name: UIPreviewServer.current != nil ? "Alex"
-                : ProcessInfo.processInfo.environment["FIXTURE_LONG_NAME"] == "1"
+            name: isPreview ? "Alex"
+                : env["FIXTURE_LONG_NAME"] == "1"
                 ? "Alexandra Maria Elizabeth Montgomery de la Cruz" : "UI Test User",
-            role: "USER"
+            email: isPreview ? env["PREVIEW_USER_EMAIL"] : nil,
+            role: isPreview ? (env["PREVIEW_USER_ROLE"] ?? "USER") : "USER"
         )
         return UITestFixture(
             profile: profile,

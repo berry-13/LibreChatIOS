@@ -81,17 +81,74 @@ final class UIPreviewServer: @unchecked Sendable {
     func response(for request: URLRequest) -> (status: Int, body: Any)? {
         let path = request.url?.path ?? ""
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let fullSettings = ProcessInfo.processInfo.environment["PREVIEW_SETTINGS_FULL"] == "1"
         return lock.withLock { () -> (status: Int, body: Any)? in
             switch path {
             case "/api/config":
+                if fullSettings {
+                    return (200, [
+                        "appTitle": "LibreChat",
+                        "emailLoginEnabled": true,
+                        "balance": ["enabled": true, "startBalance": 10_000] as [String: Any],
+                        "memories": ["disabled": false] as [String: Any],
+                        "mcpServers": ["demo": ["type": "stdio"]] as [String: Any],
+                        "projects": ["enabled": true] as [String: Any],
+                        "agentEventsEnabled": true,
+                        "insightsEnabled": true,
+                        "endpoints": [
+                            "openAI": ["type": "openAI", "name": "OpenAI"],
+                            "anthropic": ["type": "anthropic", "name": "Anthropic"],
+                            "agents": ["type": "agents", "name": "Agents"]
+                        ] as [String: Any],
+                        "interface": [
+                            "modelSelect": true, "presets": true, "parameters": true,
+                            "temporaryChat": true, "temporaryChatRetention": 24,
+                            "schedules": true, "memories": true, "mcpServers": true
+                        ] as [String: Any]
+                    ] as [String: Any])
+                }
                 return (200, [
                     "appTitle": "LibreChat",
                     "emailLoginEnabled": true,
                     "interface": ["modelSelect": true, "presets": true, "parameters": true,
                                   "temporaryChat": true, "temporaryChatRetention": 24] as [String: Any]
                 ] as [String: Any])
+            case "/api/roles/ADMIN", "/api/roles/USER" where fullSettings:
+                let role = path.hasSuffix("/ADMIN") ? "ADMIN" : "USER"
+                return (200, [
+                    "name": role,
+                    "permissions": [
+                        "BOOKMARKS": ["USE": true],
+                        "MEMORIES": ["USE": true, "READ": true, "CREATE": true, "UPDATE": true],
+                        "AGENTS": ["USE": true, "CREATE": true],
+                        "MCP_SERVERS": ["USE": true],
+                        "SKILLS": ["USE": true, "CREATE": true],
+                        "PROJECTS": ["USE": true, "CREATE": true],
+                        "SCHEDULES": ["USE": true, "CREATE": true],
+                        "AGENT_EVENTS": ["USE": true, "CREATE": true],
+                        "REMOTE_AGENTS": ["USE": true],
+                        "TEMPORARY_CHAT": ["USE": true]
+                    ] as [String: Any]
+                ] as [String: Any])
+            case "/api/agents/events/setup/access" where fullSettings:
+                return (200, ["read": true, "manage": true])
+            case "/api/auth/refresh" where ProcessInfo.processInfo.environment["PREVIEW_USER_EMAIL"] != nil
+                || ProcessInfo.processInfo.environment["PREVIEW_USER_ROLE"] != nil:
+                let env = ProcessInfo.processInfo.environment
+                var user: [String: Any] = [
+                    "_id": "ui-test-account",
+                    "name": "Alex",
+                    "role": env["PREVIEW_USER_ROLE"] ?? "USER"
+                ]
+                if let email = env["PREVIEW_USER_EMAIL"] { user["email"] = email }
+                return (200, ["token": "ui-test-token", "user": user] as [String: Any])
             case "/api/endpoints":
                 if state == "no-models" { return (200, [String: String]()) }
+                if fullSettings {
+                    return (200, ["openAI": ["type": "openAI", "name": "OpenAI"],
+                                  "anthropic": ["type": "anthropic", "name": "Anthropic"],
+                                  "agents": ["type": "agents", "name": "Agents", "capabilities": ["skills"]] as [String: Any]] as [String: Any])
+                }
                 return (200, ["openAI": ["type": "openAI", "name": "OpenAI"],
                               "anthropic": ["type": "anthropic", "name": "Anthropic"]])
             case "/api/models":

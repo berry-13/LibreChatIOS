@@ -1324,6 +1324,139 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    func test84Settings() {
+        let isAfter = ProcessInfo.processInfo.environment["PREVIEW_SETTINGS"] == "after"
+        let baseEnv = [
+            "PREVIEW_STORE": "0",
+            "PREVIEW_USER_EMAIL": "alex@example.com",
+            "PREVIEW_SERVER_NAME": "chat.example.org"
+        ]
+
+        // 1. Everyday user account: first screen and scroll distance to Sign out.
+        launch("ready", environment: baseEnv)
+        openList()
+        let accountButton = app.buttons["account-menu-button"].firstMatch
+        XCTAssertTrue(accountButton.waitForExistence(timeout: 15))
+        accountButton.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        pause(1)
+        shot("settings-top")
+
+        if isAfter {
+            let lock = app.switches["Require device authentication"].firstMatch
+            let haptics = app.switches["settings-haptics"].firstMatch
+            XCTAssertTrue(lock.waitForExistence(timeout: 5), "Device lock should be near the top of Settings")
+            XCTAssertTrue(haptics.waitForExistence(timeout: 5), "Haptics should be near the top of Settings")
+        }
+
+        let signOut = app.buttons["settings-sign-out"].firstMatch
+        var standardSwipes = 0
+        while !(signOut.exists && signOut.isHittable) && standardSwipes < 20 {
+            app.swipeUp()
+            standardSwipes += 1
+        }
+        XCTAssertTrue(signOut.exists && signOut.isHittable, "Sign out should remain reachable")
+        pause(0.8)
+        shot("settings-bottom")
+        note("settings-swipes", "standard=\(standardSwipes)")
+        app.terminate()
+
+        // 2. Full-featured admin account: top/bottom plus every subpage reachability.
+        var fullEnv = baseEnv
+        fullEnv["PREVIEW_SETTINGS_FULL"] = "1"
+        fullEnv["PREVIEW_USER_ROLE"] = "ADMIN"
+        launch("ready", environment: fullEnv)
+        openList()
+        XCTAssertTrue(accountButton.waitForExistence(timeout: 15))
+        accountButton.tap()
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        pause(1.2)
+        shot("settings-full-top")
+
+        var fullSwipes = 0
+        while !(signOut.exists && signOut.isHittable) && fullSwipes < 30 {
+            app.swipeUp()
+            fullSwipes += 1
+        }
+        XCTAssertTrue(signOut.exists && signOut.isHittable, "Sign out should remain reachable on a full account")
+        pause(0.8)
+        shot("settings-full-bottom")
+        note("settings-full-swipes", "full=\(fullSwipes)")
+
+        if isAfter {
+            func openSubpage(_ id: String, title: String, expectTexts: [String], shotName: String) {
+                let row = app.buttons[id].firstMatch
+                for _ in 0..<10 where !(row.exists && row.isHittable) { app.swipeDown() }
+                for _ in 0..<10 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.exists && row.isHittable, "Expected settings row \(id)")
+                row.tap()
+                let navBar = app.navigationBars[title].firstMatch
+                XCTAssertTrue(navBar.waitForExistence(timeout: 8), "Expected navigation bar \(title)")
+                pause(1)
+                shot(shotName)
+                for label in expectTexts {
+                    let match = app.descendants(matching: .any)
+                        .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier == %@", label, label))
+                        .firstMatch
+                    for _ in 0..<5 where !match.exists { app.swipeUp(velocity: .slow) }
+                    XCTAssertTrue(match.waitForExistence(timeout: 5), "Expected '\(label)' in \(title)")
+                }
+                let back = navBar.buttons["Settings"].exists ? navBar.buttons["Settings"].firstMatch : navBar.buttons.firstMatch
+                XCTAssertTrue(back.waitForExistence(timeout: 5), "Expected Back button in \(title)")
+                back.tap()
+                XCTAssertTrue(app.navigationBars["Settings"].firstMatch.waitForExistence(timeout: 5))
+                pause(0.5)
+            }
+
+            openSubpage("settings-data-controls", title: "Data controls",
+                        expectTexts: ["Archived chats", "Import conversations", "settings-clear-cache"],
+                        shotName: "subpage-data-controls")
+            openSubpage("settings-models-ai", title: "Models & AI",
+                        expectTexts: ["Memory", "Skills", "Provider credentials", "MCP connections"],
+                        shotName: "subpage-models-ai")
+            openSubpage("settings-automations", title: "Automations",
+                        expectTexts: ["Response review", "Agent events", "Event connections", "Schedules"],
+                        shotName: "subpage-automations")
+            openSubpage("settings-integrations", title: "Integrations",
+                        expectTexts: ["Discord", "Slack"],
+                        shotName: "subpage-integrations")
+        }
+        app.terminate()
+
+        // 3. Offline negative check (after): server-only hubs disabled, Data controls and local clear stay reachable.
+        if isAfter {
+            var seedEnv = baseEnv
+            seedEnv["PREVIEW_STORE"] = "new"
+            launch("ready", environment: seedEnv)
+            openList()
+            XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+            app.terminate()
+
+            var offlineEnv = baseEnv
+            offlineEnv["PREVIEW_STORE"] = "1"
+            launch("ready", arguments: ["-offline-fixture"], environment: offlineEnv)
+            openList()
+            XCTAssertTrue(accountButton.waitForExistence(timeout: 15))
+            accountButton.tap()
+            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+            pause(0.8)
+            let dataControls = app.buttons["settings-data-controls"].firstMatch
+            for _ in 0..<10 where !(dataControls.exists && dataControls.isHittable) { app.swipeUp() }
+            XCTAssertTrue(dataControls.exists && dataControls.isEnabled, "Data controls must stay enabled offline")
+            let automations = app.buttons["settings-automations"].firstMatch
+            let integrations = app.buttons["settings-integrations"].firstMatch
+            if automations.exists { XCTAssertFalse(automations.isEnabled, "Automations must be disabled offline") }
+            if integrations.exists { XCTAssertFalse(integrations.isEnabled, "Integrations must be disabled offline") }
+            dataControls.tap()
+            let navBar = app.navigationBars["Data controls"].firstMatch
+            XCTAssertTrue(navBar.waitForExistence(timeout: 8))
+            let clearCache = element("settings-clear-cache")
+            for _ in 0..<5 where !clearCache.exists { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(clearCache.waitForExistence(timeout: 5), "Delete saved data must remain reachable offline")
+            app.terminate()
+        }
+    }
+
     func test81Sizes() {
         launch("sizes")
         openSavedChat("conversation-preview-1")
