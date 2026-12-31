@@ -4,6 +4,25 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    func testLastPageCannotPruneAChatSavedDuringRefresh() async throws {
+        RepositoryURLProtocolStub.handler = { request in
+            let last = request.url?.query?.contains("cursor=") == true
+            let body = last ? #"{"conversations":[]}"# : #"{"conversations":[],"nextCursor":"more"}"#
+            return (Self.response(for: request, status: 200), Data(body.utf8))
+        }
+        let dependencies = try AppDependencies(inMemory: true)
+        let (repository, _) = try await makeRepository(dependencies: dependencies)
+        let first = try await repository.conversations(cursor: nil)
+        let newChat = Conversation(id: .init(rawValue: "new"), title: "Just sent")
+        try await dependencies.cache.save(
+            page: .init(conversations: [newChat]), profileID: .init(rawValue: "profile"),
+            accountID: .init(rawValue: "account"), completeSynchronization: false
+        )
+        _ = try await repository.conversations(cursor: first.nextCursor)
+        let saved = try await repository.cachedConversations()
+        XCTAssertEqual(saved?.conversations.map(\.id), [newChat.id])
+    }
+
     func testProfileAndAccountCacheIsolationOnSameHost() async throws {
         let dependencies = try AppDependencies(inMemory: true)
         let first = ServerProfile(id: .init(rawValue: "one"), baseURL: URL(string: "https://chat.example.com")!, displayName: "One")

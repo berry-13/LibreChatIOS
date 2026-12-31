@@ -160,7 +160,23 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     }
     func delete(id: ConversationID) {}
 
-    func send(_ request: ChatRequest) throws -> ChatSendOutcome {
+    private var duringSend: (@Sendable () async -> Void)?
+    private var duringEnqueue: (@Sendable () async -> Void)?
+
+    func whileSending(_ action: @escaping @Sendable () async -> Void) { duringSend = action }
+    func whileEnqueueing(_ action: @escaping @Sendable () async -> Void) { duringEnqueue = action }
+
+    func enqueueQueuedTurn(_ request: QueuedTurnRequest) async throws -> QueuedTurnReceipt {
+        let action = duringEnqueue
+        duringEnqueue = nil
+        await action?()
+        throw QueuedTurnFailure.unsupported
+    }
+
+    func send(_ request: ChatRequest) async throws -> ChatSendOutcome {
+        let action = duringSend
+        duringSend = nil
+        await action?()
         sends += 1
         if let sendOutcome { return sendOutcome }
         guard let sendError else { throw LibreChatProtocolError.invalidResponse }

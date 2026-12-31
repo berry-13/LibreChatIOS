@@ -5,6 +5,20 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    func testSavedDraftIsListedBeforeTheFirstServerChat() async {
+        let model = ConversationListModel(
+            repository: ConversationListRepositoryDouble(pages: [.init(conversations: [])]),
+            isOffline: { false }, onUnauthorized: {}, draftCanvasProbe: { _ in true }
+        )
+        await model.reload()
+        XCTAssertTrue(model.showsEmptyList)
+        let draft = Conversation(id: .init(localDraftID: UUID()), title: "Unsent")
+        model.registerUnsentCanvas(draft)
+        await model.refreshDraftCanvases()
+        XCTAssertEqual(model.draftCanvases.map(\.id), [draft.id])
+        XCTAssertFalse(model.showsEmptyList)
+    }
+
     func testFailedRefreshKeepsChatsAndRetryLeavesRowErrorsAlone() async {
         let saved = Conversation(id: .init(rawValue: "saved"), title: "Saved")
         let updated = Conversation(id: saved.id, title: "Updated")

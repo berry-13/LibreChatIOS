@@ -330,7 +330,7 @@ struct ConversationListView: View {
             }
             if searchModel.isActive {
                 searchResults
-            } else if model.listedConversations.isEmpty {
+            } else if model.showsEmptyList {
                 VStack(spacing: 14) {
                     Image("LogoMark")
                         .resizable()

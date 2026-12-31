@@ -4,6 +4,61 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    private var unfinishedHandle: GenerationHandle {
+        GenerationHandle(
+            profileID: .init(rawValue: "profile"), accountID: .init(rawValue: "account"),
+            clientRequestID: UUID(), streamID: "conversation", conversationID: .init(rawValue: "conversation"),
+            generationCreatedAt: 1000, protocolVersion: 2
+        )
+    }
+
+    func testWaitingTextSurvivesCheckpointDuringQueueRequest() async throws {
+        let handle = unfinishedHandle
+        let repository = ChatFeatureRepositoryDouble(sendError: .invalidResponse)
+        let model = makeInteractionChatModel(handle: handle, repository: repository)
+        model.isDraftLoaded = true
+        model.activeGeneration = handle
+        model.isStreaming = true
+        let text = "Save this before sending"
+        model.draft = text
+        model.draftChanged()
+        let checked = AsyncStream<Void>.makeStream()
+        await repository.whileEnqueueing {
+            let atSend = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(atSend, text)
+            await model.checkpointDraft()
+            let atClose = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(atClose, text)
+            checked.continuation.finish()
+        }
+        model.queueDraftOnServer(
+            text: text, source: .init(handle: handle, userMessageID: .init(rawValue: "parent")), attachments: []
+        )
+        for await _ in checked.stream { }
+    }
+
+    func testForegroundRecoveryCannotTakeOverUnacknowledgedSend() async {
+        let handle = unfinishedHandle
+        let repository = ChatFeatureRepositoryDouble(sendError: .unsupported("Refused"))
+        let model = makeInteractionChatModel(handle: handle, repository: repository)
+        model.routingState = .authoritative
+        model.historyState = .authoritative
+        model.state = .loaded
+        model.isDraftLoaded = true
+        model.draft = "New question"
+        await repository.whileSending {
+            await model.applyForegroundGenerationRecovery(GenerationRecoverySignal(
+                sequence: 1, profileID: handle.profileID, accountID: handle.accountID,
+                activeSnapshots: [GenerationSnapshot(handle: handle, state: .reconciling)]
+            ))
+        }
+        model.send()
+        let submission = model.sendTask
+        await submission?.value
+        XCTAssertEqual(model.draft, "New question")
+        XCTAssertEqual(model.activeGeneration ?? model.generationSnapshot?.handle, handle)
+    }
+
     func testChatModelRestoresDraftWhenGenerationOwnershipConflicts() async {
         let repository = ChatFeatureRepositoryDouble(
             sendError: LibreChatProtocolError.generationConflict(
