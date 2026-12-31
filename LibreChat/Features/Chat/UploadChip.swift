@@ -84,7 +84,11 @@ struct UploadChip: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(upload.state == .failed ? "Try again" : "Check upload")
+                    .accessibilityLabel(
+                        upload.state == .failed
+                            ? "Try again, \(upload.filename)"
+                            : "Check upload, \(upload.filename)"
+                    )
                     .accessibilityHint(attentionHint)
                 } else if isWaiting {
                     ZStack {

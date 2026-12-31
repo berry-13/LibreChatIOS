@@ -1,6 +1,7 @@
 import DesignKit
 import LibreChatDomain
 import SwiftUI
+import UIKit
 
 /// De-duplicates accessibility announcements while still allowing the same
 /// message to be announced again after the UI has cleared it. Keeping this as
@@ -8,14 +9,55 @@ import SwiftUI
 struct AccessibilityAnnouncementState: Equatable {
     private(set) var lastMessage: String?
 
-    mutating func announcement(for message: String?) -> String? {
+    mutating func announcement(for message: String?, isActive: Bool = true) -> String? {
         guard let message else {
             lastMessage = nil
             return nil
         }
-        guard message != lastMessage else { return nil }
+        guard isActive, message != lastMessage else { return nil }
         lastMessage = message
         return message
+    }
+}
+
+enum AccessibilityAnnouncement {
+    /// Only posts while the scene is active so nothing speaks below the app lock.
+    @MainActor
+    static func post(
+        _ message: String,
+        isActive: Bool,
+        deliver: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+    ) {
+        guard isActive else { return }
+        deliver(message)
+    }
+}
+
+/// Reference-typed scene activity gate shared through the signed-in subtree so
+/// async completions read the current lock and scene state after `await`
+/// instead of a stale `scenePhase` value captured when the task began.
+final class LiveSceneActivity: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active: Bool
+
+    init(isActive: Bool = true) {
+        self.active = isActive
+    }
+
+    var isActive: Bool {
+        get { lock.withLock { active } }
+        set { lock.withLock { active = newValue } }
+    }
+}
+
+private struct LiveSceneActivityKey: EnvironmentKey {
+    static let defaultValue = LiveSceneActivity(isActive: true)
+}
+
+extension EnvironmentValues {
+    var sceneActivity: LiveSceneActivity {
+        get { self[LiveSceneActivityKey.self] }
+        set { self[LiveSceneActivityKey.self] = newValue }
     }
 }
 
@@ -24,6 +66,7 @@ struct AppRootView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @State private var sceneActivity = LiveSceneActivity(isActive: false)
     /// The degraded-storage notice is informational; once read, it stays out
     /// of the way for the rest of the session instead of occupying the top
     /// inset permanently.
@@ -119,6 +162,7 @@ struct AppRootView: View {
                         // Below the lock nobody looks: nothing is marked as
                         // read, read aloud or asked for again and again.
                         .environment(\.scenePhase, isLocked ? .inactive : scenePhase)
+                        .environment(\.sceneActivity, sceneActivity)
                         .accessibilityHidden(isLocked)
                         // Entity images (agent avatars, spec icons) sit behind
                         // the server's secure image links and must ride the
@@ -159,6 +203,9 @@ struct AppRootView: View {
         .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
+        }
+        .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
+            sceneActivity.isActive = isActive
         }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }
@@ -228,35 +275,36 @@ private struct CacheRepairNoticeView: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Image(systemName: "externaldrive.badge.exclamationmark")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+                .padding(.vertical, 4)
+                .accessibilityLabel("Offline storage unavailable, \(message)")
+            Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+            .accessibilityLabel("Dismiss notice")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .padding(.vertical, 7)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
         .background(.fill.tertiary, in: Capsule())
         .padding(.horizontal, 12)
         .padding(.top, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Offline storage unavailable")
-        .accessibilityValue(message)
-        .accessibilityHint("Dismissible for this session.")
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { dismiss() }
         .accessibilityIdentifier("cache-repair-notice")
     }
 }

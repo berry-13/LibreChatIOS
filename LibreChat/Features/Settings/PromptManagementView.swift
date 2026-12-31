@@ -270,6 +270,7 @@ struct PromptManagementView: View {
 }
 
 struct PromptManagementDetailView: View {
+    @Environment(\.sceneActivity) private var sceneActivity
     let repository: any PromptRepository & PromptManagementRepository
     let groupID: PromptGroupID
     let onUnauthorized: @MainActor () async -> Void
@@ -438,7 +439,10 @@ struct PromptManagementDetailView: View {
                 versionID: versionID
             )
             await load()
-            UIAccessibility.post(notification: .announcement, argument: "Production version updated")
+            AccessibilityAnnouncement.post(
+                "Production version updated",
+                isActive: sceneActivity.isActive
+            )
         } catch {
             if error.isUnauthorized { await onUnauthorized() }
             if (error as? PromptManagementError) == .outcomeUnknown {

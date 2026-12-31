@@ -938,6 +938,7 @@ private struct AccountProfileView: View {
     let appModel: AppModel
 
     @Environment(\.fetchServerImage) private var fetchServerImage
+    @Environment(\.sceneActivity) private var sceneActivity
     @State private var loadedAvatar: UIImage?
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var isRefreshing = false
@@ -1169,7 +1170,10 @@ private struct AccountProfileView: View {
                 AccountAvatarUpload(data: data, mimeType: mimeType)
             )
             errorMessage = nil
-            UIAccessibility.post(notification: .announcement, argument: "Profile image updated")
+            AccessibilityAnnouncement.post(
+                "Profile image updated",
+                isActive: sceneActivity.isActive
+            )
         } catch LibreChatProtocolError.unauthorized {
             await appModel.expireSession()
         } catch {

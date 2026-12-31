@@ -97,6 +97,7 @@ extension ConversationListView {
             Text("Projects")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button {
                 guard appModel.canUseProjects else { return }
@@ -120,7 +121,6 @@ extension ConversationListView {
         .padding(.bottom, 2)
         .background(Color(uiColor: .systemBackground))
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private func projectRow(_ project: ChatProject) -> some View {
@@ -181,6 +181,24 @@ extension ConversationListView {
             .accessibilityLabel(project.name)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityHint("Shows this project's recent conversations.")
+            .accessibilityActions {
+                Button("Open project") {
+                    guard appModel.canUseProjects else { return }
+                    isShowingProjects = true
+                }
+                Button("New chat in project") {
+                    Task { await startNewChatInProject(project) }
+                }
+                if !appModel.isOffline {
+                    Button("Rename project") {
+                        projectNameDraft = project.name
+                        projectBeingRenamed = project
+                    }
+                    Button("Delete project") {
+                        projectPendingDeletion = project
+                    }
+                }
+            }
             .accessibilityIdentifier("project-row-\(project.id.rawValue)")
             .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
             // Collapsed or expanded, the folder row never shows a dangling
@@ -242,6 +260,7 @@ extension ConversationListView {
             }
             .buttonStyle(.plain)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .accessibilityAddTraits(selectedConversationID == conversation.id ? .isSelected : [])
             .accessibilityIdentifier("conversation-\(conversation.id.rawValue)")
             .listRowInsets(EdgeInsets(top: 1, leading: 14, bottom: 1, trailing: 8))
             .listRowSeparator(.hidden)

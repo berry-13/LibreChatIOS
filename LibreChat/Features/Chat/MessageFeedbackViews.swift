@@ -15,6 +15,7 @@ struct MessageFeedbackSelection: Identifiable, Hashable {
 @MainActor
 struct MessageFeedbackSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.sceneActivity) private var sceneActivity
 
     let selection: MessageFeedbackSelection
     let save: @MainActor (
@@ -180,9 +181,9 @@ struct MessageFeedbackSheet: View {
         defer { isSaving = false }
         do {
             _ = try await save(selection, feedback)
-            UIAccessibility.post(
-                notification: .announcement,
-                argument: feedback == nil ? "Feedback cleared" : "Feedback saved"
+            AccessibilityAnnouncement.post(
+                feedback == nil ? "Feedback cleared" : "Feedback saved",
+                isActive: sceneActivity.isActive
             )
             dismiss()
         } catch is CancellationError {

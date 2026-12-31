@@ -315,6 +315,7 @@ struct VoiceDictationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: VoiceDictationModel
     private let serverHost: String
@@ -506,9 +507,9 @@ struct VoiceDictationSheet: View {
                 : await model.stopAndTranscribe()
             guard let transcript else { return }
             onTranscript(transcript)
-            UIAccessibility.post(
-                notification: .announcement,
-                argument: "Transcript added to message draft"
+            AccessibilityAnnouncement.post(
+                "Transcript added to message draft",
+                isActive: sceneActivity.isActive
             )
             dismiss()
         }

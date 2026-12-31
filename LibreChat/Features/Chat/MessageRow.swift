@@ -268,6 +268,7 @@ struct MessageRow: View, Equatable {
                     Text(message.author.displayName)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 if isStreaming, message.content.allSatisfy({ $0 == .text("") }) {
@@ -368,8 +369,24 @@ struct MessageRow: View, Equatable {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            Self.accessibilityContainerLabel(
+                isUser: isUser,
+                showsAuthor: showsAuthor,
+                authorName: message.author.displayName
+            ) ?? ""
+        )
         .accessibilityIdentifier("message-\(message.id.rawValue)")
         .sheet(isPresented: $isSelectingText) { SelectTextSheet(message: message) }
+    }
+
+    static func accessibilityContainerLabel(
+        isUser: Bool,
+        showsAuthor: Bool,
+        authorName: String
+    ) -> String? {
+        if isUser { return "You" }
+        return showsAuthor ? nil : authorName
     }
 
     /// `besideRow` leaves out what the row under the reply already shows.

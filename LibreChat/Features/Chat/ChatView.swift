@@ -214,11 +214,13 @@ struct ChatView: View {
     @State var readAloudVoicePresentation: ReadAloudVoicePickerPresentation?
     @State var readAloudModel: MessageReadAloudModel
     @State private var errorAnnouncementState = AccessibilityAnnouncementState()
+    @State private var toastAnnouncementState = AccessibilityAnnouncementState()
     @State var menuDirectories = ConversationMenuDirectories()
     @State var conversationToRename: LibreChatDomain.Conversation?
     @State private var renameTitle = ""
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.sceneActivity) private var sceneActivity
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
@@ -459,7 +461,7 @@ struct ChatView: View {
             guard isLast else { return }
             scrollFollowController.releaseFocus()
             guard request.offset == nil else { return forgetReadingPlace() }
-            UIAccessibility.post(notification: .announcement, argument: "Search result")
+            AccessibilityAnnouncement.post("Search result", isActive: sceneActivity.isActive)
         case nil:
             // Scrolled away before it was there: the rest of the way is gone.
             if request.offset != nil, scrollFollowController.hasLeftFocus(request.sequence) { forgetReadingPlace() }
@@ -469,7 +471,7 @@ struct ChatView: View {
             goToBottom(using: proxy, animated: false)
             uncover()
             guard request.offset == nil else { return forgetReadingPlace() }
-            UIAccessibility.post(notification: .announcement, argument: "Search result unavailable")
+            AccessibilityAnnouncement.post("Search result unavailable", isActive: sceneActivity.isActive)
         }
     }
 
@@ -609,7 +611,12 @@ struct ChatView: View {
             }
             .onChange(of: model.errorMessage) { _, message in
                 if message != nil { Haptics.error() }
-                if let announcement = errorAnnouncementState.announcement(for: message), scenePhase == .active {
+                if let announcement = errorAnnouncementState.announcement(for: message, isActive: scenePhase == .active) {
+                    UIAccessibility.post(notification: .announcement, argument: announcement)
+                }
+            }
+            .onChange(of: model.transientNotice) { _, message in
+                if let announcement = toastAnnouncementState.announcement(for: message, isActive: scenePhase == .active) {
                     UIAccessibility.post(notification: .announcement, argument: announcement)
                 }
             }
@@ -807,8 +814,9 @@ struct ChatView: View {
                     model.transientNotice = nil
                 }
                 .staysAboveBar(barRoom)
-                .task {
-                    try? await Task.sleep(for: .seconds(3.6))
+                .task(id: toastMessage) {
+                    let duration: Duration = UIAccessibility.isVoiceOverRunning ? .seconds(8) : .seconds(3.6)
+                    try? await Task.sleep(for: duration)
                     guard !Task.isCancelled else { return }
                     model.transientNotice = nil
                 }
@@ -1159,6 +1167,7 @@ struct ChatView: View {
             model.attachPicked(items) { try await Self.pickedPhoto($0) }
         }
         .onChange(of: scenePhase) { _, phase in
+            readAloudModel.isSceneActive = (phase == .active)
             guard phase != .active else {
                 Task { await model.refreshServerQueuedTurns() }
                 return
@@ -1181,6 +1190,7 @@ struct ChatView: View {
             Task { await conversationListModel.markSeen(model.conversation.id, reply: reply) }
         }
         .onAppear {
+            readAloudModel.isSceneActive = (scenePhase == .active)
             conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id)
             Task { await model.refreshServerQueuedTurns() }
         }
