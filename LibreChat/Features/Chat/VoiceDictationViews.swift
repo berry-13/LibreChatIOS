@@ -41,9 +41,11 @@ final class VoiceDictationModel {
     private var pollTask: Task<Void, Never>?
     private var transcriptionTask: Task<SpeechTranscription, Error>?
     private var operationID = UUID()
+    private var shouldRetryOnSceneActive = false
 
     var phase: VoiceDictationPhase = .preparing
     var elapsed: TimeInterval = 0
+    @ObservationIgnored var sceneActivity: LiveSceneActivity?
 
     init(
         profileID: ServerProfileID,
@@ -60,6 +62,34 @@ final class VoiceDictationModel {
     }
 
     var canStop: Bool { phase == .recording && elapsed >= VoiceCaptureSession.minimumDuration }
+
+    /// The system microphone permission prompt makes `scenePhase` become
+    /// `.inactive` while `.preparing`, so inactivity only discards active
+    /// captures or transcriptions; backgrounding cancels preparation too.
+    static func shouldDiscardCapture(
+        for phase: VoiceDictationPhase,
+        scenePhase: ScenePhase
+    ) -> Bool {
+        switch scenePhase {
+        case .active:
+            return false
+        case .inactive:
+            switch phase {
+            case .recording, .interrupted, .transcribing: return true
+            case .preparing, .failed: return false
+            }
+        case .background:
+            switch phase {
+            case .preparing, .recording, .interrupted, .transcribing: return true
+            case .failed: return false
+            }
+        @unknown default:
+            switch phase {
+            case .recording, .interrupted, .transcribing: return true
+            case .preparing, .failed: return false
+            }
+        }
+    }
 
     func start() async {
         #if DEBUG
@@ -90,6 +120,15 @@ final class VoiceDictationModel {
                 )
                 return
             }
+            guard sceneActivity?.isActive != false else {
+                shouldRetryOnSceneActive = true
+                phase = .failed(
+                    message: "The temporary recording was discarded when LibreChat became inactive.",
+                    canRetryTranscription: false,
+                    offersSettings: false
+                )
+                return
+            }
             let id = try await capture.start()
             do {
                 try Task.checkCancellation()
@@ -101,6 +140,16 @@ final class VoiceDictationModel {
             }
             guard self.operationID == operationID else {
                 await capture.cancel(id)
+                return
+            }
+            guard sceneActivity?.isActive != false else {
+                await capture.cancel(id)
+                shouldRetryOnSceneActive = true
+                phase = .failed(
+                    message: "The temporary recording was discarded when LibreChat became inactive.",
+                    canRetryTranscription: false,
+                    offersSettings: false
+                )
                 return
             }
             captureID = id
@@ -121,7 +170,7 @@ final class VoiceDictationModel {
         } catch {
             guard self.operationID == operationID else { return }
             phase = .failed(
-                message: Self.userMessage(for: error),
+                message: Self.startMessage(for: error),
                 canRetryTranscription: false,
                 offersSettings: false
             )
@@ -131,17 +180,17 @@ final class VoiceDictationModel {
     func stopAndTranscribe() async -> String? {
         guard let captureID else { return nil }
         let operationID = self.operationID
+        self.captureID = nil
         pollTask?.cancel()
         pollTask = nil
+        phase = .transcribing
         do {
             let finishedAudio = try await capture.finish(captureID)
             guard self.operationID == operationID else { return nil }
             capturedAudio = finishedAudio
-            self.captureID = nil
             return await submitCapturedAudio()
         } catch {
             guard self.operationID == operationID else { return nil }
-            self.captureID = nil
             phase = .failed(
                 message: Self.userMessage(for: error),
                 canRetryTranscription: false,
@@ -156,16 +205,25 @@ final class VoiceDictationModel {
         return await submitCapturedAudio()
     }
 
-    func applicationBecameInactive() async {
-        guard phase == .recording || {
-            if case .interrupted = phase { return true }
-            return false
-        }() || phase == .transcribing else { return }
+    func applicationBecameInactive(discardingPreparing: Bool = false) async {
+        let shouldDiscard: Bool
+        switch phase {
+        case .recording, .interrupted, .transcribing:
+            shouldDiscard = true
+        case .preparing:
+            shouldDiscard = discardingPreparing
+        case .failed:
+            shouldDiscard = false
+        }
+        guard shouldDiscard else { return }
+        let wasPreparing = phase == .preparing
         invalidatePendingWork()
         await capture.cancel(captureID)
         captureID = nil
         phase = .failed(
-            message: "The temporary recording was discarded when LibreChat became inactive.",
+            message: wasPreparing
+                ? "Microphone setup stopped when LibreChat moved to the background."
+                : "The temporary recording was discarded when LibreChat became inactive.",
             canRetryTranscription: false,
             offersSettings: false
         )
@@ -177,11 +235,28 @@ final class VoiceDictationModel {
         captureID = nil
     }
 
+    func clearPendingAutoRetry() {
+        shouldRetryOnSceneActive = false
+    }
+
+    func resumeIfNeededOnSceneActive() async {
+        guard sceneActivity?.isActive != false else { return }
+        if shouldRetryOnSceneActive {
+            shouldRetryOnSceneActive = false
+            await start()
+            return
+        }
+        if case .failed(_, false, true) = phase {
+            await start()
+        }
+    }
+
     /// Invalidates work synchronously on the MainActor before SwiftUI begins
     /// an asynchronous scene or dismissal cleanup task. This prevents a
     /// suspended recorder finish from reinstating audio and dispatching STT.
     func invalidatePendingWork() {
         operationID = UUID()
+        shouldRetryOnSceneActive = false
         pollTask?.cancel()
         pollTask = nil
         transcriptionTask?.cancel()
@@ -226,7 +301,16 @@ final class VoiceDictationModel {
             guard self.operationID == operationID else { return nil }
             transcriptionTask = nil
             self.capturedAudio = nil
-            return result.text
+            let normalized = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !normalized.isEmpty else {
+                phase = .failed(
+                    message: "No speech was heard in that recording.",
+                    canRetryTranscription: false,
+                    offersSettings: false
+                )
+                return nil
+            }
+            return normalized
         } catch is CancellationError {
             if self.operationID == operationID { transcriptionTask = nil }
             return nil
@@ -281,6 +365,7 @@ final class VoiceDictationModel {
 
     private func discardCapture() async {
         operationID = UUID()
+        shouldRetryOnSceneActive = false
         pollTask?.cancel()
         pollTask = nil
         transcriptionTask?.cancel()
@@ -288,6 +373,26 @@ final class VoiceDictationModel {
         await capture.cancel(captureID)
         captureID = nil
         capturedAudio = nil
+    }
+
+    private static func startMessage(for error: Error) -> String {
+        if let protocolError = error as? LibreChatProtocolError {
+            switch protocolError {
+            case let .httpStatus(status, _, retryAfter) where status == 429:
+                if let retryAfter {
+                    return "Too many requests right now. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
+                }
+                return "Too many requests right now. Try again later."
+            case .transport:
+                return "Could not reach the server. Check your connection and try again."
+            case let .httpStatus(status, _, _) where status >= 500:
+                return "Speech-to-text could not be checked right now. Try again."
+            default:
+                return protocolError.localizedDescription
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription
+            ?? "The microphone could not start."
     }
 
     private static func userMessage(for error: Error) -> String {
@@ -344,17 +449,18 @@ struct VoiceDictationSheet: View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
-                    VStack(spacing: 22) {
-                        Spacer(minLength: 8)
+                    VStack(spacing: 14) {
+                        Spacer(minLength: 4)
                         phaseIcon
                         phaseContent
-                        Spacer(minLength: 8)
+                        Spacer(minLength: 4)
                         controls
                             .tint(.blue)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.center)
-                    .padding(24)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 14)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: proxy.size.height)
                 }
@@ -373,11 +479,24 @@ struct VoiceDictationSheet: View {
         }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(model.phase == .transcribing)
-        .task { await model.start() }
+        .onAppear { model.sceneActivity = sceneActivity }
+        .task {
+            model.sceneActivity = sceneActivity
+            await model.start()
+        }
         .onChange(of: scenePhase) { _, phase in
-            guard phase != .active else { return }
+            if phase == .active {
+                Task { await model.resumeIfNeededOnSceneActive() }
+                return
+            }
+            if phase == .background {
+                model.clearPendingAutoRetry()
+            }
+            guard VoiceDictationModel.shouldDiscardCapture(for: model.phase, scenePhase: phase) else {
+                return
+            }
             model.invalidatePendingWork()
-            Task { await model.applicationBecameInactive() }
+            Task { await model.applicationBecameInactive(discardingPreparing: phase == .background) }
         }
         .onDisappear {
             model.invalidatePendingWork()
@@ -394,17 +513,17 @@ struct VoiceDictationSheet: View {
                 .accessibilityLabel(model.phase == .preparing ? "Preparing microphone" : "Transcribing recording")
         case .recording:
             Image(systemName: "waveform.circle.fill")
-                .font(.system(size: 72))
+                .font(.system(size: 52))
                 .foregroundStyle(.red)
                 .accessibilityHidden(true)
         case let .interrupted(reachedDurationLimit):
             Image(systemName: reachedDurationLimit ? "timer.circle" : "exclamationmark.circle")
-                .font(.system(size: 64))
+                .font(.system(size: 48))
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
         case let .failed(_, _, offersSettings):
             Image(systemName: offersSettings ? "mic.slash.circle" : "exclamationmark.circle")
-                .font(.system(size: 64))
+                .font(.system(size: 48))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
@@ -480,21 +599,30 @@ struct VoiceDictationSheet: View {
                 Button {
                     transcribeCapturedAudio(retry: true)
                 } label: {
-                    Text("Retry transcription")
+                    Text("Try again")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.main)
                 .controlSize(.large)
-                .accessibilityHint("May ask the speech provider to process the same recording again.")
+                .accessibilityHint("Sends the captured recording to \(serverHost) again.")
             } else if offersSettings {
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        openURL(url)
+                VStack(spacing: 6) {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                    .buttonStyle(.main)
+                    Button {
+                        Task { await model.start() }
+                    } label: {
+                        Text("Try again")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 }
-                .buttonStyle(.main)
             } else {
-                Button("Try recording again") { Task { await model.start() } }
+                Button("Try again") { Task { await model.start() } }
                     .buttonStyle(.main)
             }
         }
@@ -527,6 +655,8 @@ struct VoiceDictationSheet: View {
 /// unmounts.
 struct InlineDictationBar: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
+    @Environment(\.openURL) private var openURL
     let model: VoiceDictationModel
     let serverHost: String
     let onTranscript: @MainActor (String) -> Void
@@ -542,14 +672,28 @@ struct InlineDictationBar: View {
             phaseTrailing
         }
         .frame(minHeight: 40)
-        .task { await model.start() }
+        .onAppear { model.sceneActivity = sceneActivity }
+        .task {
+            model.sceneActivity = sceneActivity
+            await model.start()
+        }
         .onChange(of: scenePhase) { _, phase in
-            guard phase != .active else { return }
+            if phase == .active {
+                Task { await model.resumeIfNeededOnSceneActive() }
+                return
+            }
+            if phase == .background {
+                model.clearPendingAutoRetry()
+            }
+            guard VoiceDictationModel.shouldDiscardCapture(for: model.phase, scenePhase: phase) else {
+                return
+            }
             model.invalidatePendingWork()
-            Task { await model.applicationBecameInactive() }
+            Task { await model.applicationBecameInactive(discardingPreparing: phase == .background) }
         }
         .onDisappear {
             model.invalidatePendingWork()
+            Task { await model.cancel() }
         }
         .accessibilityIdentifier("inline-dictation-bar")
     }
@@ -588,9 +732,11 @@ struct InlineDictationBar: View {
             HStack(spacing: 10) {
                 DictationWaveform()
                     .frame(height: 24)
+                    .accessibilityHidden(true)
                 Text(Self.duration(model.elapsed))
                     .font(.callout.monospacedDigit().weight(.medium))
                     .foregroundStyle(.primary)
+                    .accessibilityLabel("Recording time \(Self.duration(model.elapsed))")
             }
         case let .interrupted(reachedDurationLimit):
             Text(reachedDurationLimit ? "Recording limit reached" : "Recording interrupted")
@@ -619,12 +765,15 @@ struct InlineDictationBar: View {
         switch model.phase {
         case .preparing, .transcribing:
             Button {
-                onFinished()
+                Task {
+                    await model.cancel()
+                    onFinished()
+                }
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -676,12 +825,41 @@ struct InlineDictationBar: View {
                 tint: .primary
             ) {
                 Task {
-                    if let transcript = await model.retryTranscription() {
+                    if let transcript = await model.stopAndTranscribe() {
                         onTranscript(transcript)
                     }
                 }
             }
-        case .failed:
+        case let .failed(_, canRetryTranscription, offersSettings):
+            if offersSettings {
+                trailingButton(
+                    systemImage: "gearshape",
+                    label: "Open Settings",
+                    identifier: "inline-dictation-settings",
+                    tint: .primary
+                ) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
+                }
+            } else {
+                trailingButton(
+                    systemImage: "arrow.clockwise",
+                    label: "Try again",
+                    identifier: "inline-dictation-retry",
+                    tint: .primary
+                ) {
+                    Task {
+                        if canRetryTranscription {
+                            if let transcript = await model.retryTranscription() {
+                                onTranscript(transcript)
+                            }
+                        } else {
+                            await model.start()
+                        }
+                    }
+                }
+            }
             trailingButton(
                 systemImage: "xmark",
                 label: "Close dictation",
@@ -707,6 +885,7 @@ struct InlineDictationBar: View {
                 .foregroundStyle(filled ? Color(uiColor: .systemBackground) : tint)
                 .frame(width: 32, height: 32)
                 .background(filled ? tint : Color.clear, in: Circle())
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -715,7 +894,7 @@ struct InlineDictationBar: View {
     }
 
     static func duration(_ interval: TimeInterval) -> String {
-        let seconds = Int(interval.rounded())
+        let seconds = max(0, Int(interval.rounded(.down)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }

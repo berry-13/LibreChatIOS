@@ -373,6 +373,10 @@ final class MessageReadAloudModel {
             try Task.checkCancellation()
             guard self.operationID == operationID,
                   phase.selection == selection else { return }
+            guard isSceneActive else {
+                await stop()
+                return
+            }
             synthesisTask = nil
             voicePreference = prepared.preference
             let id = try await player.play(
@@ -380,8 +384,12 @@ final class MessageReadAloudModel {
                 rate: prepared.playbackRate
             )
             guard self.operationID == operationID,
-                  phase.selection == selection else {
+                  phase.selection == selection,
+                  isSceneActive else {
                 await player.stop(id)
+                if !isSceneActive {
+                    await stop()
+                }
                 return
             }
             playbackID = id
@@ -425,8 +433,11 @@ final class MessageReadAloudModel {
     private func pause() async {
         guard case let .playing(selection, elapsed, duration) = phase,
               let playbackID else { return }
+        let operationID = self.operationID
         do {
             try await player.pause(playbackID)
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             pollTask?.cancel()
             pollTask = nil
             phase = .paused(
@@ -437,19 +448,34 @@ final class MessageReadAloudModel {
             )
             announce("Reading paused")
         } catch {
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             await failCurrent(error)
         }
     }
 
     private func resume() async {
         guard case let .paused(selection, elapsed, duration, _) = phase,
-              let playbackID else { return }
+              let playbackID,
+              isSceneActive else { return }
+        let operationID = self.operationID
         do {
             try await player.resume(playbackID)
+            guard self.operationID == operationID,
+                  phase.selection == selection,
+                  isSceneActive else {
+                await player.stop(playbackID)
+                if !isSceneActive {
+                    await stop()
+                }
+                return
+            }
             phase = .playing(selection, elapsed: elapsed, duration: duration)
             beginPolling(id: playbackID, selection: selection, operationID: operationID)
             announce("Reading resumed")
         } catch {
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             await failCurrent(error)
         }
     }
@@ -739,75 +765,118 @@ struct ReadAloudVoiceSheet: View {
 }
 
 struct ReadAloudBar: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let model: MessageReadAloudModel
     let onChooseVoice: () -> Void
 
     var body: some View {
         if model.isActive {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .frame(width: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                    if let progress {
-                        ProgressView(value: progress.value, total: progress.total)
-                            .accessibilityLabel("Reading progress")
-                            .accessibilityValue(progress.accessibilityValue)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 10) {
+                            statusIcon
+                            statusText
+                        }
+                        HStack(spacing: 10) {
+                            voiceButton
+                            primaryControl
+                            Spacer(minLength: 0)
+                            stopButton
+                        }
                     }
-                    if let detail {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(Color.hint)
-                            .lineLimit(2)
+                } else {
+                    HStack(spacing: 10) {
+                        statusIcon
+                        statusText
+                        voiceButton
+                        primaryControl
+                        stopButton
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button(action: onChooseVoice) {
-                    Image(systemName: "waveform.and.person.filled")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Choose reading voice")
-                .accessibilityValue(model.selectedVoiceLabel)
-                .accessibilityHint("Changes the voice used by future read aloud requests.")
-                .accessibilityIdentifier("read-aloud-voice-button")
-
-                if canTogglePlayback {
-                    Button {
-                        guard let selection = model.phase.selection else { return }
-                        Task { await model.perform(selection) }
-                    } label: {
-                        Image(systemName: toggleIcon)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(toggleLabel)
-                    .accessibilityIdentifier("read-aloud-toggle")
-                } else if canRetry {
-                    Button("Try again") { Task { await model.retry() } }
-                        .accessibilityHint("Asks for the audio again.")
-                        .accessibilityIdentifier("read-aloud-retry")
-                }
-
-                Button {
-                    Task { await model.stop() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(canRetry ? "Dismiss read aloud error" : "Stop reading")
-                .accessibilityIdentifier("read-aloud-stop")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .adaptiveGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { Task { await model.stop() } }
             .accessibilityIdentifier("read-aloud-player")
         }
+    }
+
+    private var statusIcon: some View {
+        Image(systemName: icon)
+            .frame(width: 28)
+            .accessibilityHidden(true)
+    }
+
+    private var statusText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            if let progress {
+                ProgressView(value: progress.value, total: progress.total)
+                    .accessibilityLabel("Reading progress")
+                    .accessibilityValue(progress.accessibilityValue)
+            }
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Color.hint)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var voiceButton: some View {
+        Button(action: onChooseVoice) {
+            Image(systemName: "waveform.and.person.filled")
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Choose reading voice")
+        .accessibilityValue(model.selectedVoiceLabel)
+        .accessibilityHint("Changes the voice used by future read aloud requests.")
+        .accessibilityIdentifier("read-aloud-voice-button")
+    }
+
+    @ViewBuilder
+    private var primaryControl: some View {
+        if canTogglePlayback {
+            Button {
+                guard let selection = model.phase.selection else { return }
+                Task { await model.perform(selection) }
+            } label: {
+                Image(systemName: toggleIcon)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(toggleLabel)
+            .accessibilityIdentifier("read-aloud-toggle")
+        } else if canRetry {
+            Button {
+                Task { await model.retry() }
+            } label: {
+                Text("Try again")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("Asks for the audio again.")
+            .accessibilityIdentifier("read-aloud-retry")
+        }
+    }
+
+    private var stopButton: some View {
+        Button {
+            Task { await model.stop() }
+        } label: {
+            Image(systemName: "xmark")
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(stopLabel)
+        .accessibilityIdentifier("read-aloud-stop")
     }
 
     private var title: String {
@@ -841,8 +910,16 @@ struct ReadAloudBar: View {
 
     private var canTogglePlayback: Bool {
         switch model.phase {
-        case .preparing, .playing, .paused: true
-        case .idle, .failed: false
+        case .playing, .paused: true
+        case .idle, .preparing, .failed: false
+        }
+    }
+
+    private var stopLabel: String {
+        switch model.phase {
+        case .preparing: "Stop preparing audio"
+        case .failed: "Dismiss read aloud error"
+        case .idle, .playing, .paused: "Stop reading"
         }
     }
 

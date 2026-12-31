@@ -48,6 +48,40 @@ protocol ResponseAudioPlaybackServicing: Sendable {
     func stop(_ id: ResponseAudioPlaybackID?) async
 }
 
+private final class PlaybackCompletionObserver: NSObject, AVAudioPlayerDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var finishedSuccessfully = false
+    private var decodeFailed = false
+
+    var didFinishSuccessfully: Bool {
+        lock.withLock { finishedSuccessfully }
+    }
+
+    var didFailDecoding: Bool {
+        lock.withLock { decodeFailed }
+    }
+
+    func reset() {
+        lock.withLock {
+            finishedSuccessfully = false
+            decodeFailed = false
+        }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        lock.withLock {
+            finishedSuccessfully = flag
+            if !flag { decodeFailed = true }
+        }
+    }
+
+    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: (any Error)?) {
+        lock.withLock {
+            decodeFailed = true
+        }
+    }
+}
+
 /// Owns one foreground-only response playback session. The shared audio
 /// coordinator prevents another scene's recorder or player from silently
 /// reconfiguring the process-global AVAudioSession.
@@ -56,6 +90,7 @@ actor ResponseAudioPlayer: ResponseAudioPlaybackServicing {
         let id: ResponseAudioPlaybackID
         let audioActivityID: AppAudioActivityID
         let player: AVAudioPlayer
+        let observer: PlaybackCompletionObserver
         var isPausedByUser: Bool
     }
 
@@ -86,18 +121,22 @@ actor ResponseAudioPlayer: ResponseAudioPlaybackServicing {
 
         do {
             let player = try AVAudioPlayer(data: audio.data)
+            let observer = PlaybackCompletionObserver()
+            player.delegate = observer
             player.enableRate = true
             player.rate = Float(min(max(rate, 0.25), 4))
             guard player.prepareToPlay(),
                   player.duration.isFinite,
                   player.duration > 0,
                   player.play() else {
+                player.delegate = nil
                 throw ResponseAudioPlayerError.couldNotPlay
             }
             active = ActivePlayback(
                 id: id,
                 audioActivityID: audioActivityID,
                 player: player,
+                observer: observer,
                 isPausedByUser: false
             )
             return id
@@ -121,6 +160,18 @@ actor ResponseAudioPlayer: ResponseAudioPlaybackServicing {
                 duration: duration
             )
         }
+        if active.observer.didFinishSuccessfully {
+            await stop(id)
+            return ResponseAudioPlaybackStatus(
+                state: .completed,
+                elapsed: duration,
+                duration: duration
+            )
+        }
+        if active.observer.didFailDecoding {
+            await stop(id)
+            throw ResponseAudioPlayerError.couldNotPlay
+        }
         if active.isPausedByUser {
             return ResponseAudioPlaybackStatus(
                 state: .paused,
@@ -135,6 +186,41 @@ actor ResponseAudioPlayer: ResponseAudioPlaybackServicing {
                 elapsed: duration,
                 duration: duration
             )
+        }
+        // AVAudioPlayer resets currentTime to 0 before posting
+        // audioPlayerDidFinishPlaying(_:successfully:); yield briefly so a poll
+        // in that narrow window does not misclassify natural completion.
+        if elapsed == 0 {
+            try await Task.sleep(for: .milliseconds(30))
+            guard let refreshed = self.active, refreshed.id == id else {
+                throw ResponseAudioPlayerError.invalidSession
+            }
+            if refreshed.player.isPlaying {
+                return ResponseAudioPlaybackStatus(
+                    state: .playing,
+                    elapsed: max(0, refreshed.player.currentTime),
+                    duration: max(0, refreshed.player.duration)
+                )
+            }
+            if refreshed.observer.didFinishSuccessfully {
+                await stop(id)
+                return ResponseAudioPlaybackStatus(
+                    state: .completed,
+                    elapsed: duration,
+                    duration: duration
+                )
+            }
+            if refreshed.observer.didFailDecoding {
+                await stop(id)
+                throw ResponseAudioPlayerError.couldNotPlay
+            }
+            if refreshed.isPausedByUser {
+                return ResponseAudioPlaybackStatus(
+                    state: .paused,
+                    elapsed: max(0, refreshed.player.currentTime),
+                    duration: max(0, refreshed.player.duration)
+                )
+            }
         }
         return ResponseAudioPlaybackStatus(
             state: .interrupted,
@@ -152,19 +238,36 @@ actor ResponseAudioPlayer: ResponseAudioPlaybackServicing {
         self.active = active
     }
 
-    func resume(_ id: ResponseAudioPlaybackID) throws {
-        guard var active, active.id == id else {
+    func resume(_ id: ResponseAudioPlaybackID) async throws {
+        guard let active, active.id == id else {
             throw ResponseAudioPlayerError.invalidSession
         }
-        active.isPausedByUser = false
-        guard active.player.play() else {
+        let audioActivityID = active.audioActivityID
+        do {
+            try await audioSessionCoordinator.reactivateIfOwned(
+                by: audioActivityID,
+                mode: .spokenPlayback
+            )
+        } catch {
+            guard self.active?.id == id else {
+                throw ResponseAudioPlayerError.invalidSession
+            }
             throw ResponseAudioPlayerError.couldNotPlay
         }
-        self.active = active
+        guard var current = self.active, current.id == id else {
+            throw ResponseAudioPlayerError.invalidSession
+        }
+        current.isPausedByUser = false
+        current.observer.reset()
+        guard current.player.play() else {
+            throw ResponseAudioPlayerError.couldNotPlay
+        }
+        self.active = current
     }
 
     func stop(_ id: ResponseAudioPlaybackID?) async {
         guard let active, id == nil || active.id == id else { return }
+        active.player.delegate = nil
         active.player.stop()
         self.active = nil
         await audioSessionCoordinator.deactivate(for: active.audioActivityID)

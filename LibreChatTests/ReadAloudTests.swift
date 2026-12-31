@@ -365,6 +365,170 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(statusCount, 1)
     }
 
+    func testResponseAudioPlayerReportsCompletedWhenShortClipFinishesNaturally() async throws {
+        let coordinator = AppAudioSessionCoordinator(managesSystemAudioSession: false)
+        let player = ResponseAudioPlayer(audioSessionCoordinator: coordinator)
+        let id = try await player.play(
+            SynthesizedSpeechAudio(data: Self.silentWavData(durationSeconds: 0.12), mimeType: "audio/wav"),
+            rate: 1.0
+        )
+
+        var finalState: ResponseAudioPlaybackState = .playing
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(50))
+            let status = try await player.status(for: id)
+            finalState = status.state
+            if finalState != .playing { break }
+        }
+        XCTAssertEqual(finalState, .completed, "Natural audio end must report .completed rather than .interrupted.")
+    }
+
+    func testAudioInterruptionPausesWithoutResynthesizingAndResumeContinuesPlayback() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = ReadAloudPlayerDouble(status: ResponseAudioPlaybackStatus(
+            state: .interrupted,
+            elapsed: 4,
+            duration: 12
+        ))
+        let model = makeModel(repository: repository, player: player)
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+        for _ in 0..<20 {
+            if case .paused = model.phase { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard case .paused(selection, elapsed: 4, duration: 12, interrupted: true) = model.phase else {
+            return XCTFail("Expected audio interruption to pause read aloud with interrupted=true")
+        }
+
+        await player.setStatus(ResponseAudioPlaybackStatus(
+            state: .playing,
+            elapsed: 5,
+            duration: 12
+        ))
+        await model.perform(selection)
+        guard case .playing(selection, _, _) = model.phase else {
+            return XCTFail("Expected resuming after interruption to continue playback")
+        }
+        let synthesisCount = await repository.synthesisCount()
+        let resumeCount = await player.resumeCount()
+        XCTAssertEqual(synthesisCount, 1)
+        XCTAssertEqual(resumeCount, 1)
+        await model.stop()
+    }
+
+    func testInactiveSceneStopsBeforeStartingPlayback() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = ReadAloudPlayerDouble()
+        let model = makeModel(repository: repository, player: player)
+        model.isSceneActive = false
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+
+        XCTAssertEqual(model.phase, .idle)
+        let playCount = await player.playCount()
+        XCTAssertEqual(playCount, 0)
+    }
+
+    func testStopWhileResumingDoesNotRestorePlaybackOrPolling() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = SuspendedResumeReadAloudPlayerDouble()
+        let model = MessageReadAloudModel(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            player: player,
+            onUnauthorized: {}
+        )
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+        await model.perform(selection) // pause
+        guard case .paused = model.phase else {
+            return XCTFail("Expected paused before testing stop-during-resume race")
+        }
+
+        let resumeTask = Task { await model.perform(selection) }
+        await player.waitUntilResumeIsSuspended()
+        await model.stop()
+        await player.resumeResuming()
+        await resumeTask.value
+
+        XCTAssertEqual(model.phase, .idle)
+        let stopCount = await player.stopCount()
+        XCTAssertGreaterThanOrEqual(stopCount, 2)
+        let statusCountBefore = await player.statusCount()
+        try await Task.sleep(for: .milliseconds(320))
+        let statusCountAfter = await player.statusCount()
+        XCTAssertEqual(statusCountAfter, statusCountBefore, "Stopped playback must not restart polling.")
+    }
+
+    func testResponseAudioPlayerResumeAfterStopThrowsInvalidSession() async throws {
+        let coordinator = AppAudioSessionCoordinator(managesSystemAudioSession: false)
+        let player = ResponseAudioPlayer(audioSessionCoordinator: coordinator)
+        let id = try await player.play(
+            SynthesizedSpeechAudio(data: Self.silentWavData(durationSeconds: 0.5), mimeType: "audio/wav"),
+            rate: 1.0
+        )
+        try await player.pause(id)
+        await player.stop(id)
+
+        do {
+            try await player.resume(id)
+            XCTFail("Resuming a stopped session must throw invalidSession.")
+        } catch let error as ResponseAudioPlayerError {
+            XCTAssertEqual(error, .invalidSession)
+        }
+    }
+
+    /// Minimal valid 16-bit mono PCM WAV clip for real AVAudioPlayer completion testing.
+    private static func silentWavData(durationSeconds: Double) -> Data {
+        let sampleRate: UInt32 = 8_000
+        let sampleCount = UInt32(max(1, Int(Double(sampleRate) * durationSeconds)))
+        let dataSize = sampleCount * 2
+        let chunkSize = 36 + dataSize
+        var data = Data()
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE(chunkSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE(UInt32(16))
+        appendLE(UInt16(1)) // PCM
+        appendLE(UInt16(1)) // mono
+        appendLE(sampleRate)
+        appendLE(sampleRate * 2) // byte rate
+        appendLE(UInt16(2)) // block align
+        appendLE(UInt16(16)) // bits per sample
+        data.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+        data.append(Data(count: Int(dataSize)))
+        return data
+    }
+
     private func makeModel(
         repository: ReadAloudRepositoryDouble,
         player: ReadAloudPlayerDouble,
@@ -495,6 +659,7 @@ private actor ReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
     func pause(_ id: ResponseAudioPlaybackID) async throws { pauses += 1 }
     func resume(_ id: ResponseAudioPlaybackID) async throws { resumes += 1 }
     func stop(_ id: ResponseAudioPlaybackID?) async { stops += 1 }
+    func setStatus(_ status: ResponseAudioPlaybackStatus) { currentStatus = status }
 
     func playCount() -> Int { plays }
     func pauseCount() -> Int { pauses }
@@ -502,4 +667,44 @@ private actor ReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
     func stopCount() -> Int { stops }
     func statusCount() -> Int { statuses }
     func lastRate() -> Double? { rate }
+}
+
+private actor SuspendedResumeReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
+    private let id = ResponseAudioPlaybackID(
+        rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000999")!
+    )
+    private var resumeContinuation: CheckedContinuation<Void, Never>?
+    private var stops = 0
+    private var statuses = 0
+
+    func play(_ audio: SynthesizedSpeechAudio, rate: Double) async throws -> ResponseAudioPlaybackID { id }
+
+    func status(for id: ResponseAudioPlaybackID) async throws -> ResponseAudioPlaybackStatus {
+        statuses += 1
+        return ResponseAudioPlaybackStatus(state: .playing, elapsed: 1, duration: 10)
+    }
+
+    func pause(_ id: ResponseAudioPlaybackID) async throws {}
+
+    func resume(_ id: ResponseAudioPlaybackID) async throws {
+        await withCheckedContinuation { continuation in
+            resumeContinuation = continuation
+        }
+    }
+
+    func stop(_ id: ResponseAudioPlaybackID?) async { stops += 1 }
+
+    func waitUntilResumeIsSuspended() async {
+        while resumeContinuation == nil {
+            await Task.yield()
+        }
+    }
+
+    func resumeResuming() {
+        resumeContinuation?.resume()
+        resumeContinuation = nil
+    }
+
+    func stopCount() -> Int { stops }
+    func statusCount() -> Int { statuses }
 }

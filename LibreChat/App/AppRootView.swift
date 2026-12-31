@@ -160,8 +160,9 @@ struct AppRootView: View {
                     signedInContent
                         .id(contentID)
                         // Below the lock nobody looks: nothing is marked as
-                        // read, read aloud or asked for again and again.
-                        .environment(\.scenePhase, isLocked ? .inactive : scenePhase)
+                        // read, read aloud or asked for again and again. Keep
+                        // `.background` intact so background teardown still runs.
+                        .environment(\.scenePhase, isLocked && scenePhase == .active ? .inactive : scenePhase)
                         .environment(\.sceneActivity, sceneActivity)
                         .accessibilityHidden(isLocked)
                         // Entity images (agent avatars, spec icons) sit behind
