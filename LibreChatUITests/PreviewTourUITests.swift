@@ -1341,9 +1341,14 @@ final class PreviewTourUITests: XCTestCase {
         pause(0.8)
         shot("vo-mic-and-cache")
 
-        let cacheDismiss = app.buttons["Dismiss notice"].firstMatch
+        let cacheDismiss = isAfter
+            ? app.buttons["Dismiss notice"].firstMatch
+            : app.buttons["Dismiss"].firstMatch
+        let cacheDismissSize = cacheDismiss.exists
+            ? "\(Int(cacheDismiss.frame.width.rounded()))x\(Int(cacheDismiss.frame.height.rounded()))"
+            : "missing"
         lines.append("mic=\(Int(mic.frame.width.rounded()))x\(Int(mic.frame.height.rounded()))")
-        lines.append("cacheDismissExists=\(cacheDismiss.exists) frame=\(Int(cacheDismiss.frame.width.rounded()))x\(Int(cacheDismiss.frame.height.rounded()))")
+        lines.append("cacheDismissExists=\(cacheDismiss.exists) frame=\(cacheDismissSize)")
         if isAfter {
             XCTAssertGreaterThanOrEqual(mic.frame.width, 43.5)
             XCTAssertGreaterThanOrEqual(mic.frame.height, 43.5)
@@ -1378,12 +1383,18 @@ final class PreviewTourUITests: XCTestCase {
             "PREVIEW_VOICEOVER_MIC": "1",
             "PREVIEW_TOAST": "Attach your files again for this chat."
         ])
+        XCTAssertTrue(draft.waitForExistence(timeout: 15))
         let toast = element("chat-transient-toast")
         XCTAssertTrue(toast.waitForExistence(timeout: 15), "Transient toast should appear above composer")
-        pause(0.5)
+        pause(1.8)
         shot("vo-transient-toast")
-        let toastDismiss = app.buttons["Dismiss notice"].firstMatch
-        lines.append("toastDismissExists=\(toastDismiss.exists) frame=\(Int(toastDismiss.frame.width.rounded()))x\(Int(toastDismiss.frame.height.rounded()))")
+        let toastDismiss = isAfter
+            ? app.buttons["Dismiss notice"].firstMatch
+            : app.buttons["Dismiss"].firstMatch
+        let toastDismissSize = toastDismiss.exists
+            ? "\(Int(toastDismiss.frame.width.rounded()))x\(Int(toastDismiss.frame.height.rounded()))"
+            : "missing"
+        lines.append("toastDismissExists=\(toastDismiss.exists) frame=\(toastDismissSize)")
         if isAfter {
             XCTAssertTrue(toastDismiss.exists, "Transient toast must expose Dismiss notice button")
             XCTAssertGreaterThanOrEqual(toastDismiss.frame.width, 43.5)
