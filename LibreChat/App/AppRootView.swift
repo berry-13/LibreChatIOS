@@ -23,9 +23,13 @@ struct AccessibilityAnnouncementState: Equatable {
 enum AccessibilityAnnouncement {
     /// Only posts while the scene is active so nothing speaks below the app lock.
     @MainActor
-    static func post(_ message: String, isActive: Bool) {
+    static func post(
+        _ message: String,
+        isActive: Bool,
+        deliver: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+    ) {
         guard isActive else { return }
-        UIAccessibility.post(notification: .announcement, argument: message)
+        deliver(message)
     }
 }
 
@@ -253,15 +257,15 @@ private struct CacheRepairNoticeView: View {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss notice")
         }
         .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .padding(.vertical, 7)
+        .padding(.trailing, 4)
+        .padding(.vertical, 2)
         .background(.fill.tertiary, in: Capsule())
         .padding(.horizontal, 12)
         .padding(.top, 4)

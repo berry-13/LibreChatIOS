@@ -506,9 +506,9 @@ struct VoiceDictationSheet: View {
                 : await model.stopAndTranscribe()
             guard let transcript else { return }
             onTranscript(transcript)
-            UIAccessibility.post(
-                notification: .announcement,
-                argument: "Transcript added to message draft"
+            AccessibilityAnnouncement.post(
+                "Transcript added to message draft",
+                isActive: scenePhase == .active
             )
             dismiss()
         }

@@ -10,6 +10,7 @@ struct PresetCreationView: View {
     let refreshAfterUnknown: @MainActor () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var draft = PresetCreationDraft()
     @State private var includeParameters = true
     @State private var settings: ChatParameters = [:]
@@ -139,8 +140,9 @@ struct PresetCreationView: View {
         }
         .interactiveDismissDisabled(isSaving || isOutcomeUnknown)
         .onChange(of: errorMessage) { _, value in
-            if let announcement = announcementState.announcement(for: value) {
-                UIAccessibility.post(notification: .announcement, argument: announcement)
+            let isActive = scenePhase == .active
+            if let announcement = announcementState.announcement(for: value, isActive: isActive) {
+                AccessibilityAnnouncement.post(announcement, isActive: isActive)
             }
         }
     }

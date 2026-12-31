@@ -24,7 +24,7 @@ struct ChatTransientToast: View {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.hint)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -32,7 +32,7 @@ struct ChatTransientToast: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .adaptiveGlass(in: Capsule())
         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
         .padding(.horizontal, 16)

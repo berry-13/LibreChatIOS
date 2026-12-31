@@ -1166,6 +1166,7 @@ struct ChatView: View {
             model.attachPicked(items) { try await Self.pickedPhoto($0) }
         }
         .onChange(of: scenePhase) { _, phase in
+            readAloudModel.isSceneActive = (phase == .active)
             guard phase != .active else {
                 Task { await model.refreshServerQueuedTurns() }
                 return
@@ -1188,6 +1189,7 @@ struct ChatView: View {
             Task { await conversationListModel.markSeen(model.conversation.id, reply: reply) }
         }
         .onAppear {
+            readAloudModel.isSceneActive = (scenePhase == .active)
             conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id)
             Task { await model.refreshServerQueuedTurns() }
         }
