@@ -369,13 +369,13 @@ struct MessageRow: View, Equatable {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
-        .modifier(OptionalAccessibilityLabel(
+        .accessibilityLabel(
             Self.accessibilityContainerLabel(
                 isUser: isUser,
                 showsAuthor: showsAuthor,
                 authorName: message.author.displayName
-            )
-        ))
+            ) ?? ""
+        )
         .accessibilityIdentifier("message-\(message.id.rawValue)")
         .sheet(isPresented: $isSelectingText) { SelectTextSheet(message: message) }
     }
@@ -837,22 +837,6 @@ struct MessageContentView: View {
 private func isWebURL(_ url: URL) -> Bool {
     guard let scheme = url.scheme?.lowercased() else { return false }
     return scheme == "https" || scheme == "http"
-}
-
-private struct OptionalAccessibilityLabel: ViewModifier {
-    let label: String?
-
-    init(_ label: String?) {
-        self.label = label
-    }
-
-    func body(content: Content) -> some View {
-        if let label {
-            content.accessibilityLabel(label)
-        } else {
-            content
-        }
-    }
 }
 
 /// Unlike a menu these are built with every row, so only for people whose

@@ -263,6 +263,7 @@ private struct FileLibraryRow: View {
 
 private struct FileLibraryDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.sceneActivity) private var sceneActivity
     let item: FileLibraryItem
     private let repository: any FileLibraryRepository
     private let onDeleted: @MainActor (FileLibrarySnapshot) -> Void
@@ -713,15 +714,15 @@ private struct FileLibraryDetailView: View {
         let task = Task { @MainActor in
             defer { deletionTask = nil }
             guard let result = await deletionModel.delete(item) else {
-                UIAccessibility.post(
-                    notification: .announcement,
-                    argument: "File deletion was not confirmed"
+                AccessibilityAnnouncement.post(
+                    "File deletion was not confirmed",
+                    isActive: sceneActivity.isActive
                 )
                 return
             }
             downloadModel.discardLocalCopy()
             onDeleted(result.snapshot)
-            UIAccessibility.post(notification: .announcement, argument: "File deleted")
+            AccessibilityAnnouncement.post("File deleted", isActive: sceneActivity.isActive)
             if detailIsVisible { dismiss() }
         }
         deletionTask = task

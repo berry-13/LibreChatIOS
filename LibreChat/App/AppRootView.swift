@@ -33,11 +33,40 @@ enum AccessibilityAnnouncement {
     }
 }
 
+/// Reference-typed scene activity gate shared through the signed-in subtree so
+/// async completions read the current lock and scene state after `await`
+/// instead of a stale `scenePhase` value captured when the task began.
+final class LiveSceneActivity: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active: Bool
+
+    init(isActive: Bool = true) {
+        self.active = isActive
+    }
+
+    var isActive: Bool {
+        get { lock.withLock { active } }
+        set { lock.withLock { active = newValue } }
+    }
+}
+
+private struct LiveSceneActivityKey: EnvironmentKey {
+    static let defaultValue = LiveSceneActivity(isActive: true)
+}
+
+extension EnvironmentValues {
+    var sceneActivity: LiveSceneActivity {
+        get { self[LiveSceneActivityKey.self] }
+        set { self[LiveSceneActivityKey.self] = newValue }
+    }
+}
+
 struct AppRootView: View {
     let model: AppModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @State private var sceneActivity = LiveSceneActivity(isActive: false)
     /// The degraded-storage notice is informational; once read, it stays out
     /// of the way for the rest of the session instead of occupying the top
     /// inset permanently.
@@ -133,6 +162,7 @@ struct AppRootView: View {
                         // Below the lock nobody looks: nothing is marked as
                         // read, read aloud or asked for again and again.
                         .environment(\.scenePhase, isLocked ? .inactive : scenePhase)
+                        .environment(\.sceneActivity, sceneActivity)
                         .accessibilityHidden(isLocked)
                         // Entity images (agent avatars, spec icons) sit behind
                         // the server's secure image links and must ride the
@@ -173,6 +203,9 @@ struct AppRootView: View {
         .background { LockCover(model: model, isShown: isLocked) }
         .task {
             await model.restoreIfNeeded()
+        }
+        .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
+            sceneActivity.isActive = isActive
         }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }
@@ -251,6 +284,7 @@ private struct CacheRepairNoticeView: View {
                 .font(.footnote)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
                 .accessibilityLabel("Offline storage unavailable, \(message)")
             Spacer(minLength: 0)
             Button(action: dismiss) {

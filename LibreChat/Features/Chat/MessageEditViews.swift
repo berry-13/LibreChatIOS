@@ -57,7 +57,7 @@ struct MessageEditDraftState: Equatable, Sendable {
 
 struct MessageTextEditSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
 
     let selection: MessageTextEditSelection
     let save: @MainActor (MessageTextEditSelection, String) async throws -> MessageEditResolution
@@ -167,7 +167,7 @@ struct MessageTextEditSheet: View {
             defer { isSaving = false }
             do {
                 _ = try await save(selection, draft)
-                AccessibilityAnnouncement.post("Message edit saved", isActive: scenePhase == .active)
+                AccessibilityAnnouncement.post("Message edit saved", isActive: sceneActivity.isActive)
                 dismiss()
             } catch let MessageEditError.ambiguous(ambiguity) {
                 requiresReview = true
@@ -251,7 +251,7 @@ struct PromptResubmitDraftState: Equatable, Sendable {
 
 struct PromptResubmitSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
 
     let selection: PromptResubmitSelection
     let submit: @MainActor (
@@ -366,7 +366,7 @@ struct PromptResubmitSheet: View {
                 _ = try await submit(selection, draft)
                 AccessibilityAnnouncement.post(
                     "Edited prompt sent as a new branch",
-                    isActive: scenePhase == .active
+                    isActive: sceneActivity.isActive
                 )
                 dismiss()
             } catch is CancellationError {
@@ -455,7 +455,7 @@ struct ResponseRegenerationConfirmationState: Equatable, Sendable {
 
 struct ResponseRegenerationSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
 
     let selection: ResponseRegenerationSelection
     let submit: @MainActor (
@@ -554,7 +554,7 @@ struct ResponseRegenerationSheet: View {
             defer { isSubmitting = false }
             do {
                 _ = try await submit(selection)
-                AccessibilityAnnouncement.post("New reply started", isActive: scenePhase == .active)
+                AccessibilityAnnouncement.post("New reply started", isActive: sceneActivity.isActive)
                 dismiss()
             } catch is CancellationError {
                 requiresReview = true

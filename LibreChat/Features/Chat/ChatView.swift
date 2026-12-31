@@ -220,6 +220,7 @@ struct ChatView: View {
     @State private var renameTitle = ""
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.sceneActivity) private var sceneActivity
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
@@ -460,7 +461,7 @@ struct ChatView: View {
             guard isLast else { return }
             scrollFollowController.releaseFocus()
             guard request.offset == nil else { return forgetReadingPlace() }
-            AccessibilityAnnouncement.post("Search result", isActive: scenePhase == .active)
+            AccessibilityAnnouncement.post("Search result", isActive: sceneActivity.isActive)
         case nil:
             // Scrolled away before it was there: the rest of the way is gone.
             if request.offset != nil, scrollFollowController.hasLeftFocus(request.sequence) { forgetReadingPlace() }
@@ -470,7 +471,7 @@ struct ChatView: View {
             goToBottom(using: proxy, animated: false)
             uncover()
             guard request.offset == nil else { return forgetReadingPlace() }
-            AccessibilityAnnouncement.post("Search result unavailable", isActive: scenePhase == .active)
+            AccessibilityAnnouncement.post("Search result unavailable", isActive: sceneActivity.isActive)
         }
     }
 

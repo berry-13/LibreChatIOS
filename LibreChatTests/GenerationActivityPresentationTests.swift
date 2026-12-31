@@ -26,27 +26,33 @@ final class GenerationActivityProjectionTests: XCTestCase {
     }
 
     @MainActor
-    func testAccessibilityAnnouncementPostSuppressesEveryChatNoticeWhenLocked() {
+    func testLiveSceneActivitySuppressesPostAwaitAnnouncementWhenLockedMidRequest() async {
+        let activity = LiveSceneActivity(isActive: true)
         var spoken: [String] = []
-        let notices = [
-            "New reply started",
-            "Message edit saved",
-            "Edited prompt sent as a new branch",
-            "Feedback saved",
-            "Search result",
-            "Transcript added to message draft",
-            "Reading response aloud",
-        ]
+        var resumeRequest: CheckedContinuation<Void, Never>?
 
-        for notice in notices {
-            AccessibilityAnnouncement.post(notice, isActive: false) { spoken.append($0) }
+        let asyncTask = Task { @MainActor in
+            await withCheckedContinuation { continuation in
+                resumeRequest = continuation
+            }
+            AccessibilityAnnouncement.post("New reply started", isActive: activity.isActive) {
+                spoken.append($0)
+            }
         }
-        XCTAssertTrue(spoken.isEmpty, "Nothing from a chat may speak while the app is locked or inactive.")
 
-        for notice in notices {
-            AccessibilityAnnouncement.post(notice, isActive: true) { spoken.append($0) }
+        while resumeRequest == nil { await Task.yield() }
+        // App locks while the request is in flight.
+        activity.isActive = false
+        resumeRequest?.resume()
+        await asyncTask.value
+
+        XCTAssertTrue(spoken.isEmpty, "An async completion must read live scene activity and stay silent after a mid-flight lock.")
+
+        activity.isActive = true
+        AccessibilityAnnouncement.post("New reply started", isActive: activity.isActive) {
+            spoken.append($0)
         }
-        XCTAssertEqual(spoken, notices)
+        XCTAssertEqual(spoken, ["New reply started"])
     }
 
     @MainActor

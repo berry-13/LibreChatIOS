@@ -19,6 +19,7 @@ struct ChatTransientToast: View {
                 .font(.footnote)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
             Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
