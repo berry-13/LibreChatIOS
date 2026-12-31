@@ -93,6 +93,10 @@ final class VoiceDictationModel {
 
     func start() async {
         #if DEBUG
+        if ProcessInfo.processInfo.environment["PREVIEW_DICTATION_STATE"] == "denied" {
+            phase = .failed(message: "Allow microphone access in Settings to dictate a message.", canRetryTranscription: false, offersSettings: true)
+            return
+        }
         if let audit = ParityAudit.current {
             elapsed = 12
             if audit.failed {
