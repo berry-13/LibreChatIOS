@@ -9,7 +9,8 @@ struct SignedInRootView: View {
     @State private var searchModel: SearchModel
     @State private var navigation = ConversationNavigationState()
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
-    @State private var isSidebarMeasuredVisible = true
+    @State private var isSidebarMeasuredVisible = false
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var isSearchPresented = false
     @State private var isShowingSettings = false
     @State private var isPreparingLandingCanvas = false
@@ -316,11 +317,14 @@ struct SignedInRootView: View {
     }
 
     private var tabletNavigation: some View {
-        let sidebarVisible = ChatToolbarLayout.isSidebarVisible(
-            for: columnVisibility,
-            measuredVisible: isSidebarMeasuredVisible
-        )
-        return NavigationSplitView(columnVisibility: $columnVisibility) {
+        // Automatic can compare equal to detailOnly even with a visible
+        // sidebar. Use the actual layout, never the requested visibility.
+        let sidebarVisible = horizontalSizeClass == .compact
+            ? compactColumn == .sidebar : isSidebarMeasuredVisible
+        return NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $compactColumn
+        ) {
             ConversationListView(
                 model: model,
                 searchModel: searchModel,
@@ -328,9 +332,10 @@ struct SignedInRootView: View {
                 selectedConversationID: $navigation.selectedConversationID,
                 isSearchPresented: $isSearchPresented,
                 isShowingSettings: $isShowingSettings,
-                enablesNewChatShortcut: horizontalSizeClass == .regular && sidebarVisible,
+                enablesNewChatShortcut: sidebarVisible,
                 selectConversation: { id in
                     navigation.select(id, isPhone: false)
+                    compactColumn = .detail
                     dropLink()
                 },
                 selectMessage: { messageID, conversationID, words in
@@ -340,14 +345,17 @@ struct SignedInRootView: View {
                         words: words,
                         isPhone: false
                     )
+                    compactColumn = .detail
                     dropLink()
                 }
             )
             .onGeometryChange(for: Bool.self) { proxy in
-                proxy.size.width > 1 && proxy.frame(in: .global).maxX > 1
+                let frame = proxy.frame(in: .named("chat-split"))
+                return frame.width > 1 && frame.maxX > 1 && frame.minX < (proxy.bounds(of: .named("chat-split"))?.width ?? .infinity)
             } action: { isVisible in
                 isSidebarMeasuredVisible = isVisible
             }
+            .onDisappear { isSidebarMeasuredVisible = false }
         } detail: {
             if let conversation = selectedConversation,
                let repository = appModel.repository,
@@ -410,36 +418,39 @@ struct SignedInRootView: View {
                 )
             }
         }
+        .coordinateSpace(name: "chat-split")
         .background {
             tabletKeyboardShortcuts(sidebarVisible: sidebarVisible)
         }
     }
 
     /// Hardware keyboard shortcuts on iPad for actions the app already offers.
-    /// Guarded by `sceneActivity.isActive` so nothing fires behind the lock.
+    /// The scene and its window must both be ready for input.
     private func tabletKeyboardShortcuts(sidebarVisible: Bool) -> some View {
         Group {
             Button("Settings") {
-                guard sceneActivity.isActive else { return }
+                guard sceneActivity.allowsChatAction else { return }
                 isShowingSettings = true
             }
             .keyboardShortcut(",", modifiers: .command)
 
             Button("Search chats") {
-                guard sceneActivity.isActive else { return }
+                guard sceneActivity.allowsChatAction else { return }
                 if !sidebarVisible {
                     columnVisibility = .all
+                    compactColumn = .sidebar
                 }
                 isSearchPresented = true
             }
             .keyboardShortcut("f", modifiers: .command)
 
             Button("Toggle sidebar") {
-                guard sceneActivity.isActive else { return }
-                columnVisibility = ChatToolbarLayout.toggledSidebarVisibility(
-                    from: columnVisibility,
-                    measuredVisible: isSidebarMeasuredVisible
-                )
+                guard sceneActivity.allowsChatAction else { return }
+                if horizontalSizeClass == .compact {
+                    compactColumn = sidebarVisible ? .detail : .sidebar
+                } else {
+                    columnVisibility = ChatToolbarLayout.toggledSidebarVisibility(visible: sidebarVisible)
+                }
             }
             .keyboardShortcut("s", modifiers: [.command, .control])
         }
@@ -901,17 +912,11 @@ enum ChatToolbarLayout {
         return !(horizontalSizeClass == .regular && sidebarVisible)
     }
 
-    static func isSidebarVisible(
-        for visibility: NavigationSplitViewVisibility,
-        measuredVisible: Bool = true
-    ) -> Bool {
-        visibility != .detailOnly && measuredVisible
+    static func toggledSidebarVisibility(visible: Bool) -> NavigationSplitViewVisibility {
+        visible ? .detailOnly : .all
     }
 
-    static func toggledSidebarVisibility(
-        from visibility: NavigationSplitViewVisibility,
-        measuredVisible: Bool = true
-    ) -> NavigationSplitViewVisibility {
-        isSidebarVisible(for: visibility, measuredVisible: measuredVisible) ? .detailOnly : .all
+    @MainActor static func shortcut(_ key: KeyEquivalent) -> KeyboardShortcut? {
+        UIDevice.current.userInterfaceIdiom == .pad ? KeyboardShortcut(key, modifiers: .command) : nil
     }
 }

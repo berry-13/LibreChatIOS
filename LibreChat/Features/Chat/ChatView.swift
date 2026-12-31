@@ -721,6 +721,24 @@ struct ChatView: View {
                     .accessibilityIdentifier("temporary-chat-button")
                 }
             }
+            if showsNewChatButton && !model.conversation.id.isLocalDraft {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        guard sceneActivity.allowsChatAction else { return }
+                        Task { await startNewChatFromChat() }
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            // Theme-monochrome glyph, matching the hamburger
+                            // and 3-dots instead of the system accent tint.
+                            .foregroundStyle(.primary)
+                    }
+                    .disabled(isOffline())
+                    .keyboardShortcut(ChatToolbarLayout.shortcut("n"))
+                    .accessibilityLabel("New chat")
+                    .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
+                    .accessibilityIdentifier("chat-new-chat-button")
+                }
+            }
             if model.messages.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Chat options", systemImage: "ellipsis.circle") {
@@ -735,24 +753,6 @@ struct ChatView: View {
                     .accessibilityIdentifier("chat-options")
                 }
             } else if !model.conversation.id.isLocalDraft {
-                if showsNewChatButton {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            guard sceneActivity.isActive else { return }
-                            Task { await startNewChatFromChat() }
-                        } label: {
-                            Image(systemName: "square.and.pencil")
-                                // Theme-monochrome glyph, matching the hamburger
-                                // and 3-dots instead of the system accent tint.
-                                .foregroundStyle(.primary)
-                        }
-                        .disabled(isOffline())
-                        .keyboardShortcut("n", modifiers: .command)
-                        .accessibilityLabel("New chat")
-                        .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
-                        .accessibilityIdentifier("chat-new-chat-button")
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Conversation actions", systemImage: "ellipsis.circle") {
                         parametersButton

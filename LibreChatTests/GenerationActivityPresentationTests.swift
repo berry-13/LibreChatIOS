@@ -108,42 +108,8 @@ final class GenerationActivityProjectionTests: XCTestCase {
             horizontalSizeClass: .regular,
             sidebarVisible: false
         ))
-        XCTAssertTrue(ChatToolbarLayout.isSidebarVisible(for: .automatic, measuredVisible: true))
-        XCTAssertFalse(ChatToolbarLayout.isSidebarVisible(for: .automatic, measuredVisible: false))
-        XCTAssertFalse(ChatToolbarLayout.isSidebarVisible(for: .detailOnly, measuredVisible: true))
-        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(from: .automatic, measuredVisible: true), .detailOnly)
-        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(from: .automatic, measuredVisible: false), .all)
-        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(from: .all, measuredVisible: true), .detailOnly)
-        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(from: .detailOnly, measuredVisible: false), .all)
-    }
-
-    @MainActor
-    func testWideReplyWidthExpandsCodeTablesAndComparisonsWhileKeepingProseAndUserBubblesCalm() {
-        let prose = ChatMessage(
-            id: MessageID(rawValue: "m1"),
-            conversationID: ConversationID(rawValue: "c1"),
-            content: [.text("A normal prose reply.")],
-            author: .assistant(name: "Assistant")
-        )
-        let table = ChatMessage(
-            id: MessageID(rawValue: "m2"),
-            conversationID: ConversationID(rawValue: "c1"),
-            content: [.text("Summary:\n| Name | Value |\n| --- | --- |\n| A | 1 |")],
-            author: .assistant(name: "Assistant")
-        )
-        let code = ChatMessage(
-            id: MessageID(rawValue: "m3"),
-            conversationID: ConversationID(rawValue: "c1"),
-            content: [.text("```swift\nprint(1)\n```")],
-            author: .assistant(name: "Assistant")
-        )
-
-        XCTAssertFalse(MessageRow.hasWideContent(prose))
-        XCTAssertEqual(MessageRow.contentMaxWidth(isUser: false, hasWideContent: false), 720)
-        XCTAssertEqual(MessageRow.contentMaxWidth(isUser: true, hasWideContent: true), 680)
-        XCTAssertTrue(MessageRow.hasWideContent(table))
-        XCTAssertTrue(MessageRow.hasWideContent(code))
-        XCTAssertNil(MessageRow.contentMaxWidth(isUser: false, hasWideContent: true))
+        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(visible: true), .detailOnly)
+        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(visible: false), .all)
     }
 
     func testPendingInteractionAccessibilityProjectionIsPrivacyBoundedAndPayloadSensitive() {

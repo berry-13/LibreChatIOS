@@ -364,10 +364,7 @@ struct MessageRow: View, Equatable {
             }
             .foregroundStyle(Color.primary)
             .frame(
-                maxWidth: Self.contentMaxWidth(
-                    isUser: isUser,
-                    hasWideContent: Self.hasWideContent(message)
-                ) ?? .infinity,
+                maxWidth: isUser ? 680 : .infinity,
                 alignment: isUser ? .trailing : .leading
             )
 
@@ -393,25 +390,6 @@ struct MessageRow: View, Equatable {
     ) -> String? {
         if isUser { return "You" }
         return showsAuthor ? nil : authorName
-    }
-
-    static func hasWideContent(_ message: ChatMessage) -> Bool {
-        if !message.responseAgents.isEmpty { return true }
-        return message.content.contains { item in
-            switch item {
-            case .code:
-                return true
-            case let .text(text):
-                return text.contains("```") || text.contains("\n|") || text.hasPrefix("|")
-            default:
-                return false
-            }
-        }
-    }
-
-    static func contentMaxWidth(isUser: Bool, hasWideContent: Bool) -> CGFloat? {
-        if isUser { return 680 }
-        return hasWideContent ? nil : 720
     }
 
     /// `besideRow` leaves out what the row under the reply already shows.

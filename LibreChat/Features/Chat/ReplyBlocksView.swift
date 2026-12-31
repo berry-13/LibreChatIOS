@@ -47,11 +47,13 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             Text(marks.highlighted(text))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 720, alignment: .leading)
                 .textSelection(.enabled)
         case let .heading(level, text):
             Text(marks.highlighted(text))
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 720, alignment: .leading)
                 .textSelection(.enabled)
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)

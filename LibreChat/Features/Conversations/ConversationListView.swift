@@ -63,13 +63,13 @@ struct ConversationListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 AccountToolbarButton(appModel: appModel) {
-                    guard sceneActivity.isActive else { return }
+                    guard sceneActivity.allowsChatAction else { return }
                     isShowingSettings = true
                 }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("New chat", systemImage: "square.and.pencil") {
-                    guard sceneActivity.isActive else { return }
+                    guard sceneActivity.allowsChatAction else { return }
                     Task { await startNewChatFromList() }
                 }
                 .disabled(appModel.isOffline)

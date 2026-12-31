@@ -554,7 +554,7 @@ extension ChatView {
         let sendFill = colorScheme == .dark ? Color.white : Color.black
         let sendGlyph = colorScheme == .dark ? Color.black : Color.white
         return Button {
-            guard sceneActivity.isActive else { return }
+            guard sceneActivity.allowsChatAction else { return }
             Haptics.impact(.light)
             // The reply needs the room the keyboard takes on a phone.
             if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
@@ -573,7 +573,7 @@ extension ChatView {
         }
         .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
         .disabled(!canSubmit)
-        .keyboardShortcut(.return, modifiers: .command)
+        .keyboardShortcut(isComposerFocused ? ChatToolbarLayout.shortcut(.return) : nil)
         .accessibilityLabel(isQueueing ? "Queue message" : "Send message")
         .accessibilityHint(isQueueing
             ? (canSubmit ? nil : model.followUpQueueDisabledReason) ?? "Sends after the current response finishes."
@@ -584,7 +584,7 @@ extension ChatView {
 
     private var composerStopButton: some View {
         Button {
-            guard sceneActivity.isActive else { return }
+            guard sceneActivity.allowsChatAction else { return }
             Haptics.impact(.light)
             model.stop()
         } label: {
@@ -604,7 +604,7 @@ extension ChatView {
         }
         .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
         .disabled(model.isStopping || model.isSteeringMutationInProgress)
-        .keyboardShortcut(".", modifiers: .command)
+        .keyboardShortcut(ChatToolbarLayout.shortcut("."))
         .accessibilityLabel(model.isStopping ? "Stopping response" : "Stop response")
         .accessibilityHint("Stop the current response.")
         .accessibilityIdentifier("composer-send")
