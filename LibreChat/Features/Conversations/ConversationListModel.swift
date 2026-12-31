@@ -90,6 +90,9 @@ final class ConversationListModel {
     /// Set once a live server refresh lands during loadIfNeeded; the racing
     /// cache read must not overwrite it afterwards.
     private var liveRefreshArrived = false
+    /// Distinguishes a failed server refresh from the offline empty placeholder
+    /// so cached chats arriving on an offline launch still settle to `.loaded`.
+    private var networkRefreshFailed = false
     private var listingRevision = 0
     /// Server-side ids observed across the current pagination traversal; the
     /// final page prunes rows that never appeared.
@@ -316,6 +319,7 @@ final class ConversationListModel {
         // Cache and network read concurrently: the cached page renders as
         // soon as it lands while the server refresh is already in flight.
         liveRefreshArrived = false
+        networkRefreshFailed = false
         async let networkRefresh: Void = reload()
         await loadCache()
         onSaved()
@@ -329,6 +333,7 @@ final class ConversationListModel {
         let previousState = state
         if conversations.isEmpty { state = .loading }
         if isOffline() {
+            networkRefreshFailed = false
             state = conversations.isEmpty ? .failed("No cached conversations are available offline.") : .loaded
             return
         }
@@ -361,6 +366,7 @@ final class ConversationListModel {
             freshness = page.fetchedAt
             isShowingCache = false
             duplicationUncertainIDs.removeAll()
+            networkRefreshFailed = false
             state = .loaded
         } catch {
             // A superseded request's 401 must not sign out the session that
@@ -374,6 +380,7 @@ final class ConversationListModel {
             guard revision == listingRevision else { return }
             // The refresh owns this failure. A successful page or row operation
             // must not dismiss it, and retrying must not clear a row error.
+            networkRefreshFailed = true
             state = .failed(error.userFacingMessage)
         }
     }
@@ -1162,8 +1169,8 @@ final class ConversationListModel {
             } + page.conversations
             freshness = page.fetchedAt
             isShowingCache = true
-            // The network may already have failed while the cache was loading.
-            if case .failed = state { return }
+            // An online refresh may already have failed while the cache was loading.
+            if case .failed = state, networkRefreshFailed { return }
             state = .loaded
         } catch {
             AppLog.persistence.error("Conversation cache read failed.")

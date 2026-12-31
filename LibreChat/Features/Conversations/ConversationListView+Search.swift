@@ -147,24 +147,48 @@ struct ConversationListNotice: View {
     var retryIdentifier = "search-try-again"
     let retry: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         // Beside each other large text would be squeezed into a narrow column.
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: systemImage).accessibilityHidden(true)
-                Text(text)
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                message
+                retryButton
             }
-            .font(.footnote)
-            .foregroundStyle(Color.hint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Try again", action: retry)
-                .font(.footnote.weight(.semibold))
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier(retryIdentifier)
+        } else {
+            HStack(spacing: 12) {
+                message
+                retryButton
+                    .layoutPriority(1)
+            }
         }
+    }
+
+    private var message: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: systemImage).accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.hint)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var retryButton: some View {
+        // Bordered buttons inside AnyLayout/HStack in a List row miss taps at
+        // standard text sizes; borderless keeps the row from swallowing them.
+        Button(action: retry) {
+            Text("Try again")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.fill.secondary, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier(retryIdentifier)
     }
 }
