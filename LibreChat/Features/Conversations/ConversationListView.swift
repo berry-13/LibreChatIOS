@@ -316,7 +316,21 @@ struct ConversationListView: View {
                     text: "Couldn’t refresh. Showing saved chats.",
                     systemImage: "exclamationmark.triangle",
                     retryIdentifier: "refresh-chats"
-                ) { Task { await model.reload() } }
+                ) {
+                    let line = "notice-retry-closure isRefreshing=\(model.isRefreshing) state=\(model.state)\n"
+                    if let data = line.data(using: .utf8) {
+                        let url = URL(fileURLWithPath: "/tmp/preview-convos.log")
+                        if FileManager.default.fileExists(atPath: url.path),
+                           let handle = try? FileHandle(forWritingTo: url) {
+                            _ = try? handle.seekToEnd()
+                            try? handle.write(contentsOf: data)
+                            try? handle.close()
+                        } else {
+                            try? data.write(to: url)
+                        }
+                    }
+                    Task { await model.reload() }
+                }
                 .disabled(model.isRefreshing)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

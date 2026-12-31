@@ -125,6 +125,18 @@ final class UIPreviewServer: @unchecked Sendable {
                 if state == "list-fails" { return (500, ["message": "The server could not load chats."]) }
                 if state == "list-fails-once" {
                     reads += 1
+                    let line = "server-convos state=\(state) reads=\(reads) status=\(reads == 1 ? 500 : 200)\n"
+                    if let data = line.data(using: .utf8) {
+                        let url = URL(fileURLWithPath: "/tmp/preview-convos.log")
+                        if FileManager.default.fileExists(atPath: url.path),
+                           let handle = try? FileHandle(forWritingTo: url) {
+                            _ = try? handle.seekToEnd()
+                            try? handle.write(contentsOf: data)
+                            try? handle.close()
+                        } else {
+                            try? data.write(to: url)
+                        }
+                    }
                     if reads == 1 { return (500, ["message": "The server could not load chats."]) }
                 }
                 return (200, conversations)

@@ -1215,6 +1215,69 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    func test83RetryProbe() {
+        launch("ready", environment: ["PREVIEW_STORE": "new"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        pause(1)
+        app.terminate()
+
+        try? FileManager.default.removeItem(atPath: "/tmp/preview-convos.log")
+        launch("list-fails-once", environment: ["PREVIEW_STORE": "1"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        let retryButton = app.buttons["refresh-chats"]
+        XCTAssertTrue(retryButton.waitForExistence(timeout: 15))
+        pause(1)
+
+        func readLog() -> String {
+            (try? String(contentsOfFile: "/tmp/preview-convos.log", encoding: .utf8)) ?? "<empty>"
+        }
+
+        let allMatches = app.buttons.matching(identifier: "refresh-chats").allElementsBoundByIndex.map {
+            "btn label=\($0.label) frame=\($0.frame) hittable=\($0.isHittable) enabled=\($0.isEnabled)"
+        }.joined(separator: "\n")
+        let allTryAgain = app.buttons.matching(NSPredicate(format: "label == 'Try again'")).allElementsBoundByIndex.map {
+            "tryAgain id=\($0.identifier) frame=\($0.frame) hittable=\($0.isHittable) enabled=\($0.isEnabled)"
+        }.joined(separator: "\n")
+        let cells = app.cells.allElementsBoundByIndex.prefix(4).map {
+            "cell id=\($0.identifier) label=\($0.label) frame=\($0.frame)"
+        }.joined(separator: "\n")
+        let treeLines = app.debugDescription.split(separator: "\n").filter {
+            $0.contains("refresh-chats") || $0.contains("Try again") || $0.contains("Couldn") || $0.contains("Cell") || $0.contains("CollectionView")
+        }.prefix(40).joined(separator: "\n")
+        note("diag-before", """
+        app.frame=\(app.frame)
+        retryButton.frame=\(retryButton.frame) hittable=\(retryButton.isHittable) enabled=\(retryButton.isEnabled)
+        \(allMatches)
+        \(allTryAgain)
+        \(cells)
+        TREE:
+        \(treeLines)
+        LOG:
+        \(readLog())
+        """)
+
+        retryButton.tap()
+        pause(2)
+        note("diag-after-tap", "exists=\(retryButton.exists)\nLOG:\n\(readLog())")
+
+        if retryButton.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7187, dy: 0.2485)).tap()
+            pause(2)
+            note("diag-after-pill", "exists=\(retryButton.exists)\nLOG:\n\(readLog())")
+        }
+
+        if retryButton.exists {
+            retryButton.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            pause(2)
+            note("diag-after-right", "exists=\(retryButton.exists)\nLOG:\n\(readLog())")
+        }
+
+        shot("probe-final")
+        app.terminate()
+    }
+
     func test83ListNotices() {
         let isAfter = ProcessInfo.processInfo.environment["PREVIEW_LIST_NOTICES"] == "after"
 
