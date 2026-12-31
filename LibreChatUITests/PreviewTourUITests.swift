@@ -1389,7 +1389,7 @@ final class PreviewTourUITests: XCTestCase {
                 title: String,
                 expectTexts: [String],
                 shotName: String,
-                extraCheck: (() -> Void)? = nil
+                extraCheck: ((XCUIApplication) -> Void)? = nil
             ) {
                 let settingsNavBar = app.navigationBars["Settings"].firstMatch
                 let row = app.buttons[id].firstMatch
@@ -1419,7 +1419,7 @@ final class PreviewTourUITests: XCTestCase {
                     for _ in 0..<5 where !match.exists { app.swipeUp(velocity: .slow) }
                     XCTAssertTrue(match.waitForExistence(timeout: 5), "Expected '\(label)' in \(title)")
                 }
-                extraCheck?()
+                extraCheck?(app)
                 let back = navBar.buttons["Settings"].exists ? navBar.buttons["Settings"].firstMatch : navBar.buttons.firstMatch
                 XCTAssertTrue(back.waitForExistence(timeout: 5), "Expected Back button in \(title)")
                 back.tap()
@@ -1435,7 +1435,7 @@ final class PreviewTourUITests: XCTestCase {
                         shotName: "subpage-models-ai")
             openSubpage("settings-automations", title: "Automations",
                         expectTexts: ["Response review", "Agent events", "Event connections", "Schedules"],
-                        shotName: "subpage-automations") {
+                        shotName: "subpage-automations") { app in
                 // Verify pushing a child page and returning keeps discovered rows stable.
                 let schedulesRow = app.buttons["Schedules"].firstMatch
                 XCTAssertTrue(schedulesRow.waitForExistence(timeout: 5))
