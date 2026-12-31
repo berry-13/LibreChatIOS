@@ -256,6 +256,90 @@ final class VoiceDictationTests: XCTestCase {
         XCTAssertEqual(transcriptionCount, 1)
     }
 
+    func testStartFailureWithNoNetworkExplainsConnectionWithoutClaimingRecordingWasSent() async {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilitiesResult: .failure(LibreChatProtocolError.transport("offline"))
+        )
+        let capture = VoiceCaptureDouble()
+        let model = makeModel(repository: repository, capture: capture)
+
+        await model.start()
+
+        let startCount = await capture.startCount()
+        XCTAssertEqual(startCount, 0)
+        XCTAssertEqual(
+            model.phase,
+            .failed(
+                message: "Could not reach the server. Check your connection and try again.",
+                canRetryTranscription: false,
+                offersSettings: false
+            )
+        )
+    }
+
+    func testPermissionDeniedOffersSettingsAndStartsAfterPermissionGrant() async {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilities: SpeechCapabilities(
+                supportsSpeechToText: true,
+                supportsTextToSpeech: false
+            )
+        )
+        let capture = VoiceCaptureDouble(startOutcomes: [.failure(VoiceCaptureError.permissionDenied), .success(())])
+        let model = makeModel(repository: repository, capture: capture)
+
+        await model.start()
+        XCTAssertEqual(
+            model.phase,
+            .failed(
+                message: "Allow microphone access in Settings to dictate a message.",
+                canRetryTranscription: false,
+                offersSettings: true
+            )
+        )
+
+        await model.start()
+        XCTAssertEqual(model.phase, .recording)
+        await model.cancel()
+    }
+
+    func testInterruptedRecordingTranscribesCapturedAudioOrDiscardsOnCancel() async throws {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilities: SpeechCapabilities(
+                supportsSpeechToText: true,
+                supportsTextToSpeech: false
+            ),
+            outcomes: [.success(SpeechTranscription(text: "Before the call"))]
+        )
+        let capture = VoiceCaptureDouble(
+            statusResult: VoiceCaptureStatus(
+                elapsed: 2.0,
+                state: .stoppedUnexpectedly(reachedDurationLimit: false)
+            )
+        )
+        let model = makeModel(repository: repository, capture: capture)
+
+        await model.start()
+        for _ in 0..<20 where model.phase != .interrupted(reachedDurationLimit: false) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.phase, .interrupted(reachedDurationLimit: false))
+
+        let transcript = await model.stopAndTranscribe()
+        XCTAssertEqual(transcript, "Before the call")
+        let firstCount = await repository.transcriptionCount()
+        XCTAssertEqual(firstCount, 1)
+
+        // Starting again and cancelling after interruption discards without transcribing.
+        await model.start()
+        for _ in 0..<20 where model.phase != .interrupted(reachedDurationLimit: false) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(model.phase, .interrupted(reachedDurationLimit: false))
+        await model.cancel()
+        let secondCount = await repository.transcriptionCount()
+        XCTAssertEqual(secondCount, 1)
+    }
+
     private func makeModel(
         repository: VoiceSpeechRepositoryDouble,
         capture: VoiceCaptureDouble
@@ -271,7 +355,7 @@ final class VoiceDictationTests: XCTestCase {
 }
 
 private actor VoiceSpeechRepositoryDouble: SpeechTranscriptionRepository {
-    private let capabilities: SpeechCapabilities
+    private let capabilitiesResult: Result<SpeechCapabilities, Error>
     private var outcomes: [Result<SpeechTranscription, Error>]
     private var requests: [SpeechTranscriptionRequest] = []
 
@@ -279,11 +363,19 @@ private actor VoiceSpeechRepositoryDouble: SpeechTranscriptionRepository {
         capabilities: SpeechCapabilities,
         outcomes: [Result<SpeechTranscription, Error>] = []
     ) {
-        self.capabilities = capabilities
+        self.capabilitiesResult = .success(capabilities)
         self.outcomes = outcomes
     }
 
-    func speechCapabilities() async throws -> SpeechCapabilities { capabilities }
+    init(
+        capabilitiesResult: Result<SpeechCapabilities, Error>,
+        outcomes: [Result<SpeechTranscription, Error>] = []
+    ) {
+        self.capabilitiesResult = capabilitiesResult
+        self.outcomes = outcomes
+    }
+
+    func speechCapabilities() async throws -> SpeechCapabilities { try capabilitiesResult.get() }
 
     func transcribe(_ request: SpeechTranscriptionRequest) async throws -> SpeechTranscription {
         requests.append(request)
@@ -301,16 +393,29 @@ private actor VoiceCaptureDouble: VoiceCaptureServicing {
     private let id = VoiceCaptureID(
         rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000123")!
     )
+    private var startOutcomes: [Result<Void, Error>]
+    private let statusResult: VoiceCaptureStatus
     private var starts = 0
     private var cancels = 0
 
+    init(
+        startOutcomes: [Result<Void, Error>] = [],
+        statusResult: VoiceCaptureStatus = VoiceCaptureStatus(elapsed: 1, state: .recording)
+    ) {
+        self.startOutcomes = startOutcomes
+        self.statusResult = statusResult
+    }
+
     func start() async throws -> VoiceCaptureID {
         starts += 1
+        if !startOutcomes.isEmpty {
+            try startOutcomes.removeFirst().get()
+        }
         return id
     }
 
     func status(for id: VoiceCaptureID) async throws -> VoiceCaptureStatus {
-        VoiceCaptureStatus(elapsed: 1, state: .recording)
+        statusResult
     }
 
     func finish(_ id: VoiceCaptureID) async throws -> CapturedVoiceAudio {

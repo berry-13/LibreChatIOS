@@ -169,7 +169,7 @@ final class VoiceDictationModel {
         } catch {
             guard self.operationID == operationID else { return }
             phase = .failed(
-                message: Self.userMessage(for: error),
+                message: Self.startMessage(for: error),
                 canRetryTranscription: false,
                 offersSettings: false
             )
@@ -345,6 +345,26 @@ final class VoiceDictationModel {
         await capture.cancel(captureID)
         captureID = nil
         capturedAudio = nil
+    }
+
+    private static func startMessage(for error: Error) -> String {
+        if let protocolError = error as? LibreChatProtocolError {
+            switch protocolError {
+            case let .httpStatus(status, _, retryAfter) where status == 429:
+                if let retryAfter {
+                    return "Too many requests right now. Try again in about \(max(1, Int(retryAfter.rounded(.up)))) seconds."
+                }
+                return "Too many requests right now. Try again later."
+            case .transport:
+                return "Could not reach the server. Check your connection and try again."
+            case let .httpStatus(status, _, _) where status >= 500:
+                return "Speech-to-text could not be checked right now. Try again."
+            default:
+                return protocolError.localizedDescription
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription
+            ?? "The microphone could not start."
     }
 
     private static func userMessage(for error: Error) -> String {
@@ -558,6 +578,7 @@ struct VoiceDictationSheet: View {
                 }
                 .buttonStyle(.main)
                 Button("Try again") { Task { await model.start() } }
+                    .frame(minHeight: 44)
             } else {
                 Button("Try again") { Task { await model.start() } }
                     .buttonStyle(.main)
