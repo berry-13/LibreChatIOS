@@ -1,6 +1,7 @@
 import DesignKit
 import LibreChatDomain
 import SwiftUI
+import UIKit
 
 /// De-duplicates accessibility announcements while still allowing the same
 /// message to be announced again after the UI has cleared it. Keeping this as
@@ -8,14 +9,23 @@ import SwiftUI
 struct AccessibilityAnnouncementState: Equatable {
     private(set) var lastMessage: String?
 
-    mutating func announcement(for message: String?) -> String? {
+    mutating func announcement(for message: String?, isActive: Bool = true) -> String? {
         guard let message else {
             lastMessage = nil
             return nil
         }
-        guard message != lastMessage else { return nil }
+        guard isActive, message != lastMessage else { return nil }
         lastMessage = message
         return message
+    }
+}
+
+enum AccessibilityAnnouncement {
+    /// Only posts while the scene is active so nothing speaks below the app lock.
+    @MainActor
+    static func post(_ message: String, isActive: Bool) {
+        guard isActive else { return }
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }
 
@@ -232,20 +242,22 @@ private struct CacheRepairNoticeView: View {
             Image(systemName: "externaldrive.badge.exclamationmark")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Offline storage unavailable, \(message)")
             Spacer(minLength: 8)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+            .accessibilityLabel("Dismiss notice")
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
@@ -253,10 +265,8 @@ private struct CacheRepairNoticeView: View {
         .background(.fill.tertiary, in: Capsule())
         .padding(.horizontal, 12)
         .padding(.top, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Offline storage unavailable")
-        .accessibilityValue(message)
-        .accessibilityHint("Dismissible for this session.")
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { dismiss() }
         .accessibilityIdentifier("cache-repair-notice")
     }
 }

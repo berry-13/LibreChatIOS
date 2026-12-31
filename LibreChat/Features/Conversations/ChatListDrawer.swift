@@ -12,6 +12,7 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.scenePhase) private var scenePhase
     /// 0 is closed, 1 is open.
     @State private var openness: CGFloat = 0
     @State private var isMounted = false
@@ -84,9 +85,18 @@ struct ChatListDrawer<Drawer: View>: ViewModifier {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
             openness = isOpen ? 1 : 0
         } completion: {
+            if isOpen, openness == 1 {
+                if scenePhase == .active {
+                    UIAccessibility.post(notification: .screenChanged, argument: nil)
+                }
+                return
+            }
             guard !isOpen, openness == 0, isMounted else { return }
             isMounted = false
             onClosed()
+            if scenePhase == .active {
+                UIAccessibility.post(notification: .screenChanged, argument: nil)
+            }
         }
     }
 

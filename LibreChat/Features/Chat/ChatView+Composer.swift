@@ -282,7 +282,11 @@ extension ChatView {
     }
 
     private var draftField: some View {
-        TextField(
+        let closedTargetHint: String = {
+            guard !isMessageBoxOpen, model.conversation.target != nil else { return "" }
+            return "Writes to \(executionPresentation.target)."
+        }()
+        return TextField(
             "Message",
             text: $model.draft,
             prompt: Text(messagePrompt).foregroundStyle(Color.hint),
@@ -294,6 +298,16 @@ extension ChatView {
         .onChange(of: model.draft) { model.draftChanged() }
         .disabled(!model.canEditDraft)
         .accessibilityLabel("Message")
+        .accessibilityHint(closedTargetHint)
+        .accessibilityActions {
+            if !isMessageBoxOpen, model.canStartNewChatWithAnotherTarget {
+                Button("Choose model or agent") {
+                    refocusesAfterModelPicker = isComposerFocused
+                    isShowingModelPicker = true
+                    Task { await conversationListModel.loadTargets() }
+                }
+            }
+        }
         .accessibilityIdentifier("composer-draft")
     }
 
@@ -625,7 +639,7 @@ extension ChatView {
             Image(systemName: "mic")
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(Color.hint)
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -705,7 +719,7 @@ private struct ComposerNotice: View {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .foregroundStyle(Color.hint)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -716,6 +730,20 @@ private struct ComposerNotice: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .modifier(EscapeDismissAction(dismiss: dismiss))
+    }
+}
+
+private struct EscapeDismissAction: ViewModifier {
+    let dismiss: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let dismiss {
+            content.accessibilityAction(.escape, dismiss)
+        } else {
+            content
+        }
     }
 }
 

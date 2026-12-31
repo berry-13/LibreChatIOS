@@ -353,6 +353,11 @@ struct FollowUpQueueStrip: View {
                                 )
                                 .font(.caption2)
                                 .foregroundStyle(Color.hint)
+                                .accessibilityLabel(
+                                    item.attachments.count == 1
+                                        ? "1 attachment"
+                                        : "\(item.attachments.count) attachments"
+                                )
                             }
 
                             if case .queued = item.state, canRetry(item) {
