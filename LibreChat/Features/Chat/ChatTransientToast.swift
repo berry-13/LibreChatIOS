@@ -10,7 +10,7 @@ struct ChatTransientToast: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Image(systemName: "info.circle")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.hint)
@@ -19,7 +19,7 @@ struct ChatTransientToast: View {
                 .font(.footnote)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 6)
+            Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
@@ -31,7 +31,7 @@ struct ChatTransientToast: View {
             .accessibilityLabel("Dismiss notice")
         }
         .padding(.leading, 14)
-        .padding(.trailing, 4)
+        .padding(.trailing, 2)
         .padding(.vertical, 2)
         .adaptiveGlass(in: Capsule())
         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)

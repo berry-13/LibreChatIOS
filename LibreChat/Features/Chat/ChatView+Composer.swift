@@ -727,7 +727,8 @@ private struct ComposerNotice: View {
             }
         }
         .font(.subheadline)
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, dismiss == nil ? 14 : 4)
         .padding(.vertical, 10)
         .adaptiveGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)
