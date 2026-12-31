@@ -73,7 +73,7 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           sizes="large accessibility-large"
           export TEST_RUNNER_PREVIEW_ROOM=after
-          export TEST_RUNNER_PREVIEW_LIST_NOTICES=before
+          export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do

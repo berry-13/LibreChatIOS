@@ -5,7 +5,7 @@ extension ConversationListView {
     @ViewBuilder
     var searchResults: some View {
         if let problem = searchModel.problem {
-            SearchNotice(
+            ConversationListNotice(
                 text: problem == .noConnection
                     ? "No connection. Showing saved chats only."
                     : "Search does not work right now. Showing saved chats only.",
@@ -76,7 +76,7 @@ extension ConversationListView {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         } else if searchModel.scope == .conversations, let message = searchModel.paginationError {
-            SearchNotice(text: message, systemImage: "exclamationmark.triangle") {
+            ConversationListNotice(text: message, systemImage: "exclamationmark.triangle") {
                 Task { await searchModel.loadMoreAgain() }
             }
             .listRowBackground(Color.clear)
@@ -140,10 +140,11 @@ extension ConversationListView {
     }
 }
 
-/// What went wrong with a search, and the way to try again.
-private struct SearchNotice: View {
+/// The same retry row above saved chats and search results.
+struct ConversationListNotice: View {
     let text: String
     let systemImage: String
+    var retryIdentifier = "search-try-again"
     let retry: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -163,7 +164,7 @@ private struct SearchNotice: View {
             Button("Try again", action: retry)
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.bordered)
-                .accessibilityIdentifier("search-try-again")
+                .accessibilityIdentifier(retryIdentifier)
         }
     }
 }
