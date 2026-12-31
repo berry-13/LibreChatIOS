@@ -120,6 +120,15 @@ final class VoiceDictationModel {
                 )
                 return
             }
+            guard sceneActivity?.isActive != false else {
+                shouldRetryOnSceneActive = true
+                phase = .failed(
+                    message: "The temporary recording was discarded when LibreChat became inactive.",
+                    canRetryTranscription: false,
+                    offersSettings: false
+                )
+                return
+            }
             let id = try await capture.start()
             do {
                 try Task.checkCancellation()
@@ -133,7 +142,7 @@ final class VoiceDictationModel {
                 await capture.cancel(id)
                 return
             }
-            guard sceneActivity?.isLocked != true else {
+            guard sceneActivity?.isActive != false else {
                 await capture.cancel(id)
                 shouldRetryOnSceneActive = true
                 phase = .failed(
@@ -226,15 +235,12 @@ final class VoiceDictationModel {
         captureID = nil
     }
 
-    /// Invalidates work synchronously on the MainActor before SwiftUI begins
-    /// an asynchronous scene or dismissal cleanup task. This prevents a
-    /// suspended recorder finish from reinstating audio and dispatching STT.
     func clearPendingAutoRetry() {
         shouldRetryOnSceneActive = false
     }
 
     func resumeIfNeededOnSceneActive() async {
-        guard sceneActivity?.isLocked != true else { return }
+        guard sceneActivity?.isActive != false else { return }
         if shouldRetryOnSceneActive {
             shouldRetryOnSceneActive = false
             await start()
@@ -245,6 +251,9 @@ final class VoiceDictationModel {
         }
     }
 
+    /// Invalidates work synchronously on the MainActor before SwiftUI begins
+    /// an asynchronous scene or dismissal cleanup task. This prevents a
+    /// suspended recorder finish from reinstating audio and dispatching STT.
     func invalidatePendingWork() {
         operationID = UUID()
         shouldRetryOnSceneActive = false

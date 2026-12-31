@@ -39,21 +39,14 @@ enum AccessibilityAnnouncement {
 final class LiveSceneActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var active: Bool
-    private var locked: Bool
 
-    init(isActive: Bool = true, isLocked: Bool = false) {
+    init(isActive: Bool = true) {
         self.active = isActive
-        self.locked = isLocked
     }
 
     var isActive: Bool {
         get { lock.withLock { active } }
         set { lock.withLock { active = newValue } }
-    }
-
-    var isLocked: Bool {
-        get { lock.withLock { locked } }
-        set { lock.withLock { locked = newValue } }
     }
 }
 
@@ -214,9 +207,6 @@ struct AppRootView: View {
         }
         .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
             sceneActivity.isActive = isActive
-        }
-        .onChange(of: isLocked, initial: true) { _, locked in
-            sceneActivity.isLocked = locked
         }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }

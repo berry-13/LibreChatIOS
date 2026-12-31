@@ -376,14 +376,48 @@ final class VoiceDictationTests: XCTestCase {
             )
         )
 
-        // Completing capture.start() while App Lock is covering the app must
-        // cancel the recorder immediately, then auto-start once unlocked.
-        let capture = VoiceCaptureDouble()
-        let model = makeModel(repository: repository, capture: capture)
-        let activity = LiveSceneActivity(isActive: false, isLocked: true)
+        // Becoming inactive before capture.start() (for example Control Center
+        // during speechCapabilities) must not start recording, and must auto-retry
+        // once active again.
+        let preCapture = VoiceCaptureDouble()
+        let preModel = makeModel(repository: repository, capture: preCapture)
+        let preActivity = LiveSceneActivity(isActive: false)
+        preModel.sceneActivity = preActivity
+        await preModel.start()
+        let preStarts = await preCapture.startCount()
+        XCTAssertEqual(preStarts, 0)
+        XCTAssertEqual(
+            preModel.phase,
+            .failed(
+                message: "The temporary recording was discarded when LibreChat became inactive.",
+                canRetryTranscription: false,
+                offersSettings: false
+            )
+        )
+        preActivity.isActive = true
+        await preModel.resumeIfNeededOnSceneActive()
+        XCTAssertEqual(preModel.phase, .recording)
+        await preModel.cancel()
+
+        // Completing capture.start() while inactive or behind App Lock must
+        // cancel the recorder immediately, then auto-start once active again.
+        let postCapture = SuspendedStartVoiceCaptureDouble()
+        let model = VoiceDictationModel(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            capture: postCapture,
+            onUnauthorized: {}
+        )
+        let activity = LiveSceneActivity(isActive: true)
         model.sceneActivity = activity
-        await model.start()
-        let cancelledSessions = await capture.cancelledSessionCount()
+        let postStartTask = Task { await model.start() }
+        await postCapture.waitUntilStartIsSuspended()
+        activity.isActive = false
+        await postCapture.resumeStart()
+        await postStartTask.value
+
+        let cancelledSessions = await postCapture.cancelledSessionCount()
         XCTAssertEqual(cancelledSessions, 1)
         XCTAssertEqual(
             model.phase,
@@ -394,18 +428,18 @@ final class VoiceDictationTests: XCTestCase {
             )
         )
 
-        activity.isLocked = false
         activity.isActive = true
-        await model.resumeIfNeededOnSceneActive()
+        let retryTask = Task { await model.resumeIfNeededOnSceneActive() }
+        await postCapture.waitUntilStartIsSuspended()
+        await postCapture.resumeStart()
+        await retryTask.value
         XCTAssertEqual(model.phase, .recording)
         await model.cancel()
 
-        // Leaving to the background after a locked start clears the pending auto-retry.
-        activity.isLocked = true
+        // Leaving to the background after an inactive start clears pending auto-retry.
         activity.isActive = false
         await model.start()
         model.clearPendingAutoRetry()
-        activity.isLocked = false
         activity.isActive = true
         await model.resumeIfNeededOnSceneActive()
         XCTAssertNotEqual(model.phase, .recording)
