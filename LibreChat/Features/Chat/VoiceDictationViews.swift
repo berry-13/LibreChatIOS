@@ -401,17 +401,18 @@ struct VoiceDictationSheet: View {
         NavigationStack {
             GeometryReader { proxy in
                 ScrollView {
-                    VStack(spacing: 22) {
-                        Spacer(minLength: 8)
+                    VStack(spacing: 14) {
+                        Spacer(minLength: 4)
                         phaseIcon
                         phaseContent
-                        Spacer(minLength: 8)
+                        Spacer(minLength: 4)
                         controls
                             .tint(.blue)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.center)
-                    .padding(24)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 14)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: proxy.size.height)
                 }
@@ -459,17 +460,17 @@ struct VoiceDictationSheet: View {
                 .accessibilityLabel(model.phase == .preparing ? "Preparing microphone" : "Transcribing recording")
         case .recording:
             Image(systemName: "waveform.circle.fill")
-                .font(.system(size: 72))
+                .font(.system(size: 52))
                 .foregroundStyle(.red)
                 .accessibilityHidden(true)
         case let .interrupted(reachedDurationLimit):
             Image(systemName: reachedDurationLimit ? "timer.circle" : "exclamationmark.circle")
-                .font(.system(size: 64))
+                .font(.system(size: 48))
                 .foregroundStyle(.orange)
                 .accessibilityHidden(true)
         case let .failed(_, _, offersSettings):
             Image(systemName: offersSettings ? "mic.slash.circle" : "exclamationmark.circle")
-                .font(.system(size: 64))
+                .font(.system(size: 48))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
@@ -552,14 +553,16 @@ struct VoiceDictationSheet: View {
                 .controlSize(.large)
                 .accessibilityHint("Sends the captured recording to \(serverHost) again.")
             } else if offersSettings {
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        openURL(url)
+                VStack(spacing: 6) {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
                     }
+                    .buttonStyle(.main)
+                    Button("Try again") { Task { await model.start() } }
+                        .frame(minHeight: 44)
                 }
-                .buttonStyle(.main)
-                Button("Try again") { Task { await model.start() } }
-                    .frame(minHeight: 44)
             } else {
                 Button("Try again") { Task { await model.start() } }
                     .buttonStyle(.main)

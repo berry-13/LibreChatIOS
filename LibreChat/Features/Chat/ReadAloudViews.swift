@@ -739,70 +739,35 @@ struct ReadAloudVoiceSheet: View {
 }
 
 struct ReadAloudBar: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let model: MessageReadAloudModel
     let onChooseVoice: () -> Void
 
     var body: some View {
         if model.isActive {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .frame(width: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                    if let progress {
-                        ProgressView(value: progress.value, total: progress.total)
-                            .accessibilityLabel("Reading progress")
-                            .accessibilityValue(progress.accessibilityValue)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 10) {
+                            statusIcon
+                            statusText
+                        }
+                        HStack(spacing: 10) {
+                            voiceButton
+                            primaryControl
+                            Spacer(minLength: 0)
+                            stopButton
+                        }
                     }
-                    if let detail {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(Color.hint)
-                            .lineLimit(2)
+                } else {
+                    HStack(spacing: 10) {
+                        statusIcon
+                        statusText
+                        voiceButton
+                        primaryControl
+                        stopButton
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button(action: onChooseVoice) {
-                    Image(systemName: "waveform.and.person.filled")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Choose reading voice")
-                .accessibilityValue(model.selectedVoiceLabel)
-                .accessibilityHint("Changes the voice used by future read aloud requests.")
-                .accessibilityIdentifier("read-aloud-voice-button")
-
-                if canTogglePlayback {
-                    Button {
-                        guard let selection = model.phase.selection else { return }
-                        Task { await model.perform(selection) }
-                    } label: {
-                        Image(systemName: toggleIcon)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(toggleLabel)
-                    .accessibilityIdentifier("read-aloud-toggle")
-                } else if canRetry {
-                    Button("Try again") { Task { await model.retry() } }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                        .accessibilityHint("Asks for the audio again.")
-                        .accessibilityIdentifier("read-aloud-retry")
-                }
-
-                Button {
-                    Task { await model.stop() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(stopLabel)
-                .accessibilityIdentifier("read-aloud-stop")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -811,6 +776,77 @@ struct ReadAloudBar: View {
             .accessibilityAction(.escape) { Task { await model.stop() } }
             .accessibilityIdentifier("read-aloud-player")
         }
+    }
+
+    private var statusIcon: some View {
+        Image(systemName: icon)
+            .frame(width: 28)
+            .accessibilityHidden(true)
+    }
+
+    private var statusText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            if let progress {
+                ProgressView(value: progress.value, total: progress.total)
+                    .accessibilityLabel("Reading progress")
+                    .accessibilityValue(progress.accessibilityValue)
+            }
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(Color.hint)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var voiceButton: some View {
+        Button(action: onChooseVoice) {
+            Image(systemName: "waveform.and.person.filled")
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Choose reading voice")
+        .accessibilityValue(model.selectedVoiceLabel)
+        .accessibilityHint("Changes the voice used by future read aloud requests.")
+        .accessibilityIdentifier("read-aloud-voice-button")
+    }
+
+    @ViewBuilder
+    private var primaryControl: some View {
+        if canTogglePlayback {
+            Button {
+                guard let selection = model.phase.selection else { return }
+                Task { await model.perform(selection) }
+            } label: {
+                Image(systemName: toggleIcon)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(toggleLabel)
+            .accessibilityIdentifier("read-aloud-toggle")
+        } else if canRetry {
+            Button("Try again") { Task { await model.retry() } }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityHint("Asks for the audio again.")
+                .accessibilityIdentifier("read-aloud-retry")
+        }
+    }
+
+    private var stopButton: some View {
+        Button {
+            Task { await model.stop() }
+        } label: {
+            Image(systemName: "xmark")
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(stopLabel)
+        .accessibilityIdentifier("read-aloud-stop")
     }
 
     private var title: String {
