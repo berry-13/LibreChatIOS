@@ -133,7 +133,14 @@ struct AppRootView: View {
     }
 
     private var signedInRoot: some View {
-        SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
+        let content = SignedInRootView(appModel: model, pendingLink: $pendingLink) { isFirstScreenReady = true }
+        return Group {
+            if ProcessInfo.processInfo.environment["PREVIEW_SPLIT"] == "1" {
+                content.environment(\.horizontalSizeClass, .compact).frame(width: 480)
+            } else {
+                content
+            }
+        }
     }
 
     private var screen: some View {
