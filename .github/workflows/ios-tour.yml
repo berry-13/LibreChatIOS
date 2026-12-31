@@ -74,7 +74,7 @@ jobs:
           sizes="large accessibility-large"
           export TEST_RUNNER_PREVIEW_ROOM=after
           export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
-          export TEST_RUNNER_PREVIEW_SETTINGS=before
+          export TEST_RUNNER_PREVIEW_SETTINGS=after
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
