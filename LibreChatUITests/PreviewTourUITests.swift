@@ -1215,6 +1215,95 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    func test83ListNotices() {
+        let isAfter = ProcessInfo.processInfo.environment["PREVIEW_LIST_NOTICES"] == "after"
+
+        launch("list-empty", environment: ["PREVIEW_STORE": "0"])
+        openList()
+        XCTAssertTrue(app.staticTexts["No conversations yet"].waitForExistence(timeout: 15))
+        pause(1)
+        shot("empty")
+        app.terminate()
+
+        launch("list-fails", environment: ["PREVIEW_STORE": "0"])
+        openList()
+        let loadFailed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "load chats")).firstMatch
+        XCTAssertTrue(loadFailed.waitForExistence(timeout: 15))
+        pause(1)
+        shot("empty-failed")
+        app.terminate()
+
+        launch("ready", environment: ["PREVIEW_STORE": "new"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        pause(1)
+        app.terminate()
+
+        launch("ready", arguments: ["-offline-fixture"], environment: ["PREVIEW_STORE": "1"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        let offlineNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No connection")).firstMatch
+        XCTAssertTrue(offlineNotice.waitForExistence(timeout: 8))
+        pause(1)
+        shot("offline")
+        app.terminate()
+
+        launch("list-fails-once", environment: ["PREVIEW_STORE": "1"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        let retryButton = app.buttons["refresh-chats"]
+        let refreshingLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Refreshing saved chats")).firstMatch
+        if isAfter {
+            XCTAssertTrue(retryButton.waitForExistence(timeout: 15))
+            XCTAssertFalse(refreshingLabel.exists)
+        } else {
+            pause(2)
+        }
+        pause(1)
+        shot("cached-failed")
+        if isAfter {
+            XCTAssertTrue(retryButton.isHittable)
+            retryButton.tap()
+            var cleared = false
+            for _ in 0..<24 {
+                if !retryButton.exists {
+                    cleared = true
+                    break
+                }
+                pause(0.5)
+            }
+            XCTAssertTrue(cleared, "Retry should clear the failed-refresh notice")
+            XCTAssertTrue(app.buttons["conversation-preview-0"].exists)
+            XCTAssertFalse(refreshingLabel.exists)
+            pause(1)
+            shot("retried")
+        }
+        app.terminate()
+
+        launch("list-fails", environment: ["PREVIEW_STORE": "1"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        if isAfter {
+            XCTAssertTrue(retryButton.waitForExistence(timeout: 15))
+        } else {
+            pause(2)
+        }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        for _ in 0..<4 where field.value(forKey: "hasKeyboardFocus") as? Bool != true {
+            field.tap()
+            pause(0.8)
+        }
+        app.typeText("sourdough")
+        XCTAssertTrue(app.buttons["search-conversation-preview-0"].waitForExistence(timeout: 10))
+        if isAfter {
+            XCTAssertFalse(retryButton.exists)
+        }
+        pause(1)
+        shot("search")
+        app.terminate()
+    }
+
     func test81Sizes() {
         launch("sizes")
         openSavedChat("conversation-preview-1")

@@ -121,6 +121,12 @@ final class UIPreviewServer: @unchecked Sendable {
                 return (201, ["acknowledged": true, "deletedCount": 1] as [String: Any])
             case "/api/convos":
                 if let words = Self.searched(request) { return (200, ["conversations": found(words), "nextCursor": NSNull()] as [String: Any]) }
+                if state == "list-empty" { return (200, [[String: Any]]()) }
+                if state == "list-fails" { return (500, ["message": "The server could not load chats."]) }
+                if state == "list-fails-once" {
+                    reads += 1
+                    if reads == 1 { return (500, ["message": "The server could not load chats."]) }
+                }
                 return (200, conversations)
             case "/api/messages":
                 if let words = Self.searched(request) { return (200, ["messages": foundMessages(words), "nextCursor": NSNull()] as [String: Any]) }
