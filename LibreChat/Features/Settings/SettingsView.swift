@@ -15,33 +15,44 @@ struct SettingsView: View {
     /// Pulls a conversation into the sidebar list without navigating to it
     /// (used when an archived chat is unarchived from Settings).
     var includeConversation: ((LibreChatDomain.Conversation) -> Void)? = nil
-    @State private var codeEnvironmentsAvailable = false
     @Environment(\.dismiss) private var dismiss
-    private struct SchedulePolicyKey: Equatable {
-        let account: AccountID?
-        let profile: ServerProfileID?
-        let role: String?
-        let refreshing: Bool
-    }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @AppStorage(Haptics.isEnabledKey) private var hapticsEnabled = true
     @State private var appLockProblem: String?
-    @State private var setup: EventContext?
-    @State private var events: EventContext?
-    @State private var schedules: ScheduleContext?
     @State private var insightsAvailable = false
-    @State private var langfuse: LangfuseContext?
 
     var body: some View {
         NavigationStack {
             Form {
+                if appModel.authenticatedServerPolicyUnavailable {
+                    Section {
+                        Label(
+                            "Some features are hidden because they could not be loaded.",
+                            systemImage: "exclamationmark.shield"
+                        )
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        Button("Try again", systemImage: "arrow.clockwise") {
+                            Task { await appModel.refreshAuthenticatedServerPolicy() }
+                        }
+                        .disabled(appModel.isRefreshingServerPolicy)
+                        .accessibilityHint(
+                            "Reloads account-specific feature and permission settings without signing out."
+                        )
+                        .accessibilityIdentifier("retry-authenticated-server-policy")
+                    }
+                }
+
                 if appModel.user != nil {
-                    Section("Account") {
+                    Section {
                         NavigationLink {
                             AccountProfileView(appModel: appModel)
                         } label: {
-                            Label("Profile and account", systemImage: "person.crop.circle")
+                            SettingsAccountRow(appModel: appModel)
                         }
+                        .accessibilityIdentifier("settings-account")
                         .accessibilityHint(
                             "Review the current LibreChat account, change its profile image, or delete it when the server permits."
                         )
@@ -64,85 +75,26 @@ struct SettingsView: View {
                     }
                 }
 
-                chatsAndContentSection
-
-                aiFeaturesSection
-
-                // Privacy and device controls before rarely-used plumbing.
-                Section("Privacy & device") {
+                Section {
                     Toggle("Require device authentication", isOn: appLockBinding)
                     if let appLockProblem {
                         ProblemLabel(appLockProblem)
                             .font(.footnote)
-                    } else {
-                        Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                     Toggle("Haptic feedback", isOn: $hapticsEnabled)
                         .accessibilityHint("Vibrates when you send or stop, and when a reply is done.")
                         .accessibilityIdentifier("settings-haptics")
-                    NavigationLink {
-                        DataStorageSettingsPage(appModel: appModel)
-                    } label: {
-                        Label("Local data", systemImage: "externaldrive")
-                    }
-                    .accessibilityHint(
-                        "See and delete what is saved on this device."
-                    )
-                }
-
-                if appModel.user?.role == RolePermissionRules.adminRole, let repository = appModel.repository {
-                    Section("Administration") {
-                        NavigationLink {
-                            RolePermissionsView(
-                                repository: repository,
-                                onSaved: { await appModel.refreshAuthenticatedServerPolicy() },
-                                onUnauthorized: appModel.expireSessionCallback()
-                            )
-                        } label: {
-                            Label("Admin Settings", systemImage: "person.badge.shield.checkmark")
-                        }
-                        .disabled(appModel.isOffline)
-                        .accessibilityHint("Choose what each role may do with prompts, agents, memories, MCP servers, skills, the marketplace and API agents.")
+                } header: {
+                    Text("Privacy & device")
+                } footer: {
+                    if appLockProblem == nil {
+                        Text("Face ID, Touch ID, or the device passcode protects local app access. Server authentication remains separate.")
                     }
                 }
 
-                if let repository = appModel.repository, let user = appModel.user, let profile = appModel.selectedServer {
-                    Section("Integrations") {
-                        let owner = ReviewOwner(profile: profile.id, account: user.id, server: profile.baseURL)
-                        let client = ChannelClient(owner: owner, repository: repository,
-                                                   accountName: user.email ?? user.name ?? user.id.rawValue,
-                                                   onUnauthorized: appModel.expireSessionCallback())
-                        ForEach(ChatProvider.allCases) { provider in
-                            NavigationLink {
-                                ChannelSettings(client: client, service: provider).id(owner)
-                            } label: {
-                                Label(provider.name, systemImage: provider == .discord ? "bubble.left.and.bubble.right" : "number")
-                            }
-                        }
-                        if let langfuse {
-                            NavigationLink {
-                                LangfuseSettingsView(repository: repository, context: langfuse,
-                                                    onUnauthorized: appModel.expireSessionCallback())
-                            } label: {
-                                Label("Langfuse", systemImage: "point.3.connected.trianglepath.dotted")
-                            }
-                        }
-                    }
-                    .disabled(appModel.isOffline)
-                }
+                chatsSection
 
-                Section("Server") {
-                    NavigationLink {
-                        ServersSettingsPage(appModel: appModel, dismissing: { dismiss() })
-                    } label: {
-                        Label("Change server", systemImage: "server.rack")
-                    }
-                    .accessibilityHint(
-                        "Review saved LibreChat servers, add another one, or switch the active connection."
-                    )
-                }
+                moreSection
 
                 Section {
                     Button("Sign out", role: .destructive) {
@@ -155,45 +107,410 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .task(id: appModel.user?.id) {
-            codeEnvironmentsAvailable = await appModel.repository?.codeEnvironmentsAvailable() ?? false
-        }
         .onChange(of: appModel.phase) { _, phase in
             if phase != .signedIn { dismiss() }
         }
-        .task(id: SchedulePolicyKey(account: appModel.user?.id, profile: appModel.selectedServer?.id,
-                                    role: appModel.user?.role, refreshing: appModel.isRefreshingServerPolicy)) {
-            setup = nil
-            events = nil
-            schedules = nil
+        .task(id: SettingsPolicyKey(appModel: appModel)) {
+            insightsAvailable = false
             guard !appModel.isRefreshingServerPolicy else { return }
-            let activity = await appModel.repository?.eventContext
-            let access = await appModel.repository?.scheduleContext
-            guard !Task.isCancelled else { return }
-            events = activity
-            schedules = access
-            guard let repository = appModel.repository, let context = await repository.setupContext else { return }
-            // Keep the entry reachable for retry if discovery failed transiently.
-            let grants = try? await repository.setupRead(EventSetup.access, context)
-            guard !Task.isCancelled, grants?.canList != false else { return }
-            setup = context
-        }
-        .task(id: appModel.user) {
-            langfuse = nil
-            let current = await appModel.repository?.langfuseContext()
-            if !Task.isCancelled { langfuse = current }
-        }
-        .task(id: appModel.user?.role) {
-            insightsAvailable = await appModel.repository?.insightsAvailable() ?? false
+            let available = await appModel.repository?.insightsAvailable() ?? false
+            if !Task.isCancelled { insightsAvailable = available }
         }
     }
 
-    /// The conversation-library destinations that used to live in the
-    /// sidebar's account dropdown, gathered under Settings.
     @ViewBuilder
-    private var chatsAndContentSection: some View {
+    private var chatsSection: some View {
         if let repository = appModel.repository {
-            Section("Automations") {
+            Section("Chats") {
+                if appModel.canBrowseAgents, let listModel = conversationListModel {
+                    NavigationLink {
+                        AgentsView(
+                            appModel: appModel,
+                            repository: repository,
+                            conversationListModel: listModel,
+                            openConversation: { conversation in
+                                openConversation?(conversation)
+                                dismiss()
+                            }
+                        )
+                    } label: {
+                        Label("Agents", systemImage: "person.crop.circle")
+                    }
+                    .accessibilityHint("Browse saved agents and start chats with them.")
+                }
+
+                NavigationLink {
+                    ProjectsView(appModel: appModel, repository: repository) { conversation in
+                        openConversation?(conversation)
+                        dismiss()
+                    }
+                } label: {
+                    Label("Projects", systemImage: "folder")
+                }
+                .disabled(appModel.isOffline || !appModel.canUseProjects)
+
+                NavigationLink {
+                    FileLibraryView(appModel: appModel, repository: repository)
+                } label: {
+                    Label("Files", systemImage: "doc.on.doc")
+                }
+                .disabled(appModel.isOffline)
+                .accessibilityHint("Opens the live file catalog for this LibreChat account.")
+
+                if appModel.canUseBookmarks {
+                    NavigationLink {
+                        BookmarksView(
+                            repository: repository,
+                            isOffline: { appModel.isOffline },
+                            onUnauthorized: appModel.expireSessionCallback(),
+                            onSelectConversation: { conversation in
+                                openConversation?(conversation)
+                                dismiss()
+                            }
+                        )
+                    } label: {
+                        Label("Bookmarks", systemImage: "bookmark")
+                    }
+                }
+            }
+        }
+    }
+
+    private var moreSection: some View {
+        Section("Workspace & data") {
+            NavigationLink {
+                DataControlsSettingsPage(
+                    appModel: appModel,
+                    conversationListModel: conversationListModel,
+                    openConversation: openConversation,
+                    includeConversation: includeConversation,
+                    dismissSheet: { dismiss() }
+                )
+            } label: {
+                if appModel.cacheRepairNotice != nil {
+                    LabeledContent {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Storage health notice")
+                    } label: {
+                        Label("Data controls", systemImage: "externaldrive")
+                    }
+                } else {
+                    Label("Data controls", systemImage: "externaldrive")
+                }
+            }
+            .accessibilityIdentifier("settings-data-controls")
+            .accessibilityHint("Archived chats, import, bulk chat actions, and local data on this device.")
+
+            if let repository = appModel.repository {
+                NavigationLink {
+                    ModelsAndAISettingsPage(appModel: appModel, repository: repository)
+                } label: {
+                    Label("Models & AI", systemImage: "slider.horizontal.3")
+                }
+                .accessibilityIdentifier("settings-models-ai")
+                .accessibilityHint("Memory, skills, provider credentials, MCP connections, and code environments.")
+
+                if appModel.selectedServer != nil, appModel.user != nil {
+                    NavigationLink {
+                        AutomationsSettingsPage(
+                            appModel: appModel,
+                            repository: repository,
+                            openConversation: openConversation,
+                            dismissSheet: { dismiss() }
+                        )
+                    } label: {
+                        Label("Automations", systemImage: "bolt.horizontal.circle")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityIdentifier("settings-automations")
+                    .accessibilityHint("Response review, agent events, event connections, and schedules.")
+
+                    NavigationLink {
+                        IntegrationsSettingsPage(appModel: appModel, repository: repository)
+                    } label: {
+                        Label("Integrations", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityIdentifier("settings-integrations")
+                    .accessibilityHint("Connected chat services and observability integrations.")
+                }
+
+                if insightsAvailable {
+                    NavigationLink {
+                        InsightsView(
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        Label("Insights", systemImage: "chart.bar.xaxis")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Usage, activity and people for the agents and conversations you can see.")
+                }
+
+                if appModel.user?.role == RolePermissionRules.adminRole {
+                    NavigationLink {
+                        RolePermissionsView(
+                            repository: repository,
+                            onSaved: { await appModel.refreshAuthenticatedServerPolicy() },
+                            onUnauthorized: appModel.expireSessionCallback()
+                        )
+                    } label: {
+                        Label("Admin Settings", systemImage: "person.badge.shield.checkmark")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Choose what each role may do with prompts, agents, memories, MCP servers, skills, the marketplace and API agents.")
+                }
+            }
+
+            NavigationLink {
+                ServersSettingsPage(appModel: appModel, dismissing: { dismiss() })
+            } label: {
+                LabeledContent {
+                    if let name = appModel.selectedServer?.displayName, !name.isEmpty {
+                        Text(name)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    }
+                } label: {
+                    Label("Server", systemImage: "server.rack")
+                }
+            }
+            .accessibilityIdentifier("settings-server")
+            .accessibilityHint(
+                "Review saved LibreChat servers, add another one, or switch the active connection."
+            )
+        }
+    }
+
+    private var appLockBinding: Binding<Bool> {
+        Binding(
+            get: { appModel.isAppLockEnabled },
+            set: { newValue in Task { appLockProblem = await appModel.setAppLockEnabled(newValue) } }
+        )
+    }
+}
+
+private struct SettingsPolicyKey: Equatable {
+    let account: AccountID?
+    let profile: ServerProfileID?
+    let role: String?
+    let refreshing: Bool
+
+    @MainActor
+    init(appModel: AppModel) {
+        account = appModel.user?.id
+        profile = appModel.selectedServer?.id
+        role = appModel.user?.role
+        refreshing = appModel.isRefreshingServerPolicy
+    }
+}
+
+private struct SettingsAccountRow: View {
+    let appModel: AppModel
+    @Environment(\.fetchServerImage) private var fetchServerImage
+    @State private var loadedAvatar: UIImage?
+
+    private var title: String {
+        appModel.user?.displayName ?? "Profile and account"
+    }
+
+    private var subtitle: String {
+        if let email = appModel.user?.email, !email.isEmpty, email != appModel.user?.displayName {
+            return email
+        }
+        return "Profile and account"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            avatar
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+        .task(id: appModel.user?.avatarURL) {
+            await loadAvatar()
+        }
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let loadedAvatar {
+            Image(uiImage: loadedAvatar)
+                .resizable()
+                .scaledToFill()
+                .clipShape(Circle())
+                .overlay { Circle().stroke(Color.primary.opacity(0.1), lineWidth: 1) }
+        } else {
+            InitialsAvatar(seed: appModel.user?.displayName ?? "", size: 40)
+        }
+    }
+
+    private func loadAvatar() async {
+        guard let url = appModel.user?.avatarURL else {
+            loadedAvatar = nil
+            return
+        }
+        if let cached = ServerEntityImageStore.cachedImage(for: url) {
+            loadedAvatar = cached
+            return
+        }
+        loadedAvatar = nil
+        let sessionGeneration = ServerEntityImageStore.currentSessionGeneration()
+        guard let data = await fetchServerImage(url),
+              !Task.isCancelled,
+              let decoded = ServerEntityImageStore.downsampledImage(from: data) else { return }
+        ServerEntityImageStore.store(decoded, for: url, sessionGeneration: sessionGeneration)
+        loadedAvatar = decoded
+    }
+}
+
+private struct ModelsAndAISettingsPage: View {
+    let appModel: AppModel
+    let repository: LibreChatRepository
+    @State private var codeEnvironmentsAvailable = false
+
+    private var showsPersonalizationSection: Bool {
+        appModel.selectedServer?.capabilities?.supportsMemories == true
+            || appModel.canUseSkills
+            || appModel.selectedServer?.capabilities?.supportsSkills == true
+    }
+
+    var body: some View {
+        Form {
+            if showsPersonalizationSection {
+                Section("Memory & skills") {
+                    if appModel.selectedServer?.capabilities?.supportsMemories == true {
+                        if appModel.canBrowseMemories,
+                           let permissions = appModel.memoryPermissions {
+                            NavigationLink {
+                                MemoriesView(
+                                    appModel: appModel,
+                                    repository: repository,
+                                    permissions: permissions
+                                )
+                            } label: {
+                                Label("Memory", systemImage: "brain.head.profile")
+                            }
+                            .accessibilityHint("Review and manage facts LibreChat may use in future responses.")
+                        } else {
+                            Label("Memory is unavailable for this account", systemImage: "brain.head.profile")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    if appModel.canUseSkills {
+                        NavigationLink {
+                            SkillsView(
+                                repository: repository,
+                                onUnauthorized: appModel.expireSessionCallback()
+                            )
+                        } label: {
+                            Label("Skills", systemImage: "wand.and.stars")
+                        }
+                        .disabled(appModel.isOffline)
+                        .accessibilityHint("Create, edit, and delete skills.")
+                    }
+
+                    if appModel.selectedServer?.capabilities?.supportsSkills == true {
+                        if appModel.canUseSkills {
+                            NavigationLink {
+                                SkillsManagementView(appModel: appModel, repository: repository)
+                            } label: {
+                                Label("Account Skills", systemImage: "wand.and.stars")
+                            }
+                            .accessibilityHint(
+                                "Review live Skills and change which ones are active for this LibreChat account."
+                            )
+                            .accessibilityIdentifier("settings-skills-management")
+                        } else {
+                            Label("Skills are unavailable for this account", systemImage: "wand.and.stars")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Section("Credentials & tools") {
+                NavigationLink {
+                    UserKeysView(appModel: appModel, repository: repository)
+                } label: {
+                    Label("Provider credentials", systemImage: "key.horizontal")
+                }
+                .accessibilityHint(
+                    "Manage account-scoped provider credentials requested by this LibreChat server."
+                )
+
+                if appModel.canUseAgentAPIKeys {
+                    NavigationLink {
+                        AgentAPIKeysView(repository: repository)
+                    } label: {
+                        Label("Agent API keys", systemImage: "key.viewfinder")
+                    }
+                    .accessibilityHint("Create and revoke personal keys that run your agents through the API.")
+                }
+
+                if appModel.selectedServer?.capabilities?.supportsMCP == true {
+                    if appModel.canBrowseMCPConnections {
+                        NavigationLink {
+                            MCPConnectionsView(appModel: appModel, repository: repository)
+                        } label: {
+                            Label("MCP connections", systemImage: "point.3.connected.trianglepath.dotted")
+                        }
+                        .accessibilityHint("Shows live connection and authorization status reported by LibreChat.")
+                    } else {
+                        Label(
+                            "MCP connections are unavailable for this account",
+                            systemImage: "point.3.connected.trianglepath.dotted"
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                }
+
+                if codeEnvironmentsAvailable {
+                    NavigationLink {
+                        CodeEnvironmentsView(repository: repository, onUnauthorized: appModel.expireSessionCallback())
+                    } label: {
+                        Label("Code environments", systemImage: "terminal")
+                    }
+                    .disabled(appModel.isOffline)
+                    .accessibilityHint("Connect, check and revoke the code workers on machines you control.")
+                }
+            }
+        }
+        .navigationTitle("Models & AI")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: SettingsPolicyKey(appModel: appModel)) {
+            codeEnvironmentsAvailable = false
+            guard !appModel.isRefreshingServerPolicy else { return }
+            let available = await repository.codeEnvironmentsAvailable()
+            if !Task.isCancelled { codeEnvironmentsAvailable = available }
+        }
+    }
+}
+
+private struct AutomationsSettingsPage: View {
+    let appModel: AppModel
+    let repository: LibreChatRepository
+    let openConversation: ((LibreChatDomain.Conversation) -> Void)?
+    let dismissSheet: @MainActor () -> Void
+
+    @State private var setup: EventContext?
+    @State private var events: EventContext?
+    @State private var schedules: ScheduleContext?
+
+    var body: some View {
+        Form {
+            Section {
                 if let profile = appModel.selectedServer, let account = appModel.user?.id {
                     let owner = ReviewOwner(profile: profile.id, account: account, server: profile.baseURL)
                     NavigationLink {
@@ -213,7 +530,7 @@ struct SettingsView: View {
                                           openConversation: openConversation.map { open in
                             { conversation in
                                 open(conversation)
-                                dismiss()
+                                dismissSheet()
                             }
                         })
                     } label: {
@@ -240,7 +557,7 @@ struct SettingsView: View {
                                       openConversation: openConversation.map { open in
                             { conversation in
                                 open(conversation)
-                                dismiss()
+                                dismissSheet()
                             }
                         })
                     } label: {
@@ -249,229 +566,68 @@ struct SettingsView: View {
                     .disabled(appModel.isOffline)
                 }
             }
-            Section("Chats and content") {
-                if appModel.canBrowseAgents, let listModel = conversationListModel {
-                    NavigationLink {
-                        AgentsView(
-                            appModel: appModel,
-                            repository: repository,
-                            conversationListModel: listModel,
-                            openConversation: { conversation in
-                                openConversation?(conversation)
-                                dismiss()
-                            }
-                        )
-                    } label: {
-                        Label("Agents", systemImage: "person.crop.circle")
-                    }
-                    .accessibilityHint("Browse saved agents and start chats with them.")
-                }
-
-                if appModel.canUseSkills {
-                    NavigationLink {
-                        SkillsView(
-                            repository: repository,
-                            onUnauthorized: appModel.expireSessionCallback()
-                        )
-                    } label: {
-                        Label("Skills", systemImage: "wand.and.stars")
-                    }
-                    .disabled(appModel.isOffline)
-                    .accessibilityHint("Create, edit, and delete skills.")
-                }
-
-                if insightsAvailable {
-                    NavigationLink {
-                        InsightsView(
-                            repository: repository,
-                            onUnauthorized: appModel.expireSessionCallback()
-                        )
-                    } label: {
-                        Label("Insights", systemImage: "chart.bar.xaxis")
-                    }
-                    .disabled(appModel.isOffline)
-                    .accessibilityHint("Usage, activity and people for the agents and conversations you can see.")
-                }
-
-                NavigationLink {
-                    ProjectsView(appModel: appModel, repository: repository) { conversation in
-                        openConversation?(conversation)
-                        dismiss()
-                    }
-                } label: {
-                    Label("Projects", systemImage: "folder")
-                }
-                .disabled(appModel.isOffline || !appModel.canUseProjects)
-
-                NavigationLink {
-                    FileLibraryView(appModel: appModel, repository: repository)
-                } label: {
-                    Label("Files", systemImage: "doc.on.doc")
-                }
-                .disabled(appModel.isOffline)
-                .accessibilityHint("Opens the live file catalog for this LibreChat account.")
-
-                NavigationLink {
-                    ArchivedConversationsView(
-                        repository: repository,
-                        onUnauthorized: appModel.expireSessionCallback(),
-                        onUnarchived: { conversation in
-                            includeConversation?(conversation)
-                        },
-                        onOpen: { conversation in
-                            openConversation?(conversation)
-                            dismiss()
-                        }
-                    )
-                } label: {
-                    Label("Archived chats", systemImage: "archivebox")
-                }
-                .disabled(appModel.isOffline)
-
-                if appModel.canUseBookmarks {
-                    NavigationLink {
-                        BookmarksView(
-                            repository: repository,
-                            isOffline: { appModel.isOffline },
-                            onUnauthorized: appModel.expireSessionCallback(),
-                            onSelectConversation: { conversation in
-                                openConversation?(conversation)
-                                dismiss()
-                            }
-                        )
-                    } label: {
-                        Label("Bookmarks", systemImage: "bookmark")
-                    }
-                }
-
-                ConversationImportRow(appModel: appModel) {
-                    await conversationListModel?.reload()
-                }
-
-                ChatBulkActionRows(appModel: appModel) {
-                    await conversationListModel?.reload()
-                }
-
-            }
+        }
+        .navigationTitle("Automations")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: SettingsPolicyKey(appModel: appModel)) {
+            setup = nil
+            events = nil
+            schedules = nil
+            guard !appModel.isRefreshingServerPolicy else { return }
+            let activity = await repository.eventContext
+            let access = await repository.scheduleContext
+            guard !Task.isCancelled else { return }
+            events = activity
+            schedules = access
+            guard let context = await repository.setupContext else { return }
+            // Keep the entry reachable for retry if discovery failed transiently.
+            let grants = try? await repository.setupRead(EventSetup.access, context)
+            guard !Task.isCancelled, grants?.canList != false else { return }
+            setup = context
         }
     }
+}
 
-    /// Model/tool configuration: credentials, Skills, MCP, Memory — grouped
-    /// by what they configure rather than scattered as "chat features".
-    @ViewBuilder
-    private var aiFeaturesSection: some View {
-        if appModel.authenticatedServerPolicyUnavailable {
-            Section {
-                Label(
-                    "Some features are hidden because they could not be loaded.",
-                    systemImage: "exclamationmark.shield"
-                )
-                .foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+private struct IntegrationsSettingsPage: View {
+    let appModel: AppModel
+    let repository: LibreChatRepository
+    @State private var langfuse: LangfuseContext?
 
-                Button("Try again", systemImage: "arrow.clockwise") {
-                    Task { await appModel.refreshAuthenticatedServerPolicy() }
+    var body: some View {
+        Form {
+            if let user = appModel.user, let profile = appModel.selectedServer {
+                Section {
+                    let owner = ReviewOwner(profile: profile.id, account: user.id, server: profile.baseURL)
+                    let client = ChannelClient(owner: owner, repository: repository,
+                                               accountName: user.email ?? user.name ?? user.id.rawValue,
+                                               onUnauthorized: appModel.expireSessionCallback())
+                    ForEach(ChatProvider.allCases) { provider in
+                        NavigationLink {
+                            ChannelSettings(client: client, service: provider).id(owner)
+                        } label: {
+                            Label(provider.name, systemImage: provider == .discord ? "bubble.left.and.bubble.right" : "number")
+                        }
+                    }
+                    if let langfuse {
+                        NavigationLink {
+                            LangfuseSettingsView(repository: repository, context: langfuse,
+                                                onUnauthorized: appModel.expireSessionCallback())
+                        } label: {
+                            Label("Langfuse", systemImage: "point.3.connected.trianglepath.dotted")
+                        }
+                    }
                 }
-                .disabled(appModel.isRefreshingServerPolicy)
-                .accessibilityHint(
-                    "Reloads account-specific feature and permission settings without signing out."
-                )
-                .accessibilityIdentifier("retry-authenticated-server-policy")
+                .disabled(appModel.isOffline)
             }
         }
-
-        if let repository = appModel.repository {
-            Section("Models & AI") {
-                NavigationLink {
-                    UserKeysView(appModel: appModel, repository: repository)
-                } label: {
-                    Label("Provider credentials", systemImage: "key.horizontal")
-                }
-                .accessibilityHint(
-                    "Manage account-scoped provider credentials requested by this LibreChat server."
-                )
-
-                if appModel.canUseAgentAPIKeys {
-                    NavigationLink {
-                        AgentAPIKeysView(repository: repository)
-                    } label: {
-                        Label("Agent API keys", systemImage: "key.viewfinder")
-                    }
-                    .accessibilityHint("Create and revoke personal keys that run your agents through the API.")
-                }
-
-                if appModel.selectedServer?.capabilities?.supportsMemories == true {
-                    if appModel.canBrowseMemories,
-                       let permissions = appModel.memoryPermissions {
-                        NavigationLink {
-                            MemoriesView(
-                                appModel: appModel,
-                                repository: repository,
-                                permissions: permissions
-                            )
-                        } label: {
-                            Label("Memory", systemImage: "brain.head.profile")
-                        }
-                        .accessibilityHint("Review and manage facts LibreChat may use in future responses.")
-                    } else {
-                        Label("Memory is unavailable for this account", systemImage: "brain.head.profile")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if appModel.selectedServer?.capabilities?.supportsMCP == true {
-                    if appModel.canBrowseMCPConnections {
-                        NavigationLink {
-                            MCPConnectionsView(appModel: appModel, repository: repository)
-                        } label: {
-                            Label("MCP connections", systemImage: "point.3.connected.trianglepath.dotted")
-                        }
-                        .accessibilityHint("Shows live connection and authorization status reported by LibreChat.")
-                    } else {
-                        Label(
-                            "MCP connections are unavailable for this account",
-                            systemImage: "point.3.connected.trianglepath.dotted"
-                        )
-                        .foregroundStyle(.secondary)
-                    }
-                }
-
-                if appModel.selectedServer?.capabilities?.supportsSkills == true {
-                    if appModel.canUseSkills {
-                        NavigationLink {
-                            SkillsManagementView(appModel: appModel, repository: repository)
-                        } label: {
-                            Label("Account Skills", systemImage: "wand.and.stars")
-                        }
-                        .accessibilityHint(
-                            "Review live Skills and change which ones are active for this LibreChat account."
-                        )
-                        .accessibilityIdentifier("settings-skills-management")
-                    } else {
-                        Label("Skills are unavailable for this account", systemImage: "wand.and.stars")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if codeEnvironmentsAvailable {
-                    NavigationLink {
-                        CodeEnvironmentsView(repository: repository, onUnauthorized: appModel.expireSessionCallback())
-                    } label: {
-                        Label("Code environments", systemImage: "terminal")
-                    }
-                    .disabled(appModel.isOffline)
-                    .accessibilityHint("Connect, check and revoke the code workers on machines you control.")
-                }
-
-            }
+        .navigationTitle("Integrations")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: SettingsPolicyKey(appModel: appModel)) {
+            langfuse = nil
+            guard !appModel.isRefreshingServerPolicy else { return }
+            let current = await repository.langfuseContext()
+            if !Task.isCancelled { langfuse = current }
         }
-    }
-
-    private var appLockBinding: Binding<Bool> {
-        Binding(
-            get: { appModel.isAppLockEnabled },
-            set: { newValue in Task { appLockProblem = await appModel.setAppLockEnabled(newValue) } }
-        )
     }
 }
 
@@ -669,12 +825,45 @@ private struct ServersSettingsPage: View {
     }
 }
 
-/// Local cache health and destructive cache deletion.
-private struct DataStorageSettingsPage: View {
+/// Chat archive, import, bulk actions, and local device cache controls.
+private struct DataControlsSettingsPage: View {
     let appModel: AppModel
+    let conversationListModel: ConversationListModel?
+    let openConversation: ((LibreChatDomain.Conversation) -> Void)?
+    let includeConversation: ((LibreChatDomain.Conversation) -> Void)?
+    let dismissSheet: @MainActor () -> Void
 
     var body: some View {
         Form {
+            if let repository = appModel.repository {
+                Section("Chats") {
+                    NavigationLink {
+                        ArchivedConversationsView(
+                            repository: repository,
+                            onUnauthorized: appModel.expireSessionCallback(),
+                            onUnarchived: { conversation in
+                                includeConversation?(conversation)
+                            },
+                            onOpen: { conversation in
+                                openConversation?(conversation)
+                                dismissSheet()
+                            }
+                        )
+                    } label: {
+                        Label("Archived chats", systemImage: "archivebox")
+                    }
+                    .disabled(appModel.isOffline)
+
+                    ConversationImportRow(appModel: appModel) {
+                        await conversationListModel?.reload()
+                    }
+
+                    ChatBulkActionRows(appModel: appModel) {
+                        await conversationListModel?.reload()
+                    }
+                }
+            }
+
             Section {
                 Button("Delete saved data", role: .destructive) {
                     Task { await appModel.clearCache() }
@@ -686,6 +875,8 @@ private struct DataStorageSettingsPage: View {
                         : "Not possible because the saved data could not be opened."
                 )
                 .accessibilityIdentifier("settings-clear-cache")
+            } header: {
+                Text("On this device")
             } footer: {
                 Text("Removes saved conversations, messages, and drafts for the active account from this device. Server data is untouched.")
             }
@@ -699,7 +890,7 @@ private struct DataStorageSettingsPage: View {
                 }
             }
         }
-        .navigationTitle("Local data")
+        .navigationTitle("Data controls")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -880,8 +1071,10 @@ private struct AccountProfileView: View {
             loadedAvatar = cached
             return
         }
+        loadedAvatar = nil
         let sessionGeneration = ServerEntityImageStore.currentSessionGeneration()
         guard let data = await fetchServerImage(url),
+              !Task.isCancelled,
               let decoded = ServerEntityImageStore.downsampledImage(from: data) else { return }
         ServerEntityImageStore.store(decoded, for: url, sessionGeneration: sessionGeneration)
         loadedAvatar = decoded
