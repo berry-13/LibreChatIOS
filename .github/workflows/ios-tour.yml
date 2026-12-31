@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(contains(github.event.head_commit.message, '[small]') && '["small"]' || (contains(github.event.head_commit.message, '[phones]') && '["small","large"]' || '["small","large","pad"]')) }}
+        device: ${{ fromJSON(contains(github.event.head_commit.message, '[small]') && '["small"]' || (contains(github.event.head_commit.message, '[smallpad]') && '["small","pad"]' || (contains(github.event.head_commit.message, '[phones]') && '["small","large"]' || '["small","large","pad"]'))) }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -75,11 +75,12 @@ jobs:
           export TEST_RUNNER_PREVIEW_ROOM=after
           export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
           export TEST_RUNNER_PREVIEW_SETTINGS=after
+          export TEST_RUNNER_PREVIEW_VOICEOVER=before
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
-              tour "$look-$size" "-only-testing:$suite/test84Settings"
+              tour "$look-$size" "-only-testing:$suite/test85VoiceOverTouchAreas"
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done

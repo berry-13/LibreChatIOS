@@ -197,7 +197,10 @@ final class UIPreviewServer: @unchecked Sendable {
                 if changed["isArchived"] as? Bool == true { conversations.remove(at: index) }
                 return (200, changed)
             case "/api/files/speech/config/get":
-                return (200, ["sttExternal": false, "ttsExternal": true] as [String: Any])
+                return (200, [
+                    "sttExternal": ProcessInfo.processInfo.environment["PREVIEW_VOICEOVER_MIC"] == "1",
+                    "ttsExternal": true
+                ] as [String: Any])
             case "/api/files/images", "/api/files":
                 guard request.httpMethod == "POST" else { break }
                 uploads += 1

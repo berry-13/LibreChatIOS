@@ -807,7 +807,8 @@ struct ChatView: View {
                 }
                 .staysAboveBar(barRoom)
                 .task {
-                    try? await Task.sleep(for: .seconds(3.6))
+                    let hold = ProcessInfo.processInfo.environment["PREVIEW_TOAST"] != nil
+                    try? await Task.sleep(for: .seconds(hold ? 20 : 3.6))
                     guard !Task.isCancelled else { return }
                     model.transientNotice = nil
                 }
@@ -1180,6 +1181,10 @@ struct ChatView: View {
             Task { await conversationListModel.markSeen(model.conversation.id, reply: reply) }
         }
         .onAppear {
+            if let toast = ProcessInfo.processInfo.environment["PREVIEW_TOAST"],
+               model.transientNotice == nil {
+                model.transientNotice = toast
+            }
             conversationListModel.resetAcknowledgementAttempt(for: model.conversation.id)
             Task { await model.refreshServerQueuedTurns() }
         }

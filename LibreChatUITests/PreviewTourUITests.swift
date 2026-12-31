@@ -1324,6 +1324,93 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    func test85VoiceOverTouchAreas() {
+        let isAfter = ProcessInfo.processInfo.environment["PREVIEW_VOICEOVER"] == "after"
+        var lines: [String] = ["mode=\(isAfter ? "after" : "before")"]
+
+        // Launch 1: composer dictation mic + top cache repair notice, then ComposerNotice error.
+        launch("refused", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_CACHE_NOTICE": "Saved offline chats could not be read."
+        ])
+        XCTAssertTrue(draft.waitForExistence(timeout: 15))
+        let mic = app.buttons["voice-dictation-button"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 10), "Dictation button should appear when speech-to-text is enabled")
+        let cacheNotice = element("cache-repair-notice")
+        XCTAssertTrue(cacheNotice.waitForExistence(timeout: 10), "Cache repair notice should appear at top")
+        pause(0.8)
+        shot("vo-mic-and-cache")
+
+        let cacheDismiss = app.buttons["Dismiss notice"].firstMatch
+        lines.append("mic=\(Int(mic.frame.width.rounded()))x\(Int(mic.frame.height.rounded()))")
+        lines.append("cacheDismissExists=\(cacheDismiss.exists) frame=\(Int(cacheDismiss.frame.width.rounded()))x\(Int(cacheDismiss.frame.height.rounded()))")
+        if isAfter {
+            XCTAssertGreaterThanOrEqual(mic.frame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(mic.frame.height, 43.5)
+            XCTAssertTrue(cacheDismiss.exists, "Cache repair notice must expose Dismiss notice button")
+            XCTAssertGreaterThanOrEqual(cacheDismiss.frame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(cacheDismiss.frame.height, 43.5)
+            cacheDismiss.tap()
+            XCTAssertTrue(cacheNotice.waitForNonExistence(timeout: 4), "Dismiss notice should close cache repair notice")
+        }
+
+        // Trigger ComposerNotice via refused send so its dismiss button appears above the composer.
+        send("Check notice")
+        let noticeDismiss = app.buttons["Dismiss error"].firstMatch
+        XCTAssertTrue(noticeDismiss.waitForExistence(timeout: 15), "ComposerNotice dismiss button should appear")
+        if app.keyboards.firstMatch.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            pause(0.6)
+        }
+        pause(0.6)
+        shot("vo-composer-notice")
+        lines.append("composerNoticeDismiss=\(Int(noticeDismiss.frame.width.rounded()))x\(Int(noticeDismiss.frame.height.rounded()))")
+        if isAfter {
+            XCTAssertGreaterThanOrEqual(noticeDismiss.frame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(noticeDismiss.frame.height, 43.5)
+            noticeDismiss.tap()
+            XCTAssertTrue(noticeDismiss.waitForNonExistence(timeout: 4))
+        }
+        app.terminate()
+
+        // Launch 2: ChatTransientToast above composer.
+        launch("ready", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_TOAST": "Attach your files again for this chat."
+        ])
+        let toast = element("chat-transient-toast")
+        XCTAssertTrue(toast.waitForExistence(timeout: 15), "Transient toast should appear above composer")
+        pause(0.5)
+        shot("vo-transient-toast")
+        let toastDismiss = app.buttons["Dismiss notice"].firstMatch
+        lines.append("toastDismissExists=\(toastDismiss.exists) frame=\(Int(toastDismiss.frame.width.rounded()))x\(Int(toastDismiss.frame.height.rounded()))")
+        if isAfter {
+            XCTAssertTrue(toastDismiss.exists, "Transient toast must expose Dismiss notice button")
+            XCTAssertGreaterThanOrEqual(toastDismiss.frame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(toastDismiss.frame.height, 43.5)
+            toastDismiss.tap()
+            XCTAssertTrue(toast.waitForNonExistence(timeout: 4), "Dismiss notice should close transient toast")
+        }
+        app.terminate()
+
+        // Launch 3 (negative case): locked app hides chat, toast, and notices from accessibility.
+        launchLocked("no", environment: [
+            "PREVIEW_CACHE_NOTICE": "Saved offline chats could not be read.",
+            "PREVIEW_TOAST": "Attach your files again for this chat."
+        ])
+        XCTAssertTrue(unlock.waitForExistence(timeout: 15), "App should remain locked when Face ID is declined")
+        let lockedTexts = app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0 != "Unlock" }
+        lines.append("lockedTexts=\(lockedTexts.joined(separator: ","))")
+        lines.append("lockedDraftExists=\(draft.exists) lockedToastExists=\(toast.exists) lockedCacheExists=\(cacheNotice.exists)")
+        XCTAssertEqual(lockedTexts, ["LibreChat is locked"], "Nothing from a chat may appear in accessibility while locked")
+        XCTAssertFalse(draft.exists)
+        XCTAssertFalse(toast.exists)
+        XCTAssertFalse(cacheNotice.exists)
+        app.terminate()
+
+        note("voiceover-targets", lines.joined(separator: "\n"))
+    }
+
     func test84Settings() {
         let isAfter = ProcessInfo.processInfo.environment["PREVIEW_SETTINGS"] == "after"
         let baseEnv = [

@@ -138,7 +138,9 @@ struct AppRootView: View {
     }
 
     @ViewBuilder private var topNotices: some View {
-        if let repairNotice = model.cacheRepairNotice, !isCacheNoticeDismissed, !isLocked {
+        if let repairNotice = model.cacheRepairNotice
+            ?? ProcessInfo.processInfo.environment["PREVIEW_CACHE_NOTICE"],
+           !isCacheNoticeDismissed, !isLocked {
             CacheRepairNoticeView(message: repairNotice) {
                 withAnimation(.easeIn(duration: 0.16)) {
                     isCacheNoticeDismissed = true
