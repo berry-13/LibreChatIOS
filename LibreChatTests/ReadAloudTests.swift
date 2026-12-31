@@ -444,6 +444,63 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertEqual(playCount, 0)
     }
 
+    func testStopWhileResumingDoesNotRestorePlaybackOrPolling() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = SuspendedResumeReadAloudPlayerDouble()
+        let model = MessageReadAloudModel(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            player: player,
+            onUnauthorized: {}
+        )
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+        await model.perform(selection) // pause
+        guard case .paused = model.phase else {
+            return XCTFail("Expected paused before testing stop-during-resume race")
+        }
+
+        let resumeTask = Task { await model.perform(selection) }
+        await player.waitUntilResumeIsSuspended()
+        await model.stop()
+        await player.resumeResuming()
+        await resumeTask.value
+
+        XCTAssertEqual(model.phase, .idle)
+        let stopCount = await player.stopCount()
+        XCTAssertGreaterThanOrEqual(stopCount, 2)
+        let statusCountBefore = await player.statusCount()
+        try await Task.sleep(for: .milliseconds(320))
+        let statusCountAfter = await player.statusCount()
+        XCTAssertEqual(statusCountAfter, statusCountBefore, "Stopped playback must not restart polling.")
+    }
+
+    func testResponseAudioPlayerResumeAfterStopThrowsInvalidSession() async throws {
+        let coordinator = AppAudioSessionCoordinator(managesSystemAudioSession: false)
+        let player = ResponseAudioPlayer(audioSessionCoordinator: coordinator)
+        let id = try await player.play(
+            SynthesizedSpeechAudio(data: Self.silentWavData(durationSeconds: 0.5), mimeType: "audio/wav"),
+            rate: 1.0
+        )
+        try await player.pause(id)
+        await player.stop(id)
+
+        do {
+            try await player.resume(id)
+            XCTFail("Resuming a stopped session must throw invalidSession.")
+        } catch let error as ResponseAudioPlayerError {
+            XCTAssertEqual(error, .invalidSession)
+        }
+    }
+
     /// Minimal valid 16-bit mono PCM WAV clip for real AVAudioPlayer completion testing.
     private static func silentWavData(durationSeconds: Double) -> Data {
         let sampleRate: UInt32 = 8_000
@@ -610,4 +667,44 @@ private actor ReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
     func stopCount() -> Int { stops }
     func statusCount() -> Int { statuses }
     func lastRate() -> Double? { rate }
+}
+
+private actor SuspendedResumeReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
+    private let id = ResponseAudioPlaybackID(
+        rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000999")!
+    )
+    private var resumeContinuation: CheckedContinuation<Void, Never>?
+    private var stops = 0
+    private var statuses = 0
+
+    func play(_ audio: SynthesizedSpeechAudio, rate: Double) async throws -> ResponseAudioPlaybackID { id }
+
+    func status(for id: ResponseAudioPlaybackID) async throws -> ResponseAudioPlaybackStatus {
+        statuses += 1
+        return ResponseAudioPlaybackStatus(state: .playing, elapsed: 1, duration: 10)
+    }
+
+    func pause(_ id: ResponseAudioPlaybackID) async throws {}
+
+    func resume(_ id: ResponseAudioPlaybackID) async throws {
+        await withCheckedContinuation { continuation in
+            resumeContinuation = continuation
+        }
+    }
+
+    func stop(_ id: ResponseAudioPlaybackID?) async { stops += 1 }
+
+    func waitUntilResumeIsSuspended() async {
+        while resumeContinuation == nil {
+            await Task.yield()
+        }
+    }
+
+    func resumeResuming() {
+        resumeContinuation?.resume()
+        resumeContinuation = nil
+    }
+
+    func stopCount() -> Int { stops }
+    func statusCount() -> Int { statuses }
 }

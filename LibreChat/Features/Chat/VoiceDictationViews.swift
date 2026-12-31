@@ -41,6 +41,7 @@ final class VoiceDictationModel {
     private var pollTask: Task<Void, Never>?
     private var transcriptionTask: Task<SpeechTranscription, Error>?
     private var operationID = UUID()
+    private var shouldRetryOnSceneActive = false
 
     var phase: VoiceDictationPhase = .preparing
     var elapsed: TimeInterval = 0
@@ -134,6 +135,7 @@ final class VoiceDictationModel {
             }
             guard sceneActivity?.isLocked != true else {
                 await capture.cancel(id)
+                shouldRetryOnSceneActive = true
                 phase = .failed(
                     message: "The temporary recording was discarded when LibreChat became inactive.",
                     canRetryTranscription: false,
@@ -227,8 +229,25 @@ final class VoiceDictationModel {
     /// Invalidates work synchronously on the MainActor before SwiftUI begins
     /// an asynchronous scene or dismissal cleanup task. This prevents a
     /// suspended recorder finish from reinstating audio and dispatching STT.
+    func clearPendingAutoRetry() {
+        shouldRetryOnSceneActive = false
+    }
+
+    func resumeIfNeededOnSceneActive() async {
+        guard sceneActivity?.isLocked != true else { return }
+        if shouldRetryOnSceneActive {
+            shouldRetryOnSceneActive = false
+            await start()
+            return
+        }
+        if case .failed(_, false, true) = phase {
+            await start()
+        }
+    }
+
     func invalidatePendingWork() {
         operationID = UUID()
+        shouldRetryOnSceneActive = false
         pollTask?.cancel()
         pollTask = nil
         transcriptionTask?.cancel()
@@ -337,6 +356,7 @@ final class VoiceDictationModel {
 
     private func discardCapture() async {
         operationID = UUID()
+        shouldRetryOnSceneActive = false
         pollTask?.cancel()
         pollTask = nil
         transcriptionTask?.cancel()
@@ -457,10 +477,11 @@ struct VoiceDictationSheet: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                if case .failed(_, false, true) = model.phase {
-                    Task { await model.start() }
-                }
+                Task { await model.resumeIfNeededOnSceneActive() }
                 return
+            }
+            if phase == .background {
+                model.clearPendingAutoRetry()
             }
             guard VoiceDictationModel.shouldDiscardCapture(for: model.phase, scenePhase: phase) else {
                 return
@@ -583,8 +604,13 @@ struct VoiceDictationSheet: View {
                         }
                     }
                     .buttonStyle(.main)
-                    Button("Try again") { Task { await model.start() } }
-                        .frame(minHeight: 44)
+                    Button {
+                        Task { await model.start() }
+                    } label: {
+                        Text("Try again")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
                 }
             } else {
                 Button("Try again") { Task { await model.start() } }
@@ -644,10 +670,11 @@ struct InlineDictationBar: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                if case .failed(_, false, true) = model.phase {
-                    Task { await model.start() }
-                }
+                Task { await model.resumeIfNeededOnSceneActive() }
                 return
+            }
+            if phase == .background {
+                model.clearPendingAutoRetry()
             }
             guard VoiceDictationModel.shouldDiscardCapture(for: model.phase, scenePhase: phase) else {
                 return

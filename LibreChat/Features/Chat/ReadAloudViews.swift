@@ -433,8 +433,11 @@ final class MessageReadAloudModel {
     private func pause() async {
         guard case let .playing(selection, elapsed, duration) = phase,
               let playbackID else { return }
+        let operationID = self.operationID
         do {
             try await player.pause(playbackID)
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             pollTask?.cancel()
             pollTask = nil
             phase = .paused(
@@ -445,19 +448,34 @@ final class MessageReadAloudModel {
             )
             announce("Reading paused")
         } catch {
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             await failCurrent(error)
         }
     }
 
     private func resume() async {
         guard case let .paused(selection, elapsed, duration, _) = phase,
-              let playbackID else { return }
+              let playbackID,
+              isSceneActive else { return }
+        let operationID = self.operationID
         do {
             try await player.resume(playbackID)
+            guard self.operationID == operationID,
+                  phase.selection == selection,
+                  isSceneActive else {
+                await player.stop(playbackID)
+                if !isSceneActive {
+                    await stop()
+                }
+                return
+            }
             phase = .playing(selection, elapsed: elapsed, duration: duration)
             beginPolling(id: playbackID, selection: selection, operationID: operationID)
             announce("Reading resumed")
         } catch {
+            guard self.operationID == operationID,
+                  phase.selection == selection else { return }
             await failCurrent(error)
         }
     }
@@ -837,11 +855,15 @@ struct ReadAloudBar: View {
             .accessibilityLabel(toggleLabel)
             .accessibilityIdentifier("read-aloud-toggle")
         } else if canRetry {
-            Button("Try again") { Task { await model.retry() } }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityHint("Asks for the audio again.")
-                .accessibilityIdentifier("read-aloud-retry")
+            Button {
+                Task { await model.retry() }
+            } label: {
+                Text("Try again")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityHint("Asks for the audio again.")
+            .accessibilityIdentifier("read-aloud-retry")
         }
     }
 

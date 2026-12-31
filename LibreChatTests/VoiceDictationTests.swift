@@ -340,20 +340,35 @@ final class VoiceDictationTests: XCTestCase {
         XCTAssertEqual(secondCount, 1)
     }
 
-    func testBackgroundWhilePreparingFailsCleanlyAndLockedStartCancelsCapture() async {
+    func testBackgroundWhilePreparingFailsCleanlyAndLockedStartRetriesAfterUnlock() async {
         let repository = VoiceSpeechRepositoryDouble(
             capabilities: SpeechCapabilities(
                 supportsSpeechToText: true,
                 supportsTextToSpeech: false
             )
         )
-        let capture = VoiceCaptureDouble()
-        let model = makeModel(repository: repository, capture: capture)
+        let suspendedCapture = SuspendedStartVoiceCaptureDouble()
+        let bgModel = VoiceDictationModel(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            capture: suspendedCapture,
+            onUnauthorized: {}
+        )
 
-        // Backgrounding during .preparing must leave a retryable failure instead of spinning forever.
-        await model.applicationBecameInactive(discardingPreparing: true)
+        // Backgrounding while start() is suspended inside capture.start() must
+        // cancel the late-returning capture and leave a retryable failure.
+        let startTask = Task { await bgModel.start() }
+        await suspendedCapture.waitUntilStartIsSuspended()
+        bgModel.invalidatePendingWork()
+        await bgModel.applicationBecameInactive(discardingPreparing: true)
+        await suspendedCapture.resumeStart()
+        await startTask.value
+
+        let lateCancels = await suspendedCapture.cancelledSessionCount()
+        XCTAssertEqual(lateCancels, 1)
         XCTAssertEqual(
-            model.phase,
+            bgModel.phase,
             .failed(
                 message: "Microphone setup stopped when LibreChat moved to the background.",
                 canRetryTranscription: false,
@@ -361,8 +376,12 @@ final class VoiceDictationTests: XCTestCase {
             )
         )
 
-        // Completing capture.start() while the app is locked must cancel the recorder immediately.
-        model.sceneActivity = LiveSceneActivity(isActive: false, isLocked: true)
+        // Completing capture.start() while App Lock is covering the app must
+        // cancel the recorder immediately, then auto-start once unlocked.
+        let capture = VoiceCaptureDouble()
+        let model = makeModel(repository: repository, capture: capture)
+        let activity = LiveSceneActivity(isActive: false, isLocked: true)
+        model.sceneActivity = activity
         await model.start()
         let cancelledSessions = await capture.cancelledSessionCount()
         XCTAssertEqual(cancelledSessions, 1)
@@ -374,6 +393,22 @@ final class VoiceDictationTests: XCTestCase {
                 offersSettings: false
             )
         )
+
+        activity.isLocked = false
+        activity.isActive = true
+        await model.resumeIfNeededOnSceneActive()
+        XCTAssertEqual(model.phase, .recording)
+        await model.cancel()
+
+        // Leaving to the background after a locked start clears the pending auto-retry.
+        activity.isLocked = true
+        activity.isActive = false
+        await model.start()
+        model.clearPendingAutoRetry()
+        activity.isLocked = false
+        activity.isActive = true
+        await model.resumeIfNeededOnSceneActive()
+        XCTAssertNotEqual(model.phase, .recording)
     }
 
     private func makeModel(
@@ -508,4 +543,48 @@ private actor SuspendedVoiceCaptureDouble: VoiceCaptureServicing {
         ))
         finishContinuation = nil
     }
+}
+
+private actor SuspendedStartVoiceCaptureDouble: VoiceCaptureServicing {
+    private let id = VoiceCaptureID(
+        rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000789")!
+    )
+    private var startContinuation: CheckedContinuation<VoiceCaptureID, Never>?
+    private var cancelledSessions = 0
+
+    func start() async throws -> VoiceCaptureID {
+        await withCheckedContinuation { continuation in
+            startContinuation = continuation
+        }
+    }
+
+    func status(for id: VoiceCaptureID) async throws -> VoiceCaptureStatus {
+        VoiceCaptureStatus(elapsed: 1, state: .recording)
+    }
+
+    func finish(_ id: VoiceCaptureID) async throws -> CapturedVoiceAudio {
+        CapturedVoiceAudio(
+            data: Data([7, 8, 9]),
+            filename: "voice-bg.m4a",
+            mimeType: "audio/mp4",
+            duration: 1
+        )
+    }
+
+    func cancel(_ id: VoiceCaptureID?) async {
+        if id != nil { cancelledSessions += 1 }
+    }
+
+    func waitUntilStartIsSuspended() async {
+        while startContinuation == nil {
+            await Task.yield()
+        }
+    }
+
+    func resumeStart() {
+        startContinuation?.resume(returning: id)
+        startContinuation = nil
+    }
+
+    func cancelledSessionCount() -> Int { cancelledSessions }
 }
