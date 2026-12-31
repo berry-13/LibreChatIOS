@@ -788,6 +788,8 @@ struct ReadAloudBar: View {
                     .accessibilityIdentifier("read-aloud-toggle")
                 } else if canRetry {
                     Button("Try again") { Task { await model.retry() } }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .accessibilityHint("Asks for the audio again.")
                         .accessibilityIdentifier("read-aloud-retry")
                 }
@@ -799,13 +801,14 @@ struct ReadAloudBar: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(canRetry ? "Dismiss read aloud error" : "Stop reading")
+                .accessibilityLabel(stopLabel)
                 .accessibilityIdentifier("read-aloud-stop")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .adaptiveGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { Task { await model.stop() } }
             .accessibilityIdentifier("read-aloud-player")
         }
     }
@@ -841,8 +844,16 @@ struct ReadAloudBar: View {
 
     private var canTogglePlayback: Bool {
         switch model.phase {
-        case .preparing, .playing, .paused: true
-        case .idle, .failed: false
+        case .playing, .paused: true
+        case .idle, .preparing, .failed: false
+        }
+    }
+
+    private var stopLabel: String {
+        switch model.phase {
+        case .preparing: "Stop preparing audio"
+        case .failed: "Dismiss read aloud error"
+        case .idle, .playing, .paused: "Stop reading"
         }
     }
 

@@ -365,6 +365,52 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(statusCount, 1)
     }
 
+    func testResponseAudioPlayerReportsCompletedWhenShortClipFinishesNaturally() async throws {
+        let coordinator = AppAudioSessionCoordinator(managesSystemAudioSession: false)
+        let player = ResponseAudioPlayer(audioSessionCoordinator: coordinator)
+        let id = try await player.play(
+            SynthesizedSpeechAudio(data: Self.silentWavData(durationSeconds: 0.12), mimeType: "audio/wav"),
+            rate: 1.0
+        )
+
+        var finalState: ResponseAudioPlaybackState = .playing
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(50))
+            let status = try await player.status(for: id)
+            finalState = status.state
+            if finalState != .playing { break }
+        }
+        XCTAssertEqual(finalState, .completed, "Natural audio end must report .completed rather than .interrupted.")
+    }
+
+    /// Minimal valid 16-bit mono PCM WAV clip for real AVAudioPlayer completion testing.
+    private static func silentWavData(durationSeconds: Double) -> Data {
+        let sampleRate: UInt32 = 8_000
+        let sampleCount = UInt32(max(1, Int(Double(sampleRate) * durationSeconds)))
+        let dataSize = sampleCount * 2
+        let chunkSize = 36 + dataSize
+        var data = Data()
+        func appendLE<T: FixedWidthInteger>(_ value: T) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: "RIFF".utf8)
+        appendLE(chunkSize)
+        data.append(contentsOf: "WAVE".utf8)
+        data.append(contentsOf: "fmt ".utf8)
+        appendLE(UInt32(16))
+        appendLE(UInt16(1)) // PCM
+        appendLE(UInt16(1)) // mono
+        appendLE(sampleRate)
+        appendLE(sampleRate * 2) // byte rate
+        appendLE(UInt16(2)) // block align
+        appendLE(UInt16(16)) // bits per sample
+        data.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+        data.append(Data(count: Int(dataSize)))
+        return data
+    }
+
     private func makeModel(
         repository: ReadAloudRepositoryDouble,
         player: ReadAloudPlayerDouble,

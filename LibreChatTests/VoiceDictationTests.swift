@@ -1,5 +1,6 @@
 import LibreChatDomain
 import LibreChatProtocol
+import SwiftUI
 import XCTest
 @testable import LibreChat
 
@@ -184,7 +185,75 @@ final class VoiceDictationTests: XCTestCase {
 
         await coordinator.deactivate(for: first)
         try await coordinator.activate(for: second, mode: .spokenPlayback)
+        try await coordinator.reactivateIfOwned(by: second, mode: .spokenPlayback)
         await coordinator.deactivate(for: second)
+    }
+
+    func testInactivityWhilePreparingDoesNotDiscardPermissionPromptButBackgroundDoes() {
+        XCTAssertFalse(VoiceDictationModel.shouldDiscardCapture(for: .preparing, scenePhase: .inactive))
+        XCTAssertTrue(VoiceDictationModel.shouldDiscardCapture(for: .preparing, scenePhase: .background))
+        XCTAssertTrue(VoiceDictationModel.shouldDiscardCapture(for: .recording, scenePhase: .inactive))
+        XCTAssertTrue(VoiceDictationModel.shouldDiscardCapture(for: .interrupted(reachedDurationLimit: false), scenePhase: .inactive))
+        XCTAssertTrue(VoiceDictationModel.shouldDiscardCapture(for: .transcribing, scenePhase: .inactive))
+        XCTAssertFalse(VoiceDictationModel.shouldDiscardCapture(
+            for: .failed(message: "Off", canRetryTranscription: false, offersSettings: true),
+            scenePhase: .inactive
+        ))
+    }
+
+    func testWhitespaceOnlyTranscriptReportsNoSpeechInsteadOfSilentSuccess() async {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilities: SpeechCapabilities(
+                supportsSpeechToText: true,
+                supportsTextToSpeech: false
+            ),
+            outcomes: [.success(SpeechTranscription(text: "   \n  "))]
+        )
+        let model = makeModel(repository: repository, capture: VoiceCaptureDouble())
+
+        await model.start()
+        let transcript = await model.stopAndTranscribe()
+
+        XCTAssertNil(transcript)
+        XCTAssertEqual(
+            model.phase,
+            .failed(
+                message: "No speech was heard in that recording.",
+                canRetryTranscription: false,
+                offersSettings: false
+            )
+        )
+    }
+
+    func testDoubleStopAndTranscribeFinishesCaptureOnlyOnce() async {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilities: SpeechCapabilities(
+                supportsSpeechToText: true,
+                supportsTextToSpeech: false
+            ),
+            outcomes: [.success(SpeechTranscription(text: "First"))]
+        )
+        let capture = SuspendedVoiceCaptureDouble()
+        let model = VoiceDictationModel(
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            capture: capture,
+            onUnauthorized: {}
+        )
+
+        await model.start()
+        let firstStop = Task { await model.stopAndTranscribe() }
+        await capture.waitUntilFinishIsSuspended()
+        XCTAssertEqual(model.phase, .transcribing)
+        let secondTranscript = await model.stopAndTranscribe()
+        XCTAssertNil(secondTranscript)
+        await capture.resumeFinish()
+
+        let firstTranscript = await firstStop.value
+        XCTAssertEqual(firstTranscript, "First")
+        let transcriptionCount = await repository.transcriptionCount()
+        XCTAssertEqual(transcriptionCount, 1)
     }
 
     private func makeModel(

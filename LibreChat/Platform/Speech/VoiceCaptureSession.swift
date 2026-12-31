@@ -125,6 +125,23 @@ actor AppAudioSessionCoordinator {
         }
     }
 
+    func reactivateIfOwned(by id: AppAudioActivityID, mode: AppAudioSessionMode) throws {
+        guard owner == id else { throw AppAudioSessionError.activityInUse }
+        guard managesSystemAudioSession else { return }
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            switch mode {
+            case .recording:
+                try audioSession.setCategory(.record, mode: .measurement)
+            case .spokenPlayback:
+                try audioSession.setCategory(.playback, mode: .spokenAudio)
+            }
+            try audioSession.setActive(true)
+        } catch {
+            throw AppAudioSessionError.activationFailed
+        }
+    }
+
     func deactivate(for id: AppAudioActivityID) {
         guard owner == id else { return }
         if managesSystemAudioSession {
