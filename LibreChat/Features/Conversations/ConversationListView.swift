@@ -73,14 +73,7 @@ struct ConversationListView: View {
         .navigationTitle("Chats")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
-        .onChange(of: model.paginationError) { _, message in
-            if let announcement = paginationErrorAnnouncement.announcement(
-                for: message,
-                isActive: scenePhase == .active
-            ) {
-                AccessibilityAnnouncement.post(announcement, isActive: scenePhase == .active)
-            }
-        }
+        .onChange(of: model.paginationError) { _, message in announcePaginationError(message) }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(
                 appModel: appModel,
@@ -614,6 +607,15 @@ struct ConversationListView: View {
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private func announcePaginationError(_ message: String?) {
+        let isActive = scenePhase == .active
+        guard let announcement = paginationErrorAnnouncement.announcement(
+            for: message,
+            isActive: isActive
+        ) else { return }
+        AccessibilityAnnouncement.post(announcement, isActive: isActive)
     }
 
     /// Starts a fresh chat from the list using the recent-target default.
