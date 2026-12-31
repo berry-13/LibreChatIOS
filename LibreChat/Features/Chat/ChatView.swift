@@ -1095,7 +1095,7 @@ struct ChatView: View {
                 repository: repository,
                 onUnauthorized: onUnauthorized,
                 onTranscript: { transcript in
-                    if model.insertPromptIntoDraft(transcript) {
+                    if model.insertTranscriptionIntoDraft(transcript) {
                         isComposerFocused = true
                     }
                 }

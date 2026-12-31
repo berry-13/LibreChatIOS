@@ -383,6 +383,47 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertEqual(finalState, .completed, "Natural audio end must report .completed rather than .interrupted.")
     }
 
+    func testAudioInterruptionPausesWithoutResynthesizingAndResumeContinuesPlayback() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = ReadAloudPlayerDouble(status: ResponseAudioPlaybackStatus(
+            state: .interrupted,
+            elapsed: 4,
+            duration: 12
+        ))
+        let model = makeModel(repository: repository, player: player)
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+        for _ in 0..<20 {
+            if case .paused = model.phase { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard case .paused(selection, elapsed: 4, duration: 12, interrupted: true) = model.phase else {
+            return XCTFail("Expected audio interruption to pause read aloud with interrupted=true")
+        }
+
+        await player.setStatus(ResponseAudioPlaybackStatus(
+            state: .playing,
+            elapsed: 5,
+            duration: 12
+        ))
+        await model.perform(selection)
+        guard case .playing(selection, _, _) = model.phase else {
+            return XCTFail("Expected resuming after interruption to continue playback")
+        }
+        let synthesisCount = await repository.synthesisCount()
+        let resumeCount = await player.resumeCount()
+        XCTAssertEqual(synthesisCount, 1)
+        XCTAssertEqual(resumeCount, 1)
+        await model.stop()
+    }
+
     /// Minimal valid 16-bit mono PCM WAV clip for real AVAudioPlayer completion testing.
     private static func silentWavData(durationSeconds: Double) -> Data {
         let sampleRate: UInt32 = 8_000
@@ -541,6 +582,7 @@ private actor ReadAloudPlayerDouble: ResponseAudioPlaybackServicing {
     func pause(_ id: ResponseAudioPlaybackID) async throws { pauses += 1 }
     func resume(_ id: ResponseAudioPlaybackID) async throws { resumes += 1 }
     func stop(_ id: ResponseAudioPlaybackID?) async { stops += 1 }
+    func setStatus(_ status: ResponseAudioPlaybackStatus) { currentStatus = status }
 
     func playCount() -> Int { plays }
     func pauseCount() -> Int { pauses }
