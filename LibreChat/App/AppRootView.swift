@@ -247,7 +247,7 @@ private struct CacheRepairNoticeView: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Image(systemName: "externaldrive.badge.exclamationmark")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -257,7 +257,7 @@ private struct CacheRepairNoticeView: View {
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Offline storage unavailable, \(message)")
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
@@ -268,8 +268,8 @@ private struct CacheRepairNoticeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss notice")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
         .padding(.vertical, 2)
         .background(.fill.tertiary, in: Capsule())
         .padding(.horizontal, 12)
