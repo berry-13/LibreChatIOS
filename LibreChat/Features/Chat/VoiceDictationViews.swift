@@ -44,6 +44,7 @@ final class VoiceDictationModel {
 
     var phase: VoiceDictationPhase = .preparing
     var elapsed: TimeInterval = 0
+    @ObservationIgnored var sceneActivity: LiveSceneActivity?
 
     init(
         profileID: ServerProfileID,
@@ -131,6 +132,15 @@ final class VoiceDictationModel {
                 await capture.cancel(id)
                 return
             }
+            guard sceneActivity?.isLocked != true else {
+                await capture.cancel(id)
+                phase = .failed(
+                    message: "The temporary recording was discarded when LibreChat became inactive.",
+                    canRetryTranscription: false,
+                    offersSettings: false
+                )
+                return
+            }
             captureID = id
             phase = .recording
             beginPolling(id: id, operationID: operationID)
@@ -184,16 +194,25 @@ final class VoiceDictationModel {
         return await submitCapturedAudio()
     }
 
-    func applicationBecameInactive() async {
-        guard phase == .recording || {
-            if case .interrupted = phase { return true }
-            return false
-        }() || phase == .transcribing else { return }
+    func applicationBecameInactive(discardingPreparing: Bool = false) async {
+        let shouldDiscard: Bool
+        switch phase {
+        case .recording, .interrupted, .transcribing:
+            shouldDiscard = true
+        case .preparing:
+            shouldDiscard = discardingPreparing
+        case .failed:
+            shouldDiscard = false
+        }
+        guard shouldDiscard else { return }
+        let wasPreparing = phase == .preparing
         invalidatePendingWork()
         await capture.cancel(captureID)
         captureID = nil
         phase = .failed(
-            message: "The temporary recording was discarded when LibreChat became inactive.",
+            message: wasPreparing
+                ? "Microphone setup stopped when LibreChat moved to the background."
+                : "The temporary recording was discarded when LibreChat became inactive.",
             canRetryTranscription: false,
             offersSettings: false
         )
@@ -431,7 +450,11 @@ struct VoiceDictationSheet: View {
         }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(model.phase == .transcribing)
-        .task { await model.start() }
+        .onAppear { model.sceneActivity = sceneActivity }
+        .task {
+            model.sceneActivity = sceneActivity
+            await model.start()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 if case .failed(_, false, true) = model.phase {
@@ -443,7 +466,7 @@ struct VoiceDictationSheet: View {
                 return
             }
             model.invalidatePendingWork()
-            Task { await model.applicationBecameInactive() }
+            Task { await model.applicationBecameInactive(discardingPreparing: phase == .background) }
         }
         .onDisappear {
             model.invalidatePendingWork()
@@ -597,6 +620,7 @@ struct VoiceDictationSheet: View {
 /// unmounts.
 struct InlineDictationBar: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
     @Environment(\.openURL) private var openURL
     let model: VoiceDictationModel
     let serverHost: String
@@ -613,7 +637,11 @@ struct InlineDictationBar: View {
             phaseTrailing
         }
         .frame(minHeight: 40)
-        .task { await model.start() }
+        .onAppear { model.sceneActivity = sceneActivity }
+        .task {
+            model.sceneActivity = sceneActivity
+            await model.start()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 if case .failed(_, false, true) = model.phase {
@@ -625,7 +653,7 @@ struct InlineDictationBar: View {
                 return
             }
             model.invalidatePendingWork()
-            Task { await model.applicationBecameInactive() }
+            Task { await model.applicationBecameInactive(discardingPreparing: phase == .background) }
         }
         .onDisappear {
             model.invalidatePendingWork()

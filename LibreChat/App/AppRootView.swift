@@ -39,14 +39,21 @@ enum AccessibilityAnnouncement {
 final class LiveSceneActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var active: Bool
+    private var locked: Bool
 
-    init(isActive: Bool = true) {
+    init(isActive: Bool = true, isLocked: Bool = false) {
         self.active = isActive
+        self.locked = isLocked
     }
 
     var isActive: Bool {
         get { lock.withLock { active } }
         set { lock.withLock { active = newValue } }
+    }
+
+    var isLocked: Bool {
+        get { lock.withLock { locked } }
+        set { lock.withLock { locked = newValue } }
     }
 }
 
@@ -160,8 +167,9 @@ struct AppRootView: View {
                     signedInContent
                         .id(contentID)
                         // Below the lock nobody looks: nothing is marked as
-                        // read, read aloud or asked for again and again.
-                        .environment(\.scenePhase, isLocked ? .inactive : scenePhase)
+                        // read, read aloud or asked for again and again. Keep
+                        // `.background` intact so background teardown still runs.
+                        .environment(\.scenePhase, isLocked && scenePhase == .active ? .inactive : scenePhase)
                         .environment(\.sceneActivity, sceneActivity)
                         .accessibilityHidden(isLocked)
                         // Entity images (agent avatars, spec icons) sit behind
@@ -206,6 +214,9 @@ struct AppRootView: View {
         }
         .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
             sceneActivity.isActive = isActive
+        }
+        .onChange(of: isLocked, initial: true) { _, locked in
+            sceneActivity.isLocked = locked
         }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }

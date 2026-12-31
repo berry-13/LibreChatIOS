@@ -340,6 +340,42 @@ final class VoiceDictationTests: XCTestCase {
         XCTAssertEqual(secondCount, 1)
     }
 
+    func testBackgroundWhilePreparingFailsCleanlyAndLockedStartCancelsCapture() async {
+        let repository = VoiceSpeechRepositoryDouble(
+            capabilities: SpeechCapabilities(
+                supportsSpeechToText: true,
+                supportsTextToSpeech: false
+            )
+        )
+        let capture = VoiceCaptureDouble()
+        let model = makeModel(repository: repository, capture: capture)
+
+        // Backgrounding during .preparing must leave a retryable failure instead of spinning forever.
+        await model.applicationBecameInactive(discardingPreparing: true)
+        XCTAssertEqual(
+            model.phase,
+            .failed(
+                message: "Microphone setup stopped when LibreChat moved to the background.",
+                canRetryTranscription: false,
+                offersSettings: false
+            )
+        )
+
+        // Completing capture.start() while the app is locked must cancel the recorder immediately.
+        model.sceneActivity = LiveSceneActivity(isActive: false, isLocked: true)
+        await model.start()
+        let cancelledSessions = await capture.cancelledSessionCount()
+        XCTAssertEqual(cancelledSessions, 1)
+        XCTAssertEqual(
+            model.phase,
+            .failed(
+                message: "The temporary recording was discarded when LibreChat became inactive.",
+                canRetryTranscription: false,
+                offersSettings: false
+            )
+        )
+    }
+
     private func makeModel(
         repository: VoiceSpeechRepositoryDouble,
         capture: VoiceCaptureDouble
@@ -397,6 +433,7 @@ private actor VoiceCaptureDouble: VoiceCaptureServicing {
     private let statusResult: VoiceCaptureStatus
     private var starts = 0
     private var cancels = 0
+    private var cancelledSessions = 0
 
     init(
         startOutcomes: [Result<Void, Error>] = [],
@@ -427,9 +464,13 @@ private actor VoiceCaptureDouble: VoiceCaptureServicing {
         )
     }
 
-    func cancel(_ id: VoiceCaptureID?) async { cancels += 1 }
+    func cancel(_ id: VoiceCaptureID?) async {
+        cancels += 1
+        if id != nil { cancelledSessions += 1 }
+    }
     func startCount() -> Int { starts }
     func cancelCount() -> Int { cancels }
+    func cancelledSessionCount() -> Int { cancelledSessions }
 }
 
 private actor SuspendedVoiceCaptureDouble: VoiceCaptureServicing {

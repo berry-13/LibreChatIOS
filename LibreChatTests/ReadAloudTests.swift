@@ -424,6 +424,26 @@ final class ReadAloudTests: XCTestCase {
         await model.stop()
     }
 
+    func testInactiveSceneStopsBeforeStartingPlayback() async throws {
+        let repository = ReadAloudRepositoryDouble(
+            capabilities: .success(SpeechCapabilities(
+                supportsSpeechToText: false,
+                supportsTextToSpeech: true
+            )),
+            synthesisOutcomes: [.success(Self.audio)]
+        )
+        let player = ReadAloudPlayerDouble()
+        let model = makeModel(repository: repository, player: player)
+        model.isSceneActive = false
+        let selection = try XCTUnwrap(model.selection(for: Self.assistantMessage()))
+
+        await model.perform(selection)
+
+        XCTAssertEqual(model.phase, .idle)
+        let playCount = await player.playCount()
+        XCTAssertEqual(playCount, 0)
+    }
+
     /// Minimal valid 16-bit mono PCM WAV clip for real AVAudioPlayer completion testing.
     private static func silentWavData(durationSeconds: Double) -> Data {
         let sampleRate: UInt32 = 8_000

@@ -373,6 +373,10 @@ final class MessageReadAloudModel {
             try Task.checkCancellation()
             guard self.operationID == operationID,
                   phase.selection == selection else { return }
+            guard isSceneActive else {
+                await stop()
+                return
+            }
             synthesisTask = nil
             voicePreference = prepared.preference
             let id = try await player.play(
@@ -380,8 +384,12 @@ final class MessageReadAloudModel {
                 rate: prepared.playbackRate
             )
             guard self.operationID == operationID,
-                  phase.selection == selection else {
+                  phase.selection == selection,
+                  isSceneActive else {
                 await player.stop(id)
+                if !isSceneActive {
+                    await stop()
+                }
                 return
             }
             playbackID = id
