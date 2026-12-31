@@ -26,6 +26,30 @@ final class GenerationActivityProjectionTests: XCTestCase {
     }
 
     @MainActor
+    func testAccessibilityAnnouncementPostSuppressesEveryChatNoticeWhenLocked() {
+        var spoken: [String] = []
+        let notices = [
+            "New reply started",
+            "Message edit saved",
+            "Edited prompt sent as a new branch",
+            "Feedback saved",
+            "Search result",
+            "Transcript added to message draft",
+            "Reading response aloud",
+        ]
+
+        for notice in notices {
+            AccessibilityAnnouncement.post(notice, isActive: false) { spoken.append($0) }
+        }
+        XCTAssertTrue(spoken.isEmpty, "Nothing from a chat may speak while the app is locked or inactive.")
+
+        for notice in notices {
+            AccessibilityAnnouncement.post(notice, isActive: true) { spoken.append($0) }
+        }
+        XCTAssertEqual(spoken, notices)
+    }
+
+    @MainActor
     func testVoiceOverSpeakerAndStepStateAccessibilityHelpers() {
         XCTAssertEqual(
             MessageRow.accessibilityContainerLabel(isUser: true, showsAuthor: false, authorName: "You"),

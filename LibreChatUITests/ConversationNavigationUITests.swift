@@ -504,6 +504,53 @@ final class ConversationNavigationUITests: XCTestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(element("conversation-fork-sheet", in: app).waitForNonExistence(timeout: 3))
     }
+
+    func testVoiceOverLabelsSelectionOrderAndTouchTargets() throws {
+        continueAfterFailure = false
+        let app = launchFixtureApp()
+        let conversation = app.buttons["conversation-fixture-conversation"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        conversation.tap()
+
+        XCTAssertTrue(app.scrollViews["chat-view-fixture-conversation"].waitForExistence(timeout: 5))
+        let userMessage = app.otherElements["message-fixture-message-79"]
+        let assistantMessage = app.otherElements["message-fixture-message-80"]
+        XCTAssertTrue(userMessage.waitForExistence(timeout: 5))
+        XCTAssertTrue(assistantMessage.waitForExistence(timeout: 5))
+        XCTAssertEqual(userMessage.label, "You")
+        XCTAssertEqual(assistantMessage.label, "Assistant")
+
+        let replyActions = assistantMessage.buttons["reply-actions"]
+        XCTAssertTrue(replyActions.waitForExistence(timeout: 5))
+        let draft = element("composer-draft", in: app)
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        XCTAssertEqual(draft.label, "Message")
+
+        // Reading order flows top-to-bottom: user turn -> reply -> actions -> composer.
+        XCTAssertLessThan(userMessage.frame.minY, assistantMessage.frame.minY)
+        XCTAssertLessThan(assistantMessage.frame.minY, replyActions.frame.minY)
+        XCTAssertLessThan(replyActions.frame.minY, draft.frame.minY)
+
+        // Touch targets for composer actions meet the 44pt minimum.
+        let attachmentMenu = app.buttons["attachment-menu"]
+        XCTAssertTrue(attachmentMenu.waitForExistence(timeout: 5))
+        XCTAssertEqual(attachmentMenu.label, "Message actions")
+        XCTAssertGreaterThanOrEqual(attachmentMenu.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(attachmentMenu.frame.height, 43.5)
+
+        let sendButton = app.buttons["composer-send"]
+        XCTAssertTrue(sendButton.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(sendButton.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(sendButton.frame.height, 43.5)
+
+        // Reopening the chat list marks the active conversation as selected.
+        let opener = app.buttons["open-sidebar-button"]
+        XCTAssertTrue(opener.waitForExistence(timeout: 5))
+        opener.tap()
+        let selectedRow = app.buttons["conversation-fixture-conversation"]
+        XCTAssertTrue(selectedRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(selectedRow.isSelected, "The active chat row must report the selected trait to VoiceOver.")
+    }
 }
 
 @MainActor

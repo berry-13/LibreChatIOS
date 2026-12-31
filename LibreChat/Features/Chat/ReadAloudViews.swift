@@ -103,6 +103,7 @@ final class MessageReadAloudModel {
     private(set) var voicePreference: SpeechSynthesisVoicePreference = .serverDefault
     private(set) var isSavingVoicePreference = false
     private(set) var voicePreferenceMessage: String?
+    var isSceneActive = true
 
     init(
         profileID: ServerProfileID,
@@ -535,7 +536,7 @@ final class MessageReadAloudModel {
     }
 
     private func announce(_ value: String) {
-        UIAccessibility.post(notification: .announcement, argument: value)
+        AccessibilityAnnouncement.post(value, isActive: isSceneActive)
     }
 
     private static func userMessage(for error: Error) -> String {
