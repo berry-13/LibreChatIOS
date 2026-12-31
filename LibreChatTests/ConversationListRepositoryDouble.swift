@@ -16,6 +16,7 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
     }
 
     private var pages: [ConversationPage]
+    private var cachedPage: ConversationPage?
     private var catalogs: [TargetCatalogSnapshot]
     private var duplicateOutcomes: [DuplicateOutcome]
     private var duplicateRequests = 0
@@ -24,29 +25,41 @@ actor ConversationListRepositoryDouble: ConversationListFeatureRepository {
     private var serverFavorites: [ChatFavorite]?
     private(set) var savedFavorites: [[ChatFavorite]] = []
     /// Runs after a list was read and before its answer arrives.
-    private var beforeListAnswer: (@Sendable () async -> Void)?
+    private var beforeListAnswer: (@Sendable () async throws -> Void)?
+    /// Runs before the cached conversation page resolves.
+    private var beforeCacheAnswer: (@Sendable () async -> Void)?
 
     init(
         pages: [ConversationPage],
+        cachedPage: ConversationPage? = nil,
         catalogs: [TargetCatalogSnapshot] = [],
         duplicateOutcomes: [DuplicateOutcome] = [],
         serverFavorites: [ChatFavorite]? = []
     ) {
         self.serverFavorites = serverFavorites
         self.pages = pages
+        self.cachedPage = cachedPage
         self.catalogs = catalogs
         self.duplicateOutcomes = duplicateOutcomes
     }
 
-    func cachedConversations(limit: Int) -> ConversationPage? { nil }
+    func whileCacheIsOnItsWay(_ action: @escaping @Sendable () async -> Void) { beforeCacheAnswer = action }
 
-    func whileAListIsOnItsWay(_ action: @escaping @Sendable () async -> Void) { beforeListAnswer = action }
+    func cachedConversations(limit: Int) async -> ConversationPage? {
+        let action = beforeCacheAnswer
+        beforeCacheAnswer = nil
+        await action?()
+        return cachedPage
+    }
 
-    func conversations(cursor: String?, limit: Int) async -> ConversationPage {
+    func whileAListIsOnItsWay(_ action: @escaping @Sendable () async throws -> Void) { beforeListAnswer = action }
+
+    func conversations(cursor: String?, limit: Int) async throws -> ConversationPage {
         guard !pages.isEmpty else { return ConversationPage(conversations: []) }
         let page = pages.removeFirst()
-        await beforeListAnswer?()
+        let action = beforeListAnswer
         beforeListAnswer = nil
+        try await action?()
         return page
     }
     func archivedConversations(cursor: String?, limit: Int) -> ConversationPage {
