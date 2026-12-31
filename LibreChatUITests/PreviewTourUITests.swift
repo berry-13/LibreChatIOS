@@ -1215,6 +1215,23 @@ final class PreviewTourUITests: XCTestCase {
         }
     }
 
+    func test83ListNoticesOfflineOnly() {
+        launch("ready", environment: ["PREVIEW_STORE": "new"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        pause(1)
+        app.terminate()
+
+        launch("ready", arguments: ["-offline-fixture"], environment: ["PREVIEW_STORE": "1"])
+        openList()
+        XCTAssertTrue(app.buttons["conversation-preview-0"].waitForExistence(timeout: 15))
+        let offlineNotice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No connection")).firstMatch
+        XCTAssertTrue(offlineNotice.waitForExistence(timeout: 8))
+        pause(1)
+        shot("offline")
+        app.terminate()
+    }
+
     func test83ListNotices() {
         let isAfter = ProcessInfo.processInfo.environment["PREVIEW_LIST_NOTICES"] == "after"
 
@@ -1271,6 +1288,9 @@ final class PreviewTourUITests: XCTestCase {
                     break
                 }
                 pause(0.5)
+            }
+            if !cleared {
+                note("retry-still-shown", "frame=\(retryButton.frame) hittable=\(retryButton.isHittable) enabled=\(retryButton.isEnabled)\n\(app.debugDescription)")
             }
             XCTAssertTrue(cleared, "Retry should clear the failed-refresh notice")
             XCTAssertTrue(app.buttons["conversation-preview-0"].exists)
@@ -2020,8 +2040,11 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     private func openList() {
-        let opener = element("open-sidebar-button")
-        if UIDevice.current.userInterfaceIdiom == .phone, opener.waitForExistence(timeout: 8) { opener.tap() }
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let opener = app.buttons.matching(
+            NSPredicate(format: "identifier == 'open-sidebar-button' OR identifier == 'placeholder-open-sidebar'")
+        ).firstMatch
+        if opener.waitForExistence(timeout: 15) { opener.tap() }
     }
 
     private func openModels() {
