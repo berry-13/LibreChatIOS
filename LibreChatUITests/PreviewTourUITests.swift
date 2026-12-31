@@ -1324,6 +1324,94 @@ final class PreviewTourUITests: XCTestCase {
         app.terminate()
     }
 
+    func test86VoiceStates() {
+        let isAfter = ProcessInfo.processInfo.environment["PREVIEW_VOICE"] == "after"
+        var lines: [String] = ["mode=\(isAfter ? "after" : "before")"]
+
+        // Launch 1: Dictation sheet microphone permission denied.
+        launch("ready", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_DICTATION_STATE": "denied"
+        ])
+        let mic = app.buttons["voice-dictation-button"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 15))
+        mic.tap()
+        XCTAssertTrue(element("voice-dictation-error").waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("voice-dictation-denied")
+        let openSettingsExists = app.buttons["Open Settings"].exists
+        let deniedRetryExists = app.buttons["Try again"].exists
+        lines.append("deniedOpenSettings=\(openSettingsExists) deniedTryAgain=\(deniedRetryExists)")
+        XCTAssertTrue(openSettingsExists)
+        if isAfter {
+            XCTAssertTrue(deniedRetryExists, "Permission denied sheet should also offer Try again")
+        }
+        app.terminate()
+
+        // Launch 2: Dictation sheet retryable transcription failure.
+        launch("ready", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_DICTATION_STATE": "retry"
+        ])
+        XCTAssertTrue(mic.waitForExistence(timeout: 15))
+        mic.tap()
+        XCTAssertTrue(element("voice-dictation-error").waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("voice-dictation-failed")
+        let unifiedRetryExists = app.buttons["Try again"].exists
+        let oldRetryExists = app.buttons["Retry transcription"].exists
+        lines.append("failedTryAgain=\(unifiedRetryExists) failedOldRetry=\(oldRetryExists)")
+        if isAfter {
+            XCTAssertTrue(unifiedRetryExists, "Failed transcription sheet should use Try again")
+        }
+        app.terminate()
+
+        // Launch 3: ReadAloudBar preparing state (2 stop buttons before -> 1 stop button after).
+        launch("ready", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_TTS_MODE": "preparing"
+        ])
+        openSavedChat()
+        guard let readButtonPrep = lastButton("read-answer-aloud") else {
+            return XCTFail("Read aloud button should exist under reply")
+        }
+        readButtonPrep.tap()
+        let player = element("read-aloud-player")
+        XCTAssertTrue(player.waitForExistence(timeout: 10))
+        pause(0.6)
+        shot("voice-readaloud-preparing")
+        let toggleInPrep = app.buttons["read-aloud-toggle"].exists
+        let stopInPrep = app.buttons["read-aloud-stop"].exists
+        lines.append("prepToggleExists=\(toggleInPrep) prepStopExists=\(stopInPrep)")
+        XCTAssertTrue(stopInPrep)
+        if isAfter {
+            XCTAssertFalse(toggleInPrep, "Preparing ReadAloudBar must not show a duplicate stop toggle button")
+        }
+        app.terminate()
+
+        // Launch 4: ReadAloudBar error state (Try again height < 44pt before -> >= 44pt after).
+        launch("ready", environment: [
+            "PREVIEW_VOICEOVER_MIC": "1",
+            "PREVIEW_TTS_MODE": "failed"
+        ])
+        openSavedChat()
+        guard let readButtonFail = lastButton("read-answer-aloud") else {
+            return XCTFail("Read aloud button should exist under reply")
+        }
+        readButtonFail.tap()
+        let retry = app.buttons["read-aloud-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 15))
+        pause(0.6)
+        shot("voice-readaloud-error")
+        lines.append("readAloudRetry=\(Int(retry.frame.width.rounded()))x\(Int(retry.frame.height.rounded()))")
+        if isAfter {
+            XCTAssertGreaterThanOrEqual(retry.frame.height, 43.5, "ReadAloudBar Try again should be at least 44pt tall")
+        }
+        app.terminate()
+
+        note("voice-states", lines.joined(separator: "\n"))
+    }
+
     func test85VoiceOverTouchAreas() {
         let isAfter = ProcessInfo.processInfo.environment["PREVIEW_VOICEOVER"] == "after"
         var lines: [String] = ["mode=\(isAfter ? "after" : "before")"]

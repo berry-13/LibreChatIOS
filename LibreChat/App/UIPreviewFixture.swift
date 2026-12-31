@@ -201,6 +201,8 @@ final class UIPreviewServer: @unchecked Sendable {
                     "sttExternal": ProcessInfo.processInfo.environment["PREVIEW_VOICEOVER_MIC"] == "1",
                     "ttsExternal": true
                 ] as [String: Any])
+            case "/api/files/speech/tts/manual":
+                return (500, ["message": "Speech service unavailable."])
             case "/api/files/images", "/api/files":
                 guard request.httpMethod == "POST" else { break }
                 uploads += 1
@@ -326,6 +328,10 @@ final class UIPreviewServer: @unchecked Sendable {
     /// Seconds an ordinary route waits, so loading states can be captured.
     func delay(for request: URLRequest) -> TimeInterval {
         let path = request.url?.path ?? ""
+        if path == "/api/files/speech/tts/manual",
+           ProcessInfo.processInfo.environment["PREVIEW_TTS_MODE"] == "preparing" {
+            return 25
+        }
         if state == "loading", path.hasPrefix("/api/messages/") { return 20 }
         if path.hasPrefix("/images/") { return 0.6 }
         if request.httpMethod == "POST", path.hasPrefix("/api/files") { return path.hasSuffix("usage") ? 0.05 : 1.5 }

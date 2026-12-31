@@ -76,11 +76,12 @@ jobs:
           export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
           export TEST_RUNNER_PREVIEW_SETTINGS=after
           export TEST_RUNNER_PREVIEW_VOICEOVER=after
+          export TEST_RUNNER_PREVIEW_VOICE=before
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
-              tour "$look-$size" "-only-testing:$suite/test85VoiceOverTouchAreas"
+              tour "$look-$size" "-only-testing:$suite/test86VoiceStates"
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done
