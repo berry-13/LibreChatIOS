@@ -76,7 +76,7 @@ jobs:
           export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
           export TEST_RUNNER_PREVIEW_SETTINGS=after
           export TEST_RUNNER_PREVIEW_VOICEOVER=after
-          export TEST_RUNNER_PREVIEW_VOICE=before
+          export TEST_RUNNER_PREVIEW_VOICE=after
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in $sizes; do
