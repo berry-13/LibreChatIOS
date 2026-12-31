@@ -334,6 +334,8 @@ private struct SettingsAccountRow: View {
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
         }
         .padding(.vertical, 2)
@@ -378,6 +380,7 @@ private struct ModelsAndAISettingsPage: View {
     let appModel: AppModel
     let repository: LibreChatRepository
     @State private var codeEnvironmentsAvailable = false
+    @State private var loadedPolicyKey: SettingsPolicyKey?
 
     private var showsPersonalizationSection: Bool {
         appModel.selectedServer?.capabilities?.supportsMemories == true
@@ -490,10 +493,20 @@ private struct ModelsAndAISettingsPage: View {
         .navigationTitle("Models & AI")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: SettingsPolicyKey(appModel: appModel)) {
-            codeEnvironmentsAvailable = false
-            guard !appModel.isRefreshingServerPolicy else { return }
+            let key = SettingsPolicyKey(appModel: appModel)
+            if key.refreshing {
+                loadedPolicyKey = nil
+                codeEnvironmentsAvailable = false
+                return
+            }
+            if let loadedPolicyKey, loadedPolicyKey != key {
+                codeEnvironmentsAvailable = false
+            }
+            guard loadedPolicyKey != key else { return }
             let available = await repository.codeEnvironmentsAvailable()
-            if !Task.isCancelled { codeEnvironmentsAvailable = available }
+            guard !Task.isCancelled else { return }
+            codeEnvironmentsAvailable = available
+            loadedPolicyKey = key
         }
     }
 }
@@ -507,6 +520,7 @@ private struct AutomationsSettingsPage: View {
     @State private var setup: EventContext?
     @State private var events: EventContext?
     @State private var schedules: ScheduleContext?
+    @State private var loadedPolicyKey: SettingsPolicyKey?
 
     var body: some View {
         Form {
@@ -570,20 +584,34 @@ private struct AutomationsSettingsPage: View {
         .navigationTitle("Automations")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: SettingsPolicyKey(appModel: appModel)) {
-            setup = nil
-            events = nil
-            schedules = nil
-            guard !appModel.isRefreshingServerPolicy else { return }
+            let key = SettingsPolicyKey(appModel: appModel)
+            if key.refreshing {
+                loadedPolicyKey = nil
+                setup = nil
+                events = nil
+                schedules = nil
+                return
+            }
+            if let loadedPolicyKey, loadedPolicyKey != key {
+                setup = nil
+                events = nil
+                schedules = nil
+            }
+            guard loadedPolicyKey != key else { return }
             let activity = await repository.eventContext
             let access = await repository.scheduleContext
             guard !Task.isCancelled else { return }
             events = activity
             schedules = access
-            guard let context = await repository.setupContext else { return }
+            guard let context = await repository.setupContext else {
+                loadedPolicyKey = key
+                return
+            }
             // Keep the entry reachable for retry if discovery failed transiently.
             let grants = try? await repository.setupRead(EventSetup.access, context)
-            guard !Task.isCancelled, grants?.canList != false else { return }
-            setup = context
+            guard !Task.isCancelled else { return }
+            if grants?.canList != false { setup = context }
+            loadedPolicyKey = key
         }
     }
 }
@@ -592,6 +620,7 @@ private struct IntegrationsSettingsPage: View {
     let appModel: AppModel
     let repository: LibreChatRepository
     @State private var langfuse: LangfuseContext?
+    @State private var loadedPolicyKey: SettingsPolicyKey?
 
     var body: some View {
         Form {
@@ -623,10 +652,20 @@ private struct IntegrationsSettingsPage: View {
         .navigationTitle("Integrations")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: SettingsPolicyKey(appModel: appModel)) {
-            langfuse = nil
-            guard !appModel.isRefreshingServerPolicy else { return }
+            let key = SettingsPolicyKey(appModel: appModel)
+            if key.refreshing {
+                loadedPolicyKey = nil
+                langfuse = nil
+                return
+            }
+            if let loadedPolicyKey, loadedPolicyKey != key {
+                langfuse = nil
+            }
+            guard loadedPolicyKey != key else { return }
             let current = await repository.langfuseContext()
-            if !Task.isCancelled { langfuse = current }
+            guard !Task.isCancelled else { return }
+            langfuse = current
+            loadedPolicyKey = key
         }
     }
 }
