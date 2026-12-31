@@ -6,12 +6,15 @@ struct ConversationListView: View {
     @Bindable var searchModel: SearchModel
     let appModel: AppModel
     @Binding var selectedConversationID: ConversationID?
+    @Binding var isSearchPresented: Bool
+    @Binding var isShowingSettings: Bool
+    var enablesNewChatShortcut: Bool = true
     let selectConversation: (ConversationID) -> Void
     let selectMessage: (MessageID, ConversationID, SearchWords) -> Void
-    @State private var isShowingSettings = false
     @State var pullRequestMarks = ConversationPullRequestMarks()
     @State private var paginationErrorAnnouncement = AccessibilityAnnouncementState()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.sceneActivity) private var sceneActivity
     @State var isShowingProjects = false
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @State var projectBeingRenamed: ChatProject?
@@ -34,6 +37,7 @@ struct ConversationListView: View {
         Group { stateContent }
         .searchable(
             text: $searchModel.query,
+            isPresented: $isSearchPresented,
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Search chats and messages"
         )
@@ -59,13 +63,17 @@ struct ConversationListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 AccountToolbarButton(appModel: appModel) {
+                    guard sceneActivity.isActive else { return }
                     isShowingSettings = true
                 }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("New chat", systemImage: "square.and.pencil") {
+                    guard sceneActivity.isActive else { return }
                     Task { await startNewChatFromList() }
                 }
+                .disabled(appModel.isOffline)
+                .keyboardShortcut(enablesNewChatShortcut ? KeyboardShortcut("n", modifiers: .command) : nil)
                 .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
                 .accessibilityIdentifier("new-chat-button")
             }
@@ -74,20 +82,6 @@ struct ConversationListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
         .onChange(of: model.paginationError) { _, message in announcePaginationError(message) }
-        .sheet(isPresented: $isShowingSettings) {
-            SettingsView(
-                appModel: appModel,
-                conversationListModel: model,
-                openConversation: { conversation in
-                    isShowingSettings = false
-                    model.includeConversation(conversation)
-                    selectConversation(conversation.id)
-                },
-                includeConversation: { conversation in
-                    model.includeConversation(conversation)
-                }
-            )
-        }
         .sheet(isPresented: $isShowingProjects) {
             if let repository = appModel.repository {
                 NavigationStack {
