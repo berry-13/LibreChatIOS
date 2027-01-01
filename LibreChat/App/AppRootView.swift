@@ -218,7 +218,6 @@ struct AppRootView: View {
             topNotices
             screen
         }
-        .overlay(alignment: .bottomTrailing) { PreviewKeys() }
         .background { AppBackground() }
         .background { LockCover(model: model, isShown: isLocked, activity: sceneActivity) }
         .task {
@@ -458,31 +457,20 @@ private struct TermsAcceptanceView: View {
     }
 }
 
-/// Preview branch only: which keys held with Command have reached the app, so a
-/// test can tell a refused shortcut from one that never arrived.
-private struct PreviewKeys: View {
-    var body: some View {
-        if ProcessInfo.processInfo.environment["PREVIEW_KEYLOG"] == "1" {
-            TimelineView(.periodic(from: .now, by: 0.3)) { _ in
-                Text(PreviewKeyLog.shared.text)
-                    .font(.system(size: 6))
-                    .opacity(0.02)
-                    .accessibilityIdentifier("key-log")
-            }
-            .allowsHitTesting(false)
-        }
-    }
-}
-
-@MainActor final class PreviewKeyLog {
-    static let shared = PreviewKeyLog()
-    private var codes: [Int] = []
-    var text: String { (["keys:"] + codes.map(String.init)).joined(separator: " ") }
-    func add(_ code: Int) { codes.append(code) }
+/// Preview branch only: writes down each key as it reaches the app and whether
+/// Command was still held, so a test can tell a refused shortcut from one the
+/// simulator never delivered.
+@MainActor enum PreviewKeyLog {
     static func watchKeys() {
         guard let original = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.sendEvent(_:))),
               let traced = class_getInstanceMethod(UIApplication.self, #selector(UIApplication.previewSendEvent(_:))) else { return }
         method_exchangeImplementations(original, traced)
+    }
+
+    static func add(_ line: String) {
+        let path = "/tmp/preview-keys.txt"
+        let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 }
 
@@ -490,8 +478,8 @@ extension UIApplication {
     @objc func previewSendEvent(_ event: UIEvent) {
         if let presses = event as? UIPressesEvent {
             for press in presses.allPresses where press.phase == .began {
-                if let key = press.key, key.modifierFlags.contains(.command), !(224...231).contains(key.keyCode.rawValue) {
-                    PreviewKeyLog.shared.add(key.keyCode.rawValue)
+                if let key = press.key, !(224...231).contains(key.keyCode.rawValue) {
+                    PreviewKeyLog.add("\(key.keyCode.rawValue):\(key.modifierFlags.contains(.command) ? 1 : 0)")
                 }
             }
         }

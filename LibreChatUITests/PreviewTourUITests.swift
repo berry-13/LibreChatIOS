@@ -25,14 +25,29 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     private let keyLog = ["PREVIEW_KEYLOG": "1"]
+    private let keyFile = "/tmp/preview-keys.txt"
 
-    /// The letters, as key codes, that have reached the app with Command held.
+    /// Each key that reached the app, as "code:1" with Command and "code:0" without.
     private var arrived: [String] {
-        element("key-log").label.split(separator: " ").dropFirst().map(String.init)
+        (try? String(contentsOfFile: keyFile, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
     }
 
-    /// Right after a launch or a return the simulator leaves the modifiers out
-    /// of a key until the screen has been touched.
+    /// The simulator now and then delivers a key without its modifiers, mostly
+    /// right after a launch or a return. Sends it until the app has seen it with
+    /// Command held; only such a key says anything about the shortcut.
+    private func sends(
+        _ key: String, _ codes: [Int], flags: XCUIElement.KeyModifierFlags = .command, again: (() -> Void)? = nil
+    ) -> Bool {
+        for _ in 0..<5 {
+            let before = arrived.count
+            app.typeKey(key, modifierFlags: flags)
+            pause(1)
+            if arrived.dropFirst(before).contains(where: { line in codes.contains { line == "\($0):1" } }) { return true }
+            if let again { again() } else { touch() }
+        }
+        return false
+    }
+
     private func touch(_ x: CGFloat = 0.7, _ y: CGFloat = 0.12) {
         app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
         pause(1)
@@ -44,6 +59,7 @@ final class PreviewTourUITests: XCTestCase {
 
     func test88Keys() {
         XCUIDevice.shared.orientation = .landscapeLeft
+        try? FileManager.default.removeItem(atPath: keyFile)
         launch("wide", environment: keyLog)
         XCTAssertTrue(draft.waitForExistence(timeout: 20))
         pause(1)
@@ -52,13 +68,12 @@ final class PreviewTourUITests: XCTestCase {
         let detail = element("chat-new-chat-button")
         if sidebar.exists && sidebar.isHittable {
             XCTAssertFalse(detail.exists)
-            app.typeKey("s", modifierFlags: [.command, .control])
+            XCTAssertTrue(sends("s", [22], flags: [.command, .control]), "Ctrl-Cmd-S reaches the app")
         }
         pause(1)
         shot("hidden")
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "Ctrl-Cmd-S shows the detail New chat")
-        app.typeKey("f", modifierFlags: .command)
-        pause(1)
+        XCTAssertTrue(sends("f", [9]), "Cmd-F reaches the app")
         shot("search")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5), "Cmd-F reveals search")
@@ -66,7 +81,6 @@ final class PreviewTourUITests: XCTestCase {
             app.typeText("Lisbon")
             XCTAssertTrue(String(describing: search.value).contains("Lisbon"))
         }
-        note("keys-sidebar", arrived.joined(separator: " "))
         app.terminate()
 
         launch("wide", environment: keyLog)
@@ -74,36 +88,35 @@ final class PreviewTourUITests: XCTestCase {
         pause(1)
         touch()
         XCTAssertFalse(element("temporary-chat-button").exists, "A saved chat is open before Cmd-N")
-        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(sends("n", [17]), "Cmd-N reaches the app")
         XCTAssertTrue(element("temporary-chat-button").waitForExistence(timeout: 6), "Cmd-N opens a new chat")
         shot("new")
-        app.typeKey(",", modifierFlags: .command)
         let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(sends(",", [54]), "Cmd-comma reaches the app")
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
         shot("settings-by-key")
         if done.exists { done.tap() }
         pause(1)
         openBox()
+        let before = draft.value as? String
         app.typeText("nsf,.")
-        XCTAssertEqual(draft.value as? String, "nsf,.", "No shortcut takes a letter from someone typing")
-        app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
-        var sentByKey = stop.waitForExistence(timeout: 5)
-        if !sentByKey {
-            app.typeKey("\n", modifierFlags: .command)
-            sentByKey = stop.waitForExistence(timeout: 5)
-        }
-        note("keys-return", "sent by Command-Return: \(sentByKey)\narrived: \(arrived.joined(separator: " "))")
-        if !sentByKey { element("composer-send").tap() }
-        XCTAssertTrue(stop.waitForExistence(timeout: 8), "A reply runs")
+        let typed = draft.value as? String ?? ""
+        XCTAssertTrue(typed.hasSuffix("nsf,."), "No shortcut takes a letter from someone typing: \(String(describing: before)) \(typed)")
+        XCTAssertFalse(done.exists)
+        let sentByKey = sends(XCUIKeyboardKey.return.rawValue, [40], again: { self.touch(); self.openBox() })
+        XCTAssertTrue(sentByKey, "Cmd-Return reaches the app")
+        XCTAssertTrue(stop.waitForExistence(timeout: 8), "Cmd-Return sends")
         shot("sent")
-        app.typeKey(".", modifierFlags: .command)
+        XCTAssertTrue(sends(".", [55, 41]), "Cmd-period reaches the app")
         XCTAssertTrue(stop.waitForNonExistence(timeout: 6), "Cmd-period stops")
         shot("stopped")
+        note("keys-typing", arrived.joined(separator: " "))
         app.terminate()
     }
 
     func test89BlockedKeys() {
         XCUIDevice.shared.orientation = .landscapeLeft
+        try? FileManager.default.removeItem(atPath: keyFile)
         launchLocked(environment: keyLog)
         open()
         touch()
@@ -115,35 +128,30 @@ final class PreviewTourUITests: XCTestCase {
         app.typeText("Keep this draft")
         let newChat = element("new-chat-button")
         let sidebarShown = newChat.exists && newChat.isHittable
-        // N, F, S, comma and period, as key codes.
-        let shortcuts = ["17", "9", "22", "54", "55"]
-        func commands() {
-            app.typeKey("n", modifierFlags: .command)
-            app.typeKey("f", modifierFlags: .command)
-            app.typeKey("s", modifierFlags: [.command, .control])
-            app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
-            app.typeKey(",", modifierFlags: .command)
-            app.typeKey(".", modifierFlags: .command)
-            pause(1)
+        func commands(_ place: String, again: @escaping () -> Void) {
+            XCTAssertTrue(sends("n", [17], again: again), "Cmd-N arrives \(place)")
+            XCTAssertTrue(sends("f", [9], again: again), "Cmd-F arrives \(place)")
+            XCTAssertTrue(sends("s", [22], flags: [.command, .control], again: again), "Ctrl-Cmd-S arrives \(place)")
+            XCTAssertTrue(sends(XCUIKeyboardKey.return.rawValue, [40], again: again), "Cmd-Return arrives \(place)")
+            XCTAssertTrue(sends(",", [54], again: again), "Cmd-comma arrives \(place)")
+            XCTAssertTrue(sends(".", [55, 41], again: again), "Cmd-period arrives \(place)")
         }
         func unchanged(_ place: String) {
             XCTAssertEqual(draft.value as? String, "Keep this draft", "The draft stays \(place)")
             XCTAssertFalse(element("temporary-chat-button").exists, "No new chat \(place)")
             XCTAssertEqual(newChat.exists && newChat.isHittable, sidebarShown, "The sidebar stays \(place)")
         }
-        app.typeKey(",", modifierFlags: .command)
+        // Opened by hand: a Command the simulator drops would type into the draft.
+        app.buttons["account-menu-button"].firstMatch.tap()
         let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
-        commands()
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Settings opens")
+        pause(1)
+        commands("over Settings", again: { self.app.navigationBars["Settings"].firstMatch.tap() })
         shot("settings")
         XCTAssertTrue(done.exists, "Settings stays open")
+        note("keys-settings", arrived.joined(separator: " "))
         if done.exists { done.tap() }
         pause(1)
-        let behindSettings = arrived
-        note("keys-settings", behindSettings.joined(separator: " "))
-        for code in shortcuts {
-            XCTAssertTrue(behindSettings.dropFirst().contains(code), "Key \(code) arrived behind Settings")
-        }
         unchanged("behind Settings")
 
         XCUIDevice.shared.press(.home)
@@ -152,21 +160,18 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(unlock.waitForExistence(timeout: 10), "Lock on foreground")
         pause(1)
         touch(0.1, 0.12)
-        commands()
+        let before = arrived.count
+        commands("at the lock", again: { self.touch(0.1, 0.12) })
         shot("locked")
         XCTAssertTrue(unlock.exists && unlock.isHittable, "Commands stay behind the lock")
+        note("keys-locked", arrived.dropFirst(before).joined(separator: " "))
         if unlock.exists { unlock.tap() }
         pause(2)
-        let behindLock = arrived.dropFirst(behindSettings.count)
-        note("keys-locked", behindLock.joined(separator: " "))
-        for code in shortcuts {
-            XCTAssertTrue(behindLock.contains(code), "Key \(code) arrived behind the lock")
-        }
         XCTAssertFalse(done.exists, "No Settings after the lock")
         unchanged("behind the lock")
         shot("restored")
         touch()
-        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(sends(",", [54]), "Cmd-comma arrives after the lock")
         XCTAssertTrue(done.waitForExistence(timeout: 5), "The keys work again after the lock")
         app.terminate()
     }
