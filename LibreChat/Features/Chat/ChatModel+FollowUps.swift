@@ -238,9 +238,6 @@ extension ChatModel {
                     )
                 )
                 let updated = try await repository.enqueueFollowUp(item)
-                stopKeeping(normalizedText)
-                // The journal holds it now, so the saved draft must not too.
-                if !ownsDraft { await saveDraftAfterQueueing() }
                 try Task.checkCancellation()
                 guard isCurrentFollowUpOperation(operation) else { return }
                 // Nothing queued is sent on its own after Stop or a failure.
@@ -258,6 +255,9 @@ extension ChatModel {
                     return
                 }
                 followUpQueue = updated
+                // The journal keeps it now, so the saved draft lets go of it.
+                // Not before: the item above can still be taken out and sent.
+                stopKeeping(normalizedText)
                 if ownsDraft {
                     // Anything typed since the tap is the next message.
                     if draft.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedText {
@@ -266,6 +266,8 @@ extension ChatModel {
                         draft = ""
                     }
                     await saveShownDraft()
+                } else {
+                    await saveDraftAfterQueueing()
                 }
                 if !queuedAttachments.isEmpty {
                     do {
