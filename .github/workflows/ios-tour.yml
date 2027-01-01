@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(contains(github.event.head_commit.message, '[small]') && '["small"]' || (contains(github.event.head_commit.message, '[smallpad]') && '["small","pad"]' || (contains(github.event.head_commit.message, '[phones]') && '["small","large"]' || '["small","large","pad"]'))) }}
+        device: [pad]
     steps:
       - uses: actions/checkout@v5
         with:

@@ -6,12 +6,19 @@ import UIKit
 struct ReplyBlocksView: View {
     let blocks: [ReplyBlock]
     var spacing: CGFloat = 12
+    var limitsProseWidth = false
     var found: FoundPath?
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks) { block in
-                ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
+                let content = ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
+                switch block.kind {
+                case .paragraph, .heading:
+                    content.frame(maxWidth: limitsProseWidth ? 720 : nil, alignment: .leading)
+                default:
+                    content
+                }
             }
         }
     }
@@ -47,13 +54,11 @@ private struct ReplyBlockView: View, @MainActor Equatable {
             Text(marks.highlighted(text))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 720, alignment: .leading)
                 .textSelection(.enabled)
         case let .heading(level, text):
             Text(marks.highlighted(text))
                 .font(Self.headingFont(level))
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 720, alignment: .leading)
                 .textSelection(.enabled)
                 .padding(.top, block.id == 0 ? 0 : 8)
                 .accessibilityAddTraits(.isHeader)

@@ -37,12 +37,12 @@ final class PreviewTourUITests: XCTestCase {
         }
         pause(1)
         shot("hidden")
-        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "Ctrl-Cmd-S shows the detail New chat")
         app.typeKey("f", modifierFlags: .command)
         pause(1)
         shot("search")
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Cmd-F reveals search")
         if search.exists {
             app.typeText("Lisbon")
             XCTAssertTrue(String(describing: search.value).contains("Lisbon"))
@@ -51,17 +51,17 @@ final class PreviewTourUITests: XCTestCase {
         launch("wide")
         XCTAssertTrue(draft.waitForExistence(timeout: 20))
         app.typeKey("n", modifierFlags: .command)
-        XCTAssertTrue(element("temporary-chat-button").waitForExistence(timeout: 6))
+        XCTAssertTrue(element("temporary-chat-button").waitForExistence(timeout: 6), "Cmd-N opens a new chat")
         shot("new")
         openBox()
         app.typeText("nsf,.")
         XCTAssertEqual(draft.value as? String, "nsf,.")
         app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
         let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop response'")).firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 8))
+        XCTAssertTrue(stop.waitForExistence(timeout: 8), "Cmd-Return sends")
         shot("sent")
         app.typeKey(".", modifierFlags: .command)
-        XCTAssertTrue(stop.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 6), "Cmd-period stops")
         shot("stopped")
         app.terminate()
     }
@@ -82,7 +82,7 @@ final class PreviewTourUITests: XCTestCase {
         }
         app.typeKey(",", modifierFlags: .command)
         let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
         shot("settings")
         if done.exists {
             commands()
@@ -93,11 +93,12 @@ final class PreviewTourUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         pause(2)
         app.activate()
-        XCTAssertTrue(unlock.waitForExistence(timeout: 10))
+        XCTAssertTrue(unlock.waitForExistence(timeout: 10), "Lock on foreground")
         if unlock.exists {
             commands()
             shot("locked")
-            XCTAssertTrue(unlock.isHittable)
+            XCTAssertTrue(unlock.exists && unlock.isHittable, "Commands stay behind the lock")
+            guard unlock.exists else { return }
             unlock.tap()
             pause(2)
             XCTAssertFalse(done.exists)

@@ -8,7 +8,6 @@ struct ConversationListView: View {
     @Binding var selectedConversationID: ConversationID?
     @Binding var isSearchPresented: Bool
     @Binding var isShowingSettings: Bool
-    var enablesNewChatShortcut: Bool = true
     let selectConversation: (ConversationID) -> Void
     let selectMessage: (MessageID, ConversationID, SearchWords) -> Void
     @State var pullRequestMarks = ConversationPullRequestMarks()
@@ -73,7 +72,6 @@ struct ConversationListView: View {
                     Task { await startNewChatFromList() }
                 }
                 .disabled(appModel.isOffline)
-                .keyboardShortcut(enablesNewChatShortcut ? KeyboardShortcut("n", modifiers: .command) : nil)
                 .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
                 .accessibilityIdentifier("new-chat-button")
             }
