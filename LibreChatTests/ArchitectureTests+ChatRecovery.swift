@@ -37,6 +37,31 @@ extension ArchitectureTests {
         for await _ in checked.stream { }
     }
 
+    func testTakenQueueMessageLeavesADraftWrittenSinceAlone() async {
+        let handle = unfinishedHandle
+        for newer in [String?.none, "Typed after opening the chat again"] {
+            let repository = ChatFeatureRepositoryDouble(sendError: .invalidResponse)
+            await repository.acceptQueuedTurns()
+            let model = makeInteractionChatModel(handle: handle, repository: repository)
+            model.isDraftLoaded = true
+            model.activeGeneration = handle
+            model.isStreaming = true
+            model.draft = "Queue this"
+            if let newer {
+                await repository.whileEnqueueing {
+                    await repository.saveDraft(newer, conversationID: handle.conversationID, accountID: handle.accountID)
+                }
+            }
+            model.queueDraftOnServer(
+                text: "Queue this", source: .init(handle: handle, userMessageID: .init(rawValue: "parent")), attachments: []
+            )
+            for _ in 0..<500 where model.followUpOperation != nil { await Task.yield() }
+            model.suspendServerQueue()
+            let saved = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(saved, newer ?? "")
+        }
+    }
+
     func testForegroundRecoveryCannotTakeOverUnacknowledgedSend() async {
         let handle = unfinishedHandle
         let snapshot = GenerationSnapshot(handle: handle, state: .streaming)

@@ -195,6 +195,95 @@ extension ArchitectureTests {
         await repository.finishStreams()
     }
 
+    func testTextTypedWhileAMessageIsQueuedStays() async throws {
+        let profileID = ServerProfileID(rawValue: "profile")
+        let accountID = AccountID(rawValue: "account")
+        let conversationID = ConversationID(rawValue: "conversation")
+        let conversation = Conversation(
+            id: conversationID,
+            title: "Queue test",
+            model: "fixture-model",
+            target: ConversationTarget(
+                endpoint: "agents",
+                model: "fixture-model",
+                agentID: "agent"
+            )
+        )
+        let handle = GenerationHandle(
+            profileID: profileID,
+            accountID: accountID,
+            clientRequestID: UUID(),
+            streamID: conversationID.rawValue,
+            conversationID: conversationID,
+            generationCreatedAt: 1_000,
+            protocolVersion: 2
+        )
+        let streaming = GenerationSnapshot(
+            handle: handle,
+            state: .streaming,
+            response: ChatMessage(
+                id: MessageID(rawValue: "assistant-streaming"),
+                conversationID: conversationID,
+                parentMessageID: MessageID(rawValue: "server-user-1"),
+                content: [.text("Working")],
+                author: .assistant(name: "Assistant"),
+                isUnfinished: true
+            )
+        )
+        let repository = ChatFeatureRepositoryDouble(
+            sendOutcome: .streaming(handle),
+            streamSnapshots: [handle: [streaming]],
+            keepsStreamsOpen: true
+        )
+        let namespace = try FollowUpQueueNamespace(
+            profileID: profileID,
+            accountID: accountID,
+            conversationID: conversationID
+        )
+        await repository.seedFollowUpQueue(try FollowUpQueueSnapshot(namespace: namespace))
+        let model = ChatModel(
+            conversation: conversation,
+            profileID: profileID,
+            accountID: accountID,
+            repository: repository,
+            uploadManager: nil,
+            canGenerate: { true },
+            compatibilityWarning: { nil },
+            onUnauthorized: {},
+            onConversationIdentityChanged: { _, _ in }
+        )
+        await model.loadIfNeeded()
+        model.draft = "First prompt"
+        model.draftChanged()
+        model.send()
+        for _ in 0..<1_000 {
+            if model.generationSnapshot?.handle == handle { break }
+            await Task.yield()
+        }
+
+        XCTAssertTrue(model.isStreaming)
+        XCTAssertTrue(model.canEditDraft)
+        model.draft = "Follow up after this response"
+        model.draftChanged()
+        XCTAssertTrue(model.canQueueFollowUp)
+        model.serverQueueUnsupported = true
+        await repository.holdFollowUpQueue(true)
+        model.queueDraftFollowUp()
+        model.draft = "Typed while it was being queued"
+        model.draftChanged()
+        await repository.holdFollowUpQueue(false)
+        for _ in 0..<1_000 {
+            if model.activeFollowUpItems.count == 1 { break }
+            await Task.yield()
+        }
+
+        for _ in 0..<1_000 where model.followUpOperation != nil { await Task.yield() }
+        XCTAssertEqual(model.activeFollowUpItems.map(\.text), ["Follow up after this response"])
+        XCTAssertEqual(model.draft, "Typed while it was being queued")
+
+        await repository.finishStreams()
+    }
+
     /// The reply ends just before or just after the tap on the up arrow.
     func testOneTapSendsOnceWhenTheReplyEndsAtTheSameMoment() async throws {
         enum Tap: CaseIterable { case whileItIsSaved, afterStop, afterItEnded, beforeItEnded, beforeItEndedAndStored }

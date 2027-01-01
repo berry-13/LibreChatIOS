@@ -166,11 +166,21 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     func whileSending(_ action: @escaping @Sendable () async -> Void) { duringSend = action }
     func whileEnqueueing(_ action: @escaping @Sendable () async -> Void) { duringEnqueue = action }
 
+    private var holdsQueuedTurns = false
+
+    /// The server takes queued messages instead of not knowing the request.
+    func acceptQueuedTurns() { holdsQueuedTurns = true }
+
     func enqueueQueuedTurn(_ request: QueuedTurnRequest) async throws -> QueuedTurnReceipt {
         let action = duringEnqueue
         duringEnqueue = nil
         await action?()
-        throw QueuedTurnFailure.unsupported
+        guard holdsQueuedTurns else { throw QueuedTurnFailure.unsupported }
+        return QueuedTurnReceipt(
+            queuedTurnID: "queued", clientRequestID: request.clientRequestID,
+            conversationID: request.conversationID, parentMessageID: request.parentMessageID,
+            text: request.text, status: .queued, revision: 1, createdAt: "", updatedAt: ""
+        )
     }
 
     func send(_ request: ChatRequest) async throws -> ChatSendOutcome {
