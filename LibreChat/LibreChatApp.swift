@@ -48,54 +48,50 @@ struct LibreChatApp: App {
     }
 }
 
-extension FocusedValues {
-    @Entry var tabletNavigation: TabletNavigationActions?
-    @Entry var tabletComposer: TabletComposerActions?
-}
-
 struct TabletNavigationActions {
     let newChat: @MainActor () -> Void
     let settings: @MainActor () -> Void
     let search: @MainActor () -> Void
     let toggleSidebar: @MainActor () -> Void
-    let isOffline: Bool
 }
 
 struct TabletComposerActions {
-    let send: (@MainActor () -> Void)?
-    let stop: (@MainActor () -> Void)?
+    let owner: ObjectIdentifier
+    let send: @MainActor () -> Void
+    let stop: @MainActor () -> Void
 }
 
-private struct TabletCommands: Commands {
-    @FocusedValue(\.tabletNavigation) private var navigation
-    @FocusedValue(\.tabletComposer) private var composer
+extension View {
+    /// Hands the keyboard commands what the view can do, each time it is drawn.
+    func offeringTabletKeys(_ offer: () -> Void) -> Self {
+        offer()
+        return self
+    }
+}
 
+/// No command is switched off by state: the iPad menu can keep the state it was
+/// built with and then drops the key. Each one asks the window when pressed.
+private struct TabletCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New chat") { navigation?.newChat() }
+            Button("New chat") { LiveSceneActivity.typedIn?.tabletNavigation?.newChat() }
                 .keyboardShortcut("n")
-                .disabled(navigation?.isOffline != false)
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Settings") { navigation?.settings() }
+            Button("Settings") { LiveSceneActivity.typedIn?.tabletNavigation?.settings() }
                 .keyboardShortcut(",")
-                .disabled(navigation == nil)
         }
         CommandGroup(replacing: .sidebar) {
-            Button("Toggle sidebar") { navigation?.toggleSidebar() }
+            Button("Toggle sidebar") { LiveSceneActivity.typedIn?.tabletNavigation?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: [.control, .command])
-                .disabled(navigation == nil)
         }
         CommandMenu("Chat") {
-            Button("Search chats") { navigation?.search() }
+            Button("Search chats") { LiveSceneActivity.typedIn?.tabletNavigation?.search() }
                 .keyboardShortcut("f")
-                .disabled(navigation == nil)
-            Button("Send or queue message") { composer?.send?() }
+            Button("Send or queue message") { LiveSceneActivity.typedIn?.tabletComposer?.send() }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(composer?.send == nil)
-            Button("Stop response") { composer?.stop?() }
+            Button("Stop response") { LiveSceneActivity.typedIn?.tabletComposer?.stop() }
                 .keyboardShortcut(".")
-                .disabled(composer?.stop == nil)
         }
     }
 }
