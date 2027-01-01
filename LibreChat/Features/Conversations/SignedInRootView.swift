@@ -417,9 +417,7 @@ struct SignedInRootView: View {
             }
         }
         .coordinateSpace(name: "chat-split")
-        .offeringTabletKeys {
-            sceneActivity.tabletNavigation = tabletKeys(sidebarVisible: sidebarVisible)
-        }
+        .focusedSceneValue(\.tabletNavigation, tabletKeys(sidebarVisible: sidebarVisible))
     }
 
     private func tabletKeys(sidebarVisible: Bool) -> TabletNavigationActions {
