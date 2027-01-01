@@ -177,6 +177,8 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
         let action = duringSend
         duringSend = nil
         await action?()
+        // A real request notices that its task was cancelled and reports that.
+        if action != nil { try Task.checkCancellation() }
         sends += 1
         if let sendOutcome { return sendOutcome }
         guard let sendError else { throw LibreChatProtocolError.invalidResponse }

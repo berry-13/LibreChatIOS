@@ -39,7 +39,10 @@ extension ArchitectureTests {
 
     func testForegroundRecoveryCannotTakeOverUnacknowledgedSend() async {
         let handle = unfinishedHandle
-        let repository = ChatFeatureRepositoryDouble(sendError: .unsupported("Refused"))
+        let snapshot = GenerationSnapshot(handle: handle, state: .streaming)
+        let repository = ChatFeatureRepositoryDouble(
+            sendError: .unsupported("Refused"), recoverableSnapshots: [snapshot]
+        )
         let model = makeInteractionChatModel(handle: handle, repository: repository)
         model.routingState = .authoritative
         model.historyState = .authoritative
@@ -47,16 +50,21 @@ extension ArchitectureTests {
         model.isDraftLoaded = true
         model.draft = "New question"
         await repository.whileSending {
-            await model.applyForegroundGenerationRecovery(GenerationRecoverySignal(
-                sequence: 1, profileID: handle.profileID, accountID: handle.accountID,
-                activeSnapshots: [GenerationSnapshot(handle: handle, state: .reconciling)]
-            ))
+            // The app reports this from its own task, not from the one sending.
+            await Task {
+                await model.applyForegroundGenerationRecovery(GenerationRecoverySignal(
+                    sequence: 1, profileID: handle.profileID, accountID: handle.accountID,
+                    activeSnapshots: [snapshot]
+                ))
+            }.value
         }
         model.send()
         let submission = model.sendTask
         await submission?.value
         XCTAssertEqual(model.draft, "New question")
-        XCTAssertEqual(model.activeGeneration ?? model.generationSnapshot?.handle, handle)
+        // The unfinished reply is still followed once the send is settled.
+        for _ in 0..<500 where model.activeGeneration == nil { await Task.yield() }
+        XCTAssertEqual(model.activeGeneration, handle)
     }
 
     func testChatModelRestoresDraftWhenGenerationOwnershipConflicts() async {
