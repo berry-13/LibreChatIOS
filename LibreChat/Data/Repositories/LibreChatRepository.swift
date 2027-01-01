@@ -40,6 +40,7 @@ actor LibreChatRepository: AccountAccessRepository, AccountProfileRepository, Co
     var startupConfiguration: StartupConfigDTO?
     var conversationSynchronizationIDs: Set<ConversationID>?
     var nextConversationSynchronizationCursor: String?
+    var conversationSynchronizationStartedAt = Date.distantPast
     var memoryCharacterLimit: Int?
     var temporaryConversationIDs: Set<ConversationID> = []
     var promptMutationID: UUID?

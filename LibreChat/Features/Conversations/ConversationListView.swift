@@ -274,7 +274,7 @@ struct ConversationListView: View {
         switch model.state {
         case .idle, .loading:
             SkeletonListView(count: 10, rowHeight: 38, accessibilityLabel: "Loading conversations")
-        case let .failed(message) where model.conversations.isEmpty:
+        case let .failed(message) where model.conversations.isEmpty && model.draftCanvases.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load chats", systemImage: "wifi.exclamationmark")
             } description: {

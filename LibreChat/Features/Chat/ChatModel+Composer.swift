@@ -185,11 +185,18 @@ extension ChatModel {
         }
     }
 
-    private func saveShownDraft() async {
+    func saveShownDraft() async {
+        guard !conversation.isTemporaryConversation else { return }
         let text = draft
         let id = conversation.id
-        await repository.saveDraft(text, conversationID: id, accountID: accountID)
-        if draft == text { draftAsSaved = id }
+        let kept = (textsOnTheirWay + [text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        await repository.saveDraft(kept, conversationID: id, accountID: accountID)
+        if draft == text, textsOnTheirWay.isEmpty { draftAsSaved = id }
+    }
+
+    /// A message on its way that a queue now holds, or that is back in the box.
+    func stopKeeping(_ text: String) {
+        if let index = textsOnTheirWay.firstIndex(of: text) { textsOnTheirWay.remove(at: index) }
     }
 
     func checkpointDraft() async {

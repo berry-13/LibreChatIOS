@@ -23,6 +23,7 @@ extension LibreChatRepository {
             queryItems: query,
             retryPolicy: .idempotent(maximumAttempts: 2)
         )
+        if cursor == nil { conversationSynchronizationStartedAt = Date() }
         let page = try await runtime.restClient.send(request).domainModel()
         var completeSynchronizationIDs: Set<ConversationID>?
         if cursor == nil {
@@ -53,7 +54,8 @@ extension LibreChatRepository {
             try await cache.completeConversationSynchronization(
                 profileID: profile.id,
                 accountID: accountID,
-                receivedIDs: completeSynchronizationIDs
+                receivedIDs: completeSynchronizationIDs,
+                savedBefore: conversationSynchronizationStartedAt
             )
             conversationSynchronizationIDs = nil
             nextConversationSynchronizationCursor = nil

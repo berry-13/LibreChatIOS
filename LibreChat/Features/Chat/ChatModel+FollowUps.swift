@@ -140,6 +140,7 @@ extension ChatModel {
     /// The reply ended while `text` was on its way into a queue that no longer
     /// waits for anything, so it is sent instead.
     func sendInsteadOfQueueing(_ text: String, uploadIDs: [UUID]) {
+        stopKeeping(text)
         if draft.isEmpty {
             draft = text
             draftChanged()
@@ -237,6 +238,7 @@ extension ChatModel {
                     )
                 )
                 let updated = try await repository.enqueueFollowUp(item)
+                stopKeeping(normalizedText)
                 try Task.checkCancellation()
                 guard isCurrentFollowUpOperation(operation) else { return }
                 // Nothing queued is sent on its own after Stop or a failure.
@@ -274,12 +276,10 @@ extension ChatModel {
                     draftTask?.cancel()
                     draftTask = nil
                     draft = ""
-                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
-                } else if draft.isEmpty {
-                    // The fallback kept the saved copy until now; anything
-                    // typed since is the composer's own draft and stays.
-                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
                 }
+                // The fallback kept the saved copy until now; anything typed
+                // since is the composer's own draft and stays.
+                await saveShownDraft()
                 errorMessage = nil
 
                 if let terminal = generationSnapshot.flatMap({ followUpSignal(from: $0) }),

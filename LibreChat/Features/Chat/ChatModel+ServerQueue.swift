@@ -63,6 +63,7 @@ extension ChatModel {
         uploads.removeAll { uploadIDs.contains($0.id) }
         draftTask?.cancel()
         draftTask = nil
+        textsOnTheirWay.append(text)
         draft = ""
         let conversationID = conversation.id
         let request = QueuedTurnRequest(
@@ -76,6 +77,8 @@ extension ChatModel {
         Task { [weak self] in
             guard let self else { return }
             defer { finishFollowUpOperation(operation) }
+            // Before the request leaves, and without the usual wait.
+            await saveShownDraft()
             if !uploadIDs.isEmpty {
                 do {
                     guard let uploadManager else { throw LibreChatProtocolError.invalidResponse }
@@ -95,9 +98,6 @@ extension ChatModel {
                 else { throw QueuedTurnFailure.uncertain }
                 guard conversation.id == conversationID else { return }
                 await applyQueuedTurnReceipts([receipt])
-                // The saved draft keeps the text until the server holds it,
-                // so a relaunch mid-request cannot lose the follow-up.
-                if draft.isEmpty { await repository.saveDraft("", conversationID: conversationID, accountID: accountID) }
             } catch QueuedTurnFailure.unsupported {
                 await settleFiles(requestID, in: conversationID)
                 guard conversation.id == conversationID else { return }
@@ -200,6 +200,7 @@ extension ChatModel {
 
     /// Folds the server's receipts into the rows this client holds.
     func applyQueuedTurnReceipts(_ receipts: [QueuedTurnReceipt], restored: Set<String> = []) async {
+        let keptBefore = textsOnTheirWay.count
         for receipt in receipts where receipt.conversationID == conversation.id.rawValue {
             if [.admitted, .dead, .cancelled].contains(receipt.status) {
                 let chat = conversation.id
@@ -207,6 +208,7 @@ extension ChatModel {
                 guard conversation.id == chat else { return }
             }
             if let index = serverQueuedTurns.firstIndex(where: { $0.id == receipt.clientRequestID }) {
+                if serverQueuedTurns[index].receipt == nil { stopKeeping(serverQueuedTurns[index].text) }
                 serverQueuedTurns[index].state = .held(receipt)
             } else if receipt.isSettling || restored.contains(receipt.clientRequestID) {
                 // A failed turn restored from upload ownership needs its text
@@ -218,6 +220,7 @@ extension ChatModel {
             if draft != dead.text { restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage) }
         }
         serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
+        if textsOnTheirWay.count != keptBefore { await saveShownDraft() }
     }
 
     /// Polls the list read every two seconds while a row is unsettled, and
@@ -333,6 +336,7 @@ extension ChatModel {
     /// Hands a follow-up that never reached a queue back to the composer,
     /// after anything typed since, so no text is lost.
     func restoreUnqueuedText(_ text: String, reason: String? = nil) {
+        stopKeeping(text)
         draft = draft.isEmpty ? text : draft + "\n\n" + text
         draftChanged()
         errorMessage = "This message was not sent. It is back in the composer."

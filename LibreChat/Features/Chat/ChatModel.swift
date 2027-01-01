@@ -323,6 +323,9 @@ final class ChatModel {
     /// The chat whose saved draft is just what is shown. Another window may have
     /// written more since, so it is not saved again until it is edited.
     @ObservationIgnored var draftAsSaved: ConversationID?
+    /// Messages on their way into a queue. The saved draft keeps them until the
+    /// queue holds them, so closing the app at that moment loses nothing.
+    @ObservationIgnored var textsOnTheirWay: [String] = []
     var errorMessage: String?
     /// Transient, auto-dismissing notice (toast). Used for rejections that
     /// must never persist as an inline error strip, file-size rejections,
