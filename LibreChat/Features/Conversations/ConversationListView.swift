@@ -6,9 +6,10 @@ struct ConversationListView: View {
     @Bindable var searchModel: SearchModel
     let appModel: AppModel
     @Binding var selectedConversationID: ConversationID?
+    @Binding var isSearchPresented: Bool
+    @Binding var isShowingSettings: Bool
     let selectConversation: (ConversationID) -> Void
     let selectMessage: (MessageID, ConversationID, SearchWords) -> Void
-    @State private var isShowingSettings = false
     @State var pullRequestMarks = ConversationPullRequestMarks()
     @State private var paginationErrorAnnouncement = AccessibilityAnnouncementState()
     @Environment(\.scenePhase) private var scenePhase
@@ -34,6 +35,7 @@ struct ConversationListView: View {
         Group { stateContent }
         .searchable(
             text: $searchModel.query,
+            isPresented: $isSearchPresented,
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: "Search chats and messages"
         )
@@ -66,6 +68,7 @@ struct ConversationListView: View {
                 Button("New chat", systemImage: "square.and.pencil") {
                     Task { await startNewChatFromList() }
                 }
+                .disabled(appModel.isOffline)
                 .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
                 .accessibilityIdentifier("new-chat-button")
             }
@@ -74,20 +77,6 @@ struct ConversationListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: searchModel.query) { _, _ in searchModel.queryChanged() }
         .onChange(of: model.paginationError) { _, message in announcePaginationError(message) }
-        .sheet(isPresented: $isShowingSettings) {
-            SettingsView(
-                appModel: appModel,
-                conversationListModel: model,
-                openConversation: { conversation in
-                    isShowingSettings = false
-                    model.includeConversation(conversation)
-                    selectConversation(conversation.id)
-                },
-                includeConversation: { conversation in
-                    model.includeConversation(conversation)
-                }
-            )
-        }
         .sheet(isPresented: $isShowingProjects) {
             if let repository = appModel.repository {
                 NavigationStack {

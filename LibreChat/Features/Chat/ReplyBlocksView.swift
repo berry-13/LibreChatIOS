@@ -6,12 +6,19 @@ import UIKit
 struct ReplyBlocksView: View {
     let blocks: [ReplyBlock]
     var spacing: CGFloat = 12
+    var limitsProseWidth = false
     var found: FoundPath?
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks) { block in
-                ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
+                let content = ReplyBlockView(block: block, found: found?.next(block.id)).equatable()
+                switch block.kind {
+                case .paragraph, .heading:
+                    content.frame(maxWidth: limitsProseWidth ? 720 : nil, alignment: .leading)
+                default:
+                    content
+                }
             }
         }
     }

@@ -138,6 +138,12 @@ extension ChatView {
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .frame(maxWidth: 860)
+        .focusedSceneValue(\.tabletComposer, TabletComposerActions(
+            send: { if sceneActivity.allowsChatAction, isComposerFocused { sendFromComposer() } },
+            stop: { if sceneActivity.allowsChatAction { stopResponse() } }
+        ))
+        .frame(maxWidth: .infinity)
         .background {
             if model.comparison != nil || model.runningComparison != nil {
                 Color(uiColor: .systemBackground)
@@ -543,20 +549,13 @@ extension ChatView {
     /// must not take the button, and with it the tap, away.
     private var composerSendButton: some View {
         let isQueueing = model.isStreaming
-        let canSubmit = isQueueing
-            ? model.canSubmitDuringReply
-            : model.canSend && !model.isSteeringMutationInProgress
+        let canSubmit = canSubmitMessage
         // Enabled is pure black/white (never a tinted or translucent fill);
         // the not-ready state is a solid gray circle that stays clearly
         // visible in both appearances.
         let sendFill = colorScheme == .dark ? Color.white : Color.black
         let sendGlyph = colorScheme == .dark ? Color.black : Color.white
-        return Button {
-            Haptics.impact(.light)
-            // The reply needs the room the keyboard takes on a phone.
-            if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
-            submitDraft()
-        } label: {
+        return Button(action: sendFromComposer) {
             Image(systemName: "arrow.up")
                 .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(canSubmit ? sendGlyph : Color(uiColor: .systemBackground))
@@ -578,11 +577,29 @@ extension ChatView {
         .transition(reduceMotion ? .opacity : .scale(scale: 0.7, anchor: .center).combined(with: .opacity))
     }
 
+    private var canSubmitMessage: Bool {
+        model.isStreaming ? model.canSubmitDuringReply : model.canSend && !model.isSteeringMutationInProgress
+    }
+
+    private func sendFromComposer() {
+        guard canSubmitMessage else { return }
+        Haptics.impact(.light)
+        if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
+        submitDraft()
+    }
+
+    private var canStopResponse: Bool {
+        model.isStreaming && !model.isStopping && !model.isSteeringMutationInProgress
+    }
+
+    private func stopResponse() {
+        guard canStopResponse else { return }
+        Haptics.impact(.light)
+        model.stop()
+    }
+
     private var composerStopButton: some View {
-        Button {
-            Haptics.impact(.light)
-            model.stop()
-        } label: {
+        Button(action: stopResponse) {
             // One filled circle at a time: Stop steps back while the queue
             // button stands beside it.
             let isPrimary = !hasDraftText
@@ -598,7 +615,7 @@ extension ChatView {
                 .contentShape(Circle())
         }
         .buttonStyle(SendButtonStyle(reduceMotion: reduceMotion))
-        .disabled(model.isStopping || model.isSteeringMutationInProgress)
+        .disabled(!canStopResponse)
         .accessibilityLabel(model.isStopping ? "Stopping response" : "Stop response")
         .accessibilityHint("Stop the current response.")
         .accessibilityIdentifier("composer-send")

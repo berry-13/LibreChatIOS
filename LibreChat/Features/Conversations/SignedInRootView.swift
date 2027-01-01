@@ -8,6 +8,11 @@ struct SignedInRootView: View {
     @State private var model: ConversationListModel
     @State private var searchModel: SearchModel
     @State private var navigation = ConversationNavigationState()
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var isSidebarMeasuredVisible = false
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var isSearchPresented = false
+    @State private var isShowingSettings = false
     @State private var isPreparingLandingCanvas = false
     @State private var isShowingChats = false
     @State private var waitingForChatsDismissal = false
@@ -23,6 +28,8 @@ struct SignedInRootView: View {
     @State private var readingSpot = ReadingSpot()
     @State private var hasReturned = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.sceneActivity) private var sceneActivity
     private let onReady: () -> Void
 
     /// `onReady` tells the launch screen that it can go.
@@ -78,6 +85,27 @@ struct SignedInRootView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("signed-in-root")
         .environment(\.readingSpot, readingSpot)
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsView(
+                appModel: appModel,
+                conversationListModel: model,
+                openConversation: { conversation in
+                    isShowingSettings = false
+                    model.includeConversation(conversation)
+                    if isPhone {
+                        navigation.replaceCurrentChat(with: conversation.id, isPhone: true)
+                        dropLink()
+                        isShowingChats = false
+                    } else {
+                        navigation.select(conversation.id, isPhone: false)
+                        dropLink()
+                    }
+                },
+                includeConversation: { conversation in
+                    model.includeConversation(conversation)
+                }
+            )
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { rememberPlace() }
         }
@@ -171,6 +199,8 @@ struct SignedInRootView: View {
                         searchModel: searchModel,
                         appModel: appModel,
                         selectedConversationID: $navigation.selectedConversationID,
+                        isSearchPresented: $isSearchPresented,
+                        isShowingSettings: $isShowingSettings,
                         selectConversation: { id in
                             navigation.replaceCurrentChat(with: id, isPhone: true)
                             dropLink()
@@ -286,14 +316,24 @@ struct SignedInRootView: View {
     }
 
     private var tabletNavigation: some View {
-        NavigationSplitView {
+        // Automatic can compare equal to detailOnly even with a visible
+        // sidebar. Use the actual layout, never the requested visibility.
+        let sidebarVisible = horizontalSizeClass == .compact
+            ? compactColumn == .sidebar : isSidebarMeasuredVisible
+        return NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $compactColumn
+        ) {
             ConversationListView(
                 model: model,
                 searchModel: searchModel,
                 appModel: appModel,
                 selectedConversationID: $navigation.selectedConversationID,
+                isSearchPresented: $isSearchPresented,
+                isShowingSettings: $isShowingSettings,
                 selectConversation: { id in
                     navigation.select(id, isPhone: false)
+                    compactColumn = .detail
                     dropLink()
                 },
                 selectMessage: { messageID, conversationID, words in
@@ -303,9 +343,17 @@ struct SignedInRootView: View {
                         words: words,
                         isPhone: false
                     )
+                    compactColumn = .detail
                     dropLink()
                 }
             )
+            .onGeometryChange(for: Bool.self) { proxy in
+                let frame = proxy.frame(in: .named("chat-split"))
+                return frame.width > 1 && frame.maxX > 1 && frame.minX < (proxy.bounds(of: .named("chat-split"))?.width ?? .infinity)
+            } action: { isVisible in
+                isSidebarMeasuredVisible = isVisible
+            }
+            .onDisappear { isSidebarMeasuredVisible = false }
         } detail: {
             if let conversation = selectedConversation,
                let repository = appModel.repository,
@@ -344,6 +392,11 @@ struct SignedInRootView: View {
                     onUnauthorized: appModel.expireSessionCallback(),
                     onConversationForked: replaceCurrentChat,
                     onConversationDismissed: dismissConversation,
+                    showsNewChatButton: ChatToolbarLayout.showsDetailNewChatButton(
+                        isLocalDraft: conversation.id.isLocalDraft,
+                        horizontalSizeClass: horizontalSizeClass,
+                        sidebarVisible: sidebarVisible
+                    ),
                     onConversationIdentityChanged: updateConversationIdentity
                 )
                 // Keep the presentation identity stable while a local draft is
@@ -363,6 +416,46 @@ struct SignedInRootView: View {
                 )
             }
         }
+        .coordinateSpace(name: "chat-split")
+        .focusedSceneValue(\.tabletNavigation, tabletKeys(sidebarVisible: sidebarVisible))
+    }
+
+    private func tabletKeys(sidebarVisible: Bool) -> TabletNavigationActions {
+        TabletNavigationActions(
+            newChat: {
+                guard sceneActivity.allowsChatAction, !appModel.isOffline else { return }
+                Task {
+                    await model.loadTargets()
+                    guard sceneActivity.allowsChatAction, !appModel.isOffline,
+                          let option = model.targetCatalog?.effectiveDefaultOption ?? model.targetCatalog?.options.first,
+                          let draft = await model.createConversation(
+                            title: "New Chat", target: option,
+                            projectID: sidebarVisible ? nil : selectedConversation?.projectID
+                          ) else { return }
+                    navigation.select(draft.id, isPhone: false)
+                    compactColumn = .detail
+                    dropLink()
+                }
+            },
+            settings: {
+                guard sceneActivity.allowsChatAction else { return }
+                isShowingSettings = true
+            },
+            search: {
+                guard sceneActivity.allowsChatAction else { return }
+                columnVisibility = .all
+                compactColumn = .sidebar
+                isSearchPresented = true
+            },
+            toggleSidebar: {
+                guard sceneActivity.allowsChatAction else { return }
+                if horizontalSizeClass == .compact {
+                    compactColumn = sidebarVisible ? .detail : .sidebar
+                } else {
+                    columnVisibility = ChatToolbarLayout.toggledSidebarVisibility(visible: sidebarVisible)
+                }
+            }
+        )
     }
 
     private var selectedConversation: LibreChatDomain.Conversation? {
@@ -802,5 +895,23 @@ struct NewChatPreparingPlaceholder: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("placeholder-open-sidebar")
         }
+    }
+}
+
+enum ChatToolbarLayout {
+    /// On regular-width iPad with the sidebar visible, the sidebar already
+    /// displays `new-chat-button`, so the detail toolbar hides its duplicate
+    /// until the sidebar collapses or the window narrows to compact width.
+    static func showsDetailNewChatButton(
+        isLocalDraft: Bool,
+        horizontalSizeClass: UserInterfaceSizeClass?,
+        sidebarVisible: Bool
+    ) -> Bool {
+        guard !isLocalDraft else { return false }
+        return !(horizontalSizeClass == .regular && sidebarVisible)
+    }
+
+    static func toggledSidebarVisibility(visible: Bool) -> NavigationSplitViewVisibility {
+        visible ? .detailOnly : .all
     }
 }

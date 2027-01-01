@@ -620,6 +620,8 @@ struct VoiceDictationSheet: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
+                    .buttonStyle(.bordered)
+                    .tint(.primary)
                 }
             } else {
                 Button("Try again") { Task { await model.start() } }
