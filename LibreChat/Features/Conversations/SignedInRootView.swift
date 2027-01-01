@@ -570,7 +570,7 @@ struct SignedInRootView: View {
         // UI test fixtures drive explicit list-first flows; the auto canvas
         // would cover the rows they interact with.
         #if DEBUG
-        if appModel.uiTestFixtureIsActive { return }
+        if appModel.uiTestFixtureIsActive, UIPreviewServer.current == nil { return }
         #endif
         guard navigation.selectedConversationID == nil,
               placeToReturnTo == nil,

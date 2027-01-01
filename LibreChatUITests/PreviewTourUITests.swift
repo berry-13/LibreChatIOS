@@ -204,7 +204,7 @@ final class PreviewTourUITests: XCTestCase {
 
     func test00Opening() {
         launch(environment: ["PREVIEW_DELAY": "0.4"])
-        let opener = element("open-sidebar-button")
+        let opener = app.buttons.matching(NSPredicate(format: "identifier == 'open-sidebar-button' OR identifier == 'placeholder-open-sidebar'")).firstMatch
         if UIDevice.current.userInterfaceIdiom == .phone {
             XCTAssertTrue(opener.waitForExistence(timeout: 10))
             XCTAssertFalse(app.buttons["placeholder-open-sidebar"].exists, "No screen in between")
@@ -1304,7 +1304,7 @@ final class PreviewTourUITests: XCTestCase {
                 if !chat.waitForExistence(timeout: 5) {
                     let row = app.buttons["conversation-preview-0"]
                     if !row.exists {
-                        let opener = element("open-sidebar-button")
+                        let opener = app.buttons.matching(NSPredicate(format: "identifier == 'open-sidebar-button' OR identifier == 'placeholder-open-sidebar'")).firstMatch
                         if opener.waitForExistence(timeout: 12), opener.isHittable { opener.tap() }
                     }
                     if !row.waitForExistence(timeout: 8) || !row.isHittable {
@@ -2628,9 +2628,9 @@ final class PreviewTourUITests: XCTestCase {
     }
 
     private func openSavedChat(_ identifier: String = "conversation-preview-0") {
-        let row = app.buttons[identifier]
+        let row = element(identifier)
         if !row.waitForExistence(timeout: 3) {
-            let opener = element("open-sidebar-button")
+            let opener = app.buttons.matching(NSPredicate(format: "identifier == 'open-sidebar-button' OR identifier == 'placeholder-open-sidebar'")).firstMatch
             if opener.waitForExistence(timeout: 8) { opener.tap() }
         }
         XCTAssertTrue(row.waitForExistence(timeout: 8))
