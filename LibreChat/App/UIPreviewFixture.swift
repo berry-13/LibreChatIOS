@@ -89,6 +89,31 @@ final class UIPreviewServer: @unchecked Sendable {
         if let path = ProcessInfo.processInfo.environment["PREVIEW_METER"] {
             Task { @MainActor in PreviewFrameMeter.shared.start(path: path) }
         }
+        if ProcessInfo.processInfo.environment["PREVIEW_ELSEWHERE"] == "1" {
+            Task { @MainActor in
+                NotificationCenter.default.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+                ) { [weak self] _ in self?.writeElsewhere() }
+            }
+        }
+    }
+
+    /// What the person did on their computer while the app was away.
+    private func writeElsewhere() {
+        lock.withLock {
+            guard !conversations.contains(where: { $0["conversationId"] as? String == "preview-elsewhere" }) else { return }
+            conversations.insert(Self.conversation(
+                id: "preview-elsewhere", title: "Packing list for Saturday", date: "2026-12-24T09:00:00.000Z"
+            ), at: 0)
+            var rows = messages["preview-0"] ?? []
+            var more = Self.history(conversationID: "preview-away", turns: [
+                ("And if I am away for a week?", "Put the starter in the fridge. Feed it once before you leave and once when you are back.")
+            ], day: "2026-12-24")
+            for index in more.indices { more[index]["conversationId"] = "preview-0" }
+            more[0]["parentMessageId"] = rows.last?["messageId"]
+            rows += more
+            messages["preview-0"] = rows
+        }
     }
 
     // MARK: - JSON routes

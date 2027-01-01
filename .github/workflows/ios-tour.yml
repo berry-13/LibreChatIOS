@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [pad, small]
+        device: [pad, small, phone]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,24 +71,19 @@ jobs:
             done
           }
           suite=LibreChatUITests/PreviewTourUITests
-          sizes="large accessibility-large"
           export TEST_RUNNER_PREVIEW_ROOM=after
-          export TEST_RUNNER_PREVIEW_LIST_NOTICES=after
-          export TEST_RUNNER_PREVIEW_SETTINGS=after
-          export TEST_RUNNER_PREVIEW_VOICEOVER=after
-          export TEST_RUNNER_PREVIEW_VOICE=after
+          export TEST_RUNNER_PREVIEW_AWAY=${GITHUB_REF_NAME##*-}
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
-            for size in $sizes; do
+            for size in large accessibility-large; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
-              tour "$look-$size" "-only-testing:$suite/test87Tablet"
+              xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$look-$size.mp4" &
+              recorder=$!
+              tour "$look-$size" "-only-testing:$suite/test90BackFromAway"
+              kill -INT "$recorder"; wait "$recorder" || true
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done
-          if [[ "${{ matrix.device }}" == pad ]]; then
-            xcrun simctl ui "$UDID" content_size large
-            tour keys "-only-testing:$suite/test88Keys" "-only-testing:$suite/test89BlockedKeys"
-          fi
           [ ! -f failed ]
       - uses: actions/upload-artifact@v4
         if: always()
@@ -107,7 +102,7 @@ jobs:
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
     env:
-      BEFORE: origin/preview/ios17-before
+      BEFORE: origin/preview/ios18-before
     steps:
       - uses: actions/checkout@v5
         with:

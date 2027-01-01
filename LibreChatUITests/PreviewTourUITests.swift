@@ -2714,6 +2714,30 @@ final class PreviewTourUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// Written on the computer while the app was away.
+    func test90BackFromAway() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch(environment: ["PREVIEW_ELSEWHERE": "1"])
+        openSavedChat()
+        pause(2)
+        shot("away-1-left")
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        app.activate()
+        pause(4)
+        shot("away-2-back")
+        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'in the fridge'")).firstMatch
+        let isThere = reply.waitForExistence(timeout: 5)
+        openList()
+        pause(1.5)
+        shot("away-3-list")
+        let isListed = app.staticTexts["Packing list for Saturday"].waitForExistence(timeout: 5)
+        note("away", "reply \(isThere) listed \(isListed)")
+        guard ProcessInfo.processInfo.environment["PREVIEW_AWAY"] == "after" else { return }
+        XCTAssertTrue(isThere, "The reply written elsewhere is in the open chat")
+        XCTAssertTrue(isListed, "The chat written elsewhere is listed")
+    }
+
     private func openSavedChat(_ identifier: String = "conversation-preview-0") {
         let row = element(identifier)
         if !row.waitForExistence(timeout: 3) {
