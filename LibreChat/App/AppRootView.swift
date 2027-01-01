@@ -39,18 +39,7 @@ enum AccessibilityAnnouncement {
 final class LiveSceneActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var active: Bool
-    @MainActor weak var windowAnchor: UIView? {
-        didSet { Self.windows.add(self) }
-    }
-    /// What the keyboard commands can do in this window right now.
-    @MainActor var tabletNavigation: TabletNavigationActions?
-    @MainActor var tabletComposer: TabletComposerActions?
-    @MainActor private static let windows = NSHashTable<LiveSceneActivity>.weakObjects()
-
-    /// The window being typed in, if it can be acted on.
-    @MainActor static var typedIn: LiveSceneActivity? {
-        windows.allObjects.first { $0.allowsChatAction }
-    }
+    @MainActor weak var windowAnchor: UIView?
 
     /// The lock cover already tracks the correct window for each scene.
     /// A sheet may leave the scene active and the underlying chat mounted.
@@ -236,13 +225,6 @@ struct AppRootView: View {
         }
         .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
             sceneActivity.isActive = isActive
-        }
-        .onChange(of: model.phase) { _, phase in
-            // The chat's views are gone, so their keys must not act any more.
-            if phase != .signedIn {
-                sceneActivity.tabletNavigation = nil
-                sceneActivity.tabletComposer = nil
-            }
         }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }

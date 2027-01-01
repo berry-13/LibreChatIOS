@@ -48,6 +48,11 @@ struct LibreChatApp: App {
     }
 }
 
+extension FocusedValues {
+    @Entry var tabletNavigation: TabletNavigationActions?
+    @Entry var tabletComposer: TabletComposerActions?
+}
+
 struct TabletNavigationActions {
     let newChat: @MainActor () -> Void
     let settings: @MainActor () -> Void
@@ -56,41 +61,35 @@ struct TabletNavigationActions {
 }
 
 struct TabletComposerActions {
-    let owner: ObjectIdentifier
     let send: @MainActor () -> Void
     let stop: @MainActor () -> Void
 }
 
-extension View {
-    /// Hands the keyboard commands what the view can do, each time it is drawn.
-    func offeringTabletKeys(_ offer: () -> Void) -> Self {
-        offer()
-        return self
-    }
-}
-
-/// No command is switched off by state: the iPad menu can keep the state it was
-/// built with and then drops the key. Each one asks the window when pressed.
+/// The commands act on the window that has the keyboard. Each action first asks
+/// that window whether it may run, so nothing here is switched off by state.
 private struct TabletCommands: Commands {
+    @FocusedValue(\.tabletNavigation) private var navigation
+    @FocusedValue(\.tabletComposer) private var composer
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New chat") { LiveSceneActivity.typedIn?.tabletNavigation?.newChat() }
+            Button("New chat") { navigation?.newChat() }
                 .keyboardShortcut("n")
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Settings") { LiveSceneActivity.typedIn?.tabletNavigation?.settings() }
+            Button("Settings") { navigation?.settings() }
                 .keyboardShortcut(",")
         }
         CommandGroup(replacing: .sidebar) {
-            Button("Toggle sidebar") { LiveSceneActivity.typedIn?.tabletNavigation?.toggleSidebar() }
+            Button("Toggle sidebar") { navigation?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: [.control, .command])
         }
         CommandMenu("Chat") {
-            Button("Search chats") { LiveSceneActivity.typedIn?.tabletNavigation?.search() }
+            Button("Search chats") { navigation?.search() }
                 .keyboardShortcut("f")
-            Button("Send or queue message") { LiveSceneActivity.typedIn?.tabletComposer?.send() }
+            Button("Send or queue message") { composer?.send() }
                 .keyboardShortcut(.return, modifiers: .command)
-            Button("Stop response") { LiveSceneActivity.typedIn?.tabletComposer?.stop() }
+            Button("Stop response") { composer?.stop() }
                 .keyboardShortcut(".")
         }
     }

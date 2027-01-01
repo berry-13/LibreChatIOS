@@ -1213,9 +1213,6 @@ struct ChatView: View {
             chatTail.settling?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
-            if sceneActivity.tabletComposer?.owner == ObjectIdentifier(model) {
-                sceneActivity.tabletComposer = nil
-            }
             Task {
                 await model.stopGeneratedFilePreviewPolling()
                 await readAloudModel.stop()

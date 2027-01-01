@@ -139,13 +139,10 @@ extension ChatView {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .frame(maxWidth: 860)
-        .offeringTabletKeys {
-            sceneActivity.tabletComposer = TabletComposerActions(
-                owner: ObjectIdentifier(model),
-                send: { if isComposerFocused { sendFromComposer() } },
-                stop: stopResponse
-            )
-        }
+        .focusedSceneValue(\.tabletComposer, TabletComposerActions(
+            send: { if sceneActivity.allowsChatAction, isComposerFocused { sendFromComposer() } },
+            stop: { if sceneActivity.allowsChatAction { stopResponse() } }
+        ))
         .frame(maxWidth: .infinity)
         .background {
             if model.comparison != nil || model.runningComparison != nil {
