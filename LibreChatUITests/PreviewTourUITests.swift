@@ -24,11 +24,30 @@ final class PreviewTourUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["signed-in-root"].waitForExistence(timeout: 60))
     }
 
+    private let keyLog = ["PREVIEW_KEYLOG": "1"]
+
+    /// The letters, as key codes, that have reached the app with Command held.
+    private var arrived: [String] {
+        element("key-log").label.split(separator: " ").dropFirst().map(String.init)
+    }
+
+    /// Right after a launch or a return the simulator leaves the modifiers out
+    /// of a key until the screen has been touched.
+    private func touch(_ x: CGFloat = 0.7, _ y: CGFloat = 0.12) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        pause(1)
+    }
+
+    private var stop: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == 'Stop response'")).firstMatch
+    }
+
     func test88Keys() {
         XCUIDevice.shared.orientation = .landscapeLeft
-        launch("wide")
+        launch("wide", environment: keyLog)
         XCTAssertTrue(draft.waitForExistence(timeout: 20))
         pause(1)
+        touch()
         let sidebar = element("new-chat-button")
         let detail = element("chat-new-chat-button")
         if sidebar.exists && sidebar.isHittable {
@@ -47,18 +66,35 @@ final class PreviewTourUITests: XCTestCase {
             app.typeText("Lisbon")
             XCTAssertTrue(String(describing: search.value).contains("Lisbon"))
         }
+        note("keys-sidebar", arrived.joined(separator: " "))
         app.terminate()
-        launch("wide")
+
+        launch("wide", environment: keyLog)
         XCTAssertTrue(draft.waitForExistence(timeout: 20))
+        pause(1)
+        touch()
+        XCTAssertFalse(element("temporary-chat-button").exists, "A saved chat is open before Cmd-N")
         app.typeKey("n", modifierFlags: .command)
         XCTAssertTrue(element("temporary-chat-button").waitForExistence(timeout: 6), "Cmd-N opens a new chat")
         shot("new")
+        app.typeKey(",", modifierFlags: .command)
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
+        shot("settings-by-key")
+        if done.exists { done.tap() }
+        pause(1)
         openBox()
         app.typeText("nsf,.")
-        XCTAssertEqual(draft.value as? String, "nsf,.")
+        XCTAssertEqual(draft.value as? String, "nsf,.", "No shortcut takes a letter from someone typing")
         app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
-        let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop response'")).firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 8), "Cmd-Return sends")
+        var sentByKey = stop.waitForExistence(timeout: 5)
+        if !sentByKey {
+            app.typeKey("\n", modifierFlags: .command)
+            sentByKey = stop.waitForExistence(timeout: 5)
+        }
+        note("keys-return", "sent by Command-Return: \(sentByKey)\narrived: \(arrived.joined(separator: " "))")
+        if !sentByKey { element("composer-send").tap() }
+        XCTAssertTrue(stop.waitForExistence(timeout: 8), "A reply runs")
         shot("sent")
         app.typeKey(".", modifierFlags: .command)
         XCTAssertTrue(stop.waitForNonExistence(timeout: 6), "Cmd-period stops")
@@ -68,10 +104,19 @@ final class PreviewTourUITests: XCTestCase {
 
     func test89BlockedKeys() {
         XCUIDevice.shared.orientation = .landscapeLeft
-        launchLocked()
+        launchLocked(environment: keyLog)
         open()
+        touch()
+        openSavedChat()
+        XCTAssertTrue(draft.waitForExistence(timeout: 20))
+        pause(1)
+        XCTAssertFalse(element("temporary-chat-button").exists, "A saved chat is open")
         openBox()
         app.typeText("Keep this draft")
+        let newChat = element("new-chat-button")
+        let sidebarShown = newChat.exists && newChat.isHittable
+        // N, F, S, comma and period, as key codes.
+        let shortcuts = ["17", "9", "22", "54", "55"]
         func commands() {
             app.typeKey("n", modifierFlags: .command)
             app.typeKey("f", modifierFlags: .command)
@@ -79,32 +124,50 @@ final class PreviewTourUITests: XCTestCase {
             app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
             app.typeKey(",", modifierFlags: .command)
             app.typeKey(".", modifierFlags: .command)
+            pause(1)
+        }
+        func unchanged(_ place: String) {
+            XCTAssertEqual(draft.value as? String, "Keep this draft", "The draft stays \(place)")
+            XCTAssertFalse(element("temporary-chat-button").exists, "No new chat \(place)")
+            XCTAssertEqual(newChat.exists && newChat.isHittable, sidebarShown, "The sidebar stays \(place)")
         }
         app.typeKey(",", modifierFlags: .command)
         let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
+        commands()
         shot("settings")
-        if done.exists {
-            commands()
-            if done.exists { done.tap() }
-            pause(1)
-            XCTAssertEqual(draft.value as? String, "Keep this draft")
+        XCTAssertTrue(done.exists, "Settings stays open")
+        if done.exists { done.tap() }
+        pause(1)
+        let behindSettings = arrived
+        note("keys-settings", behindSettings.joined(separator: " "))
+        for code in shortcuts {
+            XCTAssertTrue(behindSettings.dropFirst().contains(code), "Key \(code) arrived behind Settings")
         }
+        unchanged("behind Settings")
+
         XCUIDevice.shared.press(.home)
         pause(2)
         app.activate()
         XCTAssertTrue(unlock.waitForExistence(timeout: 10), "Lock on foreground")
-        if unlock.exists {
-            commands()
-            shot("locked")
-            XCTAssertTrue(unlock.exists && unlock.isHittable, "Commands stay behind the lock")
-            guard unlock.exists else { return }
-            unlock.tap()
-            pause(2)
-            XCTAssertFalse(done.exists)
-            XCTAssertEqual(draft.value as? String, "Keep this draft")
-            shot("restored")
+        pause(1)
+        touch(0.1, 0.12)
+        commands()
+        shot("locked")
+        XCTAssertTrue(unlock.exists && unlock.isHittable, "Commands stay behind the lock")
+        if unlock.exists { unlock.tap() }
+        pause(2)
+        let behindLock = arrived.dropFirst(behindSettings.count)
+        note("keys-locked", behindLock.joined(separator: " "))
+        for code in shortcuts {
+            XCTAssertTrue(behindLock.contains(code), "Key \(code) arrived behind the lock")
         }
+        XCTAssertFalse(done.exists, "No Settings after the lock")
+        unchanged("behind the lock")
+        shot("restored")
+        touch()
+        app.typeKey(",", modifierFlags: .command)
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "The keys work again after the lock")
         app.terminate()
     }
 

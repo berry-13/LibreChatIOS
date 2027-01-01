@@ -9,6 +9,7 @@ struct LibreChatApp: App {
 
     init() {
         #if DEBUG
+        if ProcessInfo.processInfo.environment["PREVIEW_KEYLOG"] == "1" { PreviewKeyLog.watchKeys() }
         let dependencies = ProcessInfo.processInfo.arguments.contains("-ui-test-fixtures")
             ? AppDependencies.uiTestFixtures()
             : AppDependencies.live()
