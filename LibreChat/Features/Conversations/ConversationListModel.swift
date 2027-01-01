@@ -326,12 +326,20 @@ final class ConversationListModel {
         await networkRefresh
     }
 
-    func reload() async {
+    /// What changed on other devices while the app was away. A network that is
+    /// not back yet says nothing, and the open chat stays in the list.
+    func refreshOnReturn(keeping open: ConversationID?) async {
+        guard state != .idle, state != .loading, refreshingRevision == nil,
+              !isLoadingMore, activeOperationID == nil, !isOffline() else { return }
+        await reload(quietly: true, keeping: open)
+    }
+
+    func reload(quietly: Bool = false, keeping open: ConversationID? = nil) async {
         guard state != .loading || conversations.isEmpty else { return }
         listingRevision &+= 1
         let revision = listingRevision
         let previousState = state
-        if conversations.isEmpty { state = .loading }
+        if conversations.isEmpty, !quietly { state = .loading }
         if isOffline() {
             networkRefreshFailed = false
             state = conversations.isEmpty ? .failed("No cached conversations are available offline.") : .loaded
@@ -348,21 +356,27 @@ final class ConversationListModel {
                 startedIDs.contains($0.id) && !refreshedIDs.contains($0.id)
             }
             liveRefreshArrived = true
+            // Someone who scrolled further keeps their place in the paging, as
+            // long as the first page still reaches what was there before.
+            let keepsPaging = quietly && !isShowingCache && page.nextCursor != nil
+                && conversations.contains { refreshedIDs.contains($0.id) }
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
-            authoritativeIDs = refreshedIDs.union(startedIDs)
+            authoritativeIDs = refreshedIDs.union(startedIDs).union(keepsPaging ? authoritativeIDs : [])
             if page.nextCursor == nil {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
-                let localDrafts = conversations.filter {
-                    $0.id.isLocalDraft && !authoritativeIDs.contains($0.id)
+                // Temporary chats are never listed.
+                let unlisted = conversations.filter {
+                    ($0.id.isLocalDraft || $0.isTemporaryConversation || $0.id == open)
+                        && !authoritativeIDs.contains($0.id)
                 }
-                conversations = startedMeanwhile + page.conversations + localDrafts
+                conversations = startedMeanwhile + page.conversations + unlisted
             } else {
                 conversations = page.conversations + conversations.filter { !refreshedIDs.contains($0.id) }
             }
-            nextCursor = page.nextCursor
+            if !keepsPaging { nextCursor = page.nextCursor }
             freshness = page.fetchedAt
             isShowingCache = false
             duplicationUncertainIDs.removeAll()
@@ -377,7 +391,7 @@ final class ConversationListModel {
                 return
             }
             if error.isUnauthorized { await onUnauthorized() }
-            guard revision == listingRevision else { return }
+            guard revision == listingRevision, !quietly else { return }
             // The refresh owns this failure. A successful page or row operation
             // must not dismiss it, and retrying must not clear a row error.
             networkRefreshFailed = true

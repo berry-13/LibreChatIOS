@@ -189,6 +189,28 @@ extension ChatModel {
         }
     }
 
+    /// What another device wrote into this chat while the app was away, or the
+    /// next message would go below an old one. Says nothing when it cannot be
+    /// had: what is shown stays.
+    func showMessagesFromElsewhere() async {
+        guard canTakeNewMessages else { return }
+        let id = conversation.id
+        let shown = messages
+        guard let newer = try? await repository.messages(conversationID: id) else { return }
+        // Something may have been written here while they were on their way.
+        guard conversation.id == id, canTakeNewMessages, messages == shown,
+              !newer.isEmpty, newer != shown else { return }
+        installMessages(newer)
+    }
+
+    private var canTakeNewMessages: Bool {
+        !conversation.id.isLocalDraft && state == .loaded && historyState == .authoritative
+            && !isStreaming && activeGeneration == nil && !isMutatingMessage
+            && messageFeedbackOperation == nil && artifactEditOperation == nil
+            && promptResubmitOperation == nil && responseRegenerationOperation == nil
+            && !messages.contains { $0.id.rawValue.hasPrefix("local-") }
+    }
+
     func selectSibling(
         _ messageID: MessageID,
         under parent: MessageTree.BranchParent
