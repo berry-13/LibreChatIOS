@@ -19,7 +19,7 @@ extension ArchitectureTests {
             accountID: .init(rawValue: "account"), completeSynchronization: false
         )
         _ = try await repository.conversations(cursor: first.nextCursor)
-        let saved = try await repository.cachedConversations()
+        let saved = try await repository.cachedConversations(limit: 25)
         XCTAssertEqual(saved?.conversations.map(\.id), [newChat.id])
     }
 
