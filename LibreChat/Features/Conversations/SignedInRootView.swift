@@ -109,6 +109,11 @@ struct SignedInRootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { rememberPlace() }
         }
+        // Sent once the app is back and the server was reached again.
+        .onChange(of: appModel.generationRecoverySignal?.sequence) { _, sequence in
+            guard sequence != nil else { return }
+            Task { await model.refreshOnReturn(keeping: navigation.selectedConversationID) }
+        }
         .onChange(of: isReady, initial: true) { _, isReady in
             if isReady { onReady() }
         }
