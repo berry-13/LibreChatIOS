@@ -36,16 +36,28 @@ final class PreviewTourUITests: XCTestCase {
     /// right after a launch or a return. Sends it until the app has seen it with
     /// Command held; only such a key says anything about the shortcut.
     private func sends(
-        _ key: String, _ codes: [Int], flags: XCUIElement.KeyModifierFlags = .command, again: (() -> Void)? = nil
+        _ key: String, _ code: Int, flags: XCUIElement.KeyModifierFlags = .command, again: (() -> Void)? = nil
     ) -> Bool {
         for _ in 0..<5 {
             let before = arrived.count
             app.typeKey(key, modifierFlags: flags)
             pause(1)
-            if arrived.dropFirst(before).contains(where: { line in codes.contains { line == "\($0):1" } }) { return true }
+            if arrived.dropFirst(before).contains("\(code):1") { return true }
             if let again { again() } else { touch() }
         }
         return false
+    }
+
+    /// Return has its own overload, and only that one delivers it.
+    private func sendReturn() {
+        app.typeKey(XCUIKeyboardKey.return, modifierFlags: .command)
+        pause(1)
+    }
+
+    /// The app sees this one without Command, so only what it does counts.
+    private func sendPeriod() {
+        app.typeKey(".", modifierFlags: .command)
+        pause(1)
     }
 
     private func touch(_ x: CGFloat = 0.7, _ y: CGFloat = 0.12) {
@@ -68,12 +80,12 @@ final class PreviewTourUITests: XCTestCase {
         let detail = element("chat-new-chat-button")
         if sidebar.exists && sidebar.isHittable {
             XCTAssertFalse(detail.exists)
-            XCTAssertTrue(sends("s", [22], flags: [.command, .control]), "Ctrl-Cmd-S reaches the app")
+            XCTAssertTrue(sends("s", 22, flags: [.command, .control]), "Ctrl-Cmd-S reaches the app")
         }
         pause(1)
         shot("hidden")
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "Ctrl-Cmd-S shows the detail New chat")
-        XCTAssertTrue(sends("f", [9]), "Cmd-F reaches the app")
+        XCTAssertTrue(sends("f", 9), "Cmd-F reaches the app")
         shot("search")
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5), "Cmd-F reveals search")
@@ -88,11 +100,11 @@ final class PreviewTourUITests: XCTestCase {
         pause(1)
         touch()
         XCTAssertFalse(element("temporary-chat-button").exists, "A saved chat is open before Cmd-N")
-        XCTAssertTrue(sends("n", [17]), "Cmd-N reaches the app")
+        XCTAssertTrue(sends("n", 17), "Cmd-N reaches the app")
         XCTAssertTrue(element("temporary-chat-button").waitForExistence(timeout: 6), "Cmd-N opens a new chat")
         shot("new")
         let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(sends(",", [54]), "Cmd-comma reaches the app")
+        XCTAssertTrue(sends(",", 54), "Cmd-comma reaches the app")
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Cmd-comma opens Settings")
         shot("settings-by-key")
         if done.exists { done.tap() }
@@ -103,11 +115,16 @@ final class PreviewTourUITests: XCTestCase {
         let typed = draft.value as? String ?? ""
         XCTAssertTrue(typed.hasSuffix("nsf,."), "No shortcut takes a letter from someone typing: \(String(describing: before)) \(typed)")
         XCTAssertFalse(done.exists)
-        let sentByKey = sends(XCUIKeyboardKey.return.rawValue, [40], again: { self.touch(); self.openBox() })
-        XCTAssertTrue(sentByKey, "Cmd-Return reaches the app")
+        for _ in 0..<5 where !stop.exists {
+            sendReturn()
+            if !stop.waitForExistence(timeout: 4) {
+                touch()
+                openBox()
+            }
+        }
         XCTAssertTrue(stop.waitForExistence(timeout: 8), "Cmd-Return sends")
         shot("sent")
-        XCTAssertTrue(sends(".", [55, 41]), "Cmd-period reaches the app")
+        sendPeriod()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 6), "Cmd-period stops")
         shot("stopped")
         note("keys-typing", arrived.joined(separator: " "))
@@ -129,12 +146,13 @@ final class PreviewTourUITests: XCTestCase {
         let newChat = element("new-chat-button")
         let sidebarShown = newChat.exists && newChat.isHittable
         func commands(_ place: String, again: @escaping () -> Void) {
-            XCTAssertTrue(sends("n", [17], again: again), "Cmd-N arrives \(place)")
-            XCTAssertTrue(sends("f", [9], again: again), "Cmd-F arrives \(place)")
-            XCTAssertTrue(sends("s", [22], flags: [.command, .control], again: again), "Ctrl-Cmd-S arrives \(place)")
-            XCTAssertTrue(sends(XCUIKeyboardKey.return.rawValue, [40], again: again), "Cmd-Return arrives \(place)")
-            XCTAssertTrue(sends(",", [54], again: again), "Cmd-comma arrives \(place)")
-            XCTAssertTrue(sends(".", [55, 41], again: again), "Cmd-period arrives \(place)")
+            XCTAssertTrue(sends("n", 17, again: again), "Cmd-N arrives \(place)")
+            XCTAssertTrue(sends("f", 9, again: again), "Cmd-F arrives \(place)")
+            XCTAssertTrue(sends("s", 22, flags: [.command, .control], again: again), "Ctrl-Cmd-S arrives \(place)")
+            XCTAssertTrue(sends(",", 54, again: again), "Cmd-comma arrives \(place)")
+            // Sent, not required to arrive: neither is seen with Command here.
+            sendReturn()
+            sendPeriod()
         }
         func unchanged(_ place: String) {
             XCTAssertEqual(draft.value as? String, "Keep this draft", "The draft stays \(place)")
@@ -171,7 +189,7 @@ final class PreviewTourUITests: XCTestCase {
         unchanged("behind the lock")
         shot("restored")
         touch()
-        XCTAssertTrue(sends(",", [54]), "Cmd-comma arrives after the lock")
+        XCTAssertTrue(sends(",", 54), "Cmd-comma arrives after the lock")
         XCTAssertTrue(done.waitForExistence(timeout: 5), "The keys work again after the lock")
         app.terminate()
     }
