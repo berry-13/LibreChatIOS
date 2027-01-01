@@ -237,6 +237,13 @@ struct AppRootView: View {
         .onChange(of: !isLocked && scenePhase == .active, initial: true) { _, isActive in
             sceneActivity.isActive = isActive
         }
+        .onChange(of: model.phase) { _, phase in
+            // The chat's views are gone, so their keys must not act any more.
+            if phase != .signedIn {
+                sceneActivity.tabletNavigation = nil
+                sceneActivity.tabletComposer = nil
+            }
+        }
         .onChange(of: isLocked && scenePhase == .active, initial: true) { _, isAtTheLock in
             if isAtTheLock { Task { await model.askToUnlock() } }
         }
