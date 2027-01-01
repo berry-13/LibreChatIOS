@@ -39,7 +39,18 @@ enum AccessibilityAnnouncement {
 final class LiveSceneActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var active: Bool
-    @MainActor weak var windowAnchor: UIView?
+    @MainActor weak var windowAnchor: UIView? {
+        didSet { Self.windows.add(self) }
+    }
+    /// What the keyboard commands can do in this window right now.
+    @MainActor var tabletNavigation: TabletNavigationActions?
+    @MainActor var tabletComposer: TabletComposerActions?
+    @MainActor private static let windows = NSHashTable<LiveSceneActivity>.weakObjects()
+
+    /// The window being typed in, if it can be acted on.
+    @MainActor static var typedIn: LiveSceneActivity? {
+        windows.allObjects.first { $0.allowsChatAction }
+    }
 
     /// The lock cover already tracks the correct window for each scene.
     /// A sheet may leave the scene active and the underlying chat mounted.

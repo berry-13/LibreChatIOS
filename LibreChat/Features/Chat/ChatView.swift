@@ -724,7 +724,6 @@ struct ChatView: View {
             if showsNewChatButton && !model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        guard sceneActivity.allowsChatAction else { return }
                         Task { await startNewChatFromChat() }
                     } label: {
                         Image(systemName: "square.and.pencil")
@@ -1214,6 +1213,9 @@ struct ChatView: View {
             chatTail.settling?.cancel()
             model.suspendServerQueue()
             model.loadAgainTask?.cancel()
+            if sceneActivity.tabletComposer?.owner == ObjectIdentifier(model) {
+                sceneActivity.tabletComposer = nil
+            }
             Task {
                 await model.stopGeneratedFilePreviewPolling()
                 await readAloudModel.stop()

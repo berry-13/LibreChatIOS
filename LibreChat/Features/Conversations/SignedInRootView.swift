@@ -417,7 +417,13 @@ struct SignedInRootView: View {
             }
         }
         .coordinateSpace(name: "chat-split")
-        .focusedSceneValue(\.tabletNavigation, TabletNavigationActions(
+        .offeringTabletKeys {
+            sceneActivity.tabletNavigation = tabletKeys(sidebarVisible: sidebarVisible)
+        }
+    }
+
+    private func tabletKeys(sidebarVisible: Bool) -> TabletNavigationActions {
+        TabletNavigationActions(
             newChat: {
                 guard sceneActivity.allowsChatAction, !appModel.isOffline else { return }
                 Task {
@@ -450,9 +456,8 @@ struct SignedInRootView: View {
                 } else {
                     columnVisibility = ChatToolbarLayout.toggledSidebarVisibility(visible: sidebarVisible)
                 }
-            },
-            isOffline: appModel.isOffline
-        ))
+            }
+        )
     }
 
     private var selectedConversation: LibreChatDomain.Conversation? {

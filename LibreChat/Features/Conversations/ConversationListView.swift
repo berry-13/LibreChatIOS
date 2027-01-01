@@ -13,7 +13,6 @@ struct ConversationListView: View {
     @State var pullRequestMarks = ConversationPullRequestMarks()
     @State private var paginationErrorAnnouncement = AccessibilityAnnouncementState()
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.sceneActivity) private var sceneActivity
     @State var isShowingProjects = false
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @State var projectBeingRenamed: ChatProject?
@@ -62,13 +61,11 @@ struct ConversationListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 AccountToolbarButton(appModel: appModel) {
-                    guard sceneActivity.allowsChatAction else { return }
                     isShowingSettings = true
                 }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("New chat", systemImage: "square.and.pencil") {
-                    guard sceneActivity.allowsChatAction else { return }
                     Task { await startNewChatFromList() }
                 }
                 .disabled(appModel.isOffline)

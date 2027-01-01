@@ -139,10 +139,13 @@ extension ChatView {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .frame(maxWidth: 860)
-        .focusedSceneValue(\.tabletComposer, TabletComposerActions(
-            send: isComposerFocused && canSubmitMessage ? sendFromComposer : nil,
-            stop: canStopResponse ? stopResponse : nil
-        ))
+        .offeringTabletKeys {
+            sceneActivity.tabletComposer = TabletComposerActions(
+                owner: ObjectIdentifier(model),
+                send: { if isComposerFocused { sendFromComposer() } },
+                stop: stopResponse
+            )
+        }
         .frame(maxWidth: .infinity)
         .background {
             if model.comparison != nil || model.runningComparison != nil {
@@ -582,7 +585,7 @@ extension ChatView {
     }
 
     private func sendFromComposer() {
-        guard sceneActivity.allowsChatAction, canSubmitMessage else { return }
+        guard canSubmitMessage else { return }
         Haptics.impact(.light)
         if !model.isStreaming, horizontalSizeClass != .regular { isComposerFocused = false }
         submitDraft()
@@ -593,7 +596,7 @@ extension ChatView {
     }
 
     private func stopResponse() {
-        guard sceneActivity.allowsChatAction, canStopResponse else { return }
+        guard canStopResponse else { return }
         Haptics.impact(.light)
         model.stop()
     }
