@@ -220,7 +220,7 @@ extension ChatModel {
             if draft != dead.text { restoreUnqueuedText(dead.text, reason: dead.receipt?.failureMessage) }
         }
         serverQueuedTurns.removeAll { $0.receipt?.status == .cancelled || $0.receipt?.status == .dead }
-        if textsOnTheirWay.count != keptBefore { await saveShownDraft() }
+        if textsOnTheirWay.count != keptBefore { await saveDraftAfterQueueing() }
     }
 
     /// Polls the list read every two seconds while a row is unsettled, and

@@ -239,6 +239,8 @@ extension ChatModel {
                 )
                 let updated = try await repository.enqueueFollowUp(item)
                 stopKeeping(normalizedText)
+                // The journal holds it now, so the saved draft must not too.
+                if !ownsDraft { await saveDraftAfterQueueing() }
                 try Task.checkCancellation()
                 guard isCurrentFollowUpOperation(operation) else { return }
                 // Nothing queued is sent on its own after Stop or a failure.
@@ -256,6 +258,15 @@ extension ChatModel {
                     return
                 }
                 followUpQueue = updated
+                if ownsDraft {
+                    // Anything typed since the tap is the next message.
+                    if draft.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedText {
+                        draftTask?.cancel()
+                        draftTask = nil
+                        draft = ""
+                    }
+                    await saveShownDraft()
+                }
                 if !queuedAttachments.isEmpty {
                     do {
                         try await uploadManager?.markQueued(
@@ -272,14 +283,6 @@ extension ChatModel {
                     }
                     removeQueueOwnedUploadsFromComposer()
                 }
-                if ownsDraft {
-                    draftTask?.cancel()
-                    draftTask = nil
-                    draft = ""
-                }
-                // The fallback kept the saved copy until now; anything typed
-                // since is the composer's own draft and stays.
-                await saveShownDraft()
                 errorMessage = nil
 
                 if let terminal = generationSnapshot.flatMap({ followUpSignal(from: $0) }),

@@ -272,7 +272,7 @@ struct ConversationListView: View {
     @ViewBuilder
     private var stateContent: some View {
         switch model.state {
-        case .idle, .loading:
+        case .idle where model.draftCanvases.isEmpty, .loading where model.draftCanvases.isEmpty:
             SkeletonListView(count: 10, rowHeight: 38, accessibilityLabel: "Loading conversations")
         case let .failed(message) where model.conversations.isEmpty && model.draftCanvases.isEmpty:
             ContentUnavailableView {

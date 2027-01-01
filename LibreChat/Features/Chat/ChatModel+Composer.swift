@@ -190,8 +190,16 @@ extension ChatModel {
         let text = draft
         let id = conversation.id
         let kept = (textsOnTheirWay + [text]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        lastKeptDraft = kept
         await repository.saveDraft(kept, conversationID: id, accountID: accountID)
         if draft == text, textsOnTheirWay.isEmpty { draftAsSaved = id }
+    }
+
+    /// A queue holds a kept message now, so the saved draft lets go of it. One
+    /// written elsewhere since, as after opening the chat again, stays as it is.
+    func saveDraftAfterQueueing() async {
+        guard await repository.draft(conversationID: conversation.id) == lastKeptDraft else { return }
+        await saveShownDraft()
     }
 
     /// A message on its way that a queue now holds, or that is back in the box.
