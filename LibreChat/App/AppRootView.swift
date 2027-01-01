@@ -39,6 +39,17 @@ enum AccessibilityAnnouncement {
 final class LiveSceneActivity: @unchecked Sendable {
     private let lock = NSLock()
     private var active: Bool
+    @MainActor weak var windowAnchor: UIView?
+
+    /// The lock cover already tracks the correct window for each scene.
+    /// A sheet may leave the scene active and the underlying chat mounted.
+    @MainActor var allowsChatAction: Bool {
+        guard isActive else { return false }
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return true }
+        guard let window = windowAnchor?.window, window.isKeyWindow,
+              let root = window.rootViewController else { return false }
+        return root.presentedViewController == nil
+    }
 
     init(isActive: Bool = true) {
         self.active = isActive
@@ -201,7 +212,7 @@ struct AppRootView: View {
             screen
         }
         .background { AppBackground() }
-        .background { LockCover(model: model, isShown: isLocked) }
+        .background { LockCover(model: model, isShown: isLocked, activity: sceneActivity) }
         .task {
             await model.restoreIfNeeded()
         }

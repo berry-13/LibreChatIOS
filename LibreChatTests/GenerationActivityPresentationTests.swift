@@ -86,6 +86,32 @@ final class GenerationActivityProjectionTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testIPadToolbarHidesDuplicateNewChatButtonOnlyWhenRegularSidebarIsVisible() {
+        XCTAssertFalse(ChatToolbarLayout.showsDetailNewChatButton(
+            isLocalDraft: false,
+            horizontalSizeClass: .regular,
+            sidebarVisible: true
+        ))
+        XCTAssertTrue(ChatToolbarLayout.showsDetailNewChatButton(
+            isLocalDraft: false,
+            horizontalSizeClass: .regular,
+            sidebarVisible: false
+        ))
+        XCTAssertTrue(ChatToolbarLayout.showsDetailNewChatButton(
+            isLocalDraft: false,
+            horizontalSizeClass: .compact,
+            sidebarVisible: true
+        ))
+        XCTAssertFalse(ChatToolbarLayout.showsDetailNewChatButton(
+            isLocalDraft: true,
+            horizontalSizeClass: .regular,
+            sidebarVisible: false
+        ))
+        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(visible: true), .detailOnly)
+        XCTAssertEqual(ChatToolbarLayout.toggledSidebarVisibility(visible: false), .all)
+    }
+
     func testPendingInteractionAccessibilityProjectionIsPrivacyBoundedAndPayloadSensitive() {
         let first = PendingInteraction.userQuestion(UserQuestion(
             id: "question",

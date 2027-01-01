@@ -9,7 +9,13 @@ struct LockCover: UIViewRepresentable {
     let model: AppModel
     let isShown: Bool
 
-    func makeUIView(context: Context) -> LockCoverAnchor { LockCoverAnchor(model: model) }
+    let activity: LiveSceneActivity
+
+    func makeUIView(context: Context) -> LockCoverAnchor {
+        let anchor = LockCoverAnchor(model: model)
+        activity.windowAnchor = anchor
+        return anchor
+    }
 
     func updateUIView(_ anchor: LockCoverAnchor, context: Context) { anchor.isShown = isShown }
 

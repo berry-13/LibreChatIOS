@@ -220,7 +220,7 @@ struct ChatView: View {
     @State private var renameTitle = ""
     @State var conversationToDelete: LibreChatDomain.Conversation?
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.sceneActivity) private var sceneActivity
+    @Environment(\.sceneActivity) var sceneActivity
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @FocusState var isComposerFocused: Bool
@@ -273,6 +273,9 @@ struct ChatView: View {
     private let onConversationDismissed: @MainActor (ConversationID) -> Void
     /// Nil where the list is beside the chat, with the system's own button.
     private let onOpenSidebar: (@MainActor () -> Void)?
+    /// False on regular-width iPad when the split sidebar already displays its
+    /// own New chat button, preventing duplicate square-and-pencil buttons.
+    private let showsNewChatButton: Bool
 
     /// The unread reply this chat is showing: set only when the transcript
     /// has loaded and contains the reply the sidebar row names.
@@ -321,6 +324,7 @@ struct ChatView: View {
         onConversationForked: @escaping @MainActor (LibreChatDomain.Conversation) -> Void,
         onConversationDismissed: @escaping @MainActor (ConversationID) -> Void = { _ in },
         onOpenSidebar: (@MainActor () -> Void)? = nil,
+        showsNewChatButton: Bool = true,
         onConversationIdentityChanged: @escaping @MainActor (ConversationID, LibreChatDomain.Conversation) -> Void
     ) {
         self.serverBaseURL = serverBaseURL
@@ -350,6 +354,7 @@ struct ChatView: View {
         self.onConversationForked = onConversationForked
         self.onConversationDismissed = onConversationDismissed
         self.onOpenSidebar = onOpenSidebar
+        self.showsNewChatButton = showsNewChatButton
         _model = State(initialValue: {
             let model = ChatModel(
                 conversation: conversation,
@@ -716,20 +721,7 @@ struct ChatView: View {
                     .accessibilityIdentifier("temporary-chat-button")
                 }
             }
-            if model.messages.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Chat options", systemImage: "ellipsis.circle") {
-                        parametersButton
-                        comparisonButton
-                        Button("Presets", systemImage: "square.stack.3d.up") {
-                            presetSheet = .picker
-                        }
-                        .disabled(isOffline() || !conversationListModel.canUsePresets)
-                        .accessibilityIdentifier("preset-picker-button")
-                    }
-                    .accessibilityIdentifier("chat-options")
-                }
-            } else if !model.conversation.id.isLocalDraft {
+            if showsNewChatButton && !model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Task { await startNewChatFromChat() }
@@ -744,6 +736,21 @@ struct ChatView: View {
                     .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
                     .accessibilityIdentifier("chat-new-chat-button")
                 }
+            }
+            if model.messages.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Chat options", systemImage: "ellipsis.circle") {
+                        parametersButton
+                        comparisonButton
+                        Button("Presets", systemImage: "square.stack.3d.up") {
+                            presetSheet = .picker
+                        }
+                        .disabled(isOffline() || !conversationListModel.canUsePresets)
+                        .accessibilityIdentifier("preset-picker-button")
+                    }
+                    .accessibilityIdentifier("chat-options")
+                }
+            } else if !model.conversation.id.isLocalDraft {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Conversation actions", systemImage: "ellipsis.circle") {
                         parametersButton

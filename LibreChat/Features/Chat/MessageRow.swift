@@ -363,7 +363,10 @@ struct MessageRow: View, Equatable {
                 }
             }
             .foregroundStyle(Color.primary)
-            .frame(maxWidth: 680, alignment: isUser ? .trailing : .leading)
+            .frame(
+                maxWidth: isUser ? 680 : .infinity,
+                alignment: isUser ? .trailing : .leading
+            )
 
             if !isUser { Spacer(minLength: 0) }
         }
