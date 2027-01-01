@@ -201,7 +201,6 @@ struct SignedInRootView: View {
                         selectedConversationID: $navigation.selectedConversationID,
                         isSearchPresented: $isSearchPresented,
                         isShowingSettings: $isShowingSettings,
-                        enablesNewChatShortcut: false,
                         selectConversation: { id in
                             navigation.replaceCurrentChat(with: id, isPhone: true)
                             dropLink()
@@ -332,7 +331,6 @@ struct SignedInRootView: View {
                 selectedConversationID: $navigation.selectedConversationID,
                 isSearchPresented: $isSearchPresented,
                 isShowingSettings: $isShowingSettings,
-                enablesNewChatShortcut: sidebarVisible,
                 selectConversation: { id in
                     navigation.select(id, isPhone: false)
                     compactColumn = .detail
@@ -419,44 +417,42 @@ struct SignedInRootView: View {
             }
         }
         .coordinateSpace(name: "chat-split")
-        .background {
-            tabletKeyboardShortcuts(sidebarVisible: sidebarVisible)
-        }
-    }
-
-    /// Hardware keyboard shortcuts on iPad for actions the app already offers.
-    /// The scene and its window must both be ready for input.
-    private func tabletKeyboardShortcuts(sidebarVisible: Bool) -> some View {
-        Group {
-            Button("Settings") {
+        .focusedSceneValue(\.tabletNavigation, TabletNavigationActions(
+            newChat: {
+                guard sceneActivity.allowsChatAction, !appModel.isOffline else { return }
+                Task {
+                    await model.loadTargets()
+                    guard sceneActivity.allowsChatAction, !appModel.isOffline,
+                          let option = model.targetCatalog?.effectiveDefaultOption ?? model.targetCatalog?.options.first,
+                          let draft = await model.createConversation(
+                            title: "New Chat", target: option,
+                            projectID: sidebarVisible ? nil : selectedConversation?.projectID
+                          ) else { return }
+                    navigation.select(draft.id, isPhone: false)
+                    compactColumn = .detail
+                    dropLink()
+                }
+            },
+            settings: {
                 guard sceneActivity.allowsChatAction else { return }
                 isShowingSettings = true
-            }
-            .keyboardShortcut(",", modifiers: .command)
-
-            Button("Search chats") {
+            },
+            search: {
                 guard sceneActivity.allowsChatAction else { return }
-                if !sidebarVisible {
-                    columnVisibility = .all
-                    compactColumn = .sidebar
-                }
+                columnVisibility = .all
+                compactColumn = .sidebar
                 isSearchPresented = true
-            }
-            .keyboardShortcut("f", modifiers: .command)
-
-            Button("Toggle sidebar") {
+            },
+            toggleSidebar: {
                 guard sceneActivity.allowsChatAction else { return }
                 if horizontalSizeClass == .compact {
                     compactColumn = sidebarVisible ? .detail : .sidebar
                 } else {
                     columnVisibility = ChatToolbarLayout.toggledSidebarVisibility(visible: sidebarVisible)
                 }
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
-        }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .accessibilityHidden(true)
+            },
+            isOffline: appModel.isOffline
+        ))
     }
 
     private var selectedConversation: LibreChatDomain.Conversation? {
@@ -914,9 +910,5 @@ enum ChatToolbarLayout {
 
     static func toggledSidebarVisibility(visible: Bool) -> NavigationSplitViewVisibility {
         visible ? .detailOnly : .all
-    }
-
-    @MainActor static func shortcut(_ key: KeyEquivalent) -> KeyboardShortcut? {
-        UIDevice.current.userInterfaceIdiom == .pad ? KeyboardShortcut(key, modifiers: .command) : nil
     }
 }

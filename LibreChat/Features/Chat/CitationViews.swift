@@ -101,6 +101,7 @@ struct CitationTextView: View {
         )
         ReplyBlocksView(
             blocks: presentation.blocks,
+            limitsProseWidth: !keepsLineBreaks,
             found: foundText.flatMap { $0.text == text ? FoundPath(to: $0.words, in: presentation.blocks) : nil }
         )
             .environment(\.openURL, OpenURLAction { url in

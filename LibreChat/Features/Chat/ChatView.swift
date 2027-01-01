@@ -733,7 +733,6 @@ struct ChatView: View {
                             .foregroundStyle(.primary)
                     }
                     .disabled(isOffline())
-                    .keyboardShortcut(ChatToolbarLayout.shortcut("n"))
                     .accessibilityLabel("New chat")
                     .accessibilityHint("Starts a fresh chat with the most recently used model or agent.")
                     .accessibilityIdentifier("chat-new-chat-button")
