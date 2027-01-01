@@ -6,7 +6,7 @@ import XCTest
 actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     private let sendError: LibreChatProtocolError?
     private let sendOutcome: ChatSendOutcome?
-    private let serverMessages: [ChatMessage]
+    private var serverMessages: [ChatMessage]
     private let messagesError: LibreChatProtocolError?
     private let reconciliations: [GenerationHandle: GenerationSnapshot]
     private var reconciliationSequence: [GenerationHandle: [GenerationSnapshot]]
@@ -117,6 +117,7 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     func seedFollowUpQueue(_ snapshot: FollowUpQueueSnapshot) { followUpSnapshot = snapshot }
     func holdFollowUpDrain(_ holds: Bool) { holdsFollowUpDrain = holds }
     func holdMessages(_ holds: Bool) { holdsMessages = holds }
+    func writeElsewhere(_ messages: [ChatMessage]) { serverMessages += messages }
     func holdFollowUpQueue(_ holds: Bool) { holdsFollowUpQueue = holds }
     func holdStoredFollowUp(_ holds: Bool) { holdsStoredFollowUp = holds }
     func endStream(of handle: GenerationHandle, with snapshot: GenerationSnapshot) {
