@@ -23,9 +23,11 @@ extension LibreChatRepository {
             queryItems: query,
             retryPolicy: .idempotent(maximumAttempts: 2)
         )
+        let askedAt = Date()
         let page = try await runtime.restClient.send(request).domainModel()
         var completeSynchronizationIDs: Set<ConversationID>?
         if cursor == nil {
+            conversationSynchronizationStartedAt = askedAt
             conversationSynchronizationIDs = Set(page.conversations.map(\.id))
             nextConversationSynchronizationCursor = page.nextCursor
             if page.nextCursor == nil {
@@ -43,6 +45,8 @@ extension LibreChatRepository {
             conversationSynchronizationIDs = nil
             nextConversationSynchronizationCursor = nil
         }
+        // Read before the next suspension: a newer refresh writes its own.
+        let startedAt = conversationSynchronizationStartedAt
         try await cache.save(
             page: page,
             profileID: profile.id,
@@ -53,7 +57,8 @@ extension LibreChatRepository {
             try await cache.completeConversationSynchronization(
                 profileID: profile.id,
                 accountID: accountID,
-                receivedIDs: completeSynchronizationIDs
+                receivedIDs: completeSynchronizationIDs,
+                savedBefore: startedAt
             )
             conversationSynchronizationIDs = nil
             nextConversationSynchronizationCursor = nil

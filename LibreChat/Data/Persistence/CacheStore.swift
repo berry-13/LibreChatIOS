@@ -751,7 +751,8 @@ actor CacheCoordinator: GenerationCheckpointStore {
     func completeConversationSynchronization(
         profileID: ServerProfileID,
         accountID: AccountID,
-        receivedIDs: Set<ConversationID>
+        receivedIDs: Set<ConversationID>,
+        savedBefore: Date
     ) throws {
         let context = ModelContext(container)
         let namespace = CacheNamespace.key(profileID: profileID, accountID: accountID)
@@ -759,7 +760,9 @@ actor CacheCoordinator: GenerationCheckpointStore {
         try context.fetch(FetchDescriptor<ConversationRecord>(
             predicate: #Predicate { $0.namespace == namespace }
         ))
-        .filter { !received.contains($0.conversationID) }
+        // One written since the first page was asked for is newer than the
+        // pages and may just not be on them.
+        .filter { !received.contains($0.conversationID) && $0.fetchedAt < savedBefore }
         .forEach(context.delete)
         try context.save()
     }

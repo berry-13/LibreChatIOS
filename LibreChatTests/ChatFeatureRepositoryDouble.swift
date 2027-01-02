@@ -160,7 +160,35 @@ actor ChatFeatureRepositoryDouble: ChatFeatureRepository {
     }
     func delete(id: ConversationID) {}
 
-    func send(_ request: ChatRequest) throws -> ChatSendOutcome {
+    private var duringSend: (@Sendable () async -> Void)?
+    private var duringEnqueue: (@Sendable () async -> Void)?
+
+    func whileSending(_ action: @escaping @Sendable () async -> Void) { duringSend = action }
+    func whileEnqueueing(_ action: @escaping @Sendable () async -> Void) { duringEnqueue = action }
+
+    private var holdsQueuedTurns = false
+
+    /// The server takes queued messages instead of not knowing the request.
+    func acceptQueuedTurns() { holdsQueuedTurns = true }
+
+    func enqueueQueuedTurn(_ request: QueuedTurnRequest) async throws -> QueuedTurnReceipt {
+        let action = duringEnqueue
+        duringEnqueue = nil
+        await action?()
+        guard holdsQueuedTurns else { throw QueuedTurnFailure.unsupported }
+        return QueuedTurnReceipt(
+            queuedTurnID: "queued", clientRequestID: request.clientRequestID,
+            conversationID: request.conversationID, parentMessageID: request.parentMessageID,
+            text: request.text, status: .queued, revision: 1, createdAt: "", updatedAt: ""
+        )
+    }
+
+    func send(_ request: ChatRequest) async throws -> ChatSendOutcome {
+        let action = duringSend
+        duringSend = nil
+        await action?()
+        // A real request notices that its task was cancelled and reports that.
+        if action != nil { try Task.checkCancellation() }
         sends += 1
         if let sendOutcome { return sendOutcome }
         guard let sendError else { throw LibreChatProtocolError.invalidResponse }

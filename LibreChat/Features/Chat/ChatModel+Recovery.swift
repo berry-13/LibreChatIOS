@@ -84,6 +84,12 @@ extension ChatModel {
             .filter { owns($0.handle) }
             .sorted { $0.updatedAt > $1.updatedAt }
         let previouslyActiveHandle = activeGeneration
+        // A message on its way is the one to follow, unless the server refuses
+        // it. Taking over would cancel its request and lose its text.
+        guard previouslyActiveHandle != nil || !isStreaming else {
+            recoveryPostponed = !ownedSnapshots.isEmpty
+            return
+        }
         let recoveredSnapshot: GenerationSnapshot?
         if let previouslyActiveHandle {
             recoveredSnapshot = ownedSnapshots.first { $0.handle == previouslyActiveHandle }

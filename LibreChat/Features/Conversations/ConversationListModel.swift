@@ -184,6 +184,8 @@ final class ConversationListModel {
         }
         return notices
     }
+    var showsEmptyList: Bool { listedConversations.isEmpty && draftCanvases.isEmpty }
+
     var listedConversations: [LibreChatDomain.Conversation] {
         conversations.filter { !$0.isTemporaryConversation }
     }

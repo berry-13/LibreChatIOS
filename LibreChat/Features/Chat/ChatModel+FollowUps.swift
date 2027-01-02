@@ -140,6 +140,7 @@ extension ChatModel {
     /// The reply ended while `text` was on its way into a queue that no longer
     /// waits for anything, so it is sent instead.
     func sendInsteadOfQueueing(_ text: String, uploadIDs: [UUID]) {
+        stopKeeping(text)
         if draft.isEmpty {
             draft = text
             draftChanged()
@@ -254,6 +255,20 @@ extension ChatModel {
                     return
                 }
                 followUpQueue = updated
+                // The journal keeps it now, so the saved draft lets go of it.
+                // Not before: the item above can still be taken out and sent.
+                stopKeeping(normalizedText)
+                if ownsDraft {
+                    // Anything typed since the tap is the next message.
+                    if draft.trimmingCharacters(in: .whitespacesAndNewlines) == normalizedText {
+                        draftTask?.cancel()
+                        draftTask = nil
+                        draft = ""
+                    }
+                    await saveShownDraft()
+                } else {
+                    await saveDraftAfterQueueing()
+                }
                 if !queuedAttachments.isEmpty {
                     do {
                         try await uploadManager?.markQueued(
@@ -269,16 +284,6 @@ extension ChatModel {
                         )
                     }
                     removeQueueOwnedUploadsFromComposer()
-                }
-                if ownsDraft {
-                    draftTask?.cancel()
-                    draftTask = nil
-                    draft = ""
-                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
-                } else if draft.isEmpty {
-                    // The fallback kept the saved copy until now; anything
-                    // typed since is the composer's own draft and stays.
-                    await repository.saveDraft("", conversationID: conversation.id, accountID: accountID)
                 }
                 errorMessage = nil
 

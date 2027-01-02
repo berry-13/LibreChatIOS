@@ -261,9 +261,9 @@ struct ConversationListView: View {
     @ViewBuilder
     private var stateContent: some View {
         switch model.state {
-        case .idle, .loading:
+        case .idle where model.draftCanvases.isEmpty, .loading where model.draftCanvases.isEmpty:
             SkeletonListView(count: 10, rowHeight: 38, accessibilityLabel: "Loading conversations")
-        case let .failed(message) where model.conversations.isEmpty:
+        case let .failed(message) where model.conversations.isEmpty && model.draftCanvases.isEmpty:
             ContentUnavailableView {
                 Label("Couldn’t load chats", systemImage: "wifi.exclamationmark")
             } description: {
@@ -319,7 +319,7 @@ struct ConversationListView: View {
             }
             if searchModel.isActive {
                 searchResults
-            } else if model.listedConversations.isEmpty {
+            } else if model.showsEmptyList {
                 VStack(spacing: 14) {
                     Image("LogoMark")
                         .resizable()

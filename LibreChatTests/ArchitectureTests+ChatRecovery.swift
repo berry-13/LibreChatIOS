@@ -4,6 +4,94 @@ import XCTest
 @testable import LibreChat
 
 extension ArchitectureTests {
+    private var unfinishedHandle: GenerationHandle {
+        GenerationHandle(
+            profileID: .init(rawValue: "profile"), accountID: .init(rawValue: "account"),
+            clientRequestID: UUID(), streamID: "conversation", conversationID: .init(rawValue: "conversation"),
+            generationCreatedAt: 1000, protocolVersion: 2
+        )
+    }
+
+    func testWaitingTextSurvivesCheckpointDuringQueueRequest() async throws {
+        let handle = unfinishedHandle
+        let repository = ChatFeatureRepositoryDouble(sendError: .invalidResponse)
+        let model = makeInteractionChatModel(handle: handle, repository: repository)
+        model.isDraftLoaded = true
+        model.activeGeneration = handle
+        model.isStreaming = true
+        let text = "Save this before sending"
+        model.draft = text
+        model.draftChanged()
+        let checked = AsyncStream<Void>.makeStream()
+        await repository.whileEnqueueing {
+            let atSend = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(atSend, text)
+            await model.checkpointDraft()
+            let atClose = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(atClose, text)
+            checked.continuation.finish()
+        }
+        model.queueDraftOnServer(
+            text: text, source: .init(handle: handle, userMessageID: .init(rawValue: "parent")), attachments: []
+        )
+        for await _ in checked.stream { }
+    }
+
+    func testTakenQueueMessageLeavesADraftWrittenSinceAlone() async {
+        let handle = unfinishedHandle
+        for newer in [String?.none, "Typed after opening the chat again"] {
+            let repository = ChatFeatureRepositoryDouble(sendError: .invalidResponse)
+            await repository.acceptQueuedTurns()
+            let model = makeInteractionChatModel(handle: handle, repository: repository)
+            model.isDraftLoaded = true
+            model.activeGeneration = handle
+            model.isStreaming = true
+            model.draft = "Queue this"
+            if let newer {
+                await repository.whileEnqueueing {
+                    await repository.saveDraft(newer, conversationID: handle.conversationID, accountID: handle.accountID)
+                }
+            }
+            model.queueDraftOnServer(
+                text: "Queue this", source: .init(handle: handle, userMessageID: .init(rawValue: "parent")), attachments: []
+            )
+            for _ in 0..<500 where model.followUpOperation != nil { await Task.yield() }
+            model.suspendServerQueue()
+            let saved = await repository.savedDraft(conversationID: handle.conversationID)
+            XCTAssertEqual(saved, newer ?? "")
+        }
+    }
+
+    func testForegroundRecoveryCannotTakeOverUnacknowledgedSend() async {
+        let handle = unfinishedHandle
+        let snapshot = GenerationSnapshot(handle: handle, state: .streaming)
+        let repository = ChatFeatureRepositoryDouble(
+            sendError: .unsupported("Refused"), recoverableSnapshots: [snapshot]
+        )
+        let model = makeInteractionChatModel(handle: handle, repository: repository)
+        model.routingState = .authoritative
+        model.historyState = .authoritative
+        model.state = .loaded
+        model.isDraftLoaded = true
+        model.draft = "New question"
+        await repository.whileSending {
+            // The app reports this from its own task, not from the one sending.
+            await Task {
+                await model.applyForegroundGenerationRecovery(GenerationRecoverySignal(
+                    sequence: 1, profileID: handle.profileID, accountID: handle.accountID,
+                    activeSnapshots: [snapshot]
+                ))
+            }.value
+        }
+        model.send()
+        let submission = model.sendTask
+        await submission?.value
+        XCTAssertEqual(model.draft, "New question")
+        // The unfinished reply is still followed once the send is settled.
+        for _ in 0..<500 where model.activeGeneration == nil { await Task.yield() }
+        XCTAssertEqual(model.activeGeneration, handle)
+    }
+
     func testChatModelRestoresDraftWhenGenerationOwnershipConflicts() async {
         let repository = ChatFeatureRepositoryDouble(
             sendError: LibreChatProtocolError.generationConflict(
