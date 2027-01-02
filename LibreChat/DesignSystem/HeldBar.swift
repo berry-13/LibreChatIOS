@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension Animation {
+    /// How the message box opens and closes. What lies around it moves with it.
+    static let messageBox = Animation.snappy(duration: 0.25)
+}
+
 /// The room a page has above its bar and the keyboard. While someone reads further
 /// up it stays as it was: a long lazy list that gets another room guesses all its
 /// heights anew, and the person would land at another message.
@@ -11,6 +16,8 @@ final class HeldBarRoom {
     private static var usual: CGFloat = 78
 
     fileprivate var bar: CGFloat = 0
+    /// Whether the message box was open when the bar was last measured.
+    fileprivate var isOpen = false
     fileprivate var room = HeldBarRoom.usual {
         didSet { Self.usual = room }
     }
@@ -37,6 +44,11 @@ final class HeldBarRoom {
         guard keeps != (kept != nil) else { return }
         kept = keeps ? keyboard : nil
     }
+}
+
+private struct BarSize: Equatable {
+    var height: CGFloat
+    var isOpen: Bool
 }
 
 /// Keeps the height it has while `holds` is true. What it shows still grows,
@@ -72,7 +84,9 @@ extension View {
     /// A bar below something that scrolls. What scrolls below it fades out, so
     /// no line and no button looks out half cut from behind it. Not the bar of
     /// iOS 26: the screen no longer learns there that someone writes.
-    func bottomBar(holds: Bool, room: HeldBarRoom, @ViewBuilder content: () -> some View) -> some View {
+    func bottomBar(
+        holds: Bool, room: HeldBarRoom, isOpen: Bool, reduceMotion: Bool, @ViewBuilder content: () -> some View
+    ) -> some View {
         modifier(PageAboveBar(room: room))
             .overlay(alignment: .bottom) {
                 HeldBar(holds: holds) {
@@ -87,7 +101,14 @@ extension View {
                         .ignoresSafeArea(.container, edges: .bottom)
                         .allowsHitTesting(false)
                     }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.bar = $0 }
+                    // Or the fade would be at its new height before the box is.
+                    .animation(reduceMotion ? nil : .messageBox, value: isOpen)
+                    .onGeometryChange(for: BarSize.self) {
+                        BarSize(height: $0.size.height, isOpen: isOpen)
+                    } action: {
+                        room.bar = $0.height
+                        room.isOpen = $0.isOpen
+                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
             }
@@ -131,8 +152,13 @@ struct RoomForKeyboard: ViewModifier {
 /// Reads the overlap by itself, so the chat is not drawn again for it.
 private struct StaysAboveBar: ViewModifier {
     let room: HeldBarRoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.offset(y: -room.overlap)
+        content
+            .offset(y: -room.overlap)
+            // The bar is measured at its new height at once, while it still opens. When it
+            // grows for another reason, the box is there at once, and so is this.
+            .animation(reduceMotion ? nil : .messageBox, value: room.isOpen)
     }
 }
