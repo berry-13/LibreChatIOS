@@ -31,6 +31,7 @@ extension ConversationListView {
                     )
                 }
                 .buttonStyle(.plain)
+                .modifier(OpenedHitMark(isOpen: selectedConversationID == hit.id))
                 .task(id: searchModel.state) { await searchModel.loadMoreIfNeeded(after: hit) }
                 .accessibilityIdentifier("search-conversation-\(hit.id.rawValue)")
             }
@@ -47,11 +48,16 @@ extension ConversationListView {
                     )
                 }
                 .buttonStyle(.plain)
+                .modifier(OpenedHitMark(isOpen: isOpen(message)))
                 .accessibilityIdentifier("search-message-\(message.id.rawValue)")
             }
         }
 
         searchStatus
+    }
+
+    private func isOpen(_ message: MessageHit) -> Bool {
+        searchModel.openedMessageID == message.id && selectedConversationID == message.conversationID
     }
 
     private var hasRows: Bool {
@@ -98,7 +104,7 @@ extension ConversationListView {
             } else if isWholeSearch {
                 Text("Try fewer or other words.")
             } else {
-                Text("Only chats you have opened on this device can be searched now.")
+                Text("Only saved chats can be searched now.")
             }
         } actions: {
             if showsChats {
@@ -137,6 +143,26 @@ extension ConversationListView {
     private func include(_ conversation: LibreChatDomain.Conversation) {
         guard model.conversation(withID: conversation.id) == nil else { return }
         model.includeConversation(conversation)
+    }
+}
+
+/// The hit that is open beside the search, marked as in the list.
+private struct OpenedHitMark: ViewModifier {
+    let isOpen: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(
+                isOpen
+                    ? RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.primary.opacity(0.09))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                    : nil
+            )
+            // The lines would show above and below the rounded corners.
+            .listRowSeparator(isOpen ? .hidden : .automatic)
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 }
 

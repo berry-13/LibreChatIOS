@@ -12,18 +12,18 @@ struct ChatTransientToast: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
-                .font(.footnote.weight(.medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.hint)
                 .accessibilityHidden(true)
             Text(message)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 4)
             Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.hint)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

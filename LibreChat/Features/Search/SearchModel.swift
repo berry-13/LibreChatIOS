@@ -94,6 +94,8 @@ final class SearchModel {
     private(set) var nextConversationCursor: String?
     private(set) var isLoadingMore = false
     private(set) var paginationError: String?
+    /// The message the open chat was opened at, to mark its hit among others of that chat.
+    var openedMessageID: MessageID?
 
     init(
         repository: any ConversationRepository,
