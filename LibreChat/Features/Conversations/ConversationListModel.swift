@@ -328,13 +328,14 @@ final class ConversationListModel {
 
     /// What changed on other devices while the app was away. A network that is
     /// not back yet says nothing, and the open chat stays in the list.
-    func refreshOnReturn(keeping open: ConversationID?) async {
+    /// `open` is asked once the answer is there: another chat can be open by then.
+    func refreshOnReturn(keeping open: @MainActor () -> ConversationID?) async {
         guard state != .idle, state != .loading, refreshingRevision == nil,
               !isLoadingMore, activeOperationID == nil, !isOffline() else { return }
         await reload(quietly: true, keeping: open)
     }
 
-    func reload(quietly: Bool = false, keeping open: ConversationID? = nil) async {
+    func reload(quietly: Bool = false, keeping open: @MainActor () -> ConversationID? = { nil }) async {
         guard state != .loading || conversations.isEmpty else { return }
         listingRevision &+= 1
         let revision = listingRevision
@@ -358,7 +359,7 @@ final class ConversationListModel {
             liveRefreshArrived = true
             // Someone who scrolled further keeps their place in the paging, as
             // long as the first page still reaches what was there before.
-            let keepsPaging = quietly && !isShowingCache && page.nextCursor != nil
+            let keepsPaging = quietly && !isShowingCache && nextCursor != nil && page.nextCursor != nil
                 && conversations.contains { refreshedIDs.contains($0.id) }
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
@@ -368,8 +369,9 @@ final class ConversationListModel {
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
                 // Temporary chats are never listed.
+                let openID = open()
                 let unlisted = conversations.filter {
-                    ($0.id.isLocalDraft || $0.isTemporaryConversation || $0.id == open)
+                    ($0.id.isLocalDraft || $0.isTemporaryConversation || $0.id == openID)
                         && !authoritativeIDs.contains($0.id)
                 }
                 conversations = startedMeanwhile + page.conversations + unlisted
