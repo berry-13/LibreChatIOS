@@ -123,6 +123,7 @@ extension ConversationListView {
         if let message = hit.message {
             open(message, in: hit.conversation)
         } else {
+            searchModel.openedMessageID = nil
             include(hit.conversation)
             selectConversation(hit.id)
         }
