@@ -11,8 +11,8 @@ final class ChatTurnFill {
     var isActive = false
     var viewportHeight: CGFloat = 0
     var promptHeight: CGFloat = 0
-    /// While it is, the jump to the end of the chat moves with it.
-    @ObservationIgnored var isKeyboardOnItsWay = false
+    /// Until then the keyboard is rising, and jumps to the end of the chat move with it.
+    @ObservationIgnored var keyboardUntil = ContinuousClock.now
 
     /// Row spacing and list padding.
     private static let surroundings: CGFloat = 73

@@ -4,7 +4,7 @@ import SwiftUI
 
 struct ChatBottomEdgeJumpGate: ViewModifier {
     let token: Int
-    var animation: Animation?
+    let animation: () -> Animation?
 
     @ViewBuilder
     func body(content: Content) -> some View {
