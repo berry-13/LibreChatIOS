@@ -91,7 +91,7 @@ final class UIPreviewServer: @unchecked Sendable {
         }
         if ProcessInfo.processInfo.environment["PREVIEW_ELSEWHERE"] == "1" {
             Task { @MainActor in
-                NotificationCenter.default.addObserver(
+                _ = NotificationCenter.default.addObserver(
                     forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
                 ) { [weak self] _ in self?.writeElsewhere() }
             }
