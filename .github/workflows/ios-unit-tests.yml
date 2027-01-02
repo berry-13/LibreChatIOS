@@ -46,8 +46,8 @@ jobs:
           xcodebuild -version
           xcodebuild -showdestinations \
             -project LibreChatIOS.xcodeproj \
-            -scheme LibreChat \
-            | grep -A20 'Available destinations'
+            -scheme LibreChat 2>&1 \
+            | tail -40 || true
 
       # Unit tests only by default; LibreChatUITests is excluded from the
       # scheme's test action because it is flaky in CI-like environments
