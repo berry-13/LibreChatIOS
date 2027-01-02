@@ -2716,6 +2716,7 @@ final class PreviewTourUITests: XCTestCase {
 
     /// The box opens and closes while someone reads further up, and at the end. The film shows what moves first.
     func test92BoxOpens() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         launch()
         openSavedChat("conversation-preview-1")
         pause(3)
