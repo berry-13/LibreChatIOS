@@ -2714,6 +2714,61 @@ final class PreviewTourUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// The keyboard comes at the end of a long chat, while a reply arrives, further up and on return.
+    func test94KeyboardAtTheEnd() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(3)
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        func close() {
+            chat.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.2)).tap()
+            pause(2.5)
+        }
+        for round in 1...2 {
+            openBox()
+            pause(2.5)
+            shot("r21-1-end-open-\(round)")
+            close()
+        }
+        shot("r21-2-end-closed")
+        openBox()
+        pause(2)
+        app.typeText("Make me a trip budget. We are two people, and tell me what to book first and what can wait until the week before we leave.")
+        pause(2)
+        shot("r21-3-long-draft")
+        element("composer-send").tap()
+        pause(1)
+        close()
+        openBox()
+        pause(2)
+        shot("r21-4-arriving-open")
+        pause(8)
+        shot("r21-5-arrived-open")
+        close()
+        chat.swipeDown()
+        chat.swipeDown()
+        pause(2.5)
+        shot("r21-6-reading")
+        openBox()
+        pause(2.5)
+        shot("r21-7-reading-open")
+        close()
+        let arrow = app.buttons["jump-to-latest"]
+        XCTAssertTrue(arrow.waitForExistence(timeout: 5), "Still reading further up")
+        arrow.tap()
+        pause(3)
+        openBox()
+        pause(2)
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        app.activate()
+        pause(3)
+        shot("r21-8-back-open")
+        close()
+        shot("r21-9-back-closed")
+    }
+
     /// The box opens and closes while someone reads further up, and at the end. The film shows what moves first.
     func test92BoxOpens() {
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }

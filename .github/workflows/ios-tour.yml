@@ -79,11 +79,19 @@ jobs:
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
               xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$look-$size.mp4" &
               recorder=$!
-              tour "$look-$size" "-only-testing:$suite/test92BoxOpens"
+              tour "$look-$size" "-only-testing:$suite/test94KeyboardAtTheEnd"
               kill -INT "$recorder"; wait "$recorder" || true
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
           done
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size large
+          xcrun simctl spawn "$UDID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool YES
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/reduce-motion.mp4" &
+          recorder=$!
+          tour "reduce-motion" "-only-testing:$suite/test94KeyboardAtTheEnd"
+          kill -INT "$recorder"; wait "$recorder" || true
+          rm -rf reduce-motion.xcresult raw-reduce-motion
           [ ! -f failed ]
       - uses: actions/upload-artifact@v4
         if: always()
@@ -107,7 +115,7 @@ jobs:
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
     env:
-      BEFORE: origin/preview/ios20-before
+      BEFORE: origin/preview/ios21-before
     steps:
       - uses: actions/checkout@v5
         with:
