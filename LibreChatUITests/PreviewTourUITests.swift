@@ -2753,6 +2753,39 @@ final class PreviewTourUITests: XCTestCase {
             XCTAssertEqual(others, 0, "No other message is marked")
         }
 
+        // A chat opened by its title must not leave a message of it marked.
+        app.terminate()
+        launch("find")
+        search("spring")
+        pause(1.5)
+        app.segmentedControls.firstMatch.buttons["Messages"].tap()
+        pause(1.5)
+        let spring = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'search-message-' AND label CONTAINS 'Vienna in spring'")
+        ).firstMatch
+        XCTAssertTrue(spring.waitForExistence(timeout: 5))
+        let identifier = spring.identifier
+        spring.tap()
+        pause(2.5)
+        openList()
+        pause(1.5)
+        let wasMarked = app.buttons[identifier].isSelected
+        app.segmentedControls.firstMatch.buttons["Chats"].tap()
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-2"].tap()
+        pause(2.5)
+        openList()
+        pause(1.5)
+        app.segmentedControls.firstMatch.buttons["Messages"].tap()
+        pause(1.5)
+        shot("r19-5-after-title")
+        let staysMarked = app.buttons[identifier].isSelected
+        note("title", "marked \(wasMarked) stays \(staysMarked)")
+        if isAfter {
+            XCTAssertTrue(wasMarked)
+            XCTAssertFalse(staysMarked, "Opened by its title, no message stays marked")
+        }
+
         app.terminate()
         launch("lost")
         openSavedChat("conversation-preview-1")
