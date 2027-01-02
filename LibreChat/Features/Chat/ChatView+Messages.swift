@@ -434,6 +434,8 @@ extension ChatView {
     }
 
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
+        // A jump that was asked for moves as asked, also while the keyboard is on its way.
+        turnFill.isKeyboardOnItsWay = false
         scrollToBottom(using: proxy, animated: animated)
         settleAtTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
     }
