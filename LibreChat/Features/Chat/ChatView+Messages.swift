@@ -369,8 +369,21 @@ extension ChatView {
             // The message box grew or the keyboard came: the end stays in sight.
             // Coming back to the app with the keyboard up, the first jump gets lost.
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
-            scrollToBottom(using: proxy, animated: false)
+            // iOS moves the end of the chat along with a keyboard that is on its way.
+            // A jump would put it there before the keyboard and the message box.
+            if !turnFill.isKeyboardOnItsWay { scrollToBottom(using: proxy, animated: false) }
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            // Only seen on iOS 26. An answer typed in the chat itself is brought into sight as before.
+            guard #available(iOS 26.0, *) else { return }
+            turnFill.isKeyboardOnItsWay = model.generationSnapshot?.pendingInteraction == nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            turnFill.isKeyboardOnItsWay = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            turnFill.isKeyboardOnItsWay = false
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
