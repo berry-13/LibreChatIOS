@@ -119,6 +119,9 @@ final class ConversationListModel {
     private(set) var creationError: String?
     private(set) var isCreating = false
     private(set) var activeOperationID: ConversationID?
+    /// Never taken out by a listing that lacks it, or the chat would close under
+    /// the person reading or writing in it.
+    @ObservationIgnored var openConversationID: ConversationID?
     private var acknowledgingIDs: Set<ConversationID> = []
     private var attemptedAcknowledgements: [ConversationID: Date] = [:]
     private var deferredAcknowledgements: [ConversationID: Date] = [:]
@@ -327,15 +330,14 @@ final class ConversationListModel {
     }
 
     /// What changed on other devices while the app was away. A network that is
-    /// not back yet says nothing, and the open chat stays in the list.
-    /// `open` is asked once the answer is there: another chat can be open by then.
-    func refreshOnReturn(keeping open: @MainActor () -> ConversationID?) async {
+    /// not back yet says nothing.
+    func refreshOnReturn() async {
         guard state != .idle, state != .loading, refreshingRevision == nil,
               !isLoadingMore, activeOperationID == nil, !isOffline() else { return }
-        await reload(quietly: true, keeping: open)
+        await reload(quietly: true)
     }
 
-    func reload(quietly: Bool = false, keeping open: @MainActor () -> ConversationID? = { nil }) async {
+    func reload(quietly: Bool = false) async {
         guard state != .loading || conversations.isEmpty else { return }
         listingRevision &+= 1
         let revision = listingRevision
@@ -357,28 +359,22 @@ final class ConversationListModel {
                 startedIDs.contains($0.id) && !refreshedIDs.contains($0.id)
             }
             liveRefreshArrived = true
-            // Someone who scrolled further keeps their place in the paging, as
-            // long as the first page still reaches what was there before.
-            let keepsPaging = quietly && !isShowingCache && nextCursor != nil && page.nextCursor != nil
-                && conversations.contains { refreshedIDs.contains($0.id) }
             // Seed pagination authority: later pages only add their own ids,
             // so the traversal set must already know the first page's.
-            authoritativeIDs = refreshedIDs.union(startedIDs).union(keepsPaging ? authoritativeIDs : [])
+            authoritativeIDs = refreshedIDs.union(startedIDs)
             if page.nextCursor == nil {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
                 // Temporary chats are never listed.
-                let openID = open()
                 let unlisted = conversations.filter {
-                    ($0.id.isLocalDraft || $0.isTemporaryConversation || $0.id == openID)
-                        && !authoritativeIDs.contains($0.id)
+                    staysUnlisted($0) && !authoritativeIDs.contains($0.id)
                 }
                 conversations = startedMeanwhile + page.conversations + unlisted
             } else {
                 conversations = page.conversations + conversations.filter { !refreshedIDs.contains($0.id) }
             }
-            if !keepsPaging { nextCursor = page.nextCursor }
+            nextCursor = page.nextCursor
             freshness = page.fetchedAt
             isShowingCache = false
             duplicationUncertainIDs.removeAll()
@@ -401,6 +397,10 @@ final class ConversationListModel {
         }
     }
 
+    private func staysUnlisted(_ conversation: LibreChatDomain.Conversation) -> Bool {
+        conversation.id.isLocalDraft || conversation.isTemporaryConversation || conversation.id == openConversationID
+    }
+
     func loadMoreIfNeeded(after conversation: LibreChatDomain.Conversation) async {
         guard conversation.id == conversations.last?.id,
               let nextCursor,
@@ -413,23 +413,31 @@ final class ConversationListModel {
         let revision = listingRevision
 
         do {
-            let page = try await repository.conversations(cursor: nextCursor, limit: 25)
-            guard revision == listingRevision, nextCursor == self.nextCursor else { return }
-            for conversation in page.conversations {
-                authoritativeIDs.insert(conversation.id)
-            }
-            if page.nextCursor == nil {
-                // The traversal completed: rows absent from the accumulated
-                // authoritative listing were deleted or archived elsewhere.
-                conversations = conversations.filter {
-                    authoritativeIDs.contains($0.id) || $0.id.isLocalDraft
+            var cursor = nextCursor
+            while true {
+                let page = try await repository.conversations(cursor: cursor, limit: 25)
+                guard revision == listingRevision, cursor == self.nextCursor else { return }
+                for conversation in page.conversations {
+                    authoritativeIDs.insert(conversation.id)
                 }
+                if page.nextCursor == nil {
+                    // The traversal completed: rows absent from the accumulated
+                    // authoritative listing were deleted or archived elsewhere.
+                    conversations = conversations.filter {
+                        authoritativeIDs.contains($0.id) || staysUnlisted($0)
+                    }
+                }
+                let existingIDs = Set(conversations.map(\.id))
+                let added = page.conversations.filter { !existingIDs.contains($0.id) }
+                conversations.append(contentsOf: added)
+                self.nextCursor = page.nextCursor
+                freshness = page.fetchedAt
+                paginationError = nil
+                // After a refresh a page can hold only rows already shown. The last
+                // row then stays the same and nothing would ask for the next one.
+                guard added.isEmpty, let next = page.nextCursor else { break }
+                cursor = next
             }
-            let existingIDs = Set(conversations.map(\.id))
-            conversations.append(contentsOf: page.conversations.filter { !existingIDs.contains($0.id) })
-            self.nextCursor = page.nextCursor
-            freshness = page.fetchedAt
-            paginationError = nil
         } catch {
             guard !(error is CancellationError) else { return }
             guard revision == listingRevision else { return }
