@@ -177,12 +177,13 @@ extension ArchitectureTests {
         let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
         await model.reload()
 
-        await model.refreshOnReturn { chat("open").id }
+        model.openConversationID = chat("open").id
+        await model.refreshOnReturn()
         XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "open"])
 
         // A network that is not back yet changes nothing and says nothing.
         await repository.whileAListIsOnItsWay { throw LibreChatProtocolError.invalidResponse }
-        await model.refreshOnReturn { nil }
+        await model.refreshOnReturn()
         XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "open"])
         XCTAssertEqual(model.state, .loaded)
     }
@@ -199,12 +200,14 @@ extension ArchitectureTests {
         let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
         await model.reload()
         await model.loadMoreIfNeeded(after: chat("newest"))
-        await model.refreshOnReturn { nil }
+        model.includeConversation(chat("open"))
+        model.openConversationID = chat("open").id
+        await model.refreshOnReturn()
 
         // The first of the next pages shows nothing new, so the one after it is read too.
-        await model.loadMoreIfNeeded(after: chat("oldest"))
+        await model.loadMoreIfNeeded(after: model.conversations.last!)
 
-        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "newest", "oldest"])
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "newest", "open", "oldest"])
         XCTAssertNil(model.nextCursor)
     }
 

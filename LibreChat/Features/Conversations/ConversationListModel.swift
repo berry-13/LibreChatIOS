@@ -119,6 +119,9 @@ final class ConversationListModel {
     private(set) var creationError: String?
     private(set) var isCreating = false
     private(set) var activeOperationID: ConversationID?
+    /// Never taken out by a listing that lacks it, or the chat would close under
+    /// the person reading or writing in it.
+    @ObservationIgnored var openConversationID: ConversationID?
     private var acknowledgingIDs: Set<ConversationID> = []
     private var attemptedAcknowledgements: [ConversationID: Date] = [:]
     private var deferredAcknowledgements: [ConversationID: Date] = [:]
@@ -327,15 +330,14 @@ final class ConversationListModel {
     }
 
     /// What changed on other devices while the app was away. A network that is
-    /// not back yet says nothing, and the open chat stays in the list.
-    /// `open` is asked once the answer is there: another chat can be open by then.
-    func refreshOnReturn(keeping open: @MainActor () -> ConversationID?) async {
+    /// not back yet says nothing.
+    func refreshOnReturn() async {
         guard state != .idle, state != .loading, refreshingRevision == nil,
               !isLoadingMore, activeOperationID == nil, !isOffline() else { return }
-        await reload(quietly: true, keeping: open)
+        await reload(quietly: true)
     }
 
-    func reload(quietly: Bool = false, keeping open: @MainActor () -> ConversationID? = { nil }) async {
+    func reload(quietly: Bool = false) async {
         guard state != .loading || conversations.isEmpty else { return }
         listingRevision &+= 1
         let revision = listingRevision
@@ -365,10 +367,8 @@ final class ConversationListModel {
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
                 // Temporary chats are never listed.
-                let openID = open()
                 let unlisted = conversations.filter {
-                    ($0.id.isLocalDraft || $0.isTemporaryConversation || $0.id == openID)
-                        && !authoritativeIDs.contains($0.id)
+                    staysUnlisted($0) && !authoritativeIDs.contains($0.id)
                 }
                 conversations = startedMeanwhile + page.conversations + unlisted
             } else {
@@ -397,6 +397,10 @@ final class ConversationListModel {
         }
     }
 
+    private func staysUnlisted(_ conversation: LibreChatDomain.Conversation) -> Bool {
+        conversation.id.isLocalDraft || conversation.isTemporaryConversation || conversation.id == openConversationID
+    }
+
     func loadMoreIfNeeded(after conversation: LibreChatDomain.Conversation) async {
         guard conversation.id == conversations.last?.id,
               let nextCursor,
@@ -420,7 +424,7 @@ final class ConversationListModel {
                     // The traversal completed: rows absent from the accumulated
                     // authoritative listing were deleted or archived elsewhere.
                     conversations = conversations.filter {
-                        authoritativeIDs.contains($0.id) || $0.id.isLocalDraft || $0.isTemporaryConversation
+                        authoritativeIDs.contains($0.id) || staysUnlisted($0)
                     }
                 }
                 let existingIDs = Set(conversations.map(\.id))
