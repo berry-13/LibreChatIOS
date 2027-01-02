@@ -167,6 +167,50 @@ extension ArchitectureTests {
         XCTAssertEqual(model.nextCursor, "next")
     }
 
+    func testReturningToTheAppShowsWhatChangedElsewhereAndKeepsTheOpenChat() async {
+        func chat(_ id: String) -> Conversation { Conversation(id: ConversationID(rawValue: id), title: id) }
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: [chat("open"), chat("deleted")]),
+            ConversationPage(conversations: [chat("from-computer")]),
+            ConversationPage(conversations: [])
+        ])
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        await model.reload()
+
+        model.openConversationID = chat("open").id
+        await model.refreshOnReturn()
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "open"])
+
+        // A network that is not back yet changes nothing and says nothing.
+        await repository.whileAListIsOnItsWay { throw LibreChatProtocolError.invalidResponse }
+        await model.refreshOnReturn()
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "open"])
+        XCTAssertEqual(model.state, .loaded)
+    }
+
+    func testAfterAReturnPagingDropsWhatWasDeletedElsewhere() async {
+        func chat(_ id: String) -> Conversation { Conversation(id: ConversationID(rawValue: id), title: id) }
+        let repository = ConversationListRepositoryDouble(pages: [
+            ConversationPage(conversations: [chat("newest")], nextCursor: "2"),
+            ConversationPage(conversations: [chat("deleted"), chat("oldest")]),
+            ConversationPage(conversations: [chat("from-computer"), chat("newest")], nextCursor: "2"),
+            ConversationPage(conversations: [chat("newest")], nextCursor: "3"),
+            ConversationPage(conversations: [chat("oldest")])
+        ])
+        let model = ConversationListModel(repository: repository, isOffline: { false }, onUnauthorized: {})
+        await model.reload()
+        await model.loadMoreIfNeeded(after: chat("newest"))
+        model.includeConversation(chat("open"))
+        model.openConversationID = chat("open").id
+        await model.refreshOnReturn()
+
+        // The first of the next pages shows nothing new, so the one after it is read too.
+        await model.loadMoreIfNeeded(after: model.conversations.last!)
+
+        XCTAssertEqual(model.conversations.map(\.id.rawValue), ["from-computer", "newest", "open", "oldest"])
+        XCTAssertNil(model.nextCursor)
+    }
+
     func testAmbiguousConversationDuplicationLocksOneSourceUntilAuthoritativeReload() async {
         let source = Conversation(id: ConversationID(rawValue: "source"), title: "Source")
         let copy = Conversation(id: ConversationID(rawValue: "copy"), title: "Source")

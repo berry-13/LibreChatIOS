@@ -119,6 +119,9 @@ final class ConversationListModel {
     private(set) var creationError: String?
     private(set) var isCreating = false
     private(set) var activeOperationID: ConversationID?
+    /// Never taken out by a listing that lacks it, or the chat would close under
+    /// the person reading or writing in it.
+    @ObservationIgnored var openConversationID: ConversationID?
     private var acknowledgingIDs: Set<ConversationID> = []
     private var attemptedAcknowledgements: [ConversationID: Date] = [:]
     private var deferredAcknowledgements: [ConversationID: Date] = [:]
@@ -326,12 +329,20 @@ final class ConversationListModel {
         await networkRefresh
     }
 
-    func reload() async {
+    /// What changed on other devices while the app was away. A network that is
+    /// not back yet says nothing.
+    func refreshOnReturn() async {
+        guard state != .idle, state != .loading, refreshingRevision == nil,
+              !isLoadingMore, activeOperationID == nil, !isOffline() else { return }
+        await reload(quietly: true)
+    }
+
+    func reload(quietly: Bool = false) async {
         guard state != .loading || conversations.isEmpty else { return }
         listingRevision &+= 1
         let revision = listingRevision
         let previousState = state
-        if conversations.isEmpty { state = .loading }
+        if conversations.isEmpty, !quietly { state = .loading }
         if isOffline() {
             networkRefreshFailed = false
             state = conversations.isEmpty ? .failed("No cached conversations are available offline.") : .loaded
@@ -355,10 +366,11 @@ final class ConversationListModel {
                 // The final page makes the server listing authoritative:
                 // conversations deleted or archived by another client must
                 // leave the list instead of being preserved by the merge.
-                let localDrafts = conversations.filter {
-                    $0.id.isLocalDraft && !authoritativeIDs.contains($0.id)
+                // Temporary chats are never listed.
+                let unlisted = conversations.filter {
+                    staysUnlisted($0) && !authoritativeIDs.contains($0.id)
                 }
-                conversations = startedMeanwhile + page.conversations + localDrafts
+                conversations = startedMeanwhile + page.conversations + unlisted
             } else {
                 conversations = page.conversations + conversations.filter { !refreshedIDs.contains($0.id) }
             }
@@ -377,7 +389,7 @@ final class ConversationListModel {
                 return
             }
             if error.isUnauthorized { await onUnauthorized() }
-            guard revision == listingRevision else { return }
+            guard revision == listingRevision, !quietly else { return }
             // The refresh owns this failure. A successful page or row operation
             // must not dismiss it, and retrying must not clear a row error.
             networkRefreshFailed = true
@@ -385,8 +397,13 @@ final class ConversationListModel {
         }
     }
 
+    private func staysUnlisted(_ conversation: LibreChatDomain.Conversation) -> Bool {
+        conversation.id.isLocalDraft || conversation.isTemporaryConversation || conversation.id == openConversationID
+    }
+
     func loadMoreIfNeeded(after conversation: LibreChatDomain.Conversation) async {
-        guard conversation.id == conversations.last?.id,
+        // Temporary chats have no row, so one at the end would never ask for more.
+        guard conversation.id == listedConversations.last?.id,
               let nextCursor,
               !isLoadingMore,
               !isOffline() else { return }
@@ -397,23 +414,31 @@ final class ConversationListModel {
         let revision = listingRevision
 
         do {
-            let page = try await repository.conversations(cursor: nextCursor, limit: 25)
-            guard revision == listingRevision, nextCursor == self.nextCursor else { return }
-            for conversation in page.conversations {
-                authoritativeIDs.insert(conversation.id)
-            }
-            if page.nextCursor == nil {
-                // The traversal completed: rows absent from the accumulated
-                // authoritative listing were deleted or archived elsewhere.
-                conversations = conversations.filter {
-                    authoritativeIDs.contains($0.id) || $0.id.isLocalDraft
+            var cursor = nextCursor
+            while true {
+                let page = try await repository.conversations(cursor: cursor, limit: 25)
+                guard revision == listingRevision, cursor == self.nextCursor else { return }
+                for conversation in page.conversations {
+                    authoritativeIDs.insert(conversation.id)
                 }
+                if page.nextCursor == nil {
+                    // The traversal completed: rows absent from the accumulated
+                    // authoritative listing were deleted or archived elsewhere.
+                    conversations = conversations.filter {
+                        authoritativeIDs.contains($0.id) || staysUnlisted($0)
+                    }
+                }
+                let existingIDs = Set(conversations.map(\.id))
+                let added = page.conversations.filter { !existingIDs.contains($0.id) }
+                conversations.append(contentsOf: added)
+                self.nextCursor = page.nextCursor
+                freshness = page.fetchedAt
+                paginationError = nil
+                // After a refresh a page can hold only rows already shown. The last
+                // row then stays the same and nothing would ask for the next one.
+                guard added.isEmpty, let next = page.nextCursor, next != cursor else { break }
+                cursor = next
             }
-            let existingIDs = Set(conversations.map(\.id))
-            conversations.append(contentsOf: page.conversations.filter { !existingIDs.contains($0.id) })
-            self.nextCursor = page.nextCursor
-            freshness = page.fetchedAt
-            paginationError = nil
         } catch {
             guard !(error is CancellationError) else { return }
             guard revision == listingRevision else { return }

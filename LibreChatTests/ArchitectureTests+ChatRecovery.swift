@@ -141,6 +141,48 @@ extension ArchitectureTests {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testReturningToAChatShowsWhatWasWrittenElsewhere() async {
+        let conversationID = ConversationID(rawValue: "conversation")
+        let question = ChatMessage(
+            id: MessageID(rawValue: "question"), conversationID: conversationID,
+            content: [.text("Asked on the phone")], author: .user
+        )
+        let answer = ChatMessage(
+            id: MessageID(rawValue: "answer"), conversationID: conversationID,
+            parentMessageID: question.id, content: [.text("Continued on the computer")],
+            author: .assistant(name: "Assistant")
+        )
+        let repository = ChatFeatureRepositoryDouble(sendError: .invalidResponse)
+        await repository.writeElsewhere([question])
+        let model = ChatModel(
+            conversation: Conversation(
+                id: conversationID,
+                title: "Test",
+                target: ConversationTarget(endpoint: "agents", agentID: "agent")
+            ),
+            profileID: ServerProfileID(rawValue: "profile"),
+            accountID: AccountID(rawValue: "account"),
+            repository: repository,
+            uploadManager: nil,
+            canGenerate: { true },
+            compatibilityWarning: { nil },
+            onUnauthorized: {},
+            onConversationIdentityChanged: { _, _ in }
+        )
+        await model.loadIfNeeded()
+        await repository.writeElsewhere([answer])
+
+        // A reply on its way is not replaced.
+        model.isStreaming = true
+        await model.showMessagesFromElsewhere()
+        XCTAssertEqual(model.messages.map(\.id), [question.id])
+
+        model.isStreaming = false
+        await model.showMessagesFromElsewhere()
+        XCTAssertEqual(model.messages.map(\.id), [question.id, answer.id])
+        XCTAssertEqual(model.visibleMessages.last?.id, answer.id, "The next message goes below the newest one")
+    }
+
     func testFailedReplyFreesTheMessageBoxWithItsReason() async {
         let profileID = ServerProfileID(rawValue: "profile")
         let accountID = AccountID(rawValue: "account")

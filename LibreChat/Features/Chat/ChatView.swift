@@ -1203,8 +1203,11 @@ struct ChatView: View {
         }
         .task(id: generationRecoverySignal?.sequence) {
             guard let generationRecoverySignal else { return }
+            // A chat that is only now loading brings the newest messages anyway.
+            let wasLoaded = model.historyState == .authoritative
             await model.loadIfNeeded()
             await model.applyForegroundGenerationRecovery(generationRecoverySignal)
+            if wasLoaded { await model.showMessagesFromElsewhere() }
         }
         .task(id: generatedFilePreviewPollingViewID) {
             await model.synchronizeGeneratedFilePreviewPolling(isActive: scenePhase == .active)
