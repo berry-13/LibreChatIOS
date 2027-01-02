@@ -830,7 +830,10 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .bottomBar(holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom) {
+        .bottomBar(
+            holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom,
+            isOpen: isMessageBoxOpen, reduceMotion: reduceMotion
+        ) {
             if isPlaygroundActive { playgroundBar } else { composer }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
