@@ -178,6 +178,7 @@ struct SignedInRootView: View {
         }
         .onChange(of: model.conversations.map(\.id)) { reconcileNavigation() }
         .onChange(of: Set(model.unsentCanvases.keys)) { reconcileNavigation() }
+        .onChange(of: navigation.messageFocusRequest?.messageID) { _, id in searchModel.openedMessageID = id }
         .onChange(of: navigation.selectedConversationID) { _, selectedID in
             // Any navigation state that used to fall back to "choose a
             // conversation" (deleted or archived the open chat, returned with

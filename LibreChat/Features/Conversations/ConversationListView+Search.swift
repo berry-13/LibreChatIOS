@@ -123,7 +123,6 @@ extension ConversationListView {
         if let message = hit.message {
             open(message, in: hit.conversation)
         } else {
-            searchModel.openedMessageID = nil
             include(hit.conversation)
             selectConversation(hit.id)
         }
@@ -135,7 +134,6 @@ extension ConversationListView {
     }
 
     private func open(_ message: MessageHit, in conversation: LibreChatDomain.Conversation) {
-        searchModel.openedMessageID = message.id
         include(conversation)
         selectMessage(message.id, conversation.id, searchModel.words)
     }

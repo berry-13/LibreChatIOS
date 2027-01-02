@@ -94,7 +94,7 @@ final class SearchModel {
     private(set) var nextConversationCursor: String?
     private(set) var isLoadingMore = false
     private(set) var paginationError: String?
-    /// The message hit that was tapped last, to mark it among others of its chat.
+    /// The message the open chat was opened at, to mark its hit among others of that chat.
     var openedMessageID: MessageID?
 
     init(
@@ -154,7 +154,6 @@ final class SearchModel {
         messages = []
         nextConversationCursor = nil
         paginationError = nil
-        openedMessageID = nil
     }
 
     private func start(waits: Bool) {
