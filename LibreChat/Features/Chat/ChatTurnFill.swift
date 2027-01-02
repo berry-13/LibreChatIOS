@@ -11,7 +11,7 @@ final class ChatTurnFill {
     var isActive = false
     var viewportHeight: CGFloat = 0
     var promptHeight: CGFloat = 0
-    /// While it is, the system moves the chat; see where the viewport shrinks.
+    /// While it is, the jump to the end of the chat moves with it.
     @ObservationIgnored var isKeyboardOnItsWay = false
 
     /// Row spacing and list padding.

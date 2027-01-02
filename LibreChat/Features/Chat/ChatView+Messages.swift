@@ -315,7 +315,11 @@ extension ChatView {
         .accessibilityIdentifier("chat-view-\(model.conversation.id.rawValue)")
         .defaultScrollAnchor(.bottom)
         .modifier(ChatBeginning(place: beginning))
-        .modifier(ChatBottomEdgeJumpGate(token: scrollBottomJumpToken, animates: animatesBottomJump))
+        .modifier(ChatBottomEdgeJumpGate(
+            token: scrollBottomJumpToken,
+            // At once, the chat would be there before the keyboard and the message box.
+            animation: turnFill.isKeyboardOnItsWay ? .keyboard : animatesBottomJump ? .smooth(duration: 0.35) : nil
+        ))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
         // gesture is simultaneous, so buttons, links, text selection, message
@@ -369,9 +373,7 @@ extension ChatView {
             // The message box grew or the keyboard came: the end stays in sight.
             // Coming back to the app with the keyboard up, the first jump gets lost.
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
-            // iOS moves the end of the chat along with a keyboard that is on its way.
-            // A jump would put it there before the keyboard and the message box.
-            if !turnFill.isKeyboardOnItsWay { scrollToBottom(using: proxy, animated: false) }
+            scrollToBottom(using: proxy, animated: false)
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
