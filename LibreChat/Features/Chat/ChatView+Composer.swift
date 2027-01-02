@@ -174,7 +174,7 @@ extension ChatView {
 
     /// The box rests as one row and opens to two when someone writes. Wide
     /// windows keep it open, since the room is there.
-    private var isMessageBoxOpen: Bool {
+    var isMessageBoxOpen: Bool {
         horizontalSizeClass == .regular || isComposerFocused || !model.draft.isEmpty
             || hasAttachments || !model.selectedSkillNames.isEmpty
             || model.pendingReasoning != nil || isShowingModelPicker
@@ -222,7 +222,7 @@ extension ChatView {
         .contentShape(shape)
         .onTapGesture { if model.canEditDraft { isComposerFocused = true } }
         .adaptiveGlass(in: shape)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: isOpen)
+        .animation(reduceMotion ? nil : .messageBox, value: isOpen)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: model.selectedSkillNames)
     }
 
