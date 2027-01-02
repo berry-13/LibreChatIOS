@@ -317,8 +317,10 @@ extension ChatView {
         .modifier(ChatBeginning(place: beginning))
         .modifier(ChatBottomEdgeJumpGate(
             token: scrollBottomJumpToken,
-            // At once, the chat would be there before the keyboard and the message box.
-            animation: turnFill.isKeyboardOnItsWay ? .keyboard : animatesBottomJump ? .smooth(duration: 0.35) : nil
+            // Asked when the jump is made, not when this view was last built.
+            animation: {
+                ContinuousClock.now < turnFill.keyboardUntil ? .keyboard : animatesBottomJump ? .smooth(duration: 0.35) : nil
+            }
         ))
         .scrollDismissesKeyboard(.interactively)
         // Tapping the conversation body resigns the composer's focus. The
@@ -368,24 +370,15 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
-            let isShorter = height < turnFill.viewportHeight
+            let loss = turnFill.viewportHeight - height
             turnFill.viewportHeight = height
             // The message box grew or the keyboard came: the end stays in sight.
             // Coming back to the app with the keyboard up, the first jump gets lost.
-            guard isShorter, scrollFollowController.shouldFollowContent else { return }
+            guard loss > 0, scrollFollowController.shouldFollowContent else { return }
+            // Every jump while it rises: a later one at once would cut the movement short.
+            if isKeyboard(loss) { turnFill.keyboardUntil = ContinuousClock.now + .milliseconds(400) }
             scrollToBottom(using: proxy, animated: false)
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            // Only seen on iOS 26. An answer typed in the chat itself is brought into sight as before.
-            guard #available(iOS 26.0, *) else { return }
-            turnFill.isKeyboardOnItsWay = model.generationSnapshot?.pendingInteraction == nil
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            turnFill.isKeyboardOnItsWay = false
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            turnFill.isKeyboardOnItsWay = false
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
@@ -417,6 +410,15 @@ extension ChatView {
 
     // MARK: - Scrolling
 
+    /// iOS 26 takes the keyboard's whole height from the chat in one step, far more
+    /// than a row of the draft or a notice. At once, the chat would be there before
+    /// the keyboard and the message box. An answer typed in the chat itself is
+    /// brought into sight as before.
+    private func isKeyboard(_ loss: CGFloat) -> Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        return loss > 120 && model.generationSnapshot?.pendingInteraction == nil
+    }
+
     func scrollToBottom(using proxy: ScrollViewProxy, animated: Bool) {
         scrollFollowController.requestFollowBottom()
         if #available(iOS 18.0, *) {
@@ -434,8 +436,8 @@ extension ChatView {
     }
 
     func goToBottom(using proxy: ScrollViewProxy, animated: Bool) {
-        // A jump that was asked for moves as asked, also while the keyboard is on its way.
-        turnFill.isKeyboardOnItsWay = false
+        // A jump that was asked for moves as asked, also while the keyboard rises.
+        turnFill.keyboardUntil = ContinuousClock.now
         scrollToBottom(using: proxy, animated: animated)
         settleAtTheEnd(using: proxy, after: .milliseconds(animated ? 400 : 100))
     }
