@@ -112,7 +112,7 @@ struct SignedInRootView: View {
         // Sent once the app is back and the server was reached again.
         .onChange(of: appModel.generationRecoverySignal?.sequence) { _, sequence in
             guard sequence != nil else { return }
-            Task { await model.refreshOnReturn(keeping: navigation.selectedConversationID) }
+            Task { await model.refreshOnReturn { navigation.selectedConversationID } }
         }
         .onChange(of: isReady, initial: true) { _, isReady in
             if isReady { onReady() }
