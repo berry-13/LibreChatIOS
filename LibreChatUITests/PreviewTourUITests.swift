@@ -2746,6 +2746,15 @@ final class PreviewTourUITests: XCTestCase {
         shot("r20-5-end-open")
         close()
         shot("r20-6-end-closed")
+        // A draft that grows by lines while reading: the box and the arrow are there at once.
+        chat.swipeDown()
+        chat.swipeDown()
+        pause(2)
+        openBox()
+        pause(2)
+        app.typeText("Which of these should we book first, and what can wait until the week before we leave, if the prices stay as they are now and nobody else joins us?")
+        pause(2)
+        shot("r20-7-long-draft")
     }
 
     /// A notice over the message box, the opened hit in the list, and the search without a network.
