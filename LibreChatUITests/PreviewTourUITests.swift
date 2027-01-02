@@ -2714,6 +2714,60 @@ final class PreviewTourUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// A notice over the message box, the opened hit in the list, and the search without a network.
+    func test91Readability() {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let isAfter = ProcessInfo.processInfo.environment["PREVIEW_READ"] == "after"
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        launch("find")
+        search("sleeper")
+        pause(1.5)
+        app.buttons["search-conversation-preview-old-1"].tap()
+        XCTAssertTrue(app.buttons["jump-to-latest"].waitForExistence(timeout: 10))
+        pause(1)
+        shot("r19-1-notice")
+        openList()
+        pause(1.5)
+        shot("r19-2-marked")
+        let chat = app.buttons["search-conversation-preview-old-1"]
+        let isChatMarked = chat.waitForExistence(timeout: 5) && chat.isSelected
+        var isMessageMarked = false
+        var others = 0
+        app.segmentedControls.firstMatch.buttons["Messages"].tap()
+        pause(1.5)
+        let hits = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-message-'"))
+        if hits.firstMatch.waitForExistence(timeout: 5) {
+            let identifier = hits.firstMatch.identifier
+            hits.firstMatch.tap()
+            pause(2.5)
+            openList()
+            pause(1.5)
+            shot("r19-2-marked-message")
+            isMessageMarked = app.buttons[identifier].isSelected
+            others = hits.allElementsBoundByIndex.filter { $0.identifier != identifier && $0.isSelected }.count
+        }
+        note("marked", "chat \(isChatMarked) message \(isMessageMarked) others \(others)")
+        if isAfter {
+            XCTAssertTrue(isChatMarked, "The opened chat is marked")
+            XCTAssertTrue(isMessageMarked, "The opened message is marked")
+            XCTAssertEqual(others, 0, "No other message is marked")
+        }
+
+        app.terminate()
+        launch("lost")
+        openSavedChat("conversation-preview-1")
+        pause(2)
+        search("week 41 in short")
+        pause(2.5)
+        shot("r19-3-offline-hits")
+
+        app.terminate()
+        launch("lost")
+        search("zeppelin")
+        pause(2.5)
+        shot("r19-4-offline-nothing")
+    }
+
     /// Written on the computer while the app was away.
     func test90BackFromAway() {
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }

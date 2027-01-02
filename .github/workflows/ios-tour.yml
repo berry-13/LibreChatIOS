@@ -72,14 +72,14 @@ jobs:
           }
           suite=LibreChatUITests/PreviewTourUITests
           export TEST_RUNNER_PREVIEW_ROOM=after
-          export TEST_RUNNER_PREVIEW_AWAY=${GITHUB_REF_NAME##*-}
+          export TEST_RUNNER_PREVIEW_READ=${GITHUB_REF_NAME##*-}
           for look in light dark; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
             for size in large accessibility-large; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
               xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$look-$size.mp4" &
               recorder=$!
-              tour "$look-$size" "-only-testing:$suite/test90BackFromAway"
+              tour "$look-$size" "-only-testing:$suite/test91Readability"
               kill -INT "$recorder"; wait "$recorder" || true
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
     env:
-      BEFORE: origin/preview/ios18-before
+      BEFORE: origin/preview/ios19-before
     steps:
       - uses: actions/checkout@v5
         with:
