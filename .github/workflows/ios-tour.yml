@@ -15,7 +15,7 @@ jobs:
     name: Tour (${{ matrix.device }})
     runs-on: macos-26
     timeout-minutes: 100
-    if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[repeat]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[speed]') && !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[repeat]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,7 +97,12 @@ jobs:
   # how smoothly a long chat scrolls, and films of a found place that opens and
   # of the menu behind plus.
   speed:
-    name: Speed
+    name: Speed (${{ matrix.order }}, ${{ matrix.run }})
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [before-first, after-first]
+        run: [1, 2]
     runs-on: macos-26
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
@@ -121,7 +126,9 @@ jobs:
           status=0
           for round in 1 2 3; do
             for test in testScrollLongChat; do
-              for build in ../before .; do
+              order="../before ."
+              if [[ "${{ matrix.order }}" == after-first ]]; then order=". ../before"; fi
+              for build in $order; do
                 name=$( [ "$build" = . ] && echo after || echo before )
                 echo "== round $round $name" >> /tmp/preview-scroll.txt
                 if [ "$test" != testScrollLongChat ]; then
@@ -142,6 +149,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tour-speed
+          name: speed-${{ matrix.order }}-${{ matrix.run }}
           path: preview
           retention-days: 30
