@@ -402,7 +402,8 @@ final class ConversationListModel {
     }
 
     func loadMoreIfNeeded(after conversation: LibreChatDomain.Conversation) async {
-        guard conversation.id == conversations.last?.id,
+        // Temporary chats have no row, so one at the end would never ask for more.
+        guard conversation.id == listedConversations.last?.id,
               let nextCursor,
               !isLoadingMore,
               !isOffline() else { return }
@@ -435,7 +436,7 @@ final class ConversationListModel {
                 paginationError = nil
                 // After a refresh a page can hold only rows already shown. The last
                 // row then stays the same and nothing would ask for the next one.
-                guard added.isEmpty, let next = page.nextCursor else { break }
+                guard added.isEmpty, let next = page.nextCursor, next != cursor else { break }
                 cursor = next
             }
         } catch {
