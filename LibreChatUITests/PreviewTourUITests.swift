@@ -2714,6 +2714,39 @@ final class PreviewTourUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// The box opens and closes while someone reads further up, and at the end. The film shows what moves first.
+    func test92BoxOpens() {
+        launch()
+        openSavedChat("conversation-preview-1")
+        pause(3)
+        let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+        func close() {
+            chat.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.2)).tap()
+            pause(2.5)
+        }
+        chat.swipeDown()
+        chat.swipeDown()
+        pause(2.5)
+        shot("r20-1-reading")
+        for round in 1...3 {
+            openBox()
+            pause(2.5)
+            shot("r20-2-open-\(round)")
+            close()
+        }
+        shot("r20-3-closed")
+        let arrow = app.buttons["jump-to-latest"]
+        XCTAssertTrue(arrow.waitForExistence(timeout: 5), "Still reading further up")
+        arrow.tap()
+        pause(3)
+        shot("r20-4-end")
+        openBox()
+        pause(2.5)
+        shot("r20-5-end-open")
+        close()
+        shot("r20-6-end-closed")
+    }
+
     /// A notice over the message box, the opened hit in the list, and the search without a network.
     func test91Readability() {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad

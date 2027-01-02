@@ -79,7 +79,7 @@ jobs:
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
               xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$look-$size.mp4" &
               recorder=$!
-              tour "$look-$size" "-only-testing:$suite/test91Readability"
+              tour "$look-$size" "-only-testing:$suite/test92BoxOpens"
               kill -INT "$recorder"; wait "$recorder" || true
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 100
     if: ${{ !contains(github.event.head_commit.message, '[stall]') && !contains(github.event.head_commit.message, '[box]') && !contains(github.event.head_commit.message, '[place]') && !contains(github.event.head_commit.message, '[room]') && !contains(github.event.head_commit.message, '[trial]') && !contains(github.event.head_commit.message, '[repeat]') }}
     env:
-      BEFORE: origin/preview/ios19-before
+      BEFORE: origin/preview/ios20-before
     steps:
       - uses: actions/checkout@v5
         with:
