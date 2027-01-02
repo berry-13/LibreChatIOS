@@ -48,7 +48,7 @@ protocol ResponseAudioPlaybackServicing: Sendable {
     func stop(_ id: ResponseAudioPlaybackID?) async
 }
 
-private final class PlaybackCompletionObserver: NSObject, AVAudioPlayerDelegate, @unchecked Sendable {
+private nonisolated final class PlaybackCompletionObserver: NSObject, AVAudioPlayerDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private var finishedSuccessfully = false
     private var decodeFailed = false
