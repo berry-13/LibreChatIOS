@@ -369,7 +369,7 @@ extension ChatView {
             // The message box grew or the keyboard came: the end stays in sight.
             // Coming back to the app with the keyboard up, the first jump gets lost.
             guard isShorter, scrollFollowController.shouldFollowContent else { return }
-            scrollToBottom(using: proxy, animated: false)
+            if !["ride", "rideinset"].contains(JumpTrial.way) { scrollToBottom(using: proxy, animated: false) }
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in

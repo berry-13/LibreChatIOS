@@ -73,13 +73,13 @@ jobs:
           suite=LibreChatUITests/PreviewTourUITests
           export TEST_RUNNER_PREVIEW_ROOM=after
           export TEST_RUNNER_PREVIEW_READ=${GITHUB_REF_NAME##*-}
-          for look in light dark; do
+          for look in light; do
             xcrun simctl ui "$UDID" appearance "$look" || exit 1
-            for size in large accessibility-large; do
+            for size in large; do
               xcrun simctl ui "$UDID" content_size "$size" || exit 1
               xcrun simctl io "$UDID" recordVideo --codec h264 --force "preview/$look-$size.mp4" &
               recorder=$!
-              tour "$look-$size" "-only-testing:$suite/test92BoxOpens"
+              tour "$look-$size" "-only-testing:$suite/test93KeyboardRides"
               kill -INT "$recorder"; wait "$recorder" || true
               rm -rf "$look-$size.xcresult" "raw-$look-$size"
             done

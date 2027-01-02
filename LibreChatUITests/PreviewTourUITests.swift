@@ -2714,6 +2714,43 @@ final class PreviewTourUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// The box opens at the end of a long chat, while a reply arrives and further up, once for each way.
+    func test93KeyboardRides() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        for way in ["base", "ride", "rideinset", "spring", "springinset"] {
+            launch(environment: ["PREVIEW_JUMP": way])
+            openSavedChat("conversation-preview-1")
+            pause(3)
+            let chat = app.scrollViews.matching(NSPredicate(format: "identifier BEGINSWITH 'chat-view-'")).firstMatch
+            func close() {
+                chat.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.2)).tap()
+                pause(2.5)
+            }
+            for round in 1...2 {
+                openBox()
+                pause(2.5)
+                shot("\(way)-1-end-open-\(round)")
+                close()
+            }
+            send("Make me a trip budget. We are two people.")
+            close()
+            openBox()
+            pause(2)
+            shot("\(way)-2-arriving-open")
+            pause(6)
+            close()
+            chat.swipeDown()
+            chat.swipeDown()
+            pause(2.5)
+            shot("\(way)-3-reading")
+            openBox()
+            pause(2.5)
+            shot("\(way)-4-reading-open")
+            close()
+            app.terminate()
+        }
+    }
+
     /// The box opens and closes while someone reads further up, and at the end. The film shows what moves first.
     func test92BoxOpens() {
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }

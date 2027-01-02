@@ -830,6 +830,7 @@ struct ChatView: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .top) { Text(JumpTrial.way).font(.title).foregroundStyle(.red).allowsHitTesting(false) }
         .bottomBar(
             holds: isJumpToLatestVisible && !model.messages.isEmpty, room: barRoom,
             isOpen: isMessageBoxOpen, reduceMotion: reduceMotion

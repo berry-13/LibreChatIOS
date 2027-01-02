@@ -8,6 +8,11 @@ import SwiftUI
 /// materialize every row between the viewport and the marker). Bumping `token`
 /// requests a jump; the position state lives inside the modifier so call sites
 /// don't need the iOS 18 type. iOS 17 keeps the marker fallback.
+/// Preview only: which way of following the keyboard this run films.
+enum JumpTrial {
+    static let way = ProcessInfo.processInfo.environment["PREVIEW_JUMP"] ?? "base"
+}
+
 @available(iOS 18.0, *)
 struct ChatBottomEdgeJumpModifier: ViewModifier {
     let token: Int
@@ -18,7 +23,9 @@ struct ChatBottomEdgeJumpModifier: ViewModifier {
         content
             .scrollPosition($position)
             .onChange(of: token) {
-                withAnimation(animates ? .smooth(duration: 0.35) : nil) {
+                let trial: Animation? = JumpTrial.way.hasPrefix("spring")
+                    ? .interpolatingSpring(mass: 3, stiffness: 1000, damping: 500) : nil
+                withAnimation(animates ? .smooth(duration: 0.35) : trial) {
                     position.scrollTo(edge: .bottom)
                 }
             }

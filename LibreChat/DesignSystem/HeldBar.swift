@@ -18,6 +18,7 @@ final class HeldBarRoom {
     fileprivate var bar: CGFloat = 0
     /// Whether the message box was open when the bar was last measured.
     fileprivate var isOpen = false
+    @ObservationIgnored fileprivate var sizedOpen = false
     fileprivate var room = HeldBarRoom.usual {
         didSet { Self.usual = room }
     }
@@ -110,7 +111,11 @@ extension View {
                         room.isOpen = $0.isOpen
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.room = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    let animates = JumpTrial.way.hasSuffix("inset") && room.sizedOpen != isOpen
+                    room.sizedOpen = isOpen
+                    withAnimation(animates ? .messageBox : nil) { room.room = height }
+                }
             }
     }
 
