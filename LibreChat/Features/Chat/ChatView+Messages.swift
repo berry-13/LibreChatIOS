@@ -364,12 +364,13 @@ extension ChatView {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { height in
-            let isShorter = height < turnFill.viewportHeight
+            let previous = turnFill.viewportHeight
             turnFill.viewportHeight = height
+            guard previous > 0, height != previous, scrollFollowController.shouldFollowContent else { return }
             // The message box grew or the keyboard came: the end stays in sight.
+            if height < previous { scrollToBottom(using: proxy, animated: false) }
             // Coming back to the app with the keyboard up, the first jump gets lost.
-            guard isShorter, scrollFollowController.shouldFollowContent else { return }
-            scrollToBottom(using: proxy, animated: false)
+            // And with the keyboard gone, the list can be left drawing nothing at its end.
             settleAtTheEnd(using: proxy, after: .milliseconds(400))
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
