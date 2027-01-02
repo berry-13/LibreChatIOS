@@ -31,6 +31,8 @@ extension ConversationListView {
                     )
                 }
                 .buttonStyle(.plain)
+                .listRowBackground(openedMark(selectedConversationID == hit.id))
+                .accessibilityAddTraits(selectedConversationID == hit.id ? .isSelected : [])
                 .task(id: searchModel.state) { await searchModel.loadMoreIfNeeded(after: hit) }
                 .accessibilityIdentifier("search-conversation-\(hit.id.rawValue)")
             }
@@ -47,11 +49,27 @@ extension ConversationListView {
                     )
                 }
                 .buttonStyle(.plain)
+                .listRowBackground(openedMark(isOpen(message)))
+                .accessibilityAddTraits(isOpen(message) ? .isSelected : [])
                 .accessibilityIdentifier("search-message-\(message.id.rawValue)")
             }
         }
 
         searchStatus
+    }
+
+    private func isOpen(_ message: MessageHit) -> Bool {
+        searchModel.openedMessageID == message.id && selectedConversationID == message.conversationID
+    }
+
+    /// The hit that is open beside the search, marked as in the list.
+    private func openedMark(_ isOpen: Bool) -> (some View)? {
+        isOpen
+            ? RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.primary.opacity(0.09))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+            : nil
     }
 
     private var hasRows: Bool {
@@ -98,7 +116,7 @@ extension ConversationListView {
             } else if isWholeSearch {
                 Text("Try fewer or other words.")
             } else {
-                Text("Only chats you have opened on this device can be searched now.")
+                Text("Only saved chats can be searched now.")
             }
         } actions: {
             if showsChats {
@@ -128,6 +146,7 @@ extension ConversationListView {
     }
 
     private func open(_ message: MessageHit, in conversation: LibreChatDomain.Conversation) {
+        searchModel.openedMessageID = message.id
         include(conversation)
         selectMessage(message.id, conversation.id, searchModel.words)
     }
