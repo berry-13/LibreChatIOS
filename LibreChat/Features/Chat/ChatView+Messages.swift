@@ -366,12 +366,17 @@ extension ChatView {
         } action: { height in
             let previous = turnFill.viewportHeight
             turnFill.viewportHeight = height
-            guard previous > 0, height != previous, scrollFollowController.shouldFollowContent else { return }
-            // The message box grew or the keyboard came: the end stays in sight.
-            if height < previous { scrollToBottom(using: proxy, animated: false) }
-            // Coming back to the app with the keyboard up, the first jump gets lost.
-            // And with the keyboard gone, the list can be left drawing nothing at its end.
-            settleAtTheEnd(using: proxy, after: .milliseconds(400))
+            guard scrollFollowController.shouldFollowContent else { return }
+            if height < previous {
+                // The message box grew or the keyboard came: the end stays in sight.
+                // Coming back to the app with the keyboard up, the first jump gets lost.
+                scrollToBottom(using: proxy, animated: false)
+                settleAtTheEnd(using: proxy, after: .milliseconds(400))
+            } else if previous > 0, height - previous > 120 {
+                // The keyboard left, and the list can be left drawing nothing at its end.
+                // Only looked at: a jump from a guess can stop short of an end that was right.
+                settleAtTheEnd(using: proxy, after: .milliseconds(400), jumping: false)
+            }
         }
         .onPreferenceChange(ChatBottomOffsetPreferenceKey.self) { offset in
             if #unavailable(iOS 18.0) {
@@ -495,13 +500,13 @@ extension ChatView {
     /// there is a guess. The list can also correct its length last and then draw
     /// nothing at its end, or draw it too high or too low. Jumping there again
     /// does not wake it, a new one does.
-    func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration) {
+    func settleAtTheEnd(using proxy: ScrollViewProxy, after wait: Duration, jumping: Bool = true) {
         chatTail.keptTop = nil
         chatTail.settling?.cancel()
         chatTail.settling = Task {
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled, staysAtTheEnd else { return }
-            scrollToBottom(using: proxy, animated: false)
+            if jumping { scrollToBottom(using: proxy, animated: false) }
             var misses = 0
             var newLists = 0
             for _ in 1...20 {
