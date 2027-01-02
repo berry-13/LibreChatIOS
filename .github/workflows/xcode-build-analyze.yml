@@ -16,15 +16,15 @@ permissions:
 jobs:
   build-analyze:
     name: LibreChat build & analyze (iOS Simulator)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
       # Pinned to match local development (Xcode 26.6, build 17F113).
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Print Xcode & SDK versions
         run: |
@@ -71,14 +71,14 @@ jobs:
   # the TestFlight archive path actually builds; unsigned compile check only.
   build-device:
     name: LibreChat build (iOS device, Release)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Print Xcode & SDK versions
         run: |

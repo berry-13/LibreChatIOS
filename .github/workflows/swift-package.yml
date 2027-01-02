@@ -16,7 +16,7 @@ permissions:
 jobs:
   test:
     name: LibreChatCore build & test (macOS)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
@@ -26,8 +26,8 @@ jobs:
         uses: actions/checkout@v5
 
       # Pinned to match the Xcode used for local development and the iOS CI jobs.
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Print toolchain versions
         run: |

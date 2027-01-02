@@ -23,12 +23,12 @@ permissions:
   contents: read
 
 env:
-  DESTINATION: 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'
+  DESTINATION: 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2'
 
 jobs:
   tests:
-    name: Unit tests (iPhone 17 Pro, iOS 26.5)
-    runs-on: macos-26
+    name: Unit tests (iPhone 18 Pro, iOS 27.2)
+    runs-on: xcode-27
     # Generous for nightly runs where unit + UI tests share one job.
     timeout-minutes: 120
     steps:
@@ -38,8 +38,8 @@ jobs:
       # Pinned to match local development (Xcode 26.6, build 17F113). The
       # iOS 26.5 simulator runtime with iPhone 17 Pro is preinstalled on the
       # macos-26 image.
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Print Xcode & destination info
         run: |
