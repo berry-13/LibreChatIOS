@@ -3,6 +3,8 @@ import SwiftUI
 extension Animation {
     /// How the message box opens and closes. What lies around it moves with it.
     static let messageBox = Animation.snappy(duration: 0.25)
+    /// The spring iOS moves its keyboard with.
+    static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
 }
 
 /// The room a page has above its bar and the keyboard. While someone reads further
